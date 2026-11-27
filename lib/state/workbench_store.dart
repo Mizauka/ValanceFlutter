@@ -1,0 +1,672 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:valance_ui/valance_ui.dart';
+import '../engine/index.dart';
+import '../i18n/i18n.dart';
+
+enum ActivitySection { history, library, plans, colors, help, credits, settings }
+
+enum RightPanelTab { calibration, inspector }
+
+enum DualActiveSide { left, right, none }
+
+enum MobileTab { curve, records, calibration, help }
+
+enum MobileRecordsSubTab { history, plans }
+
+enum MobileDrawerSection { library, colors, credits, settings }
+
+enum MobileSheetKind {
+  addDose,
+  editDose,
+  editLab,
+  drugDetail,
+  planEditor,
+  customDrug,
+  credits,
+}
+
+class MobileSheetState {
+  const MobileSheetState({
+    required this.kind,
+    required this.title,
+    this.drugId,
+  });
+
+  final MobileSheetKind kind;
+  final String title;
+  final String? drugId;
+}
+
+enum WorkspaceTabKind {
+  curve,
+  addDose,
+  drugDetail,
+  planEditor,
+  customDrug,
+  credits,
+  help,
+}
+
+class WorkspaceTab {
+  const WorkspaceTab({
+    required this.id,
+    required this.kind,
+    required this.title,
+    this.subtitle,
+    this.pinned = false,
+    this.drugId,
+  });
+
+  final String id;
+  final WorkspaceTabKind kind;
+  final String title;
+  final String? subtitle;
+  final bool pinned;
+  final String? drugId;
+
+  WorkspaceTab copyWith({
+    String? title,
+    String? subtitle,
+    String? drugId,
+  }) =>
+      WorkspaceTab(
+        id: id,
+        kind: kind,
+        title: title ?? this.title,
+        subtitle: subtitle ?? this.subtitle,
+        pinned: pinned,
+        drugId: drugId ?? this.drugId,
+      );
+}
+
+class WorkbenchStore extends ChangeNotifier {
+  static const String storageKey = 'valence-workbench-state-v4';
+
+  static const double phoneMaxWidth = 640;
+  static const double dualPaneMaxWidth = 1080;
+
+  static const double defaultLeftWidth = 292;
+  static const double defaultRightWidth = 304;
+  static const double minLeftWidth = 236;
+  static const double minRightWidth = 236;
+
+  static const double defaultDualSideRatio = 0.4;
+  static const double minDualSideRatio = 0.24;
+  static const double maxDualSideRatio = 0.65;
+
+  double _viewportWidth = 1280;
+  MobileTab _mobileTab = MobileTab.curve;
+  MobileRecordsSubTab _mobileRecordsSubTab = MobileRecordsSubTab.history;
+  bool _mobileDrawerOpen = false;
+  MobileDrawerSection _mobileDrawerSection = MobileDrawerSection.library;
+  MobileSheetState? _mobileSheet;
+  VlDockDetent _mobileDockDetent = VlDockDetent.docked;
+  int _addDoseOpenNonce = 0;
+
+  DualActiveSide _dualSide = DualActiveSide.left;
+  double _dualSideRatio = defaultDualSideRatio;
+
+  double _leftWidth = defaultLeftWidth;
+  double _rightWidth = defaultRightWidth;
+  bool _leftVisible = true;
+  bool _rightVisible = true;
+
+  ActivitySection _activitySection = ActivitySection.history;
+  RightPanelTab _rightTab = RightPanelTab.calibration;
+
+  final List<WorkspaceTab> _openTabs = [
+    const WorkspaceTab(
+      id: 'curve',
+      kind: WorkspaceTabKind.curve,
+      title: '浓度曲线',
+      subtitle: 'PK',
+      pinned: true,
+    ),
+  ];
+  String _activeTabId = 'curve';
+
+  String? _addDosePresetDrugId;
+  String? _addDosePresetPlanId;
+  String? _editingDoseId;
+  LabResult? _editingLab;
+  DrugRecord? _editingCustomDrug;
+  Plan? _editingPlan;
+  bool _editingPlanIsExisting = false;
+
+  SharedPreferences? _prefs;
+  bool _hydrated = false;
+
+  double get viewportWidth => _viewportWidth;
+  ViewportTier get viewportTier => detectViewportTier(_viewportWidth);
+  bool get isMobile => viewportTier == ViewportTier.phone;
+  bool get isDual => viewportTier == ViewportTier.dual;
+  bool get isDesktop => viewportTier == ViewportTier.desktop;
+
+  MobileTab get mobileTab => _mobileTab;
+  MobileRecordsSubTab get mobileRecordsSubTab => _mobileRecordsSubTab;
+  bool get mobileDrawerOpen => _mobileDrawerOpen;
+  MobileDrawerSection get mobileDrawerSection => _mobileDrawerSection;
+  MobileSheetState? get mobileSheet => _mobileSheet;
+  VlDockDetent get mobileDockDetent => _mobileDockDetent;
+  int get addDoseOpenNonce => _addDoseOpenNonce;
+
+  DualActiveSide get dualSide => _dualSide;
+  double get dualSideRatio => _dualSideRatio;
+  double get leftWidth => _leftWidth;
+  double get rightWidth => _rightWidth;
+  bool get leftVisible => _leftVisible;
+  bool get rightVisible => _rightVisible;
+  bool get leftShown => isDual ? _dualSide == DualActiveSide.left : _leftVisible;
+  bool get rightShown =>
+      isDual ? _dualSide == DualActiveSide.right : _rightVisible;
+
+  ActivitySection get activitySection => _activitySection;
+  RightPanelTab get rightTab => _rightTab;
+  List<WorkspaceTab> get openTabs => List.unmodifiable(_openTabs);
+  String get activeTabId => _activeTabId;
+  WorkspaceTab get activeTab => _openTabs.firstWhere(
+        (t) => t.id == _activeTabId,
+        orElse: () => _openTabs.first,
+      );
+
+  String? get addDosePresetDrugId => _addDosePresetDrugId;
+  String? get addDosePresetPlanId => _addDosePresetPlanId;
+  String? get editingDoseId => _editingDoseId;
+  LabResult? get editingLab => _editingLab;
+  DrugRecord? get editingCustomDrug => _editingCustomDrug;
+  Plan? get editingPlan => _editingPlan;
+  bool get editingPlanIsExisting => _editingPlanIsExisting;
+
+  Future<void> init([SharedPreferences? prefs]) async {
+    _prefs = prefs ?? await SharedPreferences.getInstance();
+    if (_hydrated) return;
+    _hydrated = true;
+    final raw = _prefs?.getString(storageKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final p = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      final lw = (p['leftWidth'] as num?)?.toDouble();
+      if (lw != null && lw >= minLeftWidth && lw <= 520) _leftWidth = lw;
+      final rw = (p['rightWidth'] as num?)?.toDouble();
+      if (rw != null && rw >= minRightWidth && rw <= 520) _rightWidth = rw;
+      if (p['leftVisible'] is bool) _leftVisible = p['leftVisible'] as bool;
+      if (p['rightVisible'] is bool) _rightVisible = p['rightVisible'] as bool;
+      final dsr = (p['dualSideRatio'] as num?)?.toDouble();
+      if (dsr != null && dsr >= minDualSideRatio && dsr <= maxDualSideRatio) {
+        _dualSideRatio = dsr;
+      }
+      final act = p['activitySection']?.toString();
+      for (final v in ActivitySection.values) {
+        if (v.name == act) {
+          _activitySection = v;
+          break;
+        }
+      }
+      if (p['rightTab'] == 'inspector') {
+        _rightTab = RightPanelTab.inspector;
+      } else if (p['rightTab'] == 'calibration') {
+        _rightTab = RightPanelTab.calibration;
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _persistLayout() async {
+    if (!_hydrated) return;
+    try {
+      final prefs = _prefs ?? await SharedPreferences.getInstance();
+      _prefs = prefs;
+      await prefs.setString(
+        storageKey,
+        jsonEncode({
+          'leftWidth': _leftWidth,
+          'rightWidth': _rightWidth,
+          'leftVisible': _leftVisible,
+          'rightVisible': _rightVisible,
+          'dualSideRatio': _dualSideRatio,
+          'activitySection': _activitySection.name,
+          'rightTab': _rightTab.name,
+        }),
+      );
+    } catch (_) {}
+  }
+
+  void updateViewportWidth(double width) {
+    if ((width - _viewportWidth).abs() < 0.5) return;
+    final prevTier = viewportTier;
+    _viewportWidth = width;
+    final nextTier = viewportTier;
+    if (prevTier != nextTier) {
+      if (nextTier != ViewportTier.phone) {
+        _mobileDrawerOpen = false;
+      }
+      if (nextTier == ViewportTier.dual && prevTier == ViewportTier.desktop) {
+        if (_leftVisible) {
+          _dualSide = DualActiveSide.left;
+        } else if (_rightVisible) {
+          _dualSide = DualActiveSide.right;
+        } else {
+          _dualSide = DualActiveSide.none;
+        }
+      }
+    }
+    notifyListeners();
+  }
+
+  void _openOrFocusTab(WorkspaceTab tab) {
+    final idx = _openTabs.indexWhere((t) => t.id == tab.id);
+    if (idx >= 0) {
+      _openTabs[idx] = _openTabs[idx].copyWith(
+        title: tab.title,
+        subtitle: tab.subtitle,
+        drugId: tab.drugId,
+      );
+    } else {
+      _openTabs.add(tab);
+    }
+    _activeTabId = tab.id;
+  }
+
+  void selectTab(String id) {
+    if (_openTabs.any((t) => t.id == id)) {
+      _activeTabId = id;
+      notifyListeners();
+    }
+  }
+
+  void closeTab(String id) {
+    if (isMobile) {
+      _mobileSheet = null;
+      if (id == 'add-dose') {
+        _mobileDockDetent = VlDockDetent.docked;
+      }
+      notifyListeners();
+      return;
+    }
+    final idx = _openTabs.indexWhere((t) => t.id == id);
+    if (idx < 0 || _openTabs[idx].pinned) return;
+    _openTabs.removeAt(idx);
+    if (_activeTabId == id) {
+      _activeTabId = _openTabs.isEmpty
+          ? 'curve'
+          : _openTabs[idx.clamp(0, _openTabs.length - 1)].id;
+    }
+    notifyListeners();
+  }
+
+  void closeOtherTabs(String keepId) {
+    _openTabs.removeWhere((t) => !t.pinned && t.id != keepId);
+    _activeTabId = _openTabs.any((t) => t.id == keepId) ? keepId : 'curve';
+    notifyListeners();
+  }
+
+  void setMobileTab(MobileTab tab) {
+    _mobileTab = tab;
+    _mobileDrawerOpen = false;
+    _mobileSheet = null;
+    _mobileDockDetent = VlDockDetent.docked;
+    notifyListeners();
+  }
+
+  void setMobileRecordsSubTab(MobileRecordsSubTab sub) {
+    if (_mobileRecordsSubTab == sub) return;
+    _mobileRecordsSubTab = sub;
+    notifyListeners();
+  }
+
+  void setMobileDockDetent(VlDockDetent detent) {
+    _mobileDockDetent = detent;
+    if (detent != VlDockDetent.docked) {
+      _mobileSheet = null;
+    }
+    notifyListeners();
+  }
+
+  void setMobileDrawerOpen(bool open) {
+    if (_mobileDrawerOpen == open) return;
+    _mobileDrawerOpen = open;
+    notifyListeners();
+  }
+
+  void toggleMobileDrawer() {
+    _mobileDrawerOpen = !_mobileDrawerOpen;
+    notifyListeners();
+  }
+
+  void setMobileDrawerSection(MobileDrawerSection section) {
+    if (_mobileDrawerSection == section) return;
+    _mobileDrawerSection = section;
+    notifyListeners();
+  }
+
+  void closeMobileSheet() {
+    if (_mobileSheet == null) return;
+    _mobileSheet = null;
+    notifyListeners();
+  }
+
+  void openCurveTab() {
+    if (isMobile) {
+      _mobileSheet = null;
+      _mobileDrawerOpen = false;
+      _mobileDockDetent = VlDockDetent.docked;
+      _mobileTab = MobileTab.curve;
+      notifyListeners();
+      return;
+    }
+    _activeTabId = 'curve';
+    notifyListeners();
+  }
+
+  void clearAddDosePresets() {
+    _addDosePresetDrugId = null;
+    _addDosePresetPlanId = null;
+  }
+
+  void openAddDoseTab({
+    String? presetDrugId,
+    String? presetPlanId,
+    required VlLocale locale,
+  }) {
+    _addDosePresetDrugId = presetDrugId;
+    _addDosePresetPlanId = presetPlanId;
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _mobileSheet = null;
+      _addDoseOpenNonce += 1;
+      _mobileDockDetent = _mobileDockDetent == VlDockDetent.full
+          ? VlDockDetent.full
+          : VlDockDetent.half;
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'add-dose',
+        kind: WorkspaceTabKind.addDose,
+        title: getTvpMessages(locale).tabs.addDose,
+        subtitle: 'DOSE',
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openLabSheet({LabResult? lab, required VlLocale locale}) {
+    _editingLab = lab;
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      final tabs = getTvpMessages(locale).tabs;
+      _mobileSheet = MobileSheetState(
+        kind: MobileSheetKind.editLab,
+        title: lab != null ? tabs.editLab : tabs.addLab,
+      );
+      notifyListeners();
+      return;
+    }
+    _rightTab = RightPanelTab.calibration;
+    if (isDual) {
+      _dualSide = DualActiveSide.right;
+    } else {
+      _rightVisible = true;
+      _persistLayout();
+    }
+    notifyListeners();
+  }
+
+  void clearEditingLab() {
+    _editingLab = null;
+  }
+
+  void openDrugDetailTab(DrugRecord drug, VlLocale locale) {
+    final localizedName = getDrugPrimaryName(drug, locale);
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _mobileSheet = MobileSheetState(
+        kind: MobileSheetKind.drugDetail,
+        title: localizedName,
+        drugId: drug.drugId,
+      );
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'drug:${drug.drugId}',
+        kind: WorkspaceTabKind.drugDetail,
+        title: localizedName,
+        subtitle:
+            drug.groupId.isNotEmpty ? drug.groupId : drug.source.name.toUpperCase(),
+        drugId: drug.drugId,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void startNewPlan(VlLocale locale) {
+    final nowIso = DateTime.now().toIso8601String();
+    _editingPlan = Plan(
+      id: generateUuid(),
+      name: '',
+      description: '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      doses: const [],
+      reminder: const PlanReminder(
+        enabled: false,
+        time: '09:00',
+        intervalDays: 1,
+      ),
+    );
+    _editingPlanIsExisting = false;
+    openPlanEditorTab(title: getTvpMessages(locale).tabs.planNew);
+  }
+
+  void startEditPlan(Plan plan, VlLocale locale) {
+    _editingPlan = plan;
+    _editingPlanIsExisting = true;
+    final tabs = getTvpMessages(locale).tabs;
+    final title = plan.name.isNotEmpty
+        ? tabs.planEdit(plan.name)
+        : tabs.planNew;
+    openPlanEditorTab(title: title);
+  }
+
+  void openPlanEditorTab({required String title}) {
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _mobileSheet = MobileSheetState(
+        kind: MobileSheetKind.planEditor,
+        title: title,
+      );
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'plan-editor',
+        kind: WorkspaceTabKind.planEditor,
+        title: title,
+        subtitle: 'PLAN',
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openCustomDrugTab({DrugRecord? drug, required VlLocale locale}) {
+    _editingCustomDrug = drug;
+    final msg = getTvpMessages(locale).tabs;
+    final title = drug != null
+        ? msg.customDrugEdit(getDrugPrimaryName(drug, locale))
+        : msg.customDrugNew;
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _mobileSheet = MobileSheetState(
+        kind: MobileSheetKind.customDrug,
+        title: title,
+      );
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'custom-drug',
+        kind: WorkspaceTabKind.customDrug,
+        title: title,
+        subtitle: 'CUSTOM',
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openCreditsTab(VlLocale locale) {
+    final msg = getTvpMessages(locale).tabs;
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _mobileSheet = MobileSheetState(
+        kind: MobileSheetKind.credits,
+        title: msg.creditsMobileTitle,
+      );
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'credits',
+        kind: WorkspaceTabKind.credits,
+        title: msg.creditsTitle,
+        subtitle: 'CREDITS',
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openHelpTab(VlLocale locale) {
+    if (isMobile) {
+      setMobileTab(MobileTab.help);
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'help',
+        kind: WorkspaceTabKind.help,
+        title: getTvpMessages(locale).tabs.helpTitle,
+        subtitle: 'DDI',
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openDoseInspector(String doseId, VlLocale locale) {
+    _editingDoseId = doseId;
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _mobileSheet = MobileSheetState(
+        kind: MobileSheetKind.editDose,
+        title: getTvpMessages(locale).tabs.editDose,
+      );
+      notifyListeners();
+      return;
+    }
+    _rightTab = RightPanelTab.inspector;
+    if (isDual) {
+      _dualSide = DualActiveSide.right;
+    } else {
+      _rightVisible = true;
+      _persistLayout();
+    }
+    notifyListeners();
+  }
+
+  void clearEditingDose() {
+    if (_editingDoseId == null) return;
+    _editingDoseId = null;
+    notifyListeners();
+  }
+
+  void setActivitySection(ActivitySection section) {
+    if (isDual) {
+      if (_activitySection == section && _dualSide == DualActiveSide.left) {
+        _dualSide = DualActiveSide.none;
+      } else {
+        _activitySection = section;
+        _dualSide = DualActiveSide.left;
+      }
+      _persistLayout();
+      notifyListeners();
+      return;
+    }
+    if (_activitySection == section && _leftVisible) {
+      _leftVisible = false;
+    } else {
+      _activitySection = section;
+      _leftVisible = true;
+    }
+    _persistLayout();
+    notifyListeners();
+  }
+
+  void toggleLeftPanel() {
+    if (isDual) {
+      _dualSide = _dualSide == DualActiveSide.left
+          ? DualActiveSide.none
+          : DualActiveSide.left;
+      notifyListeners();
+      return;
+    }
+    _leftVisible = !_leftVisible;
+    _persistLayout();
+    notifyListeners();
+  }
+
+  void toggleRightPanel() {
+    if (isDual) {
+      _dualSide = _dualSide == DualActiveSide.right
+          ? DualActiveSide.none
+          : DualActiveSide.right;
+      notifyListeners();
+      return;
+    }
+    _rightVisible = !_rightVisible;
+    _persistLayout();
+    notifyListeners();
+  }
+
+  void setRightTab(RightPanelTab tab) {
+    if (_rightTab == tab) return;
+    _rightTab = tab;
+    _persistLayout();
+    notifyListeners();
+  }
+
+  void setLeftWidth(double w) {
+    _leftWidth = w.clamp(minLeftWidth, 520.0);
+    _persistLayout();
+    notifyListeners();
+  }
+
+  void setRightWidth(double w) {
+    _rightWidth = w.clamp(minRightWidth, 520.0);
+    _persistLayout();
+    notifyListeners();
+  }
+
+  void setDualSideRatio(double ratio) {
+    final clamped = ratio.clamp(minDualSideRatio, maxDualSideRatio);
+    _dualSideRatio = (clamped * 1000).roundToDouble() / 1000;
+    _persistLayout();
+    notifyListeners();
+  }
+
+  void resetSplitLayout() {
+    _leftWidth = defaultLeftWidth;
+    _rightWidth = defaultRightWidth;
+    _leftVisible = true;
+    _rightVisible = true;
+    _dualSideRatio = defaultDualSideRatio;
+    _dualSide = DualActiveSide.left;
+    _persistLayout();
+    notifyListeners();
+  }
+}

@@ -1,0 +1,50 @@
+name: valence_app
+description: "The Valence Project - Pharmacokinetic & Pharmacodynamic Monitor."
+publish_to: 'none'
+repository: https://github.com/Mizauka/ValanceFlutter
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.11.1
+  valance_ui:
+    git:
+      url: git@github.com:Mizauka/ValanceUIFlutter.git
+      ref: main
+  shared_preferences: ^2.3.5
+  path_provider: ^2.1.5
+  cupertino_icons: ^1.0.8
+  file_selector: ^1.1.0
+  web: ^1.1.2
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/data/hrtDrugs.json
+    - assets/data/journalDrugs.json
+  fonts:
+    - family: Noto Sans SC
+      fonts:
+        - asset: assets/fonts/NotoSansSC-VF.ttf
+          weight: 400
+        - asset: assets/fonts/NotoSansSC-VF.ttf
+          weight: 500
+        - asset: assets/fonts/NotoSansSC-VF.ttf
+          weight: 600
+        - asset: assets/fonts/NotoSansSC-VF.ttf
+          weight: 700
+        - asset: assets/fonts/NotoSansSC-VF.ttf
+          weight: 800
+        - asset: assets/fonts/NotoSansSC-VF.ttf
+          weight: 900

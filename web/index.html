@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Valence · 藥歷與血藥濃度工作台 — 離線優先的藥代動力學模擬、血檢校準與週期用藥提醒。">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F5F4EF">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Valence">
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+
+  <title>Valence · 藥歷與血藥濃度工作台</title>
+  <script>
+    // Capture Chromium's deferred install prompt so the Flutter settings panel
+    // can offer the same "Install Valence" affordance as the original PWA.
+    window.__valenceInstallPrompt = null;
+    window.__valenceCanInstall = false;
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      window.__valenceInstallPrompt = event;
+      window.__valenceCanInstall = true;
+      window.dispatchEvent(new Event('valence-install-available'));
+    });
+    window.addEventListener('appinstalled', () => {
+      window.__valenceInstallPrompt = null;
+      window.__valenceCanInstall = false;
+    });
+    window.__valencePromptInstall = async () => {
+      const event = window.__valenceInstallPrompt;
+      if (!event) return false;
+      await event.prompt();
+      await event.userChoice;
+      window.__valenceInstallPrompt = null;
+      window.__valenceCanInstall = false;
+      return true;
+    };
+
+    // Persist the File System Access directory handle in IndexedDB so an
+    // installed PWA can keep writing to the same sync folder after a reload,
+    // exactly like the Vue build's OPFS + IndexedDB permission flow.
+    (() => {
+      const DB = 'valence_fs';
+      const STORE = 'handles';
+      const KEY = 'sync-dir';
+      window.__valenceFsSupported = typeof window.showDirectoryPicker === 'function';
+      window.__valenceFolderHandle = null;
+
+      const openDb = () => new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB, 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains(STORE)) {
+            req.result.createObjectStore(STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+
+      const loadHandle = async () => {
+        const db = await openDb();
+        try {
+          return await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE, 'readonly');
+            const req = tx.objectStore(STORE).get(KEY);
+            req.onsuccess = () => resolve(req.result ?? null);
+            req.onerror = () => reject(req.error);
+          });
+        } finally {
+          db.close();
+        }
+      };
+
+      const saveHandle = async (handle) => {
+        const db = await openDb();
+        try {
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE, 'readwrite');
+            tx.objectStore(STORE).put(handle, KEY);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } finally {
+          db.close();
+        }
+      };
+
+      const permission = async (handle, request) => {
+        if (!handle) return false;
+        const opts = { mode: 'readwrite' };
+        if (handle.queryPermission) {
+          const state = await handle.queryPermission(opts);
+          if (state === 'granted') return true;
+          if (!request) return false;
+        }
+        if (request && handle.requestPermission) {
+          return (await handle.requestPermission(opts)) === 'granted';
+        }
+        return false;
+      };
+
+      window.__valencePickFolder = async () => {
+        if (!window.__valenceFsSupported) return null;
+        try {
+          const handle = await window.showDirectoryPicker();
+          const granted = await permission(handle, true);
+          if (!granted) return null;
+          window.__valenceFolderHandle = handle;
+          await saveHandle(handle);
+          try { localStorage.setItem('valence-sync-folder', handle.name); } catch {}
+          return handle.name;
+        } catch {
+          return null;
+        }
+      };
+
+      window.__valenceInitFolder = async () => {
+        if (!window.__valenceFsSupported) return { name: null, granted: false };
+        try {
+          const handle = await loadHandle();
+          if (!handle) return { name: null, granted: false };
+          window.__valenceFolderHandle = handle;
+          return {
+            name: handle.name,
+            granted: await permission(handle, false),
+          };
+        } catch {
+          return { name: null, granted: false };
+        }
+      };
+
+      window.__valenceReauthorizeFolder = async () => {
+        const handle = window.__valenceFolderHandle ||
+          (await loadHandle().catch(() => null));
+        if (!handle) return null;
+        window.__valenceFolderHandle = handle;
+        try {
+          return (await permission(handle, true)) ? handle.name : null;
+        } catch {
+          return null;
+        }
+      };
+
+      window.__valenceWriteFolder = async (filesJson) => {
+        const handle = window.__valenceFolderHandle;
+        if (!handle || !(await permission(handle, false))) return false;
+        try {
+          const files = JSON.parse(filesJson);
+          const dataDir = await handle.getDirectoryHandle('data', { create: true });
+          for (const [name, content] of Object.entries(files)) {
+            const file = await dataDir.getFileHandle(name, { create: true });
+            const writable = await file.createWritable();
+            await writable.write(content);
+            await writable.close();
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      };
+    })();
+  </script>
+</head>
+<body>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

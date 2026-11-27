@@ -1,0 +1,4 @@
+tags:
+  golden:
+    skip: "Time-relative screenshots; run with: flutter test --update-goldens --run-skipped test/visual_snapshots_test.dart"
+

@@ -1,0 +1,99 @@
+import 'package:valance_ui/valance_ui.dart';
+import '../engine/index.dart';
+import 'en.dart';
+import 'ja.dart';
+import 'messages.dart';
+import 'zh_cn.dart';
+import 'zh_tw.dart';
+
+export 'messages.dart';
+
+final Map<VlLocale, TvpMessages> kTvpMessages = {
+  VlLocale.zhCN: kTvpZhCn,
+  VlLocale.zhTW: kTvpZhTw,
+  VlLocale.en: kTvpEn,
+  VlLocale.ja: kTvpJa,
+};
+
+TvpMessages getTvpMessages(VlLocale locale) =>
+    kTvpMessages[locale] ?? kTvpZhCn;
+
+String getLocalizedRouteLabel(String route, VlLocale locale) {
+  final key = route.toLowerCase();
+  return getTvpMessages(locale).routes[key] ?? route;
+}
+
+String getLocalizedEffectPhaseLabel(EffectPhase phase, VlLocale locale) =>
+    getTvpMessages(locale).effectPhases[phase] ?? phase.name;
+
+String getDrugPrimaryNameFromParts({
+  String? drugId,
+  required String name,
+  String? zhName,
+  required VlLocale locale,
+}) {
+  final id = drugId ?? '';
+  final zh = zhName ?? '';
+  final msg = getTvpMessages(locale);
+  if (id.isNotEmpty && msg.hrtDrugNames.containsKey(id)) {
+    return msg.hrtDrugNames[id]!;
+  }
+  if (locale == VlLocale.en || locale == VlLocale.ja) {
+    return name.isNotEmpty ? name : (zh.isNotEmpty ? zh : id);
+  }
+  return zh.isNotEmpty ? zh : (name.isNotEmpty ? name : id);
+}
+
+String getDrugPrimaryName(DrugRecord? drug, VlLocale locale) {
+  if (drug == null) return '';
+  return getDrugPrimaryNameFromParts(
+    drugId: drug.drugId,
+    name: drug.name,
+    zhName: drug.zhName,
+    locale: locale,
+  );
+}
+
+String getDrugSecondaryNameFromParts({
+  String? drugId,
+  required String name,
+  String? zhName,
+  required VlLocale locale,
+}) {
+  final primary = getDrugPrimaryNameFromParts(
+    drugId: drugId,
+    name: name,
+    zhName: zhName,
+    locale: locale,
+  );
+  if (name.isNotEmpty && name != primary) {
+    return name;
+  }
+  return '';
+}
+
+String getDrugSecondaryName(DrugRecord? drug, VlLocale locale) {
+  if (drug == null) return '';
+  return getDrugSecondaryNameFromParts(
+    drugId: drug.drugId,
+    name: drug.name,
+    zhName: drug.zhName,
+    locale: locale,
+  );
+}
+
+String resolveDisplayDrugName(
+  String drugId,
+  String fallbackName,
+  List<DrugRecord> allDrugs,
+  VlLocale locale,
+) {
+  for (final d in allDrugs) {
+    if (d.drugId == drugId) return getDrugPrimaryName(d, locale);
+  }
+  final msg = getTvpMessages(locale);
+  if (drugId.isNotEmpty && msg.hrtDrugNames.containsKey(drugId)) {
+    return msg.hrtDrugNames[drugId]!;
+  }
+  return fallbackName.isNotEmpty ? fallbackName : drugId;
+}

@@ -1,0 +1,858 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../engine/index.dart';
+import '../services/platform_bridge.dart';
+
+class DisplayDose {
+  const DisplayDose({
+    required this.doseId,
+    required this.drugId,
+    required this.doseAmount,
+    required this.displayAmount,
+    required this.displayUnit,
+    required this.timestamp,
+    required this.timeH,
+    required this.routeOfAdministration,
+    required this.drugName,
+    this.extras,
+  });
+
+  final String doseId;
+  final String drugId;
+  final double doseAmount;
+  final double displayAmount;
+  final String displayUnit;
+  final double timestamp; // epoch seconds
+  final double timeH;     // epoch hours
+  final String routeOfAdministration;
+  final String drugName;
+  final DoseExtras? extras;
+}
+
+class SubstanceSummary {
+  const SubstanceSummary({
+    required this.name,
+    this.zhName,
+    required this.groupId,
+    required this.unit,
+    required this.peak,
+    required this.peakTimeH,
+    required this.current,
+    required this.hasCalibration,
+    this.calibratedCurrent,
+    this.calibratedPeak,
+  });
+
+  final String name;
+  final String? zhName;
+  final String groupId;
+  final String unit;
+  final double peak;
+  final double peakTimeH;
+  final double current;
+  final bool hasCalibration;
+  final double? calibratedCurrent;
+  final double? calibratedPeak;
+}
+
+class EffectSummary {
+  const EffectSummary({
+    required this.drugId,
+    required this.name,
+    this.zhName,
+    required this.hasExactDuration,
+    required this.doseCount,
+    required this.currentIntensity,
+    required this.peakIntensity,
+    required this.peakTimeH,
+    required this.overTimeH,
+    required this.phase,
+    required this.latestRoute,
+  });
+
+  final String drugId;
+  final String name;
+  final String? zhName;
+  final bool hasExactDuration;
+  final int doseCount;
+  final double currentIntensity;
+  final double peakIntensity;
+  final double peakTimeH;
+  final double overTimeH;
+  final EffectPhase phase;
+  final String latestRoute;
+}
+
+class EngineStore extends ChangeNotifier {
+  static const String userStorageKey = 'valence_user_json';
+  static const String customDrugsStorageKey = 'valence_custom_drugs_json';
+  static const String dosesStorageKey = 'valence_doses_json';
+  static const String plansStorageKey = 'valence_plans_json';
+  static const String weightCacheKey = 'valence-weight-kg';
+
+  final ValenceEngine _engine = ValenceEngine();
+  final Expando<String> _searchIndexCache = Expando<String>();
+
+  SharedPreferences? _prefs;
+  bool _ready = false;
+  bool _loading = false;
+  String? _error;
+  int _revision = 0;
+
+  List<DrugRecord> _allDrugs = const [];
+  List<DisplayDose> _doses = const [];
+  List<LabResult> _labResults = const [];
+  CalibrationModelType _calibModel = CalibrationModelType.ratio;
+  List<Plan> _plans = const [];
+
+  List<SimulationOutput> _rawResults = const [];
+  Map<String, CalibrationBand> _calibrationBands = const {};
+  List<SubstanceSummary> _summaries = const [];
+  List<EffectSeries> _effectSeries = const [];
+  List<EffectSummary> _effectSummaries = const [];
+
+  bool get isReady => _ready;
+  bool get isLoading => _loading;
+  String? get error => _error;
+  int get revision => _revision;
+
+  double get weight => _engine.getWeight();
+  List<DrugRecord> get allDrugs => _allDrugs;
+  List<DisplayDose> get doses => _doses;
+  List<LabResult> get labResults => _labResults;
+  CalibrationModelType get calibrationModel => _calibModel;
+  List<Plan> get plans => _plans;
+
+  List<SimulationOutput> get rawResults => _rawResults;
+  Map<String, CalibrationBand> get calibrationBands => _calibrationBands;
+  List<SubstanceSummary> get summaries => _summaries;
+  List<EffectSeries> get effectSeries => _effectSeries;
+  List<EffectSummary> get effectSummaries => _effectSummaries;
+  bool get hasEffectDoses => _effectSeries.isNotEmpty;
+
+  DrugRecord? getDrug(String id) => _engine.getDrug(id);
+
+  String _getSearchBlob(DrugRecord d) {
+    final cached = _searchIndexCache[d];
+    if (cached != null) return cached;
+    final blob = [
+      d.name,
+      d.zhName ?? '',
+      d.drugId,
+      d.groupId,
+      d.category ?? '',
+      d.tags.join('\u0000'),
+      d.aliases.join('\u0000'),
+    ].join('\u0000').toLowerCase();
+    _searchIndexCache[d] = blob;
+    return blob;
+  }
+
+  bool matchesDrugQuery(DrugRecord d, String queryLower) {
+    if (queryLower.isEmpty) return true;
+    return _getSearchBlob(d).contains(queryLower);
+  }
+
+  Future<void> init({
+    SharedPreferences? prefs,
+    List<dynamic>? presetDrugs,
+    bool loadBundledAssets = true,
+  }) async {
+    if (_ready || _loading) return;
+    _loading = true;
+    _error = null;
+    try {
+      _prefs = prefs ?? await SharedPreferences.getInstance();
+      if (presetDrugs != null) {
+        _engine.registerDrugs(presetDrugs);
+      } else if (loadBundledAssets) {
+        final hrtRaw = await rootBundle.loadString('assets/data/hrtDrugs.json');
+        final journalRaw =
+            await rootBundle.loadString('assets/data/journalDrugs.json');
+        final hrtList = jsonDecode(hrtRaw) as List<dynamic>;
+        final journalList = jsonDecode(journalRaw) as List<dynamic>;
+        _engine.registerDrugs([...hrtList, ...journalList]);
+      }
+
+      final userRaw = _prefs?.getString(userStorageKey);
+      if (userRaw != null && userRaw.isNotEmpty) {
+        try {
+          _engine.loadUserData(userRaw);
+        } catch (_) {}
+      }
+      final cachedWeight = _prefs?.getDouble(weightCacheKey);
+      if (cachedWeight != null &&
+          cachedWeight >= 10 &&
+          cachedWeight <= 400 &&
+          (userRaw == null || _engine.getWeight() == 60)) {
+        _engine.setWeight(cachedWeight);
+      }
+
+      final customRaw = _prefs?.getString(customDrugsStorageKey);
+      if (customRaw != null && customRaw.isNotEmpty) {
+        try {
+          final parsed = jsonDecode(customRaw);
+          if (parsed is List) {
+            _engine.registerDrugs(parsed);
+          }
+        } catch (_) {}
+      }
+
+      final dosesRaw = _prefs?.getString(dosesStorageKey);
+      if (dosesRaw != null && dosesRaw.isNotEmpty) {
+        _ingestDosesJson(dosesRaw);
+      }
+
+      final plansRaw = _prefs?.getString(plansStorageKey);
+      if (plansRaw != null && plansRaw.isNotEmpty) {
+        try {
+          final parsed = jsonDecode(plansRaw);
+          if (parsed is List) {
+            _plans = parsed
+                .whereType<Map>()
+                .map((m) => Plan.fromJson(Map<String, dynamic>.from(m)))
+                .toList();
+          }
+        } catch (_) {}
+      }
+
+      _ready = true;
+      _recompute();
+      notifyListeners();
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+    } finally {
+      _loading = false;
+    }
+  }
+
+  static DoseExtras? _extractDoseExtras(dynamic raw) {
+    if (raw is! Map) return null;
+    final m = Map<String, dynamic>.from(raw);
+    SublingualTier? slTier =
+        SublingualTier.fromId(m['sublingual_tier']?.toString());
+    if (slTier == null && m['sublingualTier'] != null) {
+      final v = m['sublingualTier'];
+      if (v is num) {
+        final idx = v.round().clamp(0, SublingualTier.values.length - 1);
+        slTier = SublingualTier.values[idx];
+      } else {
+        slTier = SublingualTier.fromId(v.toString());
+      }
+    }
+
+    GelSite? gelSite = GelSite.fromId(m['gel_site']?.toString());
+    if (gelSite == null && m['gelSite'] != null) {
+      final v = m['gelSite'];
+      if (v is num) {
+        final idx = v.round().clamp(0, GelSite.values.length - 1);
+        gelSite = GelSite.values[idx];
+      } else {
+        gelSite = GelSite.fromId(v.toString());
+      }
+    }
+
+    final holdMin = (m['sublingual_hold_min'] as num?)?.toDouble();
+    final theta =
+        ((m['sublingual_theta'] ?? m['sublingualTheta']) as num?)?.toDouble();
+    final rate =
+        ((m['release_rate_ug_day'] ?? m['releaseRateUGPerDay']) as num?)
+            ?.toDouble();
+    final wear =
+        ((m['patch_wear_h'] ?? m['patchWearH']) as num?)?.toDouble();
+
+    if (slTier == null &&
+        holdMin == null &&
+        theta == null &&
+        gelSite == null &&
+        (rate == null || rate <= 0) &&
+        (wear == null || wear <= 0)) {
+      return null;
+    }
+
+    return DoseExtras(
+      sublingualTier: slTier,
+      sublingualHoldMin: (holdMin != null && holdMin > 0) ? holdMin : null,
+      sublingualTheta: theta,
+      gelSite: gelSite,
+      releaseRateUgDay: (rate != null && rate > 0) ? rate : null,
+      patchWearH: (wear != null && wear > 0) ? wear : null,
+    );
+  }
+
+  String? _resolveEventDrugId(Map<String, dynamic> ev) {
+    final extras = ev['extras'];
+    if (extras is Map && extras['drug_id'] != null) {
+      final id = extras['drug_id'].toString();
+      if (id.isNotEmpty) return id;
+    }
+    final ester = ev['ester']?.toString();
+    if (ester != null && ester.isNotEmpty) {
+      return _engine.resolveDrugId(ester);
+    }
+    return null;
+  }
+
+  void _ingestDosesJson(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final data = Map<String, dynamic>.from(decoded);
+      final w = (data['weight'] as num?)?.toDouble();
+      if (w != null && w > 0) {
+        _engine.setWeight(w);
+      }
+      final events = data['events'];
+      if (events is! List) return;
+      for (final rawEv in events) {
+        if (rawEv is! Map) continue;
+        final ev = Map<String, dynamic>.from(rawEv);
+        final drugId = _resolveEventDrugId(ev);
+        if (drugId == null) continue;
+        final extras = _extractDoseExtras(ev['extras']);
+        final inputUnit = ev['extras'] is Map
+            ? (ev['extras'] as Map)['input_unit']?.toString()
+            : null;
+        _engine.addDose(
+          DoseRecord(
+            doseId: (ev['id']?.toString().isNotEmpty == true)
+                ? ev['id'].toString()
+                : generateUuid(),
+            drugId: drugId,
+            doseAmount: (ev['doseMG'] as num?)?.toDouble() ?? 0.0,
+            timestamp: (ev['timeH'] as num?)?.toDouble() ?? 0.0,
+            route: ev['route']?.toString() ?? 'oral',
+            inputUnit: inputUnit,
+            extras: extras,
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+
+  List<DisplayDose> _buildDisplayDoses() {
+    final doses = _engine.getAllDoses();
+    final weightKg = _engine.getWeight();
+    return doses.map((d) {
+      final drug = _engine.getDrug(d.drugId);
+      RouteInfo? matchedRoute;
+      if (drug != null) {
+        for (final r in drug.routes) {
+          if (r.route.toLowerCase() == d.route.toLowerCase()) {
+            matchedRoute = r;
+            break;
+          }
+        }
+      }
+      final displayUnit =
+          d.inputUnit ?? matchedRoute?.unit ?? drug?.doseUnit ?? 'mg';
+      final density = drug?.parameters['density_g_per_ml'] ?? 1.0;
+      var displayAmount =
+          mgToDoseUnit(d.doseAmount, displayUnit, densityGPerMl: density, weightKg: weightKg);
+      if (d.route.toLowerCase() == 'patchapply' &&
+          (d.extras?.releaseRateUgDay ?? 0) > 0 &&
+          d.doseAmount <= 0) {
+        displayAmount = d.extras!.releaseRateUgDay!;
+      }
+
+      return DisplayDose(
+        doseId: d.doseId,
+        drugId: d.drugId,
+        doseAmount: d.doseAmount,
+        displayAmount: displayAmount,
+        displayUnit: displayUnit,
+        timestamp: d.timestamp * 3600.0,
+        timeH: d.timestamp,
+        routeOfAdministration: d.route,
+        drugName: (drug?.zhName != null && drug!.zhName!.isNotEmpty)
+            ? drug.zhName!
+            : (drug?.name ?? d.drugId),
+        extras: d.extras,
+      );
+    }).toList();
+  }
+
+  void _recompute() {
+    _revision += 1;
+    _allDrugs = _engine.getAllDrugs();
+    _doses = _buildDisplayDoses();
+    _labResults = _engine.getLabResults();
+    _calibModel = _engine.getCalibrationModel();
+
+    final simList = _engine.runSimulation();
+    final bands = <String, CalibrationBand>{};
+    for (final s in simList) {
+      if (s.drugName.isEmpty || s.timeH.isEmpty) continue;
+      final b = _engine.getCalibrationBand(s);
+      if (b != null) bands[s.drugName] = b;
+    }
+    _rawResults = simList;
+    _calibrationBands = bands;
+
+    final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+    _summaries = simList.map((r) {
+      var peak = 0.0;
+      var peakIdx = 0;
+      for (var i = 0; i < r.concentrations.length; i++) {
+        final v = r.concentrations[i];
+        if (v > peak) {
+          peak = v;
+          peakIdx = i;
+        }
+      }
+      final peakTimeH = peakIdx < r.timeH.length ? r.timeH[peakIdx] : nowH;
+      final current =
+          interpolateConcentration(r.timeH, r.concentrations, nowH) ?? 0.0;
+      final band = bands[r.drugName];
+      double? calibratedPeak;
+      double? calibratedCurrent;
+      if (band != null && band.calibrated.length == r.timeH.length) {
+        var cPeak = 0.0;
+        for (final v in band.calibrated) {
+          if (v > cPeak) cPeak = v;
+        }
+        calibratedPeak = cPeak;
+        calibratedCurrent =
+            interpolateConcentration(r.timeH, band.calibrated, nowH);
+      }
+
+      return SubstanceSummary(
+        name: r.drugName,
+        zhName: r.zhName,
+        groupId: r.groupId,
+        unit: r.displayUnit.isNotEmpty ? r.displayUnit : 'mg/L',
+        peak: peak,
+        peakTimeH: peakTimeH,
+        current: current,
+        hasCalibration: band != null,
+        calibratedCurrent: calibratedCurrent,
+        calibratedPeak: calibratedPeak,
+      );
+    }).toList();
+
+    final effList =
+        simulateEffectSeries(_engine.getAllDoses(), (id) => _engine.getDrug(id));
+    _effectSeries = effList;
+    _effectSummaries = effList.map((s) {
+      final first = s.doses.isNotEmpty ? s.doses.first : null;
+      final latest = s.doses.isNotEmpty ? s.doses.last : null;
+      var survivalNow = 1.0;
+      EffectDoseEvent? activeDose;
+      for (final d in s.doses) {
+        final tau = nowH - d.timeH;
+        if (tau >= 0 && tau <= d.course.overH) {
+          final y = evalEffectCourseAt(tau, d.course);
+          survivalNow *= 1.0 - (y > 1.0 ? 1.0 : y);
+          activeDose = d;
+        }
+      }
+      final currentIntensity = (1.0 - survivalNow).clamp(0.0, 1.0);
+      var peakIntensity = 0.0;
+      var peakTimeH = first?.timeH ?? nowH;
+      for (var i = 0; i < s.intensity.length; i++) {
+        if (s.intensity[i] > peakIntensity) {
+          peakIntensity = s.intensity[i];
+          peakTimeH = s.timeH[i];
+        }
+      }
+      var overTimeH =
+          first != null ? first.timeH + first.course.overH : nowH;
+      for (final d in s.doses) {
+        final end = d.timeH + d.course.overH;
+        if (end > overTimeH) overTimeH = end;
+      }
+
+      var phase = EffectPhase.over;
+      if (activeDose != null) {
+        phase = getEffectPhase(nowH - activeDose.timeH, activeDose.course);
+      } else if (latest != null && nowH < latest.timeH) {
+        phase = EffectPhase.upcoming;
+      }
+
+      return EffectSummary(
+        drugId: s.drugId,
+        name: s.name,
+        zhName: s.zhName,
+        hasExactDuration: s.hasExactDuration,
+        doseCount: s.doses.length,
+        currentIntensity: currentIntensity,
+        peakIntensity: peakIntensity,
+        peakTimeH: peakTimeH,
+        overTimeH: overTimeH,
+        phase: phase,
+        latestRoute: activeDose?.route ?? latest?.route ?? 'oral',
+      );
+    }).toList();
+  }
+
+  void refreshSimulation() {
+    _recompute();
+    notifyListeners();
+  }
+
+  Map<String, dynamic> _buildExportPayload({required bool includeExtras}) {
+    final allDrugs = _engine.getAllDrugs();
+    final nameMap = {for (final d in allDrugs) d.drugId: d.name};
+
+    final events = _engine.getAllDoses().map((d) {
+      final extrasMap = <String, dynamic>{
+        'drug_id': d.drugId,
+        if (d.inputUnit != null) 'input_unit': d.inputUnit,
+        if (d.extras != null) ...d.extras!.toJson(),
+      };
+      return {
+        'id': d.doseId,
+        'route': d.route.isNotEmpty ? d.route : 'oral',
+        'ester': nameMap[d.drugId] ?? d.drugId,
+        'timeH': d.timestamp,
+        'doseMG': d.doseAmount,
+        'extras': extrasMap,
+      };
+    }).toList();
+
+    final payload = <String, dynamic>{
+      'meta': {
+        'version': 2,
+        'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      },
+      'weight': _engine.getWeight(),
+      'events': events,
+    };
+
+    if (includeExtras) {
+      final customDrugs = allDrugs
+          .where((d) => d.source == DrugSource.custom)
+          .map((d) => d.toRawJson())
+          .toList();
+      if (customDrugs.isNotEmpty) payload['customDrugs'] = customDrugs;
+      payload['calibration'] = {
+        'model': _engine.getCalibrationModel().id,
+        'labResults': _engine.getLabResults().map((l) => l.toJson()).toList(),
+      };
+      if (_plans.isNotEmpty) {
+        payload['plans'] = _plans.map((p) => p.toJson()).toList();
+      }
+    }
+    return payload;
+  }
+
+  /// Snapshot written to a user-selected sync folder, matching the original
+  /// browser build's `data/` layout.
+  /// Flushes pending state, including an attached external sync folder.
+  Future<void> flush() => _persistAll();
+
+  Map<String, String> exportFolderFiles() {
+    final customDrugs = _engine
+        .getAllDrugs()
+        .where((d) => d.source == DrugSource.custom)
+        .map((d) => d.toRawJson())
+        .toList();
+    return {
+      'custom_drugs.json': jsonEncode(customDrugs),
+      'doses.json': jsonEncode(_buildExportPayload(includeExtras: false)),
+      'user.json': _engine.serializeUserData(),
+    };
+  }
+
+  Future<void> _persistUser() async {
+    try {
+      final prefs = _prefs ?? await SharedPreferences.getInstance();
+      _prefs = prefs;
+      await prefs.setDouble(weightCacheKey, _engine.getWeight());
+      await prefs.setString(userStorageKey, _engine.serializeUserData());
+    } catch (_) {}
+  }
+
+  Future<void> _persistAll() async {
+    try {
+      final prefs = _prefs ?? await SharedPreferences.getInstance();
+      _prefs = prefs;
+      final customDrugs = _engine
+          .getAllDrugs()
+          .where((d) => d.source == DrugSource.custom)
+          .map((d) => d.toRawJson())
+          .toList();
+      await Future.wait([
+        prefs.setDouble(weightCacheKey, _engine.getWeight()),
+        prefs.setString(userStorageKey, _engine.serializeUserData()),
+        prefs.setString(customDrugsStorageKey, jsonEncode(customDrugs)),
+        prefs.setString(
+          dosesStorageKey,
+          jsonEncode(_buildExportPayload(includeExtras: false)),
+        ),
+        prefs.setString(
+          plansStorageKey,
+          jsonEncode(_plans.map((p) => p.toJson()).toList()),
+        ),
+      ]);
+      final bridge = PlatformBridge.instance;
+      if (bridge.supportsFolderSync && bridge.folderPermissionGranted) {
+        await bridge.writeFolderFiles(exportFolderFiles());
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setWeight(double kg) async {
+    _engine.setWeight(kg);
+    _recompute();
+    notifyListeners();
+    await _persistUser();
+  }
+
+  Future<DrugRecord> addDrug(Map<String, dynamic> rawDrug) async {
+    final rec = _engine.registerDrug(rawDrug);
+    _recompute();
+    notifyListeners();
+    unawaited(_persistAll());
+    return rec;
+  }
+
+  Future<void> deleteDrug(String drugId) async {
+    _engine.removeDrug(drugId);
+    _recompute();
+    notifyListeners();
+    unawaited(_persistAll());
+  }
+
+  Future<void> addDose(DoseRecord dose) async {
+    _engine.addDose(dose);
+    _recompute();
+    notifyListeners();
+    unawaited(_persistAll());
+  }
+
+  Future<void> addDosesBatch(List<DoseRecord> list) async {
+    if (list.isEmpty) return;
+    for (final d in list) {
+      _engine.addDose(d);
+    }
+    _recompute();
+    notifyListeners();
+    unawaited(_persistAll());
+  }
+
+  Future<void> updateDose(DoseRecord dose) async {
+    _engine.updateDose(dose);
+    _recompute();
+    notifyListeners();
+    unawaited(_persistAll());
+  }
+
+  Future<void> removeDose(String doseId) async {
+    _engine.removeDose(doseId);
+    _recompute();
+    notifyListeners();
+    unawaited(_persistAll());
+  }
+
+  Future<int> clearAllDoses() async {
+    final count = _doses.length;
+    _engine.clearDoses();
+    _recompute();
+    notifyListeners();
+    await _persistAll();
+    return count;
+  }
+
+  Future<void> setCalibrationModel(CalibrationModelType model) async {
+    if (_calibModel == model) return;
+    _engine.setCalibrationModel(model);
+    _recompute();
+    notifyListeners();
+    unawaited(_persistUser());
+  }
+
+  Future<void> addLabResult(LabResult lab) async {
+    _engine.addLabResult(lab);
+    _recompute();
+    notifyListeners();
+    unawaited(_persistUser());
+  }
+
+  Future<void> removeLabResult(String id) async {
+    _engine.removeLabResult(id);
+    _recompute();
+    notifyListeners();
+    unawaited(_persistUser());
+  }
+
+  Future<void> clearLabResults() async {
+    _engine.clearLabResults();
+    _recompute();
+    notifyListeners();
+    unawaited(_persistUser());
+  }
+
+  Future<void> savePlan(Plan plan) async {
+    final idx = _plans.indexWhere((p) => p.id == plan.id);
+    if (idx >= 0) {
+      final next = [..._plans];
+      next[idx] = plan;
+      _plans = next;
+    } else {
+      _plans = [plan, ..._plans];
+    }
+    notifyListeners();
+    await _persistAll();
+  }
+
+  Future<void> deletePlan(String planId) async {
+    _plans = _plans.where((p) => p.id != planId).toList();
+    notifyListeners();
+    await _persistAll();
+  }
+
+  Future<int> applyPlan(String planId, {double? startTimeMs}) async {
+    Plan? plan;
+    for (final p in _plans) {
+      if (p.id == planId) {
+        plan = p;
+        break;
+      }
+    }
+    if (plan == null || plan.doses.isEmpty) return 0;
+
+    final startH =
+        (startTimeMs ?? DateTime.now().millisecondsSinceEpoch.toDouble()) /
+            3600000.0;
+    final batch = <DoseRecord>[];
+    final weightKg = _engine.getWeight();
+
+    for (final d in plan.doses) {
+      if (d.intervalH <= 0 || d.durationD <= 0 || d.doseAmount <= 0) continue;
+      final drug = _engine.getDrug(d.drugId);
+      final density = drug?.parameters['density_g_per_ml'] ?? 1.0;
+      final amountMg = doseToMg(
+        d.doseAmount,
+        d.doseUnit.isNotEmpty ? d.doseUnit : 'mg',
+        densityGPerMl: density,
+        weightKg: weightKg,
+      );
+      final numDoses = ((d.durationD * 24.0) / d.intervalH).floor();
+      final count = numDoses < 1 ? 1 : numDoses;
+      for (var i = 0; i < count; i++) {
+        batch.add(
+          DoseRecord(
+            doseId: generateUuid(),
+            drugId: d.drugId,
+            doseAmount: amountMg,
+            timestamp: startH + i * d.intervalH,
+            route: d.route,
+            inputUnit: d.doseUnit,
+          ),
+        );
+      }
+    }
+
+    if (batch.isNotEmpty) {
+      await addDosesBatch(batch);
+    }
+    return batch.length;
+  }
+
+  String exportAllDataJson() => const JsonEncoder.withIndent('  ')
+      .convert(_buildExportPayload(includeExtras: true));
+
+  Future<({int doses, int drugs, int labs})> importAllDataJson(
+    String jsonStr,
+  ) async {
+    final decoded = jsonDecode(jsonStr);
+    if (decoded is! Map) {
+      throw const FormatException('Invalid JSON backup format');
+    }
+    final data = Map<String, dynamic>.from(decoded);
+
+    var drugsImported = 0;
+    if (data['customDrugs'] is List) {
+      for (final raw in data['customDrugs'] as List) {
+        if (raw is Map &&
+            raw['drug_id'] != null &&
+            raw['name'] != null) {
+          _engine.registerDrug(Map<String, dynamic>.from(raw));
+          drugsImported++;
+        }
+      }
+    }
+
+    var dosesImported = 0;
+    if (data['events'] is List) {
+      for (final rawEv in data['events'] as List) {
+        if (rawEv is! Map) continue;
+        final ev = Map<String, dynamic>.from(rawEv);
+        final drugId = _resolveEventDrugId(ev);
+        if (drugId == null) continue;
+        final extras = _extractDoseExtras(ev['extras']);
+        final inputUnit = ev['extras'] is Map
+            ? (ev['extras'] as Map)['input_unit']?.toString()
+            : null;
+        _engine.addDose(
+          DoseRecord(
+            doseId: (ev['id']?.toString().isNotEmpty == true)
+                ? ev['id'].toString()
+                : generateUuid(),
+            drugId: drugId,
+            doseAmount: (ev['doseMG'] as num?)?.toDouble() ?? 0.0,
+            timestamp: (ev['timeH'] as num?)?.toDouble() ?? 0.0,
+            route: ev['route']?.toString() ?? 'oral',
+            inputUnit: inputUnit,
+            extras: extras,
+          ),
+        );
+        dosesImported++;
+      }
+    }
+
+    final w = (data['weight'] as num?)?.toDouble();
+    if (w != null && w > 0) _engine.setWeight(w);
+
+    var labsImported = 0;
+    if (data['calibration'] is Map) {
+      final calib = Map<String, dynamic>.from(data['calibration'] as Map);
+      if (calib['model'] == 'ou-kalman' || calib['model'] == 'ratio') {
+        _engine.setCalibrationModel(
+          CalibrationModelType.fromId(calib['model']?.toString()),
+        );
+      }
+      if (calib['labResults'] is List) {
+        for (final rawLab in calib['labResults'] as List) {
+          if (rawLab is! Map) continue;
+          final m = Map<String, dynamic>.from(rawLab);
+          _engine.addLabResult(
+            LabResult(
+              id: (m['id']?.toString().isNotEmpty == true)
+                  ? m['id'].toString()
+                  : generateUuid(),
+              timeH: (m['time_h'] as num?)?.toDouble() ?? 0.0,
+              concValue: (m['conc_value'] as num?)?.toDouble() ?? 0.0,
+              unit: m['unit']?.toString().isNotEmpty == true
+                  ? m['unit'].toString()
+                  : 'pg/mL',
+              groupId: m['group_id']?.toString() ?? '',
+            ),
+          );
+          labsImported++;
+        }
+      }
+    }
+
+    if (data['plans'] is List && (data['plans'] as List).isNotEmpty) {
+      final merged = <String, Plan>{for (final p in _plans) p.id: p};
+      for (final rawPlan in data['plans'] as List) {
+        if (rawPlan is Map) {
+          final p = Plan.fromJson(Map<String, dynamic>.from(rawPlan));
+          if (p.id.isNotEmpty) merged[p.id] = p;
+        }
+      }
+      _plans = merged.values.toList();
+    }
+
+    _recompute();
+    notifyListeners();
+    await _persistAll();
+    return (doses: dosesImported, drugs: drugsImported, labs: labsImported);
+  }
+}
