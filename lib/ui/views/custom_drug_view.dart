@@ -208,6 +208,8 @@ class _CustomDrugViewState extends State<CustomDrugView> {
       'drug_id': drugId,
       'name': _nameCtrl.text.trim(),
       if (tags.isNotEmpty) 'tags': tags,
+      if (_syncedDrug?.ddiClass != null && _syncedDrug!.ddiClass!.isNotEmpty)
+        'ddi_class': _syncedDrug!.ddiClass,
       'model_type': _modelType.id,
       'depot_model': false,
       'group_id': _groupCtrl.text.trim(),

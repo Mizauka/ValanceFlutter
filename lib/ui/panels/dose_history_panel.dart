@@ -173,7 +173,9 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                           scale.panePad,
                           scale.panePad,
                           scale.panePad,
-                          scale.isPhone ? 120 : scale.panePad,
+                          scale.isPhone
+                              ? VlDockSheet.dockedClearance(context)
+                              : scale.panePad,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

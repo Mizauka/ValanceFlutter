@@ -22,7 +22,9 @@ Future<void> _font(String family, String path) async {
 
 Future<ValenceAppController> _seed(
     VlThemePreference theme, double width, {bool empty = false}) async {
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues({
+    'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+  });
   final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
   final jr = jsonDecode(File('assets/data/journalDrugs.json').readAsStringSync());
   List<dynamic> list(dynamic j) => j is List ? j : (j['drugs'] as List);

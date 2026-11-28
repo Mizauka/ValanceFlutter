@@ -8,6 +8,7 @@ import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/date_time_utils.dart';
 import 'dose_route_extras_fields.dart';
+import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
 
 class _DraftPlanItem {
@@ -576,6 +577,24 @@ class _DoseFormViewState extends State<DoseFormView> {
                         ),
                       ),
                       const SizedBox(height: 12),
+                      Builder(
+                        builder: (context) {
+                          final batchAlerts = _evaluatePlanBatchDdi(ctrl);
+                          if (batchAlerts.isEmpty) {
+                            return const SizedBox.shrink();
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _DdiAlertsBlock(
+                              alerts: batchAlerts,
+                              localeName: loc.name,
+                              headerForAlert: (w) =>
+                                  '${resolveDisplayDrugName(w.drugAId, w.drugAName, ctrl.engine.allDrugs, loc)} + ${resolveDisplayDrugName(w.drugBId, w.drugBName, ctrl.engine.allDrugs, loc)}',
+                              msg: msg,
+                            ),
+                          );
+                        },
+                      ),
                       VlButton(
                         variant: VlButtonVariant.primary,
                         shape: VlButtonShape.morph,
@@ -649,7 +668,6 @@ class _DoseFormViewState extends State<DoseFormView> {
     final msg = ctrl.messages;
     final df = msg.doseForm;
     final loc = ctrl.locale.locale;
-    final isEn = loc == VlLocale.en;
     final drug = _selectedDrug!;
 
     final routes = drug.routes.isNotEmpty
@@ -693,34 +711,37 @@ class _DoseFormViewState extends State<DoseFormView> {
       liveEval = evaluateDoseSeverity(inTierUnit, tiers);
     }
 
-    // Pending DDI alerts against recent 24h doses
-    final alerts =
-        <({String id, String otherName, DdiSeverity sev, String summary})>[];
-    if (isEffectJournalDrug(drug)) {
-      final myClass = classifyDrugDdiGroup(drug);
-      if (myClass != null) {
-        final refH = dateTimeToEpochHours(_dateTime);
-        final seen = <String>{};
-        for (final d in ctrl.engine.doses) {
-          if (d.drugId == drug.drugId) continue;
-          if ((refH - d.timeH).abs() > 24) continue;
-          if (!seen.add(d.drugId)) continue;
-          final otherDrug = ctrl.engine.getDrug(d.drugId);
-          final otherClass = classifyDrugDdiGroup(otherDrug);
-          if (otherClass == null) continue;
-          final hit = lookupClassInteraction(myClass, otherClass);
-          if (hit == null || hit.severity == DdiSeverity.lowRisk) continue;
-          alerts.add((
-            id: '${drug.drugId}-${d.drugId}',
-            otherName: otherDrug != null
-                ? getDrugPrimaryName(otherDrug, loc)
-                : d.drugName,
-            sev: hit.severity,
-            summary: isEn ? hit.enSummary : hit.zhSummary,
-          ));
-        }
-      }
-    }
+    // Evaluate DDI alerts against active in-effect doses using configured rules & duration.
+    final density = drug.parameters['density_g_per_ml'] ?? 1.0;
+    final candMg = (rawAmt != null && rawAmt > 0)
+        ? doseToMg(
+            rawAmt,
+            currentUnit,
+            densityGPerMl: density,
+            weightKg: ctrl.engine.weight,
+          )
+        : 1.0;
+    final alerts = evaluateCandidateInteractions(
+      candidateDrug: drug,
+      candidateTimeH: dateTimeToEpochHours(_dateTime),
+      candidateRoute: _selectedRoute,
+      candidateDoseMg: candMg,
+      candidateExtras: _doseExtras,
+      existingDoses: [
+        for (final d in ctrl.engine.doses)
+          DoseRecord(
+            doseId: d.doseId,
+            drugId: d.drugId,
+            doseAmount: d.doseAmount,
+            timestamp: d.timeH,
+            route: d.routeOfAdministration,
+            inputUnit: d.displayUnit,
+            extras: d.extras,
+          ),
+      ],
+      getDrug: ctrl.engine.getDrug,
+      config: ctrl.engine.ddiConfig,
+    );
 
     final primary = getDrugPrimaryName(drug, loc);
     final secondary = getDrugSecondaryName(drug, loc);
@@ -821,58 +842,20 @@ class _DoseFormViewState extends State<DoseFormView> {
                 const SizedBox(height: 10),
               ],
               if (alerts.isNotEmpty) ...[
-                for (final al in alerts) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: ddiSeverityColor(al.sev).withValues(alpha: 0.08),
-                      border: Border(
-                        left: BorderSide(
-                          color: ddiSeverityColor(al.sev),
-                          width: 3,
-                        ),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            VlIcon(
-                              'warning',
-                              size: 13,
-                              color: ddiSeverityColor(al.sev),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                df.ddiAlertWith(al.otherName),
-                                style: TextStyle(
-                                  color: t.textPrimary,
-                                  fontSize: scale.fontSm,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          al.summary,
-                          style: TextStyle(
-                            color: t.textSecondary,
-                            fontSize: scale.fontXs,
-                            height: 1.45,
-                          ),
-                        ),
-                      ],
+                _DdiAlertsBlock(
+                  alerts: alerts,
+                  localeName: loc.name,
+                  headerForAlert: (w) => df.ddiAlertWith(
+                    resolveDisplayDrugName(
+                      w.drugBId,
+                      w.drugBName,
+                      ctrl.engine.allDrugs,
+                      loc,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                ],
+                  msg: msg,
+                ),
+                const SizedBox(height: 8),
               ],
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -968,35 +951,151 @@ class _DoseFormViewState extends State<DoseFormView> {
     ];
   }
 
+  List<ActiveDdiWarning> _evaluatePlanBatchDdi(ValenceAppController ctrl) {
+    final timeH = dateTimeToEpochHours(_dateTime);
+    final weightKg = ctrl.engine.weight;
+    final candidates = <({DrugRecord drug, String route, double timeH, double doseMg})>[];
+    for (final it in _draftPlanItems) {
+      final amt = double.tryParse(it.amountText.trim());
+      if (amt == null || amt <= 0) continue;
+      final d = ctrl.engine.getDrug(it.drugId);
+      if (d == null) continue;
+      final density = d.parameters['density_g_per_ml'] ?? 1.0;
+      final unit = it.unit.isNotEmpty ? it.unit : d.doseUnit;
+      candidates.add((
+        drug: d,
+        route: it.route.isNotEmpty ? it.route : 'oral',
+        timeH: timeH,
+        doseMg: doseToMg(amt, unit, densityGPerMl: density, weightKg: weightKg),
+      ));
+    }
+    if (candidates.isEmpty) return const [];
+    return evaluateBatchCandidateInteractions(
+      candidates: candidates,
+      existingDoses: [
+        for (final d in ctrl.engine.doses)
+          DoseRecord(
+            doseId: d.doseId,
+            drugId: d.drugId,
+            doseAmount: d.doseAmount,
+            timestamp: d.timeH,
+            route: d.routeOfAdministration,
+            inputUnit: d.displayUnit,
+            extras: d.extras,
+          ),
+      ],
+      getDrug: ctrl.engine.getDrug,
+      config: ctrl.engine.ddiConfig,
+    );
+  }
+
+  Future<bool> _confirmHighRiskDdiIfNeeded(
+    BuildContext context,
+    ValenceAppController ctrl,
+    List<ActiveDdiWarning> alerts,
+  ) async {
+    final highRisk = alerts.where((a) => isHighRiskDdi(a.severity)).toList();
+    if (highRisk.isEmpty) return true;
+    final msg = ctrl.messages;
+    final df = msg.doseForm;
+    final loc = ctrl.locale.locale;
+    final confirmed = await showVlDialog<bool>(
+      context: context,
+      title: df.highRiskDialogTitle,
+      description: df.highRiskDialogDesc,
+      tone: VlDialogTone.danger,
+      maxWidth: 480,
+      builder: (dlgCtx) => SingleChildScrollView(
+        child: _DdiAlertsBlock(
+          alerts: highRisk,
+          localeName: loc.name,
+          headerForAlert: (w) =>
+              '${resolveDisplayDrugName(w.drugAId, w.drugAName, ctrl.engine.allDrugs, loc)} + ${resolveDisplayDrugName(w.drugBId, w.drugBName, ctrl.engine.allDrugs, loc)}',
+          msg: msg,
+        ),
+      ),
+      footerBuilder: (dlgCtx) => Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          VlButton(
+            variant: VlButtonVariant.neutral,
+            shape: VlButtonShape.morph,
+            onPressed: () => Navigator.of(dlgCtx).pop(false),
+            child: Text(df.highRiskCancelBtn),
+          ),
+          VlButton(
+            variant: VlButtonVariant.danger,
+            shape: VlButtonShape.morph,
+            icon: 'warning',
+            onPressed: () => Navigator.of(dlgCtx).pop(true),
+            child: Text(df.highRiskConfirmBtn),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
   Future<void> _handleSaveSingle({
     required ValenceAppController ctrl,
     required DrugRecord drug,
     required String currentUnit,
     required bool isPatchRemove,
   }) async {
+    final rawAmt = double.tryParse(_amountCtrl.text.trim());
+    final amount = isPatchRemove || rawAmt == null ? 0.0 : rawAmt;
+    final density = drug.parameters['density_g_per_ml'] ?? 1.0;
+    final weightKg = ctrl.engine.weight;
+    final amountMg = isPatchRemove
+        ? 0.0
+        : doseToMg(
+            amount,
+            currentUnit,
+            densityGPerMl: density,
+            weightKg: weightKg,
+          );
+    var extrasPayload = _doseExtras;
+    if (_selectedRoute.toLowerCase() == 'patchapply' &&
+        currentUnit.toLowerCase().contains('/d') &&
+        amount > 0 &&
+        (extrasPayload.releaseRateUgDay ?? 0) <= 0) {
+      extrasPayload = extrasPayload.copyWith(releaseRateUgDay: amount);
+    }
+
+    final candidateAlerts = evaluateCandidateInteractions(
+      candidateDrug: drug,
+      candidateTimeH: dateTimeToEpochHours(_dateTime),
+      candidateRoute: _selectedRoute,
+      candidateDoseMg: amountMg > 0 ? amountMg : 1.0,
+      candidateExtras: extrasPayload,
+      existingDoses: [
+        for (final d in ctrl.engine.doses)
+          DoseRecord(
+            doseId: d.doseId,
+            drugId: d.drugId,
+            doseAmount: d.doseAmount,
+            timestamp: d.timeH,
+            route: d.routeOfAdministration,
+            inputUnit: d.displayUnit,
+            extras: d.extras,
+          ),
+      ],
+      getDrug: ctrl.engine.getDrug,
+      config: ctrl.engine.ddiConfig,
+    );
+    final proceed = await _confirmHighRiskDdiIfNeeded(
+      context,
+      ctrl,
+      candidateAlerts,
+    );
+    if (!proceed || !mounted) return;
+
     setState(() => _saving = true);
     try {
       final df = ctrl.messages.doseForm;
       final loc = ctrl.locale.locale;
-      final rawAmt = double.tryParse(_amountCtrl.text.trim());
-      final amount = isPatchRemove || rawAmt == null ? 0.0 : rawAmt;
-      final density = drug.parameters['density_g_per_ml'] ?? 1.0;
-      final weightKg = ctrl.engine.weight;
-      final amountMg = isPatchRemove
-          ? 0.0
-          : doseToMg(
-              amount,
-              currentUnit,
-              densityGPerMl: density,
-              weightKg: weightKg,
-            );
-      var extrasPayload = _doseExtras;
-      if (_selectedRoute.toLowerCase() == 'patchapply' &&
-          currentUnit.toLowerCase().contains('/d') &&
-          amount > 0 &&
-          (extrasPayload.releaseRateUgDay ?? 0) <= 0) {
-        extrasPayload = extrasPayload.copyWith(releaseRateUgDay: amount);
-      }
 
       await ctrl.engine.addDose(
         DoseRecord(
@@ -1030,6 +1129,14 @@ class _DoseFormViewState extends State<DoseFormView> {
   }
 
   Future<void> _handleSavePlanPreset(ValenceAppController ctrl) async {
+    final batchAlerts = _evaluatePlanBatchDdi(ctrl);
+    final proceed = await _confirmHighRiskDdiIfNeeded(
+      context,
+      ctrl,
+      batchAlerts,
+    );
+    if (!proceed || !mounted) return;
+
     setState(() => _saving = true);
     try {
       final df = ctrl.messages.doseForm;
@@ -1493,6 +1600,107 @@ class _QuickTimeChips extends StatelessWidget {
         chip(df.quick30m, 30),
         chip(df.quick1h, 60),
         chip(df.quick12h, 720),
+      ],
+    );
+  }
+}
+
+class _DdiAlertsBlock extends StatelessWidget {
+  const _DdiAlertsBlock({
+    required this.alerts,
+    required this.localeName,
+    required this.headerForAlert,
+    required this.msg,
+  });
+
+  final List<ActiveDdiWarning> alerts;
+  final String localeName;
+  final String Function(ActiveDdiWarning w) headerForAlert;
+  final TvpMessages msg;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final scale = context.vlScale;
+    final hasHighRisk = alerts.any((a) => isHighRiskDdi(a.severity));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < alerts.length; i++) ...[
+          if (i > 0) const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: ddiSeverityColor(alerts[i].severity)
+                  .withValues(alpha: 0.08),
+              border: Border(
+                left: BorderSide(
+                  color: ddiSeverityColor(alerts[i].severity),
+                  width: 3,
+                ),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    VlIcon(
+                      'warning',
+                      size: 13,
+                      color: ddiSeverityColor(alerts[i].severity),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        headerForAlert(alerts[i]),
+                        style: TextStyle(
+                          color: t.textPrimary,
+                          fontSize: scale.fontSm,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 1.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ddiSeverityColor(alerts[i].severity)
+                            .withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        ddiSeverityLabel(alerts[i].severity, msg),
+                        style: TextStyle(
+                          color: ddiSeverityColor(alerts[i].severity),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  alerts[i].summaryForCode(localeName),
+                  style: TextStyle(
+                    color: t.textSecondary,
+                    fontSize: scale.fontXs,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (hasHighRisk) ...[
+          const SizedBox(height: 6),
+          const HighRiskMedicalPromptBar(compact: true),
+        ],
       ],
     );
   }

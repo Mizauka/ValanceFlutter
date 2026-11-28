@@ -113,6 +113,8 @@ class EngineStore extends ChangeNotifier {
   List<SubstanceSummary> _summaries = const [];
   List<EffectSeries> _effectSeries = const [];
   List<EffectSummary> _effectSummaries = const [];
+  DdiConfig _ddiConfig = DdiConfig.defaultConfig;
+  List<ActiveDdiWarning> _activeDdiWarnings = const [];
 
   bool get isReady => _ready;
   bool get isLoading => _loading;
@@ -132,6 +134,8 @@ class EngineStore extends ChangeNotifier {
   List<EffectSeries> get effectSeries => _effectSeries;
   List<EffectSummary> get effectSummaries => _effectSummaries;
   bool get hasEffectDoses => _effectSeries.isNotEmpty;
+  DdiConfig get ddiConfig => _ddiConfig;
+  List<ActiveDdiWarning> get activeDdiWarnings => _activeDdiWarnings;
 
   DrugRecord? getDrug(String id) => _engine.getDrug(id);
 
@@ -159,6 +163,7 @@ class EngineStore extends ChangeNotifier {
   Future<void> init({
     SharedPreferences? prefs,
     List<dynamic>? presetDrugs,
+    Map<String, dynamic>? ddiConfigJson,
     bool loadBundledAssets = true,
   }) async {
     if (_ready || _loading) return;
@@ -166,6 +171,20 @@ class EngineStore extends ChangeNotifier {
     _error = null;
     try {
       _prefs = prefs ?? await SharedPreferences.getInstance();
+      if (ddiConfigJson != null) {
+        _ddiConfig = DdiConfig.fromJson(ddiConfigJson);
+      } else if (loadBundledAssets) {
+        try {
+          final ddiRaw =
+              await rootBundle.loadString('assets/data/ddiConfig.json');
+          final decoded = jsonDecode(ddiRaw);
+          if (decoded is Map) {
+            _ddiConfig = DdiConfig.fromJson(Map<String, dynamic>.from(decoded));
+          }
+        } catch (_) {
+          _ddiConfig = DdiConfig.defaultConfig;
+        }
+      }
       if (presetDrugs != null) {
         _engine.registerDrugs(presetDrugs);
       } else if (loadBundledAssets) {
@@ -487,6 +506,36 @@ class EngineStore extends ChangeNotifier {
         latestRoute: activeDose?.route ?? latest?.route ?? 'oral',
       );
     }).toList();
+
+    _activeDdiWarnings = evaluateActiveInteractions(
+      _engine.getAllDoses(),
+      _engine.getDrug,
+      config: _ddiConfig,
+      nowH: nowH,
+    );
+  }
+
+  void refreshActiveDdiWarnings({double? nowH}) {
+    final next = evaluateActiveInteractions(
+      _engine.getAllDoses(),
+      _engine.getDrug,
+      config: _ddiConfig,
+      nowH: nowH,
+    );
+    var changed = next.length != _activeDdiWarnings.length;
+    if (!changed) {
+      for (var i = 0; i < next.length; i++) {
+        if (next[i].id != _activeDdiWarnings[i].id ||
+            next[i].severity != _activeDdiWarnings[i].severity) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (changed) {
+      _activeDdiWarnings = next;
+      notifyListeners();
+    }
   }
 
   void refreshSimulation() {

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
 import '../i18n/i18n.dart';
 import '../services/platform_bridge.dart';
+import '../services/system_accent_bridge.dart';
 import 'app_preferences_store.dart';
 import 'engine_store.dart';
 import 'substance_colors_store.dart';
@@ -46,9 +47,11 @@ class ValenceAppController {
   Future<void> init({
     SharedPreferences? sharedPrefs,
     List<dynamic>? presetDrugs,
+    Map<String, dynamic>? ddiConfigJson,
     bool loadBundledAssets = true,
   }) async {
     _sharedPrefs = sharedPrefs ?? await SharedPreferences.getInstance();
+    theme.onFetchSystemAccent = SystemAccentBridge.getSystemAccentColor;
     _restoreTheme();
     _restoreLocale();
     _attachPersistenceListeners();
@@ -58,12 +61,21 @@ class ValenceAppController {
       colors.init(_sharedPrefs),
       workbench.init(_sharedPrefs),
       PlatformBridge.instance.init(),
+      refreshSystemAccentColor(),
     ]);
     await engine.init(
       prefs: _sharedPrefs,
       presetDrugs: presetDrugs,
+      ddiConfigJson: ddiConfigJson,
       loadBundledAssets: loadBundledAssets,
     );
+  }
+
+  Future<void> refreshSystemAccentColor() async {
+    final hex = await SystemAccentBridge.getSystemAccentColor();
+    if (hex != null) {
+      theme.updateSystemAccentColor(hex);
+    }
   }
 
   void _restoreTheme() {
@@ -92,6 +104,7 @@ class ValenceAppController {
         paletteId: m['paletteId']?.toString(),
         monetSeed: m['monetSeed']?.toString(),
         monetHarmony: harmony,
+        monetFollowSystem: m['monetFollowSystem'] as bool?,
       );
     } catch (_) {}
   }
@@ -123,6 +136,7 @@ class ValenceAppController {
             'paletteId': theme.paletteId,
             'monetSeed': theme.monetSeed,
             'monetHarmony': theme.monetHarmony.name,
+            'monetFollowSystem': theme.monetFollowSystem,
           }),
         ),
       );

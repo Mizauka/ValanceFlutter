@@ -127,12 +127,16 @@ HrtTargetZone evaluateHrtTargetZone(double valueInTargetUnit, HrtTargetBands b) 
 class AppPreferencesStore extends ChangeNotifier {
   static const String storageKey = 'valence-app-preferences-v1';
 
+  bool _disclaimerAccepted = false;
+  bool _journalDisclaimerAccepted = false;
   bool _showJournalDrugs = false;
   HrtTargetMode _mode = HrtTargetMode.none;
   HrtTargetBands _feminizing = kDefaultFeminizingBands;
   HrtTargetBands _masculinizing = kDefaultMasculinizingBands;
   SharedPreferences? _prefs;
 
+  bool get disclaimerAccepted => _disclaimerAccepted;
+  bool get journalDisclaimerAccepted => _journalDisclaimerAccepted;
   bool get showJournalDrugs => _showJournalDrugs;
   HrtTargetMode get hrtTargetMode => _mode;
   HrtTargetBands get feminizingBands => _feminizing;
@@ -164,6 +168,8 @@ class AppPreferencesStore extends ChangeNotifier {
     if (raw == null || raw.isEmpty) return;
     try {
       final parsed = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      _disclaimerAccepted = parsed['disclaimerAccepted'] == true;
+      _journalDisclaimerAccepted = parsed['journalDisclaimerAccepted'] == true;
       _showJournalDrugs = parsed['showJournalDrugs'] == true;
       final hrtRaw = parsed['hrtTarget'];
       if (hrtRaw is Map) {
@@ -195,6 +201,8 @@ class AppPreferencesStore extends ChangeNotifier {
       await prefs.setString(
         storageKey,
         jsonEncode({
+          'disclaimerAccepted': _disclaimerAccepted,
+          'journalDisclaimerAccepted': _journalDisclaimerAccepted,
           'showJournalDrugs': _showJournalDrugs,
           'hrtTarget': {
             'mode': _mode.id,
@@ -204,6 +212,20 @@ class AppPreferencesStore extends ChangeNotifier {
         }),
       );
     } catch (_) {}
+  }
+
+  void acceptDisclaimer() {
+    if (_disclaimerAccepted) return;
+    _disclaimerAccepted = true;
+    notifyListeners();
+    _persist();
+  }
+
+  void acceptJournalDisclaimer() {
+    if (_journalDisclaimerAccepted) return;
+    _journalDisclaimerAccepted = true;
+    notifyListeners();
+    _persist();
   }
 
   void setShowJournalDrugs(bool enabled) {

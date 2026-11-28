@@ -4,6 +4,8 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../../services/platform_bridge.dart';
 import '../../state/app_scope.dart';
+import '../widgets/disclaimer_dialogs.dart';
+import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
 
 class SettingsPanel extends StatefulWidget {
@@ -215,7 +217,20 @@ class _SettingsPanelState extends State<SettingsPanel> {
                         child: VlSwitch(
                           value: ctrl.prefs.showJournalDrugs,
                           label: sMsg.showJournalLabel,
-                          onChanged: ctrl.prefs.setShowJournalDrugs,
+                          onChanged: (next) async {
+                            if (!next) {
+                              ctrl.prefs.setShowJournalDrugs(false);
+                              return;
+                            }
+                            final ok = await showJournalDisclaimerDialog(
+                              context,
+                              ctrl,
+                              requireAcceptance: true,
+                            );
+                            if (ok) {
+                              ctrl.prefs.setShowJournalDrugs(true);
+                            }
+                          },
                         ),
                       ),
 
@@ -452,6 +467,50 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               onPressed: () =>
                                   ctrl.workbench.openCreditsTab(loc),
                               child: Text(sMsg.viewCreditsBtn),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Disclaimers & Emergency Safety
+                      _SettingSection(
+                        label: sMsg.disclaimersLabel,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            VlButton(
+                              variant: VlButtonVariant.secondary,
+                              shape: VlButtonShape.morph,
+                              block: true,
+                              icon: 'info',
+                              onPressed: () => showGeneralDisclaimerDialog(
+                                context,
+                                ctrl,
+                                requireAcceptance: false,
+                              ),
+                              child: Text(sMsg.viewGeneralDisclaimerBtn),
+                            ),
+                            const SizedBox(height: 6),
+                            VlButton(
+                              variant: VlButtonVariant.outline,
+                              shape: VlButtonShape.morph,
+                              block: true,
+                              icon: 'warning',
+                              onPressed: () => showJournalDisclaimerDialog(
+                                context,
+                                ctrl,
+                                requireAcceptance: false,
+                              ),
+                              child: Text(sMsg.viewJournalDisclaimerBtn),
+                            ),
+                            const SizedBox(height: 6),
+                            VlButton(
+                              variant: VlButtonVariant.danger,
+                              shape: VlButtonShape.morph,
+                              block: true,
+                              icon: 'phone',
+                              onPressed: () => showEmergencyHelpSheet(context),
+                              child: Text(sMsg.viewEmergencyHotlinesBtn),
                             ),
                           ],
                         ),

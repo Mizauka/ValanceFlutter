@@ -175,6 +175,7 @@ class DrugRecord {
     this.aliases = const [],
     this.tags = const [],
     this.category,
+    this.ddiClass,
     required this.modelType,
     required this.groupId,
     required this.doseUnit,
@@ -197,6 +198,7 @@ class DrugRecord {
   final List<String> aliases;
   final List<String> tags;
   final String? category;
+  final String? ddiClass;
   final ModelType modelType;
   final String groupId;
   final String doseUnit;
@@ -273,6 +275,7 @@ class DrugRecord {
               .toList() ??
           const [],
       category: raw['category']?.toString(),
+      ddiClass: raw['ddi_class']?.toString(),
       modelType: modelType,
       groupId: raw['group_id']?.toString() ?? '',
       doseUnit: doseUnit,
@@ -297,6 +300,7 @@ class DrugRecord {
         if (aliases.isNotEmpty) 'aliases': aliases,
         if (tags.isNotEmpty) 'tags': tags,
         if (category != null) 'category': category,
+        if (ddiClass != null && ddiClass!.isNotEmpty) 'ddi_class': ddiClass,
         'model_type': modelType.id,
         'group_id': groupId,
         'dose_unit': doseUnit,

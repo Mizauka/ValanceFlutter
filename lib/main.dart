@@ -59,11 +59,15 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
     _controller.theme.updatePlatformBrightness(
       WidgetsBinding.instance.platformDispatcher.platformBrightness,
     );
+    unawaited(_controller.refreshSystemAccentColor());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_controller.refreshSystemAccentColor());
+      _controller.engine.refreshActiveDdiWarnings();
+    } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       unawaited(_controller.engine.flush());

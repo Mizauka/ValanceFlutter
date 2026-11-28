@@ -32,6 +32,7 @@ flutter:
   assets:
     - assets/data/hrtDrugs.json
     - assets/data/journalDrugs.json
+    - assets/data/ddiConfig.json
   fonts:
     - family: Noto Sans SC
       fonts:

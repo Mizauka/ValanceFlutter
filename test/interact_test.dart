@@ -12,6 +12,7 @@ import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/workbench_store.dart';
 import 'package:valence_app/ui/charts/valence_effect_chart.dart';
 import 'package:valence_app/ui/charts/valence_pk_chart.dart';
+import 'package:valence_app/ui/views/curve_workspace.dart';
 
 void main() {
   for (final size in [const Size(1440, 900), const Size(390, 844)]) {
@@ -19,7 +20,9 @@ void main() {
       t.view.devicePixelRatio = 1.0;
       t.view.physicalSize = size;
       addTearDown(t.view.reset);
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      });
       List l(String f) {
         final j = jsonDecode(File('assets/data/$f').readAsStringSync());
         return j is List ? j : j['drugs'] as List;
@@ -75,7 +78,9 @@ void main() {
       t.view.devicePixelRatio = 1.0;
       t.view.physicalSize = const Size(1440, 900);
       addTearDown(t.view.reset);
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      });
 
       final hrt = jsonDecode(
         File('assets/data/hrtDrugs.json').readAsStringSync(),
@@ -210,7 +215,9 @@ void main() {
     t.view.devicePixelRatio = 1.0;
     t.view.physicalSize = const Size(390, 844);
     addTearDown(t.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+    });
 
     final hrt = jsonDecode(
       File('assets/data/hrtDrugs.json').readAsStringSync(),
@@ -242,7 +249,9 @@ void main() {
       t.view.devicePixelRatio = 1.0;
       t.view.physicalSize = const Size(390, 844);
       addTearDown(t.view.reset);
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      });
 
       final hrt = jsonDecode(
         File('assets/data/hrtDrugs.json').readAsStringSync(),
@@ -375,7 +384,9 @@ void main() {
     t.view.devicePixelRatio = 1.0;
     t.view.physicalSize = const Size(390, 844);
     addTearDown(t.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+    });
 
     final hrt = jsonDecode(
       File('assets/data/hrtDrugs.json').readAsStringSync(),
@@ -394,18 +405,25 @@ void main() {
     c.workbench.setMobileTab(MobileTab.help);
     await t.pumpAndSettle();
 
-    // Open first pairwise interaction dropdown
-    await t.tap(find.textContaining('右美沙芬').first);
+    // When Journal mode is OFF, journal-only classes are hidden from HelpView.
+    expect(find.textContaining('右美沙芬'), findsNothing);
+    expect(find.textContaining('阿片类'), findsNothing);
+
+    // Non-journal classes remain selectable when Journal mode is OFF.
+    await t.tap(find.textContaining('HRT').first);
     await t.pumpAndSettle();
-    expect(find.textContaining('酒精').first, findsOneWidget);
-    await t.tap(find.textContaining('酒精').last);
+    expect(find.textContaining('SSRI').first, findsOneWidget);
+    await t.tap(find.textContaining('SSRI').last);
     await t.pumpAndSettle();
 
-    // Open second pairwise interaction dropdown
-    await t.tap(find.textContaining('苯二氮').first);
+    // Once Journal mode is ON, journal-only classes appear cleanly.
+    c.prefs.setShowJournalDrugs(true);
     await t.pumpAndSettle();
-    expect(find.textContaining('阿片类').first, findsOneWidget);
-    await t.tap(find.textContaining('阿片类').last);
+    await t.ensureVisible(find.textContaining('SSRI').first);
+    await t.tap(find.textContaining('SSRI').first);
+    await t.pumpAndSettle();
+    expect(find.textContaining('右美沙芬').first, findsOneWidget);
+    await t.tap(find.textContaining('右美沙芬').last);
     await t.pumpAndSettle();
 
     expect(t.takeException(), isNull);
@@ -417,7 +435,9 @@ void main() {
       t.view.devicePixelRatio = 1.0;
       t.view.physicalSize = const Size(1440, 900);
       addTearDown(t.view.reset);
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      });
 
       final hrt = jsonDecode(
         File('assets/data/hrtDrugs.json').readAsStringSync(),
@@ -457,6 +477,66 @@ void main() {
       await t.dragFrom(Offset(sashX, 450), const Offset(60, 0));
       await t.pumpAndSettle();
       expect(c.workbench.leftWidth, greaterThan(startW));
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'mobile floating dock and fixed dock both lift above safeBottom while lists clear dock height',
+    (t) async {
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(390, 844);
+      t.view.padding = const FakeViewPadding(bottom: 24);
+      t.view.viewPadding = const FakeViewPadding(bottom: 24);
+      addTearDown(t.view.reset);
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      });
+
+      final hrt = jsonDecode(
+        File('assets/data/hrtDrugs.json').readAsStringSync(),
+      );
+      final c = ValenceAppController();
+      await t.runAsync(
+        () => c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        ),
+      );
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pumpAndSettle();
+
+      // Floating dock: total bottomOffset = max(12, 24) = 24; VlBottomDock bottom = 844 - 24 - 7 = 813.
+      final dockRectDocked = t.getRect(find.byType(VlBottomDock));
+      expect(dockRectDocked.bottom, closeTo(813.0, 1.0));
+
+      // CurveWorkspace scroll area bottom padding must clear the floating dock top.
+      final curveScrollFinder = find.ancestor(
+        of: find.byType(CurveWorkspace),
+        matching: find.byType(VlScrollArea),
+      );
+      final curveScroll24 = t.widget<VlScrollArea>(curveScrollFinder);
+      final bottomPad24 = (curveScroll24.padding as EdgeInsets).bottom;
+      final dockHeaderTop = t.getTopLeft(find.text('DOSE')).dy;
+      expect(bottomPad24, greaterThan(844.0 - dockHeaderTop));
+
+      // Expanded (fixed full-width) dock must still lift VlBottomDock above 24dp gesture bar.
+      c.workbench.setMobileDockDetent(VlDockDetent.half);
+      await t.pumpAndSettle();
+      final dockRectExpanded = t.getRect(find.byType(VlBottomDock));
+      expect(dockRectExpanded.bottom, lessThanOrEqualTo(844.0 - 24.0 - 6.0));
+
+      // Under tall 3-button Android nav (48dp > 36dp), floating dock and list clearance both lift.
+      c.workbench.setMobileDockDetent(VlDockDetent.docked);
+      t.view.padding = const FakeViewPadding(bottom: 48);
+      t.view.viewPadding = const FakeViewPadding(bottom: 48);
+      await t.pumpAndSettle();
+      final dockRect3Btn = t.getRect(find.byType(VlBottomDock));
+      expect(dockRect3Btn.bottom, closeTo(844.0 - 12.0 - 48.0 - 7.0, 1.0));
+      final curveScroll48 = t.widget<VlScrollArea>(curveScrollFinder);
+      final bottomPad48 = (curveScroll48.padding as EdgeInsets).bottom;
+      final dockHeaderTop48 = t.getTopLeft(find.text('DOSE')).dy;
+      expect(bottomPad48, greaterThan(844.0 - dockHeaderTop48));
       expect(t.takeException(), isNull);
     },
   );

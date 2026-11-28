@@ -552,6 +552,10 @@ class SettingsMessages {
     required this.creditsStackRow,
     required this.creditsStackVal,
     required this.viewCreditsBtn,
+    required this.disclaimersLabel,
+    required this.viewGeneralDisclaimerBtn,
+    required this.viewJournalDisclaimerBtn,
+    required this.viewEmergencyHotlinesBtn,
     required this.toasts,
   });
 
@@ -617,6 +621,10 @@ class SettingsMessages {
   final String creditsStackRow;
   final String creditsStackVal;
   final String viewCreditsBtn;
+  final String disclaimersLabel;
+  final String viewGeneralDisclaimerBtn;
+  final String viewJournalDisclaimerBtn;
+  final String viewEmergencyHotlinesBtn;
   final SettingsToasts toasts;
 }
 
@@ -631,6 +639,8 @@ class CurveMessages {
     required this.tierCommon,
     required this.tierStrong,
     required this.tierDanger,
+    required this.activeDdiTitle,
+    required this.ddiActiveUntil,
   });
 
   final String calibratedBadge;
@@ -643,6 +653,8 @@ class CurveMessages {
   final String tierCommon;
   final String tierStrong;
   final String tierDanger;
+  final String Function(int count) activeDdiTitle;
+  final String Function(String time) ddiActiveUntil;
 }
 
 class ValenceChartMessages {
@@ -814,6 +826,10 @@ class DoseFormMessages {
     required this.recordedDose,
     required this.savedBatchToast,
     required this.dockSheetTitle,
+    required this.highRiskDialogTitle,
+    required this.highRiskDialogDesc,
+    required this.highRiskCancelBtn,
+    required this.highRiskConfirmBtn,
   });
 
   final String title;
@@ -852,6 +868,10 @@ class DoseFormMessages {
   final String Function(String name, double amount, String unit) recordedDose;
   final String Function(String name, int count) savedBatchToast;
   final String dockSheetTitle;
+  final String highRiskDialogTitle;
+  final String highRiskDialogDesc;
+  final String highRiskCancelBtn;
+  final String highRiskConfirmBtn;
 }
 
 class DoseEditMessages {
@@ -1226,6 +1246,56 @@ class CreditsMessages {
   final List<CreditEntryText> openSourcePackages;
 }
 
+class EmergencyMessages {
+  const EmergencyMessages({
+    required this.promptTitle,
+    required this.promptSub,
+    required this.sheetTitle,
+    required this.sheetBanner,
+    required this.dialAction,
+    required this.copiedToast,
+    required this.emergencySectionLabel,
+    required this.mentalHealthSectionLabel,
+  });
+
+  final String promptTitle;
+  final String promptSub;
+  final String sheetTitle;
+  final String sheetBanner;
+  final String dialAction;
+  final String Function(String number) copiedToast;
+  final String emergencySectionLabel;
+  final String mentalHealthSectionLabel;
+}
+
+class DisclaimerMessages {
+  const DisclaimerMessages({
+    required this.generalTitle,
+    required this.generalSubtitle,
+    required this.generalPoints,
+    required this.generalAcceptBtn,
+    required this.generalCloseBtn,
+    required this.journalTitle,
+    required this.journalSubtitle,
+    required this.journalPoints,
+    required this.journalCancelBtn,
+    required this.journalConfirmBtn,
+    required this.journalCloseBtn,
+  });
+
+  final String generalTitle;
+  final String generalSubtitle;
+  final List<String> generalPoints;
+  final String generalAcceptBtn;
+  final String generalCloseBtn;
+  final String journalTitle;
+  final String journalSubtitle;
+  final List<String> journalPoints;
+  final String journalCancelBtn;
+  final String journalConfirmBtn;
+  final String journalCloseBtn;
+}
+
 class TvpMessages {
   const TvpMessages({
     required this.documentTitle,
@@ -1257,6 +1327,8 @@ class TvpMessages {
     required this.colorsPanel,
     required this.help,
     required this.credits,
+    required this.emergency,
+    required this.disclaimer,
   });
 
   final String documentTitle;
@@ -1288,4 +1360,6 @@ class TvpMessages {
   final ColorsPanelMessages colorsPanel;
   final HelpMessages help;
   final CreditsMessages credits;
+  final EmergencyMessages emergency;
+  final DisclaimerMessages disclaimer;
 }

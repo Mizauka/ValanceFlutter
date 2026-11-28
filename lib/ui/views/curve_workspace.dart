@@ -8,6 +8,7 @@ import '../../state/date_time_utils.dart';
 import '../../state/substance_colors_store.dart';
 import '../charts/valence_effect_chart.dart';
 import '../charts/valence_pk_chart.dart';
+import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
 
 class CurveWorkspace extends StatelessWidget {
@@ -107,10 +108,20 @@ class CurveWorkspace extends StatelessWidget {
         final topRecent = recentDoses.length > 6
             ? recentDoses.sublist(0, 6)
             : recentDoses;
+        final activeDdi = ctrl.engine.activeDdiWarnings;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (activeDdi.isNotEmpty) ...[
+              _ActiveDdiHomePanel(
+                warnings: activeDdi,
+                allDrugs: allDrugs,
+                loc: loc,
+                msg: msg,
+              ),
+              const SizedBox(height: 10),
+            ],
             if (showPk) ...[
               const RepaintBoundary(child: ValencePkChart()),
               if (pkTiles.isNotEmpty) ...[
@@ -430,6 +441,185 @@ class _KpiTileCard extends StatelessWidget {
               ),
             ),
           ],
+      ),
+    );
+  }
+}
+
+class _ActiveDdiHomePanel extends StatelessWidget {
+  const _ActiveDdiHomePanel({
+    required this.warnings,
+    required this.allDrugs,
+    required this.loc,
+    required this.msg,
+  });
+
+  final List<ActiveDdiWarning> warnings;
+  final List<DrugRecord> allDrugs;
+  final VlLocale loc;
+  final TvpMessages msg;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final scale = context.vlScale;
+    final hasHighRisk = warnings.any((w) => isHighRiskDdi(w.severity));
+    final topColor = ddiSeverityColor(warnings.first.severity);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: t.bgSurface,
+        border: Border.all(
+          color: hasHighRisk
+              ? const Color(0xFFDC2626).withValues(alpha: 0.55)
+              : t.dividerStrong,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+            decoration: BoxDecoration(
+              color: topColor.withValues(alpha: 0.11),
+              border: Border(
+                left: BorderSide(color: topColor, width: 4),
+                bottom: BorderSide(color: t.dividerHairline),
+              ),
+            ),
+            child: Row(
+              children: [
+                VlIcon('warning', size: 13, color: topColor),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    msg.curve.activeDdiTitle(warnings.length),
+                    style: TextStyle(
+                      color: t.textPrimary,
+                      fontSize: scale.fontSm,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (var i = 0; i < warnings.length; i++) ...[
+            if (i > 0)
+              Divider(height: 1, thickness: 1, color: t.dividerHairline),
+            _ActiveDdiHomeRow(
+              warning: warnings[i],
+              allDrugs: allDrugs,
+              loc: loc,
+              msg: msg,
+            ),
+          ],
+          if (hasHighRisk)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: const HighRiskMedicalPromptBar(),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActiveDdiHomeRow extends StatelessWidget {
+  const _ActiveDdiHomeRow({
+    required this.warning,
+    required this.allDrugs,
+    required this.loc,
+    required this.msg,
+  });
+
+  final ActiveDdiWarning warning;
+  final List<DrugRecord> allDrugs;
+  final VlLocale loc;
+  final TvpMessages msg;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final scale = context.vlScale;
+    final sevColor = ddiSeverityColor(warning.severity);
+    final sevLabel = ddiSeverityLabel(warning.severity, msg);
+    final nameA = resolveDisplayDrugName(
+      warning.drugAId,
+      warning.drugAName,
+      allDrugs,
+      loc,
+    );
+    final nameB = resolveDisplayDrugName(
+      warning.drugBId,
+      warning.drugBName,
+      allDrugs,
+      loc,
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: sevColor, width: 4)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$nameA + $nameB',
+                  style: TextStyle(
+                    color: t.textPrimary,
+                    fontSize: scale.fontMd,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: sevColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  sevLabel,
+                  style: TextStyle(
+                    color: sevColor,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            warning.summaryForCode(loc.name),
+            style: TextStyle(
+              color: t.textSecondary,
+              fontSize: scale.fontXs,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            msg.curve.ddiActiveUntil(
+              formatCompactDateTimeFromHours(warning.activeUntilH),
+            ),
+            style: TextStyle(
+              color: t.textMuted,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }

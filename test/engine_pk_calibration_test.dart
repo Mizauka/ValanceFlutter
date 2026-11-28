@@ -567,10 +567,27 @@ void main() {
       expect(evaluateDoseSeverity(tiers.danger, tiers).dots, 4);
       expect(evaluateDoseSeverity(tiers.danger * 2, tiers).dots, 8);
 
-      expect(classifyDrugDdiGroup(dxm), DdiClassId.dxm);
-      expect(classifyDrugDdiGroup(mdma), DdiClassId.mdmaEmpathogen);
-      expect(classifyDrugDdiGroup(alp), DdiClassId.benzodiazepine);
-      expect(lookupClassInteraction(DdiClassId.dxm, DdiClassId.mdmaEmpathogen)?.severity, DdiSeverity.danger);
+      expect(dxm.ddiClass, 'dxm');
+      expect(mdma.ddiClass, 'mdma_empathogen');
+      expect(alp.ddiClass, 'benzodiazepine');
+      expect(classifyDrugDdiGroup(dxm), 'dxm');
+      expect(classifyDrugDdiGroup(mdma), 'mdma_empathogen');
+      expect(classifyDrugDdiGroup(alp), 'benzodiazepine');
+
+      final ddiJson = jsonDecode(
+        File('assets/data/ddiConfig.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      final ddiConfig = DdiConfig.fromJson(ddiJson);
+      expect(ddiConfig.lookupInteraction('dxm', 'mdma_empathogen')?.severity, DdiSeverity.danger);
+      expect(ddiConfig.visibleClasses(includeJournal: false).any((c) => c.id == 'dxm'), isFalse);
+      expect(ddiConfig.visibleClasses(includeJournal: false).any((c) => c.id == 'hrt_endocrine'), isTrue);
+      expect(ddiConfig.visibleInteractions(includeJournal: false).any((i) => i.a == 'dxm' || i.b == 'dxm'), isFalse);
+
+      final hrtRaw = jsonDecode(
+        File('assets/data/hrtDrugs.json').readAsStringSync(),
+      ) as List<dynamic>;
+      final e2 = normalizeDrugRecord(Map<String, dynamic>.from(hrtRaw.first as Map));
+      expect(e2.ddiClass, 'hrt_endocrine');
 
       final map = {dxm.drugId: dxm, mdma.drugId: mdma};
       final warnings = evaluateActiveInteractions(
@@ -579,11 +596,37 @@ void main() {
           DoseRecord(doseId: 'w2', drugId: mdma.drugId, doseAmount: 100, timestamp: 1001, route: 'oral'),
         ],
         (id) => map[id],
+        config: ddiConfig,
         nowH: 1002,
-        windowHours: 24,
       );
       expect(warnings.length, 1);
       expect(warnings[0].severity, DdiSeverity.danger);
+
+      final candAlerts = evaluateCandidateInteractions(
+        candidateDrug: mdma,
+        candidateTimeH: 1002,
+        candidateRoute: 'oral',
+        candidateDoseMg: 100,
+        existingDoses: [
+          DoseRecord(doseId: 'w1', drugId: dxm.drugId, doseAmount: 300, timestamp: 1000, route: 'oral'),
+        ],
+        getDrug: (id) => map[id],
+        config: ddiConfig,
+      );
+      expect(candAlerts.length, 1);
+      expect(candAlerts[0].severity, DdiSeverity.danger);
+
+      // Once active effect window ends, active warnings automatically clear.
+      final expiredWarnings = evaluateActiveInteractions(
+        [
+          DoseRecord(doseId: 'w1', drugId: dxm.drugId, doseAmount: 300, timestamp: 1000, route: 'oral'),
+          DoseRecord(doseId: 'w2', drugId: mdma.drugId, doseAmount: 100, timestamp: 1001, route: 'oral'),
+        ],
+        (id) => map[id],
+        config: ddiConfig,
+        nowH: 1030,
+      );
+      expect(expiredWarnings, isEmpty);
     });
   });
 }

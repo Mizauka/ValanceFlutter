@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
+import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
+import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
 
 class HelpView extends StatefulWidget {
@@ -17,8 +19,8 @@ class HelpView extends StatefulWidget {
 class _HelpViewState extends State<HelpView> {
   String _sevFilter = 'all';
   String _search = '';
-  DdiClassId _checkA = DdiClassId.dxm;
-  DdiClassId _checkB = DdiClassId.benzodiazepine;
+  String _checkA = 'hrt_endocrine';
+  String _checkB = 'alcohol_ghb';
 
   @override
   Widget build(BuildContext context) {
@@ -27,44 +29,47 @@ class _HelpViewState extends State<HelpView> {
     final scale = context.vlScale;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl.engine, ctrl.locale]),
+      listenable: Listenable.merge([ctrl.engine, ctrl.prefs, ctrl.locale]),
       builder: (context, _) {
         final msg = ctrl.messages;
         final hMsg = msg.help;
-        final isEn = ctrl.locale.locale == VlLocale.en;
-        final classMap = {for (final c in kDdiClasses) c.id: c};
+        final loc = ctrl.locale.locale;
+        final locName = loc.name;
+        final includeJournal = ctrl.prefs.showJournalDrugs;
+        final cfg = ctrl.engine.ddiConfig;
+        final visibleClasses = cfg.visibleClasses(
+          includeJournal: includeJournal,
+        );
+        final visibleInteractions = cfg.visibleInteractions(
+          includeJournal: includeJournal,
+        );
+        final classMap = {for (final c in cfg.classes) c.id: c};
 
-        String classLabel(DdiClassId id) {
-          final info = classMap[id];
-          if (info == null) return id.name;
-          return isEn ? info.en : info.zh;
+        if (visibleClasses.isNotEmpty) {
+          if (!visibleClasses.any((c) => c.id == _checkA)) {
+            _checkA = visibleClasses.first.id;
+          }
+          if (!visibleClasses.any((c) => c.id == _checkB)) {
+            _checkB = visibleClasses.length > 1
+                ? visibleClasses[1].id
+                : visibleClasses.first.id;
+          }
         }
 
-        final drugMap = {for (final d in ctrl.engine.allDrugs) d.drugId: d};
-        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
-        final activeWarnings = evaluateActiveInteractions(
-          [
-            for (final d in ctrl.engine.doses)
-              DoseRecord(
-                doseId: d.doseId,
-                drugId: d.drugId,
-                doseAmount: d.doseAmount,
-                timestamp: d.timeH,
-                route: d.routeOfAdministration,
-                inputUnit: d.displayUnit,
-              ),
-          ],
-          (id) => drugMap[id],
-          nowH: nowH,
-          windowHours: 24.0,
-        );
+        String classLabel(String id) {
+          final info = classMap[id];
+          if (info == null) return id;
+          return info.labelForCode(locName);
+        }
+
+        final activeWarnings = ctrl.engine.activeDdiWarnings;
 
         final pairInteraction = _checkA == _checkB
             ? null
-            : lookupClassInteraction(_checkA, _checkB);
+            : cfg.lookupInteraction(_checkA, _checkB);
 
         final q = _search.trim().toLowerCase();
-        final filtered = kDdiInteractions.where((item) {
+        final filtered = visibleInteractions.where((item) {
           if (_sevFilter != 'all' && item.severity.name != _sevFilter) {
             return false;
           }
@@ -72,14 +77,20 @@ class _HelpViewState extends State<HelpView> {
           final ca = classMap[item.a];
           final cb = classMap[item.b];
           return [
-            ca?.zh ?? '',
+            ca?.zhCn ?? '',
+            ca?.zhTw ?? '',
             ca?.en ?? '',
+            ca?.ja ?? '',
             ca?.examples ?? '',
-            cb?.zh ?? '',
+            cb?.zhCn ?? '',
+            cb?.zhTw ?? '',
             cb?.en ?? '',
+            cb?.ja ?? '',
             cb?.examples ?? '',
-            item.zhSummary,
-            item.enSummary,
+            item.zhCn,
+            item.zhTw,
+            item.en,
+            item.ja,
           ].join(' ').toLowerCase().contains(q);
         }).toList();
 
@@ -98,10 +109,12 @@ class _HelpViewState extends State<HelpView> {
                 const SizedBox(height: 8),
                 for (final w in activeWarnings) ...[
                   _DdiCard(
-                    pair: '${w.drugAName} + ${w.drugBName}',
+                    pair:
+                        '${resolveDisplayDrugName(w.drugAId, w.drugAName, ctrl.engine.allDrugs, loc)} + ${resolveDisplayDrugName(w.drugBId, w.drugBName, ctrl.engine.allDrugs, loc)}',
                     severityLabel: ddiSeverityLabel(w.severity, msg),
                     severityColor: ddiSeverityColor(w.severity),
-                    description: isEn ? w.enSummary : w.zhSummary,
+                    description: w.summaryForCode(locName),
+                    showMedicalPrompt: isHighRiskDdi(w.severity),
                   ),
                   const SizedBox(height: 7),
                 ],
@@ -129,24 +142,24 @@ class _HelpViewState extends State<HelpView> {
                     LayoutBuilder(
                       builder: (context, constraints) {
                         final narrow = constraints.maxWidth < 360;
-                        final selA = VlSelect<DdiClassId>(
+                        final selA = VlSelect<String>(
                           value: _checkA,
                           options: [
-                            for (final c in kDdiClasses)
+                            for (final c in visibleClasses)
                               VlSelectOption(
                                 value: c.id,
-                                label: isEn ? c.en : c.zh,
+                                label: c.labelForCode(locName),
                               ),
                           ],
                           onChanged: (v) => setState(() => _checkA = v),
                         );
-                        final selB = VlSelect<DdiClassId>(
+                        final selB = VlSelect<String>(
                           value: _checkB,
                           options: [
-                            for (final c in kDdiClasses)
+                            for (final c in visibleClasses)
                               VlSelectOption(
                                 value: c.id,
-                                label: isEn ? c.en : c.zh,
+                                label: c.labelForCode(locName),
                               ),
                           ],
                           onChanged: (v) => setState(() => _checkB = v),
@@ -197,10 +210,10 @@ class _HelpViewState extends State<HelpView> {
                         severityColor: ddiSeverityColor(
                           pairInteraction.severity,
                         ),
-                        description: isEn
-                            ? pairInteraction.enSummary
-                            : pairInteraction.zhSummary,
+                        description: pairInteraction.summaryForCode(locName),
                         tintedBg: true,
+                        showMedicalPrompt:
+                            isHighRiskDdi(pairInteraction.severity),
                       )
                     else
                       _DdiCard(
@@ -247,7 +260,7 @@ class _HelpViewState extends State<HelpView> {
                   pair: '${classLabel(item.a)} + ${classLabel(item.b)}',
                   severityLabel: ddiSeverityLabel(item.severity, msg),
                   severityColor: ddiSeverityColor(item.severity),
-                  description: isEn ? item.enSummary : item.zhSummary,
+                  description: item.summaryForCode(locName),
                 ),
                 const SizedBox(height: 7),
               ],
@@ -265,7 +278,11 @@ class _HelpViewState extends State<HelpView> {
               PanelHeader(title: hMsg.title, badge: 'DDI'),
               Expanded(
                 child: VlScrollArea(
-                  padding: EdgeInsets.only(bottom: scale.isPhone ? 120 : 12),
+                  padding: EdgeInsets.only(
+                    bottom: scale.isPhone
+                        ? VlDockSheet.dockedClearance(context)
+                        : 12,
+                  ),
                   child: body,
                 ),
               ),
@@ -314,6 +331,7 @@ class _DdiCard extends StatelessWidget {
     required this.severityColor,
     this.description,
     this.tintedBg = false,
+    this.showMedicalPrompt = false,
   });
 
   final String pair;
@@ -321,6 +339,7 @@ class _DdiCard extends StatelessWidget {
   final Color severityColor;
   final String? description;
   final bool tintedBg;
+  final bool showMedicalPrompt;
 
   @override
   Widget build(BuildContext context) {
@@ -390,6 +409,10 @@ class _DdiCard extends StatelessWidget {
                           height: 1.5,
                         ),
                       ),
+                    ],
+                    if (showMedicalPrompt) ...[
+                      const SizedBox(height: 8),
+                      const HighRiskMedicalPromptBar(compact: true),
                     ],
                   ],
                 ),

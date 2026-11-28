@@ -259,7 +259,9 @@ class _RightPanelState extends State<RightPanel> {
                           scale.panePad,
                           scale.panePad,
                           scale.panePad,
-                          scale.isPhone ? 120 : scale.panePad,
+                          scale.isPhone
+                              ? VlDockSheet.dockedClearance(context)
+                              : scale.panePad,
                         ),
                         child: _buildCalibrationTab(context, ctrl),
                       )
@@ -273,7 +275,9 @@ class _RightPanelState extends State<RightPanel> {
                             scale.panePad,
                             scale.panePad,
                             scale.panePad,
-                            scale.isPhone ? 120 : scale.panePad,
+                            scale.isPhone
+                                ? VlDockSheet.dockedClearance(context)
+                                : scale.panePad,
                           ),
                           child: showCal
                               ? _buildCalibrationTab(context, ctrl)

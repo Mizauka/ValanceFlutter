@@ -14,7 +14,9 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(1440, 900);
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+    });
 
     final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
     final controller = ValenceAppController();

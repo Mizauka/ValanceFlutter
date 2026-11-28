@@ -1,11 +1,46 @@
 #include "flutter_window.h"
 
+#include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 
+#include <cstdio>
 #include <optional>
+#include <string>
 #include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
+
+#pragma comment(lib, "dwmapi.lib")
+
+namespace {
+
+std::optional<std::string> ReadWindowsAccentHex() {
+  DWORD accent_abgr = 0;
+  DWORD size = sizeof(accent_abgr);
+  if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\DWM",
+                   L"AccentColor", RRF_RT_REG_DWORD, nullptr, &accent_abgr,
+                   &size) == ERROR_SUCCESS) {
+    unsigned int r = accent_abgr & 0xFF;
+    unsigned int g = (accent_abgr >> 8) & 0xFF;
+    unsigned int b = (accent_abgr >> 16) & 0xFF;
+    char buf[8];
+    std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", r, g, b);
+    return std::string(buf);
+  }
+  DWORD colorization = 0;
+  BOOL opaque = FALSE;
+  if (SUCCEEDED(DwmGetColorizationColor(&colorization, &opaque))) {
+    unsigned int r = (colorization >> 16) & 0xFF;
+    unsigned int g = (colorization >> 8) & 0xFF;
+    unsigned int b = colorization & 0xFF;
+    char buf[8];
+    std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", r, g, b);
+    return std::string(buf);
+  }
+  return std::nullopt;
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -69,6 +104,26 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  system_theme_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "valence/system_theme",
+          &flutter::StandardMethodCodec::GetInstance());
+  system_theme_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        if (call.method_name() == "getSystemAccentColor") {
+          auto hex = ReadWindowsAccentHex();
+          if (hex.has_value()) {
+            result->Success(flutter::EncodableValue(*hex));
+          } else {
+            result->Success();
+          }
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -82,6 +137,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  system_theme_channel_.reset();
   window_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

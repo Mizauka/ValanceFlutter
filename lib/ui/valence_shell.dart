@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +25,7 @@ import 'views/drug_detail_view.dart';
 import 'views/help_view.dart';
 import 'views/lab_form_view.dart';
 import 'views/plan_editor_view.dart';
+import 'widgets/disclaimer_dialogs.dart';
 
 class ValenceShell extends StatefulWidget {
   const ValenceShell({super.key});
@@ -38,6 +39,39 @@ class _ValenceShellState extends State<ValenceShell> {
   bool _sheetFull = false;
   MobileSheetState? _lastMobileSheet;
   MobileSheetKind? _lastSheetKind;
+  bool _startupDisclaimerPrompted = false;
+  Timer? _ddiTicker;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ctrl = ValenceScope.of(context);
+    _ddiTicker ??= Timer.periodic(
+      const Duration(minutes: 1),
+      (_) {
+        if (mounted) ctrl.engine.refreshActiveDdiWarnings();
+      },
+    );
+    if (!_startupDisclaimerPrompted && !ctrl.prefs.disclaimerAccepted) {
+      _startupDisclaimerPrompted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ctrl.prefs.disclaimerAccepted) return;
+        unawaited(
+          showGeneralDisclaimerDialog(
+            context,
+            ctrl,
+            requireAcceptance: true,
+          ),
+        );
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _ddiTicker?.cancel();
+    super.dispose();
+  }
 
   void _dismissKeyboard() {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -160,7 +194,12 @@ class _ValenceShellState extends State<ValenceShell> {
                       VlToastOverlay(
                         controller: ctrl.toast,
                         bottomOffset: isMobile
-                            ? (imeBottom > 0 ? imeBottom + 16 : 124)
+                            ? (imeBottom > 0
+                                  ? imeBottom + 16
+                                  : VlDockSheet.dockedClearance(
+                                      context,
+                                      extraGap: 10.0,
+                                    ))
                             : 38,
                       ),
                     ],
@@ -481,6 +520,7 @@ class _ValenceShellState extends State<ValenceShell> {
       builder: (context, _) {
         final msg = ctrl.messages;
         final loc = ctrl.locale.locale;
+        final dockBottomPad = VlDockSheet.dockedClearance(context);
 
         final pager = VlSnapPager(
           activeId: wb.mobileTab.name,
@@ -488,9 +528,9 @@ class _ValenceShellState extends State<ValenceShell> {
           pages: [
             VlSnapPage(
               id: MobileTab.curve.name,
-              child: const VlScrollArea(
-                padding: EdgeInsets.fromLTRB(12, 12, 12, 132),
-                child: CurveWorkspace(),
+              child: VlScrollArea(
+                padding: EdgeInsets.fromLTRB(12, 12, 12, dockBottomPad),
+                child: const CurveWorkspace(),
               ),
             ),
             VlSnapPage(
@@ -551,9 +591,9 @@ class _ValenceShellState extends State<ValenceShell> {
             ),
             VlSnapPage(
               id: MobileTab.help.name,
-              child: const VlScrollArea(
-                padding: EdgeInsets.fromLTRB(12, 12, 12, 132),
-                child: HelpView(),
+              child: VlScrollArea(
+                padding: EdgeInsets.fromLTRB(12, 12, 12, dockBottomPad),
+                child: const HelpView(),
               ),
             ),
           ],

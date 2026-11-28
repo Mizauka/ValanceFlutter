@@ -34,6 +34,10 @@ class FlutterWindow : public Win32Window {
   // Lets the Flutter title bar drive the native frame.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_channel_;
+
+  // Exposes Windows system accent color to Flutter.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      system_theme_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
