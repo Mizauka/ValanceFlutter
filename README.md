@@ -22,6 +22,22 @@ Vue monorepos are not needed.
 Requirements: Flutter 3.50+ / Dart 3.14+ (Material 3 ships as the
 `material_ui` package in this SDK line).
 
+### Android
+
+The project is configured for Android SDK 37, build-tools 36, NDK
+`28.2.13676358` and CMake 3.22.1. With the Android SDK and an emulator/device
+connected:
+
+```bash
+flutter devices
+flutter run -d emulator-5554        # debug + hot reload
+flutter build apk --release         # build/app/outputs/flutter-apk/app-release.apk
+```
+
+`flutter doctor` should report `Android toolchain` and `Connected device` as
+healthy. The debug APK was verified on a Medium Phone API 37 emulator,
+including hot reload and DevFS sync.
+
 ### Windows debug troubleshooting
 
 If `flutter run -d windows` stops with
