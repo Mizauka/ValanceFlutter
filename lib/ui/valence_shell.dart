@@ -1013,9 +1013,9 @@ class _ShellTitleBar extends StatelessWidget {
                 onPressed: wb.toggleRightPanel,
               ),
               if (WindowBridge.isSupported) ...[
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Container(width: 1, height: 18, color: t.dividerHairline),
-                const SizedBox(width: 4),
+                const SizedBox(width: 8),
                 const _WindowControls(),
               ],
             ],
@@ -1049,6 +1049,7 @@ class _ShellTitleBar extends StatelessWidget {
               : wb.toggleLeftPanel,
           onToggleRight: wb.toggleRightPanel,
           right: rightWidget,
+          rightPadding: !isMobile && WindowBridge.isSupported ? 7.0 : null,
         );
         if (!WindowBridge.isSupported) return bar;
         if (isMobile) {
@@ -1076,12 +1077,25 @@ class _WindowControls extends StatefulWidget {
   State<_WindowControls> createState() => _WindowControlsState();
 }
 
-class _WindowControlsState extends State<_WindowControls> {
+class _WindowControlsState extends State<_WindowControls>
+    with WidgetsBindingObserver {
   bool _maximized = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
     _refresh();
   }
 
@@ -1116,14 +1130,23 @@ class _MobileWindowBar extends StatelessWidget {
     final t = context.vl;
     final scale = context.vlScale;
     return Container(
-      height: 36,
-      padding: EdgeInsets.symmetric(horizontal: scale.panePad),
+      height: 42,
+      padding: EdgeInsets.only(left: scale.panePad, right: 7),
       decoration: BoxDecoration(
         color: t.bgTitlebar,
         border: Border(bottom: BorderSide(color: t.dividerHairline)),
       ),
       child: Row(
         children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: t.primary.base,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 8),
           Text(
             'VALENCE',
             style: TextStyle(

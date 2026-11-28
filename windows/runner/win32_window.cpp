@@ -219,7 +219,7 @@ Win32Window::MessageHandler(HWND hwnd,
       RECT rect;
       GetWindowRect(hwnd, &rect);
       const double scale = GetDpiForWindow(hwnd) / 96.0;
-      const LONG border = Scale(8, scale);
+      const LONG border = Scale(5, scale);
       const bool left = point.x < rect.left + border;
       const bool right = point.x >= rect.right - border;
       const bool top = point.y < rect.top + border;
