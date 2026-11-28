@@ -53,13 +53,19 @@ class ValenceEffectChart extends StatefulWidget {
 class _ValenceEffectChartState extends State<ValenceEffectChart> {
   EffectWindow _timeWindow = EffectWindow.day;
   (double, double)? _customRange;
-  double? _hoverTimeH;
+  final ValueNotifier<double?> _hoverTimeH = ValueNotifier(null);
   bool _isPanning = false;
   double _panStartX = 0;
   (double, double) _panStartRange = (0, 1);
   double _pinchStartSpan = 1;
   (double, double) _pinchStartRange = (0, 1);
   int _lastSeriesCount = 0;
+
+  @override
+  void dispose() {
+    _hoverTimeH.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -158,57 +164,6 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                     double mapY(double intensity) =>
                         padTop + plotH * (1.0 - intensity.clamp(0.0, 1.06));
 
-                    double? hoverX;
-                    final hoverT = _hoverTimeH;
-                    if (hoverT != null &&
-                        hoverT >= viewRange.$1 &&
-                        hoverT <= viewRange.$2) {
-                      hoverX = mapX(hoverT);
-                    }
-
-                    final telemetry = <_EffectTelemetry>[];
-                    if (hoverT != null) {
-                      for (final cs in colored) {
-                        final s = cs.series;
-                        var survival = 1.0;
-                        EffectDoseEvent? activeDose;
-                        for (final d in s.doses) {
-                          final tau = hoverT - d.timeH;
-                          if (tau >= 0 && tau <= d.course.overH) {
-                            final v = evalEffectCourseAt(tau, d.course);
-                            survival *= 1.0 - (v > 1.0 ? 1.0 : v);
-                            activeDose = d;
-                          }
-                        }
-                        final intensity = (1.0 - survival).clamp(0.0, 1.0);
-                        final ref =
-                            activeDose ??
-                            (s.doses.isNotEmpty ? s.doses.last : null);
-                        final phase = ref != null
-                            ? getEffectPhase(hoverT - ref.timeH, ref.course)
-                            : EffectPhase.over;
-                        telemetry.add(
-                          _EffectTelemetry(
-                            drugId: s.drugId,
-                            name: getDrugPrimaryNameFromParts(
-                              drugId: s.drugId,
-                              name: s.name,
-                              zhName: s.zhName,
-                              locale: ctrl.locale.locale,
-                            ),
-                            color: cs.color,
-                            pct: (intensity * 100).round(),
-                            phase: phase,
-                            phaseLabel: getLocalizedEffectPhaseLabel(
-                              phase,
-                              ctrl.locale.locale,
-                            ),
-                            y: mapY(intensity),
-                          ),
-                        );
-                      }
-                    }
-
                     return VlGestureIgnoreZone(
                       child: Listener(
                         onPointerSignal: (event) {
@@ -228,18 +183,16 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                               : SystemMouseCursors.precise,
                           onHover: (e) {
                             if (_isPanning) return;
-                            setState(() {
-                              _hoverTimeH = _xToTimeH(
-                                e.localPosition.dx,
-                                padLeft,
-                                plotW,
-                                viewRange,
-                              );
-                            });
+                            _hoverTimeH.value = _xToTimeH(
+                              e.localPosition.dx,
+                              padLeft,
+                              plotW,
+                              viewRange,
+                            );
                           },
                           onExit: (_) {
                             if (!_isPanning) {
-                              setState(() => _hoverTimeH = null);
+                              _hoverTimeH.value = null;
                             }
                           },
                           child: GestureDetector(
@@ -247,14 +200,12 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                                 setState(() => _customRange = null),
                             onTapDown: (d) {
                               if (isMobile) {
-                                setState(() {
-                                  _hoverTimeH = _xToTimeH(
-                                    d.localPosition.dx,
-                                    padLeft,
-                                    plotW,
-                                    viewRange,
-                                  );
-                                });
+                                _hoverTimeH.value = _xToTimeH(
+                                  d.localPosition.dx,
+                                  padLeft,
+                                  plotW,
+                                  viewRange,
+                                );
                               }
                             },
                             onScaleStart: (d) {
@@ -262,14 +213,12 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                                 _pinchStartSpan = viewRange.$2 - viewRange.$1;
                                 _pinchStartRange = viewRange;
                               } else if (isMobile) {
-                                setState(() {
-                                  _hoverTimeH = _xToTimeH(
-                                    d.localFocalPoint.dx,
-                                    padLeft,
-                                    plotW,
-                                    viewRange,
-                                  );
-                                });
+                                _hoverTimeH.value = _xToTimeH(
+                                  d.localFocalPoint.dx,
+                                  padLeft,
+                                  plotW,
+                                  viewRange,
+                                );
                               } else {
                                 setState(() {
                                   _isPanning = true;
@@ -297,14 +246,12 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                                   );
                                 });
                               } else if (isMobile) {
-                                setState(() {
-                                  _hoverTimeH = _xToTimeH(
-                                    d.localFocalPoint.dx,
-                                    padLeft,
-                                    plotW,
-                                    viewRange,
-                                  );
-                                });
+                                _hoverTimeH.value = _xToTimeH(
+                                  d.localFocalPoint.dx,
+                                  padLeft,
+                                  plotW,
+                                  viewRange,
+                                );
                               } else if (_isPanning) {
                                 final dx = d.localFocalPoint.dx - _panStartX;
                                 final span =
@@ -330,39 +277,118 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                               child: Stack(
                                 clipBehavior: Clip.hardEdge,
                                 children: [
-                                  CustomPaint(
-                                    size: Size(chartW, stageH),
-                                    painter: _EffectChartPainter(
-                                      tokens: t,
-                                      series: colored,
-                                      viewRange: viewRange,
-                                      nowH: nowH,
-                                      nowLabel: msg.effectChart.nowLabel,
-                                      yAxisLabel: msg.effectChart.yAxisLabel,
-                                      padLeft: padLeft,
-                                      padRight: padRight,
-                                      padTop: padTop,
-                                      padBottom: padBottom,
-                                      isMobile: isMobile,
-                                      monthTick: msg.valenceChart.monthTick,
-                                      hoverX: hoverX,
-                                      telemetry: telemetry,
+                                  RepaintBoundary(
+                                    child: CustomPaint(
+                                      size: Size(chartW, stageH),
+                                      painter: _EffectChartPainter(
+                                        tokens: t,
+                                        series: colored,
+                                        viewRange: viewRange,
+                                        nowH: nowH,
+                                        nowLabel: msg.effectChart.nowLabel,
+                                        yAxisLabel: msg.effectChart.yAxisLabel,
+                                        padLeft: padLeft,
+                                        padRight: padRight,
+                                        padTop: padTop,
+                                        padBottom: padBottom,
+                                        isMobile: isMobile,
+                                        monthTick: msg.valenceChart.monthTick,
+                                      ),
                                     ),
                                   ),
-                                  if (hoverX != null &&
-                                      hoverT != null &&
-                                      telemetry.isNotEmpty)
-                                    _EffectTooltip(
-                                      tokens: t,
-                                      hoverX: hoverX,
-                                      chartWidth: chartW,
-                                      padLeft: padLeft,
-                                      padTop: padTop,
-                                      timeLabel: formatCompactDateTimeFromHours(
-                                        hoverT,
-                                      ),
-                                      items: telemetry,
-                                    ),
+                                  ValueListenableBuilder<double?>(
+                                    valueListenable: _hoverTimeH,
+                                    builder: (context, hoverT, _) {
+                                      if (hoverT == null ||
+                                          hoverT < viewRange.$1 ||
+                                          hoverT > viewRange.$2) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      final hoverX = mapX(hoverT);
+                                      final telemetry = <_EffectTelemetry>[];
+                                      for (final cs in colored) {
+                                        final s = cs.series;
+                                        var survival = 1.0;
+                                        EffectDoseEvent? activeDose;
+                                        for (final d in s.doses) {
+                                          final tau = hoverT - d.timeH;
+                                          if (tau >= 0 &&
+                                              tau <= d.course.overH) {
+                                            final v = evalEffectCourseAt(
+                                              tau,
+                                              d.course,
+                                            );
+                                            survival *=
+                                                1.0 - (v > 1.0 ? 1.0 : v);
+                                            activeDose = d;
+                                          }
+                                        }
+                                        final intensity = (1.0 - survival)
+                                            .clamp(0.0, 1.0);
+                                        final ref =
+                                            activeDose ??
+                                            (s.doses.isNotEmpty
+                                                ? s.doses.last
+                                                : null);
+                                        final phase = ref != null
+                                            ? getEffectPhase(
+                                                hoverT - ref.timeH,
+                                                ref.course,
+                                              )
+                                            : EffectPhase.over;
+                                        telemetry.add(
+                                          _EffectTelemetry(
+                                            drugId: s.drugId,
+                                            name: getDrugPrimaryNameFromParts(
+                                              drugId: s.drugId,
+                                              name: s.name,
+                                              zhName: s.zhName,
+                                              locale: ctrl.locale.locale,
+                                            ),
+                                            color: cs.color,
+                                            pct: (intensity * 100).round(),
+                                            phase: phase,
+                                            phaseLabel:
+                                                getLocalizedEffectPhaseLabel(
+                                                  phase,
+                                                  ctrl.locale.locale,
+                                                ),
+                                            y: mapY(intensity),
+                                          ),
+                                        );
+                                      }
+                                      return Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          RepaintBoundary(
+                                            child: CustomPaint(
+                                              size: Size(chartW, stageH),
+                                              painter: _EffectHoverPainter(
+                                                tokens: t,
+                                                padTop: padTop,
+                                                baseY: padTop + plotH,
+                                                hoverX: hoverX,
+                                                telemetry: telemetry,
+                                              ),
+                                            ),
+                                          ),
+                                          if (telemetry.isNotEmpty)
+                                            _EffectTooltip(
+                                              tokens: t,
+                                              hoverX: hoverX,
+                                              chartWidth: chartW,
+                                              padLeft: padLeft,
+                                              padTop: padTop,
+                                              timeLabel:
+                                                  formatCompactDateTimeFromHours(
+                                                    hoverT,
+                                                  ),
+                                              items: telemetry,
+                                            ),
+                                        ],
+                                      );
+                                    },
+                                  ),
                                 ],
                               ),
                             ),
@@ -620,8 +646,6 @@ class _EffectChartPainter extends CustomPainter {
     required this.padBottom,
     required this.isMobile,
     required this.monthTick,
-    required this.hoverX,
-    required this.telemetry,
   });
 
   final VlThemeTokens tokens;
@@ -636,8 +660,6 @@ class _EffectChartPainter extends CustomPainter {
   final double padBottom;
   final bool isMobile;
   final String Function(int month) monthTick;
-  final double? hoverX;
-  final List<_EffectTelemetry> telemetry;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -831,31 +853,6 @@ class _EffectChartPainter extends CustomPainter {
       );
     }
 
-    if (hoverX != null) {
-      canvas.drawLine(
-        Offset(hoverX!, padTop),
-        Offset(hoverX!, baseY),
-        Paint()
-          ..color = tokens.textSecondary.withValues(alpha: 0.65)
-          ..strokeWidth = 1,
-      );
-      for (final item in telemetry) {
-        canvas.drawCircle(
-          Offset(hoverX!, item.y),
-          4.5,
-          Paint()..color = item.color,
-        );
-        canvas.drawCircle(
-          Offset(hoverX!, item.y),
-          4.5,
-          Paint()
-            ..color = tokens.bgBase
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2,
-        );
-      }
-    }
-
     canvas.restore();
 
     if (inWindow) {
@@ -908,7 +905,78 @@ class _EffectChartPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _EffectChartPainter old) => true;
+  bool shouldRepaint(covariant _EffectChartPainter old) =>
+      !_seriesColorsEqual(old.series, series) ||
+      old.viewRange != viewRange ||
+      (old.nowH - nowH).abs() > (1.0 / 60.0) ||
+      old.nowLabel != nowLabel ||
+      old.yAxisLabel != yAxisLabel ||
+      old.isMobile != isMobile ||
+      old.tokens != tokens;
+
+  static bool _seriesColorsEqual(
+    List<_ColoredEffectSeries> a,
+    List<_ColoredEffectSeries> b,
+  ) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!identical(a[i].series, b[i].series) || a[i].color != b[i].color) {
+        return false;
+      }
+    }
+    return true;
+  }
+}
+
+class _EffectHoverPainter extends CustomPainter {
+  const _EffectHoverPainter({
+    required this.tokens,
+    required this.padTop,
+    required this.baseY,
+    required this.hoverX,
+    required this.telemetry,
+  });
+
+  final VlThemeTokens tokens;
+  final double padTop;
+  final double baseY;
+  final double hoverX;
+  final List<_EffectTelemetry> telemetry;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawLine(
+      Offset(hoverX, padTop),
+      Offset(hoverX, baseY),
+      Paint()
+        ..color = tokens.textSecondary.withValues(alpha: 0.65)
+        ..strokeWidth = 1,
+    );
+    for (final item in telemetry) {
+      canvas.drawCircle(
+        Offset(hoverX, item.y),
+        4.5,
+        Paint()..color = item.color,
+      );
+      canvas.drawCircle(
+        Offset(hoverX, item.y),
+        4.5,
+        Paint()
+          ..color = tokens.bgBase
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _EffectHoverPainter old) =>
+      old.hoverX != hoverX ||
+      old.padTop != padTop ||
+      old.baseY != baseY ||
+      old.tokens != tokens ||
+      old.telemetry.length != telemetry.length;
 }
 
 class _EffectTooltip extends StatelessWidget {
@@ -974,7 +1042,6 @@ class _EffectTooltip extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 1.5),
                       child: Row(
-                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(
                             width: 7,
@@ -985,8 +1052,7 @@ class _EffectTooltip extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 5),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 84),
+                          Expanded(
                             child: Text(
                               it.name,
                               maxLines: 1,
@@ -999,29 +1065,33 @@ class _EffectTooltip extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 5),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: it.phase == EffectPhase.peak
-                                  ? tokens.primary.soft
-                                  : tokens.bgChip,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              it.phaseLabel,
-                              style: TextStyle(
+                          Flexible(
+                            flex: 0,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
                                 color: it.phase == EffectPhase.peak
-                                    ? tokens.primary.text
-                                    : tokens.textSecondary,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w700,
+                                    ? tokens.primary.soft
+                                    : tokens.bgChip,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                it.phaseLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: it.phase == EffectPhase.peak
+                                      ? tokens.primary.text
+                                      : tokens.textSecondary,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
-                          const Spacer(),
                           const SizedBox(width: 6),
                           Text(
                             '${it.pct}%',
@@ -1243,10 +1313,9 @@ const List<String> kChartFontFallback = <String>[
 ];
 
 TextStyle _chartTextStyle(TextStyle style) => style.copyWith(
-      fontFamily: style.fontFamily ?? kChartFontFamily,
-      fontFamilyFallback:
-          style.fontFamilyFallback ?? kChartFontFallback,
-    );
+  fontFamily: style.fontFamily ?? kChartFontFamily,
+  fontFamilyFallback: style.fontFamilyFallback ?? kChartFontFallback,
+);
 
 void _drawText(
   Canvas canvas,

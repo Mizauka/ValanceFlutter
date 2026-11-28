@@ -322,7 +322,7 @@ class _DoseFormViewState extends State<DoseFormView> {
             if (isMobile) ...[
               VlButton(
                 variant: VlButtonVariant.outline,
-                shape: VlButtonShape.rect,
+                shape: VlButtonShape.morph,
                 block: true,
                 icon: 'flask',
                 iconRight: 'chevron-right',
@@ -401,7 +401,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                                     padding: const EdgeInsets.all(8),
                                     child: VlButton(
                                       variant: VlButtonVariant.secondary,
-                                      shape: VlButtonShape.rect,
+                                      shape: VlButtonShape.morph,
                                       block: true,
                                       onPressed: () =>
                                           setState(() => _displayedCount += 60),
@@ -578,7 +578,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                       const SizedBox(height: 12),
                       VlButton(
                         variant: VlButtonVariant.primary,
-                        shape: VlButtonShape.rect,
+                        shape: VlButtonShape.morph,
                         block: true,
                         icon: 'check',
                         disabled:
@@ -933,7 +933,7 @@ class _DoseFormViewState extends State<DoseFormView> {
               const SizedBox(height: 14),
               VlButton(
                 variant: VlButtonVariant.primary,
-                shape: VlButtonShape.rect,
+                shape: VlButtonShape.morph,
                 block: true,
                 icon: 'check',
                 disabled: !canSave || _saving,
@@ -1160,7 +1160,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                         padding: const EdgeInsets.all(8),
                         child: VlButton(
                           variant: VlButtonVariant.secondary,
-                          shape: VlButtonShape.rect,
+                          shape: VlButtonShape.morph,
                           block: true,
                           onPressed: () {
                             setState(() => _displayedCount += 60);

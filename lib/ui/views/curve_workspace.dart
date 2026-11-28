@@ -23,7 +23,6 @@ class CurveWorkspace extends StatelessWidget {
       listenable: Listenable.merge([
         ctrl.engine,
         ctrl.colors,
-        ctrl.workbench,
         ctrl.locale,
       ]),
       builder: (context, _) {
@@ -113,7 +112,7 @@ class CurveWorkspace extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (showPk) ...[
-              const ValencePkChart(),
+              const RepaintBoundary(child: ValencePkChart()),
               if (pkTiles.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 _ResponsiveKpiGrid(
@@ -139,7 +138,7 @@ class CurveWorkspace extends StatelessWidget {
             ],
             if (hasEffects) ...[
               if (showPk) const SizedBox(height: 10),
-              const ValenceEffectChart(),
+              const RepaintBoundary(child: ValenceEffectChart()),
               if (effTiles.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 _ResponsiveKpiGrid(
@@ -162,7 +161,7 @@ class CurveWorkspace extends StatelessWidget {
                 ),
               ],
             ],
-            if (ctrl.workbench.isMobile && topRecent.isNotEmpty) ...[
+            if (scale.isPhone && topRecent.isNotEmpty) ...[
               const SizedBox(height: 10),
               Container(
                 decoration: BoxDecoration(
@@ -285,13 +284,33 @@ class _ResponsiveKpiGrid extends StatelessWidget {
       builder: (context, constraints) {
         final w = constraints.maxWidth.isFinite ? constraints.maxWidth : 600.0;
         final cols = w >= 440 ? (w / 220).floor().clamp(1, 4) : 1;
-        final itemW = (w - (cols - 1) * 8.0) / cols;
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final c in children) SizedBox(width: itemW, child: c),
-          ],
+        final rows = <Widget>[];
+        for (var r = 0; r < children.length; r += cols) {
+          if (r > 0) rows.add(const SizedBox(height: 8));
+          final rowChildren = <Widget>[];
+          for (var c = 0; c < cols; c++) {
+            if (c > 0) rowChildren.add(const SizedBox(width: 8));
+            final idx = r + c;
+            rowChildren.add(
+              Expanded(
+                child: idx < children.length
+                    ? children[idx]
+                    : const SizedBox.shrink(),
+              ),
+            );
+          }
+          rows.add(
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: rowChildren,
+              ),
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: rows,
         );
       },
     );
@@ -327,10 +346,9 @@ class _KpiTileCard extends StatelessWidget {
         color: t.bgSurface,
         border: Border.all(color: t.dividerHairline),
       ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
             Container(width: 4, color: stripeColor),
             Expanded(
               child: Padding(
@@ -412,7 +430,6 @@ class _KpiTileCard extends StatelessWidget {
               ),
             ),
           ],
-        ),
       ),
     );
   }

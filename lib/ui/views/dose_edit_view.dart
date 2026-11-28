@@ -195,7 +195,7 @@ class _DoseEditViewState extends State<DoseEditView> {
                             flex: 10,
                             child: VlButton(
                               variant: VlButtonVariant.danger,
-                              shape: VlButtonShape.rect,
+                              shape: VlButtonShape.morph,
                               icon: 'trash',
                               onPressed: () async {
                                 if (!_confirmDelete) {
@@ -222,7 +222,7 @@ class _DoseEditViewState extends State<DoseEditView> {
                             flex: 15,
                             child: VlButton(
                               variant: VlButtonVariant.primary,
-                              shape: VlButtonShape.rect,
+                              shape: VlButtonShape.morph,
                               icon: 'check',
                               disabled: !canSave,
                               onPressed: () async {

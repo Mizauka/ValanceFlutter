@@ -208,7 +208,7 @@ class _PlanListPanelState extends State<PlanListPanel> {
   }
 }
 
-class _PlanRow extends StatelessWidget {
+class _PlanRow extends StatefulWidget {
   const _PlanRow({
     required this.plan,
     required this.unnamed,
@@ -228,102 +228,120 @@ class _PlanRow extends StatelessWidget {
   final VoidCallback onDelete;
 
   @override
+  State<_PlanRow> createState() => _PlanRowState();
+}
+
+class _PlanRowState extends State<_PlanRow> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
     final t = context.vl;
     final scale = context.vlScale;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: active ? t.primary.soft : t.bgActivity,
-          border: Border(
-            left: BorderSide(
-              color: active ? t.primary.base : t.dividerStrong,
-              width: 3,
-            ),
-          ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          plan.name.isNotEmpty ? plan.name : unnamed,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: t.textPrimary,
-                            fontSize: scale.fontMd,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      if (plan.reminder?.enabled == true) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: t.secondary.soft,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              VlIcon('bell', size: 10, color: t.secondary.text),
-                              const SizedBox(width: 3),
-                              Text(
-                                plan.reminder!.time,
-                                style: TextStyle(
-                                  color: t.secondary.text,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: t.textMuted,
-                      fontSize: scale.fontXs,
-                    ),
-                  ),
-                ],
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: VlMotion.fast,
+          curve: VlMotion.standard,
+          margin: const EdgeInsets.only(bottom: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: widget.active
+                ? t.primary.soft
+                : (_hover ? t.bgHover : t.bgActivity),
+            border: Border(
+              left: BorderSide(
+                color: widget.active ? t.primary.base : t.dividerStrong,
+                width: 3,
               ),
             ),
-            const SizedBox(width: 6),
-            VlIconButton(
-              icon: 'play',
-              size: VlIconButtonSize.xs,
-              tone: VlIconButtonTone.primary,
-              onPressed: onApply,
-            ),
-            const SizedBox(width: 4),
-            VlIconButton(
-              icon: 'trash',
-              size: VlIconButtonSize.xs,
-              tone: VlIconButtonTone.danger,
-              onPressed: onDelete,
-            ),
-          ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            widget.plan.name.isNotEmpty
+                                ? widget.plan.name
+                                : widget.unnamed,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: t.textPrimary,
+                              fontSize: scale.fontMd,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        if (widget.plan.reminder?.enabled == true) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: t.secondary.soft,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                VlIcon('bell', size: 10, color: t.secondary.text),
+                                const SizedBox(width: 3),
+                                Text(
+                                  widget.plan.reminder!.time,
+                                  style: TextStyle(
+                                    color: t.secondary.text,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      widget.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.textMuted,
+                        fontSize: scale.fontXs,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              VlIconButton(
+                icon: 'play',
+                size: VlIconButtonSize.xs,
+                tone: VlIconButtonTone.primary,
+                onPressed: widget.onApply,
+              ),
+              const SizedBox(width: 4),
+              VlIconButton(
+                icon: 'trash',
+                size: VlIconButtonSize.xs,
+                tone: VlIconButtonTone.danger,
+                onPressed: widget.onDelete,
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -66,6 +66,7 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       unawaited(_controller.engine.flush());
+      unawaited(_controller.workbench.flush());
     }
   }
 
@@ -142,11 +143,14 @@ class ValenceRootApp extends StatelessWidget {
             title: controller.messages.documentTitle,
             theme: controller.theme.materialTheme,
             themeAnimationDuration: Duration.zero,
-            home: Scaffold(
-              body: VlThemeRippleHost(
-                controller: controller.theme,
-                child: const ValenceShell(),
-              ),
+            scrollBehavior: const VlScrollBehavior(),
+            builder: (context, child) => VlThemeRippleHost(
+              key: const ValueKey('vl-root-theme-ripple'),
+              controller: controller.theme,
+              child: child ?? const SizedBox.shrink(),
+            ),
+            home: const Scaffold(
+              body: ValenceShell(),
             ),
           );
         },

@@ -121,15 +121,15 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                   }),
                 ),
               ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  scale.panePad,
-                  0,
-                  scale.panePad,
-                  8,
+              Container(
+                color: t.bgActivity,
+                padding: EdgeInsets.symmetric(
+                  horizontal: scale.panePad,
+                  vertical: 6,
                 ),
                 child: VlSegmentedControl<String>(
                   value: _activeSource,
+                  size: VlSegmentSize.md,
                   surface: VlSegmentSurface.surface,
                   fullWidth: true,
                   options: sourceOptions,
@@ -154,21 +154,21 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                     : VlScrollArea(
                         padding: EdgeInsets.fromLTRB(
                           scale.panePad,
-                          0,
+                          scale.panePad,
                           scale.panePad,
                           scale.isPhone ? 120 : scale.panePad,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final cat in categories) ...[
+                            for (var i = 0; i < categories.length; i++) ...[
+                              if (i > 0) const SizedBox(height: 2),
                               _buildCategory(
                                 ctrl: ctrl,
-                                cat: cat,
+                                cat: categories[i],
                                 loc: loc,
                                 msg: msg,
                               ),
-                              const SizedBox(height: 6),
                             ],
                           ],
                         ),
@@ -187,8 +187,6 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
     required VlLocale loc,
     required TvpMessages msg,
   }) {
-    final t = context.vl;
-    final scale = context.vlScale;
     final expanded =
         _search.trim().isNotEmpty ||
         _activeSource != 'all' ||
@@ -199,9 +197,13 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
         : cat.drugs;
 
     return Column(
+      key: ValueKey('drug-cat-${cat.source.name}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GestureDetector(
+        _DrugFolderRow(
+          label: cat.label,
+          count: cat.drugs.length,
+          expanded: expanded,
           onTap: () => setState(() {
             if (_expanded.contains(cat.source)) {
               _expanded.remove(cat.source);
@@ -209,87 +211,148 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
               _expanded.add(cat.source);
             }
           }),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-            color: t.bgActivity,
-            child: Row(
+        ),
+        VlCollapse(
+          open: expanded,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Transform.rotate(
-                  angle: expanded ? 1.5708 : 0.0,
-                  child: VlIcon('chevron-right', size: 13, color: t.textMuted),
-                ),
-                const SizedBox(width: 6),
-                VlIcon(
-                  expanded ? 'folder-open' : 'folder',
-                  size: 14,
-                  color: t.secondary.text,
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    cat.label,
-                    style: TextStyle(
-                      color: t.textPrimary,
-                      fontSize: scale.fontSm,
-                      fontWeight: FontWeight.w800,
+                for (var i = 0; i < visible.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 2),
+                  _DrugFileRow(
+                    drug: visible[i],
+                    primaryName: getDrugPrimaryName(visible[i], loc),
+                    secondaryName: getDrugSecondaryName(visible[i], loc),
+                    active: _selectedId == visible[i].drugId,
+                    onTap: () {
+                      setState(() => _selectedId = visible[i].drugId);
+                      ctrl.workbench.openDrugDetailTab(visible[i], loc);
+                    },
+                  ),
+                ],
+                if (limit < cat.drugs.length)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 4, 8, 2),
+                    child: VlButton(
+                      variant: VlButtonVariant.secondary,
+                      shape: VlButtonShape.morph,
+                      block: true,
+                      onPressed: () => setState(
+                        () => _limits[cat.source] = limit + _pageSize,
+                      ),
+                      child: Text(
+                        msg.library.loadMore(cat.drugs.length - limit),
+                      ),
                     ),
                   ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: t.secondary.soft,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '${cat.drugs.length}',
-                    style: TextStyle(
-                      color: t.secondary.text,
-                      fontSize: scale.fontXs,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
         ),
-        if (expanded) ...[
-          const SizedBox(height: 2),
-          for (final d in visible)
-            _DrugFileRow(
-              drug: d,
-              primaryName: getDrugPrimaryName(d, loc),
-              secondaryName: getDrugSecondaryName(d, loc),
-              active: _selectedId == d.drugId,
-              onTap: () {
-                setState(() => _selectedId = d.drugId);
-                ctrl.workbench.openDrugDetailTab(d, loc);
-              },
-            ),
-          if (limit < cat.drugs.length)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: VlButton(
-                variant: VlButtonVariant.secondary,
-                shape: VlButtonShape.rect,
-                block: true,
-                onPressed: () =>
-                    setState(() => _limits[cat.source] = limit + _pageSize),
-                child: Text(msg.library.loadMore(cat.drugs.length - limit)),
-              ),
-            ),
-        ],
       ],
     );
   }
 }
 
-class _DrugFileRow extends StatelessWidget {
+class _DrugFolderRow extends StatefulWidget {
+  const _DrugFolderRow({
+    required this.label,
+    required this.count,
+    required this.expanded,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  State<_DrugFolderRow> createState() => _DrugFolderRowState();
+}
+
+class _DrugFolderRowState extends State<_DrugFolderRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final scale = context.vlScale;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: VlMotion.decel,
+          height: scale.rowHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          color: _hover ? t.bgHover : t.bgHover.withValues(alpha: 0),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 14,
+                child: AnimatedRotation(
+                  turns: widget.expanded ? 0.25 : 0.0,
+                  duration: const Duration(milliseconds: 280),
+                  curve: VlMotion.decel,
+                  child: VlIcon(
+                    'chevron-right',
+                    size: 13,
+                    color: widget.expanded ? t.primary.text : t.textMuted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 7),
+              VlIcon(
+                widget.expanded ? 'folder-open' : 'folder',
+                size: 14,
+                color: t.primary.base,
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: t.textPrimary,
+                    fontSize: scale.fontBase,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                decoration: BoxDecoration(
+                  color: t.secondary.soft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${widget.count}',
+                  style: TextStyle(
+                    color: t.secondary.text,
+                    fontSize: scale.fontXs,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DrugFileRow extends StatefulWidget {
   const _DrugFileRow({
     required this.drug,
     required this.primaryName,
@@ -305,95 +368,131 @@ class _DrugFileRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_DrugFileRow> createState() => _DrugFileRowState();
+}
+
+class _DrugFileRowState extends State<_DrugFileRow> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
     final t = context.vl;
     final scale = context.vlScale;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(top: 1),
-        padding: const EdgeInsets.fromLTRB(0, 6, 8, 6),
-        color: active ? t.secondary.soft : Colors.transparent,
-        child: Row(
-          children: [
-            Container(
-              width: 3,
-              height: 22,
-              color: active ? t.secondary.base : Colors.transparent,
-            ),
-            const SizedBox(width: 8),
-            VlIcon('pill', size: 13, color: t.secondary.text),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: VlMotion.fast,
+          curve: VlMotion.standard,
+          height: scale.rowHeight,
+          color: widget.active
+              ? t.primary.soft
+              : (_hover ? t.bgHover : t.bgHover.withValues(alpha: 0)),
+          child: Stack(
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 3,
+                child: AnimatedContainer(
+                  duration: VlMotion.fast,
+                  curve: VlMotion.decel,
+                  color: widget.active
+                      ? t.primary.base
+                      : t.primary.base.withValues(alpha: 0),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 22, right: 8),
+                child: Row(
                   children: [
-                    TextSpan(
-                      text: primaryName,
-                      style: TextStyle(
-                        color: t.textPrimary,
-                        fontSize: scale.fontSm,
-                        fontWeight: FontWeight.w700,
+                    VlIcon('pill', size: 13, color: t.secondary.text),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: widget.primaryName,
+                              style: TextStyle(
+                                color: widget.active || _hover
+                                    ? t.textPrimary
+                                    : t.textSecondary,
+                                fontSize: scale.fontBase,
+                                fontWeight: widget.active
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            if (widget.secondaryName.isNotEmpty)
+                              TextSpan(
+                                text: ' · ${widget.secondaryName}',
+                                style: TextStyle(
+                                  color: t.textMuted,
+                                  fontSize: scale.fontXs,
+                                ),
+                              ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (secondaryName.isNotEmpty)
-                      TextSpan(
-                        text: ' · $secondaryName',
-                        style: TextStyle(
-                          color: t.textMuted,
-                          fontSize: scale.fontXs,
-                        ),
-                      ),
+              if (widget.drug.tags.isNotEmpty) ...[
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: t.primary.soft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    widget.drug.tags.first,
+                    style: TextStyle(
+                      color: t.primary.text,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+              if (widget.drug.groupId.isNotEmpty ||
+                  (widget.drug.category ?? '').isNotEmpty) ...[
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: t.bgChip,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    widget.drug.groupId.isNotEmpty
+                        ? widget.drug.groupId
+                        : widget.drug.category!,
+                    style: TextStyle(
+                      color: t.textSecondary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 5),
+              Text(
+                widget.drug.doseUnit,
+                style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
+              ),
                   ],
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (drug.tags.isNotEmpty) ...[
-              const SizedBox(width: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: t.primary.soft,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  drug.tags.first,
-                  style: TextStyle(
-                    color: t.primary.text,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
               ),
             ],
-            if (drug.groupId.isNotEmpty ||
-                (drug.category ?? '').isNotEmpty) ...[
-              const SizedBox(width: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: t.bgChip,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  drug.groupId.isNotEmpty ? drug.groupId : drug.category!,
-                  style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(width: 5),
-            Text(
-              drug.doseUnit,
-              style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
-            ),
-          ],
+          ),
         ),
       ),
     );

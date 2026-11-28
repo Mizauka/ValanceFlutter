@@ -112,7 +112,7 @@ class ValencePkChart extends StatefulWidget {
 class _ValencePkChartState extends State<ValencePkChart> {
   PkTimeWindow _timeWindow = PkTimeWindow.week;
   (double, double)? _customRange;
-  double? _hoverTimeH;
+  final ValueNotifier<double?> _hoverTimeH = ValueNotifier(null);
   bool _isPanning = false;
 
   double _panStartX = 0;
@@ -120,6 +120,19 @@ class _ValencePkChartState extends State<ValencePkChart> {
   double _pinchStartSpan = 1;
   (double, double) _pinchStartRange = (0, 1);
   int _lastRawCount = 0;
+
+  List<SimulationOutput>? _cachedRawResults;
+  Map<String, CalibrationBand>? _cachedBandsMap;
+  List<LabResult>? _cachedLabs;
+  List<Color>? _cachedColors;
+  ({List<_PreparedSeries> series, double yMax, String anchorUnit})?
+  _cachedPrepared;
+
+  @override
+  void dispose() {
+    _hoverTimeH.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -234,54 +247,6 @@ class _ValencePkChartState extends State<ValencePkChart> {
                       mapX: mapX,
                     );
 
-                    double? hoverX;
-                    final hoverT = _hoverTimeH;
-                    if (hoverT != null &&
-                        hoverT >= viewRange.$1 &&
-                        hoverT <= viewRange.$2) {
-                      hoverX = mapX(hoverT);
-                    }
-
-                    final telemetry = <_TelemetryItem>[];
-                    if (hoverT != null) {
-                      for (final s in seriesList) {
-                        final rawVal =
-                            interpolateConcentration(s.timeH, s.raw, hoverT) ??
-                            0.0;
-                        final calVal = s.calibrated != null
-                            ? interpolateConcentration(
-                                s.timeH,
-                                s.calibrated!,
-                                hoverT,
-                              )
-                            : null;
-                        final disp = calVal ?? rawVal;
-                        final matched = ctrl.engine.allDrugs.where(
-                          (d) =>
-                              d.name == s.name ||
-                              (s.zhName != null && d.zhName == s.zhName) ||
-                              d.groupId == s.groupId,
-                        );
-                        final dRec = matched.isNotEmpty ? matched.first : null;
-                        telemetry.add(
-                          _TelemetryItem(
-                            key: s.key,
-                            name: dRec != null
-                                ? getDrugPrimaryName(dRec, ctrl.locale.locale)
-                                : getDrugPrimaryNameFromParts(
-                                    name: s.name,
-                                    zhName: s.zhName,
-                                    locale: ctrl.locale.locale,
-                                  ),
-                            color: s.color,
-                            unit: s.unit,
-                            displayVal: disp,
-                            y: mapY(disp),
-                          ),
-                        );
-                      }
-                    }
-
                     return VlGestureIgnoreZone(
                       child: Listener(
                         onPointerSignal: (event) {
@@ -301,18 +266,16 @@ class _ValencePkChartState extends State<ValencePkChart> {
                               : SystemMouseCursors.precise,
                           onHover: (e) {
                             if (_isPanning) return;
-                            setState(() {
-                              _hoverTimeH = _xToTimeH(
-                                e.localPosition.dx,
-                                padLeft,
-                                plotW,
-                                viewRange,
-                              );
-                            });
+                            _hoverTimeH.value = _xToTimeH(
+                              e.localPosition.dx,
+                              padLeft,
+                              plotW,
+                              viewRange,
+                            );
                           },
                           onExit: (_) {
                             if (!_isPanning) {
-                              setState(() => _hoverTimeH = null);
+                              _hoverTimeH.value = null;
                             }
                           },
                           child: GestureDetector(
@@ -320,14 +283,12 @@ class _ValencePkChartState extends State<ValencePkChart> {
                                 setState(() => _customRange = null),
                             onTapDown: (d) {
                               if (isMobile) {
-                                setState(() {
-                                  _hoverTimeH = _xToTimeH(
-                                    d.localPosition.dx,
-                                    padLeft,
-                                    plotW,
-                                    viewRange,
-                                  );
-                                });
+                                _hoverTimeH.value = _xToTimeH(
+                                  d.localPosition.dx,
+                                  padLeft,
+                                  plotW,
+                                  viewRange,
+                                );
                               }
                             },
                             onScaleStart: (d) {
@@ -335,14 +296,12 @@ class _ValencePkChartState extends State<ValencePkChart> {
                                 _pinchStartSpan = viewRange.$2 - viewRange.$1;
                                 _pinchStartRange = viewRange;
                               } else if (isMobile) {
-                                setState(() {
-                                  _hoverTimeH = _xToTimeH(
-                                    d.localFocalPoint.dx,
-                                    padLeft,
-                                    plotW,
-                                    viewRange,
-                                  );
-                                });
+                                _hoverTimeH.value = _xToTimeH(
+                                  d.localFocalPoint.dx,
+                                  padLeft,
+                                  plotW,
+                                  viewRange,
+                                );
                               } else {
                                 setState(() {
                                   _isPanning = true;
@@ -370,14 +329,12 @@ class _ValencePkChartState extends State<ValencePkChart> {
                                   );
                                 });
                               } else if (isMobile) {
-                                setState(() {
-                                  _hoverTimeH = _xToTimeH(
-                                    d.localFocalPoint.dx,
-                                    padLeft,
-                                    plotW,
-                                    viewRange,
-                                  );
-                                });
+                                _hoverTimeH.value = _xToTimeH(
+                                  d.localFocalPoint.dx,
+                                  padLeft,
+                                  plotW,
+                                  viewRange,
+                                );
                               } else if (_isPanning) {
                                 final dx = d.localFocalPoint.dx - _panStartX;
                                 final span =
@@ -403,52 +360,127 @@ class _ValencePkChartState extends State<ValencePkChart> {
                               child: Stack(
                                 clipBehavior: Clip.hardEdge,
                                 children: [
-                                  CustomPaint(
-                                    size: Size(chartW, stageH),
-                                    painter: _PkChartPainter(
-                                      tokens: t,
-                                      series: seriesList,
-                                      yMax: yMax,
-                                      anchorUnit: anchorUnit,
-                                      viewRange: viewRange,
-                                      nowH: nowH,
-                                      nowLabel: msg.valenceChart.nowLabel,
-                                      padLeft: padLeft,
-                                      padRight: padRight,
-                                      padTop: padTop,
-                                      padBottom: padBottom,
-                                      isMobile: isMobile,
-                                      monthTick: msg.valenceChart.monthTick,
-                                      hrtBands: hrtBands,
-                                      doseTicksX: doseTicks,
-                                      hoverX: hoverX,
-                                      telemetry: telemetry,
+                                  RepaintBoundary(
+                                    child: CustomPaint(
+                                      size: Size(chartW, stageH),
+                                      painter: _PkChartPainter(
+                                        tokens: t,
+                                        series: seriesList,
+                                        yMax: yMax,
+                                        anchorUnit: anchorUnit,
+                                        viewRange: viewRange,
+                                        nowH: nowH,
+                                        nowLabel: msg.valenceChart.nowLabel,
+                                        padLeft: padLeft,
+                                        padRight: padRight,
+                                        padTop: padTop,
+                                        padBottom: padBottom,
+                                        isMobile: isMobile,
+                                        monthTick: msg.valenceChart.monthTick,
+                                        hrtBands: hrtBands,
+                                        doseTicksX: doseTicks,
+                                      ),
                                     ),
                                   ),
-                                  if (hoverX != null &&
-                                      hoverT != null &&
-                                      telemetry.isNotEmpty)
-                                    _FloatingTooltip(
-                                      tokens: t,
-                                      hoverX: hoverX,
-                                      chartWidth: chartW,
-                                      padLeft: padLeft,
-                                      padTop: padTop,
-                                      timeLabel: formatCompactDateTimeFromHours(
-                                        hoverT,
-                                      ),
-                                      rows: [
-                                        for (final item in telemetry)
-                                          _TooltipRowData(
-                                            color: item.color,
-                                            name: item.name,
-                                            valueText: fmtChartVal(
-                                              item.displayVal,
-                                            ),
-                                            unit: item.unit,
+                                  ValueListenableBuilder<double?>(
+                                    valueListenable: _hoverTimeH,
+                                    builder: (context, hoverT, _) {
+                                      if (hoverT == null ||
+                                          hoverT < viewRange.$1 ||
+                                          hoverT > viewRange.$2) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      final hoverX = mapX(hoverT);
+                                      final telemetry = <_TelemetryItem>[];
+                                      for (final s in seriesList) {
+                                        final rawVal =
+                                            interpolateConcentration(
+                                              s.timeH,
+                                              s.raw,
+                                              hoverT,
+                                            ) ??
+                                            0.0;
+                                        final calVal = s.calibrated != null
+                                            ? interpolateConcentration(
+                                                s.timeH,
+                                                s.calibrated!,
+                                                hoverT,
+                                              )
+                                            : null;
+                                        final disp = calVal ?? rawVal;
+                                        final matched = ctrl.engine.allDrugs
+                                            .where(
+                                              (d) =>
+                                                  d.name == s.name ||
+                                                  (s.zhName != null &&
+                                                      d.zhName == s.zhName) ||
+                                                  d.groupId == s.groupId,
+                                            );
+                                        final dRec = matched.isNotEmpty
+                                            ? matched.first
+                                            : null;
+                                        telemetry.add(
+                                          _TelemetryItem(
+                                            key: s.key,
+                                            name: dRec != null
+                                                ? getDrugPrimaryName(
+                                                    dRec,
+                                                    ctrl.locale.locale,
+                                                  )
+                                                : getDrugPrimaryNameFromParts(
+                                                    name: s.name,
+                                                    zhName: s.zhName,
+                                                    locale: ctrl.locale.locale,
+                                                  ),
+                                            color: s.color,
+                                            unit: s.unit,
+                                            displayVal: disp,
+                                            y: mapY(disp),
                                           ),
-                                      ],
-                                    ),
+                                        );
+                                      }
+                                      return Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          RepaintBoundary(
+                                            child: CustomPaint(
+                                              size: Size(chartW, stageH),
+                                              painter: _PkHoverPainter(
+                                                tokens: t,
+                                                padTop: padTop,
+                                                baseY: padTop + plotH,
+                                                hoverX: hoverX,
+                                                telemetry: telemetry,
+                                              ),
+                                            ),
+                                          ),
+                                          if (telemetry.isNotEmpty)
+                                            _FloatingTooltip(
+                                              tokens: t,
+                                              hoverX: hoverX,
+                                              chartWidth: chartW,
+                                              padLeft: padLeft,
+                                              padTop: padTop,
+                                              timeLabel:
+                                                  formatCompactDateTimeFromHours(
+                                                    hoverT,
+                                                  ),
+                                              rows: [
+                                                for (final item in telemetry)
+                                                  _TooltipRowData(
+                                                    color: item.color,
+                                                    name: item.name,
+                                                    valueText: fmtChartVal(
+                                                      item.displayVal,
+                                                    ),
+                                                    unit: item.unit,
+                                                  ),
+                                              ],
+                                            ),
+                                        ],
+                                      );
+                                    },
+                                  ),
                                 ],
                               ),
                             ),
@@ -674,6 +706,20 @@ class _ValencePkChartState extends State<ValencePkChart> {
       return (series: const [], yMax: 100.0, anchorUnit: '');
     }
 
+    final labs = ctrl.engine.labResults;
+    final nextColors = <Color>[
+      for (final r in results)
+        ctrl.colors.getSubstanceFlutterColor(
+          resolveSubstanceColorKey(groupId: r.groupId, name: r.drugName),
+        ),
+    ];
+    if (_cachedPrepared != null &&
+        identical(results, _cachedRawResults) &&
+        identical(bands, _cachedBandsMap) &&
+        identical(labs, _cachedLabs) &&
+        _colorsEqual(_cachedColors, nextColors)) {
+      return _cachedPrepared!;
+    }
     var anchorIdx = 0;
     var anchorPeak = 0.0;
     for (var i = 0; i < results.length; i++) {
@@ -695,7 +741,6 @@ class _ValencePkChartState extends State<ValencePkChart> {
     );
     var yMax = niceCeil(anchorPeak * anchorPick.factor * 1.14);
 
-    final labs = ctrl.engine.labResults;
     final list = <_PreparedSeries>[];
 
     for (var idx = 0; idx < results.length; idx++) {
@@ -795,7 +840,21 @@ class _ValencePkChartState extends State<ValencePkChart> {
     }
 
     final anchorUnit = list.length == 1 ? list.first.unit : '';
-    return (series: list, yMax: yMax, anchorUnit: anchorUnit);
+    final out = (series: list, yMax: yMax, anchorUnit: anchorUnit);
+    _cachedRawResults = results;
+    _cachedBandsMap = bands;
+    _cachedLabs = labs;
+    _cachedColors = nextColors;
+    _cachedPrepared = out;
+    return out;
+  }
+
+  bool _colorsEqual(List<Color>? a, List<Color> b) {
+    if (a == null || a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   List<_HrtBandRect> _resolveHrtBands({
@@ -946,8 +1005,6 @@ class _PkChartPainter extends CustomPainter {
     required this.monthTick,
     required this.hrtBands,
     required this.doseTicksX,
-    required this.hoverX,
-    required this.telemetry,
   });
 
   final VlThemeTokens tokens;
@@ -965,8 +1022,6 @@ class _PkChartPainter extends CustomPainter {
   final String Function(int month) monthTick;
   final List<_HrtBandRect> hrtBands;
   final List<double> doseTicksX;
-  final double? hoverX;
-  final List<_TelemetryItem> telemetry;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1264,32 +1319,6 @@ class _PkChartPainter extends CustomPainter {
       );
     }
 
-    // Hover crosshair & dots
-    if (hoverX != null) {
-      canvas.drawLine(
-        Offset(hoverX!, padTop),
-        Offset(hoverX!, baseY),
-        Paint()
-          ..color = tokens.textSecondary.withValues(alpha: 0.65)
-          ..strokeWidth = 1,
-      );
-      for (final item in telemetry) {
-        canvas.drawCircle(
-          Offset(hoverX!, item.y),
-          4.5,
-          Paint()..color = item.color,
-        );
-        canvas.drawCircle(
-          Offset(hoverX!, item.y),
-          4.5,
-          Paint()
-            ..color = tokens.bgBase
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2,
-        );
-      }
-    }
-
     canvas.restore();
 
     // "Now" pill badge outside clip above top gridline
@@ -1372,7 +1401,92 @@ class _PkChartPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _PkChartPainter old) => true;
+  bool shouldRepaint(covariant _PkChartPainter old) =>
+      !identical(old.series, series) ||
+      old.yMax != yMax ||
+      old.anchorUnit != anchorUnit ||
+      old.viewRange != viewRange ||
+      (old.nowH - nowH).abs() > (1.0 / 60.0) ||
+      old.nowLabel != nowLabel ||
+      old.isMobile != isMobile ||
+      old.tokens != tokens ||
+      old.hrtBands.length != hrtBands.length ||
+      old.doseTicksX.length != doseTicksX.length ||
+      !_hrtBandsEqual(old.hrtBands, hrtBands) ||
+      !_doubleListEqual(old.doseTicksX, doseTicksX);
+
+  static bool _hrtBandsEqual(List<_HrtBandRect> a, List<_HrtBandRect> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].minVal != b[i].minVal ||
+          a[i].maxVal != b[i].maxVal ||
+          a[i].label != b[i].label ||
+          a[i].fill != b[i].fill) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static bool _doubleListEqual(List<double> a, List<double> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
+class _PkHoverPainter extends CustomPainter {
+  const _PkHoverPainter({
+    required this.tokens,
+    required this.padTop,
+    required this.baseY,
+    required this.hoverX,
+    required this.telemetry,
+  });
+
+  final VlThemeTokens tokens;
+  final double padTop;
+  final double baseY;
+  final double hoverX;
+  final List<_TelemetryItem> telemetry;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawLine(
+      Offset(hoverX, padTop),
+      Offset(hoverX, baseY),
+      Paint()
+        ..color = tokens.textSecondary.withValues(alpha: 0.65)
+        ..strokeWidth = 1,
+    );
+    for (final item in telemetry) {
+      canvas.drawCircle(
+        Offset(hoverX, item.y),
+        4.5,
+        Paint()..color = item.color,
+      );
+      canvas.drawCircle(
+        Offset(hoverX, item.y),
+        4.5,
+        Paint()
+          ..color = tokens.bgBase
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PkHoverPainter old) =>
+      old.hoverX != hoverX ||
+      old.padTop != padTop ||
+      old.baseY != baseY ||
+      old.tokens != tokens ||
+      old.telemetry.length != telemetry.length;
 }
 
 class _TooltipRowData {
@@ -1452,7 +1566,6 @@ class _FloatingTooltip extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 1.5),
                       child: Row(
-                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(
                             width: 7,
@@ -1463,8 +1576,7 @@ class _FloatingTooltip extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 5),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 88),
+                          Expanded(
                             child: Text(
                               r.name,
                               maxLines: 1,
@@ -1476,7 +1588,6 @@ class _FloatingTooltip extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const Spacer(),
                           const SizedBox(width: 8),
                           Text(
                             r.valueText,
@@ -1491,11 +1602,16 @@ class _FloatingTooltip extends StatelessWidget {
                           ),
                           if (r.unit.isNotEmpty) ...[
                             const SizedBox(width: 3),
-                            Text(
-                              r.unit,
-                              style: TextStyle(
-                                color: tokens.textMuted,
-                                fontSize: 10,
+                            Flexible(
+                              flex: 0,
+                              child: Text(
+                                r.unit,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: tokens.textMuted,
+                                  fontSize: 10,
+                                ),
                               ),
                             ),
                           ],
@@ -1716,10 +1832,9 @@ const List<String> kChartFontFallback = <String>[
 ];
 
 TextStyle _chartTextStyle(TextStyle style) => style.copyWith(
-      fontFamily: style.fontFamily ?? kChartFontFamily,
-      fontFamilyFallback:
-          style.fontFamilyFallback ?? kChartFontFallback,
-    );
+  fontFamily: style.fontFamily ?? kChartFontFamily,
+  fontFamilyFallback: style.fontFamilyFallback ?? kChartFontFallback,
+);
 
 void _drawText(
   Canvas canvas,

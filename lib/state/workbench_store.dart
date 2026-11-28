@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -137,6 +138,12 @@ class WorkbenchStore extends ChangeNotifier {
 
   SharedPreferences? _prefs;
   bool _hydrated = false;
+  Timer? _persistTimer;
+  int _activityDirection = 1;
+  int _mobileDrawerDirection = 1;
+
+  int get activityDirection => _activityDirection;
+  int get mobileDrawerDirection => _mobileDrawerDirection;
 
   double get viewportWidth => _viewportWidth;
   ViewportTier get viewportTier => detectViewportTier(_viewportWidth);
@@ -213,7 +220,22 @@ class WorkbenchStore extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> _persistLayout() async {
+  void _persistLayout() {
+    if (!_hydrated) return;
+    _persistTimer?.cancel();
+    _persistTimer = Timer(const Duration(milliseconds: 250), () {
+      _persistTimer = null;
+      unawaited(_writeLayoutNow());
+    });
+  }
+
+  Future<void> flush() async {
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    await _writeLayoutNow();
+  }
+
+  Future<void> _writeLayoutNow() async {
     if (!_hydrated) return;
     try {
       final prefs = _prefs ?? await SharedPreferences.getInstance();
@@ -238,21 +260,26 @@ class WorkbenchStore extends ChangeNotifier {
     final prevTier = viewportTier;
     _viewportWidth = width;
     final nextTier = viewportTier;
-    if (prevTier != nextTier) {
-      if (nextTier != ViewportTier.phone) {
-        _mobileDrawerOpen = false;
-      }
-      if (nextTier == ViewportTier.dual && prevTier == ViewportTier.desktop) {
-        if (_leftVisible) {
-          _dualSide = DualActiveSide.left;
-        } else if (_rightVisible) {
-          _dualSide = DualActiveSide.right;
-        } else {
-          _dualSide = DualActiveSide.none;
-        }
+    if (prevTier == nextTier) return;
+    if (nextTier != ViewportTier.phone) {
+      _mobileDrawerOpen = false;
+    }
+    if (nextTier == ViewportTier.dual && prevTier == ViewportTier.desktop) {
+      if (_leftVisible) {
+        _dualSide = DualActiveSide.left;
+      } else if (_rightVisible) {
+        _dualSide = DualActiveSide.right;
+      } else {
+        _dualSide = DualActiveSide.none;
       }
     }
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _persistTimer?.cancel();
+    super.dispose();
   }
 
   void _openOrFocusTab(WorkspaceTab tab) {
@@ -337,6 +364,8 @@ class WorkbenchStore extends ChangeNotifier {
 
   void setMobileDrawerSection(MobileDrawerSection section) {
     if (_mobileDrawerSection == section) return;
+    _mobileDrawerDirection =
+        section.index >= _mobileDrawerSection.index ? 1 : -1;
     _mobileDrawerSection = section;
     notifyListeners();
   }
@@ -590,6 +619,9 @@ class WorkbenchStore extends ChangeNotifier {
       if (_activitySection == section && _dualSide == DualActiveSide.left) {
         _dualSide = DualActiveSide.none;
       } else {
+        if (section != _activitySection) {
+          _activityDirection = section.index >= _activitySection.index ? 1 : -1;
+        }
         _activitySection = section;
         _dualSide = DualActiveSide.left;
       }
@@ -600,6 +632,9 @@ class WorkbenchStore extends ChangeNotifier {
     if (_activitySection == section && _leftVisible) {
       _leftVisible = false;
     } else {
+      if (section != _activitySection) {
+        _activityDirection = section.index >= _activitySection.index ? 1 : -1;
+      }
       _activitySection = section;
       _leftVisible = true;
     }

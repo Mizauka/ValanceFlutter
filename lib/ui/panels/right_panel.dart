@@ -253,17 +253,33 @@ class _RightPanelState extends State<RightPanel> {
                   ),
                 ),
               Expanded(
-                child: VlScrollArea(
-                  padding: EdgeInsets.fromLTRB(
-                    scale.panePad,
-                    scale.panePad,
-                    scale.panePad,
-                    scale.isPhone ? 120 : scale.panePad,
-                  ),
-                  child: showCal
-                      ? _buildCalibrationTab(context, ctrl)
-                      : _buildInspectorTab(context, ctrl),
-                ),
+                child: widget.calibrationOnly
+                    ? VlScrollArea(
+                        padding: EdgeInsets.fromLTRB(
+                          scale.panePad,
+                          scale.panePad,
+                          scale.panePad,
+                          scale.isPhone ? 120 : scale.panePad,
+                        ),
+                        child: _buildCalibrationTab(context, ctrl),
+                      )
+                    : VlTransitionSwitcher(
+                        activeKey: showCal ? 'calibration' : 'inspector',
+                        preset: VlTransitionPreset.slideFadeH,
+                        direction: showCal ? -1 : 1,
+                        child: VlScrollArea(
+                          key: ValueKey(showCal ? 'rp-cal' : 'rp-ins'),
+                          padding: EdgeInsets.fromLTRB(
+                            scale.panePad,
+                            scale.panePad,
+                            scale.panePad,
+                            scale.isPhone ? 120 : scale.panePad,
+                          ),
+                          child: showCal
+                              ? _buildCalibrationTab(context, ctrl)
+                              : _buildInspectorTab(context, ctrl),
+                        ),
+                      ),
               ),
             ],
           ),
@@ -630,7 +646,7 @@ class _RightPanelState extends State<RightPanel> {
                 const SizedBox(height: 10),
                 VlButton(
                   variant: VlButtonVariant.primary,
-                  shape: VlButtonShape.rect,
+                  shape: VlButtonShape.morph,
                   block: true,
                   icon: 'check',
                   disabled: !_canSaveLab,
@@ -946,7 +962,7 @@ class _RightPanelState extends State<RightPanel> {
               flex: 14,
               child: VlButton(
                 variant: VlButtonVariant.primary,
-                shape: VlButtonShape.rect,
+                shape: VlButtonShape.morph,
                 icon: 'check',
                 disabled: !canSaveDose,
                 onPressed: () async {
@@ -979,7 +995,7 @@ class _RightPanelState extends State<RightPanel> {
               flex: 10,
               child: VlButton(
                 variant: VlButtonVariant.danger,
-                shape: VlButtonShape.rect,
+                shape: VlButtonShape.morph,
                 icon: 'trash',
                 onPressed: () async {
                   if (!_confirmDeleteDose) {

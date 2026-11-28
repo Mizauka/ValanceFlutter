@@ -440,7 +440,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
             const SizedBox(height: 10),
             VlButton(
               variant: VlButtonVariant.secondary,
-              shape: VlButtonShape.rect,
+              shape: VlButtonShape.morph,
               block: true,
               icon: 'plus',
               disabled: !canAddItem,
@@ -523,7 +523,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
               Expanded(
                 child: VlButton(
                   variant: VlButtonVariant.neutral,
-                  shape: VlButtonShape.rect,
+                  shape: VlButtonShape.morph,
                   onPressed: widget.onDone,
                   child: Text(pe.cancel),
                 ),
@@ -533,7 +533,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                 flex: 16,
                 child: VlButton(
                   variant: VlButtonVariant.primary,
-                  shape: VlButtonShape.rect,
+                  shape: VlButtonShape.morph,
                   icon: 'check',
                   onPressed: () => _handleSave(ctrl),
                   child: Text(pe.saveBtn),

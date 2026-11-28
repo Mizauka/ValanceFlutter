@@ -20,7 +20,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
   bool _confirmClearAll = false;
   double _lastEngineWeight = -1;
   final PlatformBridge _bridge = PlatformBridge.instance;
-  late NotificationPermissionState _notificationState;
   String? _folderName;
   bool _folderGranted = false;
   bool _exporting = false;
@@ -31,7 +30,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
   void initState() {
     super.initState();
     _weightCtrl = TextEditingController(text: '60');
-    _notificationState = _bridge.notificationState;
     _folderName = _bridge.savedFolderName;
     _folderGranted = _bridge.folderPermissionGranted;
   }
@@ -141,8 +139,9 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               label: sMsg.themeDark,
                             ),
                           ],
-                          onChanged: (pref) =>
-                              ctrl.theme.setThemePreference(pref),
+                          onSelectWithOrigin: (pref, origin) =>
+                              ctrl.theme.setThemePreference(pref, origin: origin),
+                          onChanged: (_) {},
                         ),
                       ),
 
@@ -166,7 +165,9 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               label: sMsg.accentSwapped,
                             ),
                           ],
-                          onChanged: (acc) => ctrl.theme.setAccentScheme(acc),
+                          onSelectWithOrigin: (acc, origin) =>
+                              ctrl.theme.setAccentScheme(acc, origin: origin),
+                          onChanged: (_) {},
                         ),
                       ),
 
@@ -209,7 +210,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             const SizedBox(width: 6),
                             VlButton(
                               variant: VlButtonVariant.primary,
-                              shape: VlButtonShape.rect,
+                              shape: VlButtonShape.morph,
                               onPressed: () => _saveWeight(ctrl),
                               child: Text(sMsg.weightSave),
                             ),
@@ -227,77 +228,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                         ),
                       ),
 
-                      // PWA & Medication Reminder Notifications
-                      _SettingSection(
-                        label: sMsg.pwaTitle,
-                        meta: !_bridge.supportsNotifications
-                            ? sMsg.pwaNeedInstall
-                            : switch (_notificationState) {
-                                NotificationPermissionState.granted =>
-                                  sMsg.pwaGranted,
-                                NotificationPermissionState.denied =>
-                                  sMsg.pwaDenied,
-                                _ => sMsg.pwaOff,
-                              },
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: VlButton(
-                                    variant: VlButtonVariant.primary,
-                                    shape: VlButtonShape.rect,
-                                    icon: 'bell',
-                                    onPressed: () =>
-                                        _requestNotifications(ctrl),
-                                    child: Text(
-                                      _notificationState ==
-                                              NotificationPermissionState.granted
-                                          ? sMsg.pwaEnabledBtn
-                                          : sMsg.pwaEnableBtn,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: VlButton(
-                                    variant: VlButtonVariant.secondary,
-                                    shape: VlButtonShape.rect,
-                                    onPressed: () => _testNotification(ctrl),
-                                    child: Text(sMsg.pwaTestBtn),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (_bridge.canInstallPwa) ...[
-                              const SizedBox(height: 6),
-                              VlButton(
-                                variant: VlButtonVariant.neutral,
-                                shape: VlButtonShape.rect,
-                                icon: 'download',
-                                onPressed: () => _installPwa(ctrl),
-                                child: Text(sMsg.pwaInstallBtn),
-                              ),
-                            ],
-                            const SizedBox(height: 6),
-                            Text(
-                              _bridge.isStandalone
-                                  ? sMsg.pwaStandaloneHint
-                                  : _bridge.isIOS
-                                  ? sMsg.pwaIosHint
-                                  : sMsg.pwaDesktopHint,
-                              style: TextStyle(
-                                color: t.textMuted,
-                                fontSize: scale.fontXs,
-                                height: 1.45,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Local Directory Sync (desktop / Chromium)
+                      // Local Directory Sync (native desktop)
                       if (_bridge.supportsFolderSync)
                         _SettingSection(
                           label: sMsg.dirSyncLabel,
@@ -305,13 +236,13 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               ? (_folderGranted
                                     ? sMsg.dirGranted
                                     : sMsg.dirPending)
-                              : 'OPFS',
+                              : 'Native',
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               VlButton(
                                 variant: VlButtonVariant.secondary,
-                                shape: VlButtonShape.rect,
+                                shape: VlButtonShape.morph,
                                 icon: 'folder-open',
                                 onPressed: () => _pickFolder(ctrl),
                                 child: Text(sMsg.dirPickBtn),
@@ -320,7 +251,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                 const SizedBox(height: 6),
                                 VlButton(
                                   variant: VlButtonVariant.neutral,
-                                  shape: VlButtonShape.rect,
+                                  shape: VlButtonShape.morph,
                                   onPressed: () => _pickFolder(ctrl, reauth: true),
                                   child: Text(sMsg.dirReauthBtn),
                                 ),
@@ -348,7 +279,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             Expanded(
                               child: VlButton(
                                 variant: VlButtonVariant.primary,
-                                shape: VlButtonShape.rect,
+                                shape: VlButtonShape.morph,
                                 icon: 'download',
                                 disabled: _exporting,
                                 onPressed: () => _doExport(context, ctrl),
@@ -361,7 +292,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             Expanded(
                               child: VlButton(
                                 variant: VlButtonVariant.neutral,
-                                shape: VlButtonShape.rect,
+                                shape: VlButtonShape.morph,
                                 icon: 'upload',
                                 disabled: _importing,
                                 onPressed: () =>
@@ -400,7 +331,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                   Expanded(
                                     child: VlButton(
                                       variant: VlButtonVariant.neutral,
-                                      shape: VlButtonShape.rect,
+                                      shape: VlButtonShape.morph,
                                       onPressed: () => setState(
                                         () => _confirmClearAll = false,
                                       ),
@@ -411,7 +342,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                   Expanded(
                                     child: VlButton(
                                       variant: VlButtonVariant.danger,
-                                      shape: VlButtonShape.rect,
+                                      shape: VlButtonShape.morph,
                                       icon: 'trash',
                                       disabled: ctrl.engine.doses.isEmpty,
                                       onPressed: () => _handleClearAll(ctrl),
@@ -423,7 +354,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             else
                               VlButton(
                                 variant: VlButtonVariant.danger,
-                                shape: VlButtonShape.rect,
+                                shape: VlButtonShape.morph,
                                 block: true,
                                 icon: 'trash',
                                 disabled: ctrl.engine.doses.isEmpty,
@@ -453,7 +384,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                           meta: sMsg.splitMeta,
                           child: VlButton(
                             variant: VlButtonVariant.secondary,
-                            shape: VlButtonShape.rect,
+                            shape: VlButtonShape.morph,
                             block: true,
                             icon: 'reset',
                             onPressed: ctrl.workbench.resetSplitLayout,
@@ -526,7 +457,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             const SizedBox(height: 8),
                             VlButton(
                               variant: VlButtonVariant.secondary,
-                              shape: VlButtonShape.rect,
+                              shape: VlButtonShape.morph,
                               block: true,
                               icon: 'book',
                               onPressed: () =>
@@ -668,61 +599,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
       ),
     );
     textCtrl.dispose();
-  }
-
-  Future<void> _requestNotifications(ValenceAppController ctrl) async {
-    final tr = ctrl.messages.settings.toasts;
-    if (!_bridge.supportsNotifications) {
-      ctrl.toast.show(tr.notifUnsupported, tone: VlToastTone.error);
-      return;
-    }
-    final state = await _bridge.requestNotificationPermission();
-    if (!mounted) return;
-    setState(() => _notificationState = state);
-    if (state == NotificationPermissionState.granted) {
-      ctrl.toast.show(tr.notifGranted, tone: VlToastTone.success);
-    } else if (state == NotificationPermissionState.denied) {
-      ctrl.toast.show(tr.notifDenied, tone: VlToastTone.error);
-    }
-  }
-
-  Future<void> _testNotification(ValenceAppController ctrl) async {
-    final tr = ctrl.messages.settings.toasts;
-    var state = _notificationState;
-    if (state != NotificationPermissionState.granted) {
-      if (!_bridge.supportsNotifications) {
-        ctrl.toast.show(tr.notifUnsupported, tone: VlToastTone.error);
-        return;
-      }
-      state = await _bridge.requestNotificationPermission();
-      if (!mounted) return;
-      setState(() => _notificationState = state);
-      if (state != NotificationPermissionState.granted) {
-        ctrl.toast.show(tr.notifDenied, tone: VlToastTone.error);
-        return;
-      }
-    }
-    final ok = await _bridge.showNotification(
-      title: tr.notifTestTitle,
-      body: tr.notifTestBody,
-      tag: 'valence-test-notification',
-    );
-    if (!mounted) return;
-    ctrl.toast.show(
-      ok ? tr.notifTestSent : tr.notifTestFailed,
-      tone: ok ? VlToastTone.success : VlToastTone.error,
-    );
-  }
-
-  Future<void> _installPwa(ValenceAppController ctrl) async {
-    final ok = await _bridge.promptInstall();
-    if (!mounted) return;
-    ctrl.toast.show(
-      ok
-          ? ctrl.messages.settings.toasts.installAccepted
-          : ctrl.messages.settings.toasts.notifTestFailed,
-      tone: ok ? VlToastTone.success : VlToastTone.error,
-    );
   }
 
   Future<void> _pickFolder(

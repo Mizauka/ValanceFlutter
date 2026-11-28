@@ -208,7 +208,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                             if (remainingCount > 0)
                               VlButton(
                                 variant: VlButtonVariant.secondary,
-                                shape: VlButtonShape.rect,
+                                shape: VlButtonShape.morph,
                                 block: true,
                                 onPressed: () =>
                                     setState(() => _visibleLimit += _pageSize),
@@ -261,18 +261,24 @@ class _DoseHistoryRowState extends State<_DoseHistoryRow> {
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         onTap: widget.onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: VlMotion.fast,
+          curve: VlMotion.standard,
           margin: const EdgeInsets.only(bottom: 2),
           padding: const EdgeInsets.fromLTRB(0, 7, 8, 7),
           color: widget.active
               ? t.primary.soft
-              : (_hover ? t.bgHover : Colors.transparent),
+              : (_hover ? t.bgHover : t.bgHover.withValues(alpha: 0)),
           child: Row(
             children: [
-              Container(
+              AnimatedContainer(
+                duration: VlMotion.fast,
+                curve: VlMotion.decel,
                 width: 3,
                 height: 28,
-                color: widget.active ? t.primary.base : Colors.transparent,
+                color: widget.active
+                    ? t.primary.base
+                    : t.primary.base.withValues(alpha: 0),
               ),
               const SizedBox(width: 7),
               Text(

@@ -119,7 +119,7 @@ class _LabFormViewState extends State<LabFormView> {
         const SizedBox(height: 5),
         VlButton(
           variant: VlButtonVariant.outline,
-          shape: VlButtonShape.rect,
+          shape: VlButtonShape.morph,
           block: true,
           iconRight: 'chevron-right',
           onPressed: () => _openGroupDialog(context, ctrl, groupOpts),
@@ -133,7 +133,7 @@ class _LabFormViewState extends State<LabFormView> {
                 flex: 10,
                 child: VlButton(
                   variant: VlButtonVariant.danger,
-                  shape: VlButtonShape.rect,
+                  shape: VlButtonShape.morph,
                   icon: 'trash',
                   onPressed: () async {
                     if (!_confirmDelete) {
@@ -159,7 +159,7 @@ class _LabFormViewState extends State<LabFormView> {
               flex: 16,
               child: VlButton(
                 variant: VlButtonVariant.primary,
-                shape: VlButtonShape.rect,
+                shape: VlButtonShape.morph,
                 icon: 'check',
                 disabled: !canSave,
                 onPressed: () async {

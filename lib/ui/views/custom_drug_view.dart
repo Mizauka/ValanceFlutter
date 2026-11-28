@@ -596,7 +596,7 @@ class _CustomDrugViewState extends State<CustomDrugView> {
                     Expanded(
                       child: VlButton(
                         variant: VlButtonVariant.neutral,
-                        shape: VlButtonShape.rect,
+                        shape: VlButtonShape.morph,
                         onPressed: () => ctrl.workbench.closeTab('custom-drug'),
                         child: Text(cd.cancel),
                       ),
@@ -606,7 +606,7 @@ class _CustomDrugViewState extends State<CustomDrugView> {
                       flex: 2,
                       child: VlButton(
                         variant: VlButtonVariant.primary,
-                        shape: VlButtonShape.rect,
+                        shape: VlButtonShape.morph,
                         icon: 'check',
                         disabled: !_canSave,
                         onPressed: () => _handleSave(ctrl),
