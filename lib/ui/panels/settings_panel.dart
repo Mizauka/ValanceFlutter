@@ -80,15 +80,12 @@ class _SettingsPanelState extends State<SettingsPanel> {
           }
         }
 
-        final activeHex = colorToHex(t.bgBase);
-
         return Container(
           color: t.bgSurface,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!widget.hideHeader)
-                PanelHeader(title: sMsg.title, badge: 'PREFERENCES'),
+              if (!widget.hideHeader) PanelHeader(title: sMsg.title),
               Expanded(
                 child: VlScrollArea(
                   padding: EdgeInsets.fromLTRB(
@@ -104,7 +101,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
                       _SettingSection(
                         first: true,
                         label: sMsg.languageLabel,
-                        meta: sMsg.languageSub,
                         child: VlSegmentedControl<VlLocalePreference>(
                           value: ctrl.locale.preference,
                           variant: VlSegmentVariant.morphGrid,
@@ -120,7 +116,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
                       // Theme Mode
                       _SettingSection(
                         label: sMsg.themeModeLabel,
-                        meta: activeHex,
                         child: VlSegmentedControl<VlThemePreference>(
                           value: ctrl.theme.themePreference,
                           variant: VlSegmentVariant.morphGrid,
@@ -139,8 +134,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               label: sMsg.themeDark,
                             ),
                           ],
-                          onSelectWithOrigin: (pref, origin) =>
-                              ctrl.theme.setThemePreference(pref, origin: origin),
+                          onSelectWithOrigin: (pref, origin) => ctrl.theme
+                              .setThemePreference(pref, origin: origin),
                           onChanged: (_) {},
                         ),
                       ),
@@ -148,9 +143,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
                       // Accent Swap
                       _SettingSection(
                         label: sMsg.accentSwapLabel,
-                        meta: ctrl.theme.accentScheme == VlAccentScheme.standard
-                            ? sMsg.accentPairDefault
-                            : sMsg.accentPairSwapped,
                         child: VlSegmentedControl<VlAccentScheme>(
                           value: ctrl.theme.accentScheme,
                           variant: VlSegmentVariant.morphGrid,
@@ -194,7 +186,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
                       // Weight (kg)
                       _SettingSection(
                         label: sMsg.weightLabel,
-                        meta: sMsg.weightMeta,
                         child: Row(
                           children: [
                             Expanded(
@@ -252,7 +243,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                 VlButton(
                                   variant: VlButtonVariant.neutral,
                                   shape: VlButtonShape.morph,
-                                  onPressed: () => _pickFolder(ctrl, reauth: true),
+                                  onPressed: () =>
+                                      _pickFolder(ctrl, reauth: true),
                                   child: Text(sMsg.dirReauthBtn),
                                 ),
                               ],
@@ -273,7 +265,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
                       // JSON Data Backup
                       _SettingSection(
                         label: sMsg.backupLabel,
-                        meta: sMsg.backupMeta,
                         child: Row(
                           children: [
                             Expanded(
@@ -381,7 +372,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
                           label: ctrl.workbench.isDual
                               ? sMsg.splitDualLabel
                               : sMsg.splitDesktopLabel,
-                          meta: sMsg.splitMeta,
                           child: VlButton(
                             variant: VlButtonVariant.secondary,
                             shape: VlButtonShape.morph,
@@ -399,7 +389,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
                       // Credits Summary
                       _SettingSection(
                         label: sMsg.creditsLabel,
-                        meta: sMsg.creditsMeta,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -508,10 +497,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         ctrl.toast.show(sMsg.toasts.exported, tone: VlToastTone.success);
       } else {
         await Clipboard.setData(ClipboardData(text: jsonStr));
-        ctrl.toast.show(
-          sMsg.exportCopiedToast,
-          tone: VlToastTone.success,
-        );
+        ctrl.toast.show(sMsg.exportCopiedToast, tone: VlToastTone.success);
       }
     } catch (_) {
       ctrl.toast.show(sMsg.toasts.exportFailed, tone: VlToastTone.error);
@@ -539,16 +525,18 @@ class _SettingsPanelState extends State<SettingsPanel> {
     await _showPasteDialog(context, ctrl);
   }
 
-  Future<void> _importText(
-    ValenceAppController ctrl,
-    String text,
-  ) async {
+  Future<void> _importText(ValenceAppController ctrl, String text) async {
     final sMsg = ctrl.messages.settings;
     try {
       final stats = await ctrl.engine.importAllDataJson(text);
       if (!mounted) return;
-      setState(() => _syncMessage =
-          sMsg.toasts.importedStats(stats.doses, stats.drugs, stats.labs));
+      setState(
+        () => _syncMessage = sMsg.toasts.importedStats(
+          stats.doses,
+          stats.drugs,
+          stats.labs,
+        ),
+      );
       ctrl.toast.show(
         sMsg.toasts.importedStats(stats.doses, stats.drugs, stats.labs),
         tone: VlToastTone.success,
