@@ -1,12 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
+import 'package:valence_app/engine/index.dart';
 import 'package:valence_app/main.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/workbench_store.dart';
+import 'package:valence_app/ui/charts/valence_effect_chart.dart';
+import 'package:valence_app/ui/charts/valence_pk_chart.dart';
 
 void main() {
   for (final size in [const Size(1440, 900), const Size(390, 844)]) {
@@ -55,6 +59,231 @@ void main() {
       expect(tester(t), isNull);
     });
   }
+
+  testWidgets('same-tier desktop resize fires zero WorkbenchStore notifications',
+      (t) async {
+    t.view.devicePixelRatio = 1.0;
+    t.view.physicalSize = const Size(1440, 900);
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+
+    final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
+    final c = ValenceAppController();
+    await t.runAsync(() => c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        ));
+    await t.pumpWidget(ValenceRootApp(controller: c));
+    await t.pump(const Duration(milliseconds: 400));
+
+    var wbNotifications = 0;
+    c.workbench.addListener(() => wbNotifications++);
+
+    for (final nextSize in [
+      const Size(1360, 880),
+      const Size(1280, 840),
+      const Size(1220, 820),
+    ]) {
+      t.view.physicalSize = nextSize;
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 30));
+    }
+
+    expect(wbNotifications, 0);
+    expect(c.workbench.viewportTier, ViewportTier.desktop);
+    expect(t.takeException(), isNull);
+
+    t.view.physicalSize = const Size(900, 820);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 60));
+    expect(c.workbench.viewportTier, ViewportTier.dual);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('desktop chart hover and sidebar collapse animate cleanly',
+      (t) async {
+    t.view.devicePixelRatio = 1.0;
+    t.view.physicalSize = const Size(1440, 900);
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+
+    final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
+    final jr = jsonDecode(
+      File('assets/data/journalDrugs.json').readAsStringSync(),
+    );
+    List<dynamic> list(dynamic j) => j is List ? j : (j['drugs'] as List);
+    final c = ValenceAppController();
+    await t.runAsync(() => c.init(
+          presetDrugs: [...list(hrt), ...list(jr)],
+          loadBundledAssets: false,
+        ));
+    c.prefs.setShowJournalDrugs(true);
+
+    final firstHrt = c.engine.allDrugs.firstWhere(
+      (d) => d.source == DrugSource.hrt,
+      orElse: () => c.engine.allDrugs.first,
+    );
+    final dxm = c.engine.allDrugs.firstWhere(
+      (d) => d.name.toLowerCase().contains('dextromethorphan'),
+      orElse: () => c.engine.allDrugs.last,
+    );
+    final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+    await t.runAsync(() async {
+      await c.engine.addDose(DoseRecord(
+        doseId: generateUuid(),
+        drugId: firstHrt.drugId,
+        doseAmount: 2.0,
+        timestamp: nowH - 4.0,
+        route: firstHrt.routes.first.route,
+        inputUnit: 'mg',
+      ));
+      await c.engine.addDose(DoseRecord(
+        doseId: generateUuid(),
+        drugId: dxm.drugId,
+        doseAmount: 300.0,
+        timestamp: nowH - 2.0,
+        route: dxm.routes.first.route,
+        inputUnit: 'mg',
+      ));
+    });
+
+    await t.pumpWidget(ValenceRootApp(controller: c));
+    await t.pump(const Duration(milliseconds: 450));
+
+    final pkFinder = find.byType(ValencePkChart);
+    final effFinder = find.byType(ValenceEffectChart);
+    expect(pkFinder, findsOneWidget);
+    expect(effFinder, findsOneWidget);
+
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    for (final finder in [pkFinder, effFinder]) {
+      final box = t.getRect(finder);
+      await t.sendEventToBinding(pointer.hover(box.centerLeft + const Offset(24, 0)));
+      await t.pump(const Duration(milliseconds: 16));
+      await t.sendEventToBinding(pointer.hover(box.center));
+      await t.pump(const Duration(milliseconds: 16));
+      await t.sendEventToBinding(pointer.hover(box.centerRight - const Offset(24, 0)));
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    await t.sendEventToBinding(pointer.removePointer());
+    await t.pump(const Duration(milliseconds: 16));
+
+    c.workbench.toggleLeftPanel();
+    await t.pump(const Duration(milliseconds: 80));
+    await t.pump(const Duration(milliseconds: 400));
+    c.workbench.toggleRightPanel();
+    await t.pump(const Duration(milliseconds: 80));
+    await t.pump(const Duration(milliseconds: 400));
+
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('mobile sheet closes smoothly through animation', (t) async {
+    t.view.devicePixelRatio = 1.0;
+    t.view.physicalSize = const Size(390, 844);
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+
+    final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
+    final c = ValenceAppController();
+    await t.runAsync(() => c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        ));
+    await t.pumpWidget(ValenceRootApp(controller: c));
+    await t.pump(const Duration(milliseconds: 400));
+
+    c.workbench.openCreditsTab(c.locale.locale);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(c.workbench.mobileSheet, isNotNull);
+
+    c.workbench.closeMobileSheet();
+    await t.pump(const Duration(milliseconds: 80));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(c.workbench.mobileSheet, isNull);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('mobile HelpView VlSelect dropdowns open and select cleanly',
+      (t) async {
+    t.view.devicePixelRatio = 1.0;
+    t.view.physicalSize = const Size(390, 844);
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+
+    final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
+    final c = ValenceAppController();
+    await t.runAsync(() => c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        ));
+    c.locale.setLocale(VlLocalePreference.zhCN);
+    await t.pumpWidget(ValenceRootApp(controller: c));
+    await t.pump(const Duration(milliseconds: 400));
+
+    c.workbench.setMobileTab(MobileTab.help);
+    await t.pumpAndSettle();
+
+    // Open first pairwise interaction dropdown
+    await t.tap(find.textContaining('右美沙芬').first);
+    await t.pumpAndSettle();
+    expect(find.textContaining('酒精').first, findsOneWidget);
+    await t.tap(find.textContaining('酒精').last);
+    await t.pumpAndSettle();
+
+    // Open second pairwise interaction dropdown
+    await t.tap(find.textContaining('苯二氮').first);
+    await t.pumpAndSettle();
+    expect(find.textContaining('阿片类').first, findsOneWidget);
+    await t.tap(find.textContaining('阿片类').last);
+    await t.pumpAndSettle();
+
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('SettingsPanel theme/accent taps and desktop sash drag work cleanly',
+      (t) async {
+    t.view.devicePixelRatio = 1.0;
+    t.view.physicalSize = const Size(1440, 900);
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+
+    final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
+    final c = ValenceAppController();
+    await t.runAsync(() => c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        ));
+    c.locale.setLocale(VlLocalePreference.zhCN);
+    c.theme.setThemePreference(VlThemePreference.light);
+    await t.pumpWidget(ValenceRootApp(controller: c));
+    await t.pump(const Duration(milliseconds: 400));
+
+    c.workbench.setActivitySection(ActivitySection.settings);
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('暗色'));
+    await t.pump();
+    await t.pumpAndSettle();
+    expect(c.theme.resolvedTheme, VlResolvedTheme.dark);
+
+    await t.tap(find.text('亮色'));
+    await t.pump();
+    await t.pumpAndSettle();
+    expect(c.theme.resolvedTheme, VlResolvedTheme.light);
+
+    await t.tap(find.text('对调'));
+    await t.pump();
+    await t.pumpAndSettle();
+    expect(c.theme.accentScheme, VlAccentScheme.swapped);
+
+    final startW = c.workbench.leftWidth;
+    final sashX = 50.0 + startW + 5.0;
+    await t.dragFrom(Offset(sashX, 450), const Offset(60, 0));
+    await t.pumpAndSettle();
+    expect(c.workbench.leftWidth, greaterThan(startW));
+    expect(t.takeException(), isNull);
+  });
 }
 Object? tester(WidgetTester t) => t.takeException();
 
