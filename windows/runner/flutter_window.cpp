@@ -3,6 +3,7 @@
 #include <flutter/standard_method_codec.h>
 
 #include <optional>
+#include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -54,6 +55,15 @@ bool FlutterWindow::OnCreate() {
         } else if (method == "close") {
           PostMessage(window, WM_CLOSE, 0, 0);
           result->Success();
+        } else if (method == "startResize") {
+          const auto* edge = std::get_if<int32_t>(call.arguments());
+          if (edge == nullptr) {
+            result->Error("bad_args", "Missing resize edge");
+            return;
+          }
+          ReleaseCapture();
+          SendMessage(window, WM_NCLBUTTONDOWN, *edge, 0);
+          result->Success();
         } else {
           result->NotImplemented();
         }
@@ -84,6 +94,14 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // The custom frame needs first refusal on non-client hit testing and sizing;
+  // otherwise the Flutter child window reports HTCLIENT for every edge and the
+  // window can no longer be resized.
+  if (message == WM_NCHITTEST || message == WM_NCCALCSIZE ||
+      message == WM_GETMINMAXINFO) {
+    return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

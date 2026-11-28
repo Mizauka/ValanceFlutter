@@ -64,6 +64,16 @@ class _ValenceShellState extends State<ValenceShell> {
           final isMobile = tier == ViewportTier.phone;
           final isDual = tier == ViewportTier.dual;
 
+          final view = View.of(context);
+          final fullHeight = view.physicalSize.height / view.devicePixelRatio;
+          // Android uses adjustResize, so the IME inset is often zero and the
+          // Scaffold simply shrinks. Detect either signal.
+          final keyboardOpen =
+              isMobile &&
+              (view.viewInsets.bottom > 0 ||
+                  (constraints.maxHeight.isFinite &&
+                      fullHeight - constraints.maxHeight > 120));
+
           return RepaintBoundary(
             child: VlScaleScope(
               scale: scale,
@@ -137,7 +147,7 @@ class _ValenceShellState extends State<ValenceShell> {
                             ? _buildMobileDrawer(context, ctrl)
                             : null,
                         mobileDock: isMobile
-                            ? _buildMobileDock(context, ctrl)
+                            ? _buildMobileDock(context, ctrl, keyboardOpen)
                             : null,
                         mobileOverlay: isMobile
                             ? _buildMobileSheet(context, ctrl)
@@ -540,7 +550,11 @@ class _ValenceShellState extends State<ValenceShell> {
     );
   }
 
-  Widget _buildMobileDock(BuildContext context, ValenceAppController ctrl) {
+  Widget _buildMobileDock(
+    BuildContext context,
+    ValenceAppController ctrl,
+    bool keyboardOpen,
+  ) {
     final wb = ctrl.workbench;
     return ListenableBuilder(
       listenable: ctrl.locale,
@@ -553,10 +567,6 @@ class _ValenceShellState extends State<ValenceShell> {
           VlLocale.ja => ('展開', '全画面', '閉じる'),
           VlLocale.zhCN => ('展开', '全屏', '收起'),
         };
-
-        // Scaffold strips keyboard insets from its body's MediaQuery, so read
-        // the raw view metrics here instead.
-        final keyboardOpen = View.of(context).viewInsets.bottom > 0;
 
         return VlDockSheet(
           detent: wb.mobileDockDetent,
@@ -1079,8 +1089,7 @@ class _WindowButtonState extends State<_WindowButton> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => widget.onTap(),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
+        child: Container(
           width: 30,
           height: 28,
           color: _hover

@@ -6,6 +6,7 @@ import 'package:valance_ui/valance_ui.dart';
 import 'state/app_scope.dart';
 import 'state/reminder_service.dart';
 import 'ui/valence_shell.dart';
+import 'ui/widgets/window_resize_frame.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -150,7 +151,7 @@ class ValenceRootApp extends StatelessWidget {
               child: child ?? const SizedBox.shrink(),
             ),
             home: const Scaffold(
-              body: ValenceShell(),
+              body: WindowResizeFrame(child: ValenceShell()),
             ),
           );
         },
