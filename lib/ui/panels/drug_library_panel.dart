@@ -394,6 +394,7 @@ class _DrugFileRowState extends State<_DrugFileRow> {
               ? t.primary.soft
               : (_hover ? t.bgHover : t.bgHover.withValues(alpha: 0)),
           child: Stack(
+            alignment: Alignment.center,
             children: [
               Positioned(
                 left: 0,
@@ -444,50 +445,59 @@ class _DrugFileRowState extends State<_DrugFileRow> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-              if (widget.drug.tags.isNotEmpty) ...[
-                const SizedBox(width: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: t.primary.soft,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    widget.drug.tags.first,
-                    style: TextStyle(
-                      color: t.primary.text,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
+                    if (widget.drug.tags.isNotEmpty) ...[
+                      const SizedBox(width: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: t.primary.soft,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          widget.drug.tags.first,
+                          style: TextStyle(
+                            color: t.primary.text,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (widget.drug.groupId.isNotEmpty ||
+                        (widget.drug.category ?? '').isNotEmpty) ...[
+                      const SizedBox(width: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: t.bgChip,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          widget.drug.groupId.isNotEmpty
+                              ? widget.drug.groupId
+                              : widget.drug.category!,
+                          style: TextStyle(
+                            color: t.textSecondary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 5),
+                    Text(
+                      widget.drug.doseUnit,
+                      style: TextStyle(
+                        color: t.textMuted,
+                        fontSize: scale.fontXs,
+                      ),
                     ),
-                  ),
-                ),
-              ],
-              if (widget.drug.groupId.isNotEmpty ||
-                  (widget.drug.category ?? '').isNotEmpty) ...[
-                const SizedBox(width: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: t.bgChip,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    widget.drug.groupId.isNotEmpty
-                        ? widget.drug.groupId
-                        : widget.drug.category!,
-                    style: TextStyle(
-                      color: t.textSecondary,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(width: 5),
-              Text(
-                widget.drug.doseUnit,
-                style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
-              ),
                   ],
                 ),
               ),
