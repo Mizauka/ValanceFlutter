@@ -12,7 +12,6 @@ import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/workbench_store.dart';
 import 'package:valence_app/ui/charts/valence_effect_chart.dart';
 import 'package:valence_app/ui/charts/valence_pk_chart.dart';
-import 'package:valence_app/ui/valence_shell.dart';
 
 void main() {
   for (final size in [const Size(1440, 900), const Size(390, 844)]) {
@@ -237,37 +236,138 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('mobile dock hides while the keyboard is open', (t) async {
-    t.view.devicePixelRatio = 1.0;
-    t.view.physicalSize = const Size(390, 844);
-    addTearDown(t.view.reset);
-    SharedPreferences.setMockInitialValues({});
+  testWidgets(
+    'mobile bottom dock stays behind keyboard, sheet raises height, and back/close dismiss keyboard properly',
+    (t) async {
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      SharedPreferences.setMockInitialValues({});
 
-    final hrt = jsonDecode(
-      File('assets/data/hrtDrugs.json').readAsStringSync(),
-    );
-    final c = ValenceAppController();
-    await t.runAsync(
-      () => c.init(
-        presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
-        loadBundledAssets: false,
-      ),
-    );
-    await t.pumpWidget(ValenceRootApp(controller: c));
-    c.workbench.setMobileDockDetent(VlDockDetent.half);
-    await t.pump(const Duration(milliseconds: 400));
-    expect(find.byType(VlBottomDock), findsOneWidget);
+      final hrt = jsonDecode(
+        File('assets/data/hrtDrugs.json').readAsStringSync(),
+      );
+      final c = ValenceAppController();
+      await t.runAsync(
+        () => c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        ),
+      );
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pumpAndSettle();
 
-    t.view.viewInsets = const FakeViewPadding(bottom: 300);
-    expect(MediaQueryData.fromView(t.view).viewInsets.bottom, 300);
-    await t.pump(const Duration(milliseconds: 400));
-    expect(
-      View.of(t.element(find.byType(ValenceShell))).viewInsets.bottom,
-      300,
-    );
-    expect(find.byType(VlBottomDock), findsNothing);
-    expect(t.takeException(), isNull);
-  });
+      final firstDrug = c.engine.allDrugs.first;
+      c.workbench.openAddDoseTab(
+        presetDrugId: firstDrug.drugId,
+        locale: c.locale.locale,
+      );
+      await t.pumpAndSettle();
+      expect(c.workbench.mobileDockDetent, VlDockDetent.half);
+      expect(find.byType(VlBottomDock), findsOneWidget);
+
+      final dockRectBefore = t.getRect(find.byType(VlBottomDock));
+      final sheetTitleBefore = t.getTopLeft(find.text('DOSE')).dy;
+
+      // Focus the dose amount input inside the dock sheet.
+      await t.tap(find.byType(TextField).first);
+      await t.pump();
+      final doseFocus = FocusManager.instance.primaryFocus;
+      expect(doseFocus, isNotNull);
+      expect(doseFocus!.hasFocus, isTrue);
+
+      // Simulate soft keyboard opening.
+      t.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await t.pumpAndSettle();
+
+      // 1. Bottom dock stays mounted at the real screen bottom (under keyboard).
+      expect(find.byType(VlBottomDock), findsOneWidget);
+      final dockRectAfter = t.getRect(find.byType(VlBottomDock));
+      expect(dockRectAfter.bottom, closeTo(dockRectBefore.bottom, 0.5));
+
+      // 2. Expanded dock sheet raises its height to preserve workspace.
+      final sheetTitleAfter = t.getTopLeft(find.text('DOSE')).dy;
+      expect(sheetTitleAfter, lessThan(sheetTitleBefore - 80));
+
+      // 3. First Back dismisses keyboard without collapsing the sheet.
+      await t.binding.handlePopRoute();
+      await t.pump();
+      expect(doseFocus.hasFocus, isFalse);
+      expect(c.workbench.mobileDockDetent, VlDockDetent.half);
+
+      // Once IME closes, second Back collapses the dock sheet.
+      t.view.viewInsets = FakeViewPadding.zero;
+      await t.pumpAndSettle();
+      expect(find.byType(VlBottomDock), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(c.workbench.mobileDockDetent, VlDockDetent.docked);
+
+      // 4. Collapsing dock sheet via button dismisses keyboard together.
+      c.workbench.openAddDoseTab(
+        presetDrugId: firstDrug.drugId,
+        locale: c.locale.locale,
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byType(TextField).first);
+      await t.pump();
+      final doseFocus2 = FocusManager.instance.primaryFocus;
+      expect(doseFocus2?.hasFocus, isTrue);
+      t.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await t.pumpAndSettle();
+
+      // Cycle half -> full -> collapse via pill button.
+      await t.tap(find.text('Full'));
+      await t.pumpAndSettle();
+      expect(c.workbench.mobileDockDetent, VlDockDetent.full);
+      expect(doseFocus2?.hasFocus, isTrue);
+
+      await t.tap(find.text('Collapse'));
+      await t.pumpAndSettle();
+      expect(c.workbench.mobileDockDetent, VlDockDetent.docked);
+      expect(doseFocus2?.hasFocus, isFalse);
+
+      // 5. VlSheet: Back closes keyboard first, close button dismisses keyboard + sheet.
+      t.view.viewInsets = FakeViewPadding.zero;
+      await t.pumpAndSettle();
+      c.workbench.openLabSheet(locale: c.locale.locale);
+      await t.pumpAndSettle();
+      expect(c.workbench.mobileSheet, isNotNull);
+
+      final labField = find
+          .descendant(
+            of: find.byType(VlSheet),
+            matching: find.byType(TextField),
+          )
+          .first;
+      await t.tap(labField);
+      await t.pump();
+      final labFocus = FocusManager.instance.primaryFocus;
+      expect(labFocus?.hasFocus, isTrue);
+      t.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await t.pumpAndSettle();
+
+      await t.binding.handlePopRoute();
+      await t.pump();
+      expect(labFocus?.hasFocus, isFalse);
+      expect(c.workbench.mobileSheet, isNotNull);
+
+      // Re-focus and tap the VlSheet close button directly.
+      await t.tap(labField);
+      await t.pump();
+      expect(labFocus?.hasFocus, isTrue);
+      await t.tap(
+        find.descendant(
+          of: find.byType(VlSheet),
+          matching: find.byType(VlIconButton),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(labFocus?.hasFocus, isFalse);
+      expect(c.workbench.mobileSheet, isNull);
+      expect(t.takeException(), isNull);
+    },
+  );
 
   testWidgets('mobile HelpView VlSelect dropdowns open and select cleanly', (
     t,

@@ -151,6 +151,7 @@ class ValenceRootApp extends StatelessWidget {
               child: child ?? const SizedBox.shrink(),
             ),
             home: const Scaffold(
+              resizeToAvoidBottomInset: false,
               body: WindowResizeFrame(child: ValenceShell()),
             ),
           );

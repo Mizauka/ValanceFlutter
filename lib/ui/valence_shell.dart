@@ -1,3 +1,6 @@
+import 'dart:async' show unawaited;
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:valance_ui/valance_ui.dart';
@@ -36,6 +39,11 @@ class _ValenceShellState extends State<ValenceShell> {
   MobileSheetState? _lastMobileSheet;
   MobileSheetKind? _lastSheetKind;
 
+  void _dismissKeyboard() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.hide'));
+  }
+
   void _syncViewport(WorkbenchStore wb, double width) {
     if (_syncedViewportW != null && (_syncedViewportW! - width).abs() <= 0.5) {
       return;
@@ -64,15 +72,8 @@ class _ValenceShellState extends State<ValenceShell> {
           final isMobile = tier == ViewportTier.phone;
           final isDual = tier == ViewportTier.dual;
 
-          final view = View.of(context);
-          final fullHeight = view.physicalSize.height / view.devicePixelRatio;
-          // Android uses adjustResize, so the IME inset is often zero and the
-          // Scaffold simply shrinks. Detect either signal.
-          final keyboardOpen =
-              isMobile &&
-              (view.viewInsets.bottom > 0 ||
-                  (constraints.maxHeight.isFinite &&
-                      fullHeight - constraints.maxHeight > 120));
+          final imeBottom = MediaQuery.viewInsetsOf(context).bottom;
+          final keyboardOpen = isMobile && imeBottom > 0;
 
           return RepaintBoundary(
             child: VlScaleScope(
@@ -108,7 +109,10 @@ class _ValenceShellState extends State<ValenceShell> {
                         mobileDrawerDisabled:
                             wb.mobileSheet != null ||
                             wb.mobileDockDetent != VlDockDetent.docked,
-                        onMobileDrawerChanged: wb.setMobileDrawerOpen,
+                        onMobileDrawerChanged: (open) {
+                          if (!open) _dismissKeyboard();
+                          wb.setMobileDrawerOpen(open);
+                        },
                         dualMode: isDual,
                         leftVisible: leftShown,
                         rightVisible: rightShown,
@@ -139,15 +143,15 @@ class _ValenceShellState extends State<ValenceShell> {
                                 child: _buildLeftSidebar(ctrl),
                               ),
                         center: isMobile
-                            ? _buildMobileCenter(context, ctrl)
+                            ? _buildMobileCenter(context, ctrl, imeBottom)
                             : _buildDesktopCenter(context, ctrl),
                         right: isMobile ? null : const RightPanel(),
                         statusbar: isMobile ? null : const _ShellStatusBar(),
                         mobileDrawer: isMobile
-                            ? _buildMobileDrawer(context, ctrl)
+                            ? _buildMobileDrawer(context, ctrl, imeBottom)
                             : null,
                         mobileDock: isMobile
-                            ? _buildMobileDock(context, ctrl, keyboardOpen)
+                            ? _buildMobileDock(context, ctrl)
                             : null,
                         mobileOverlay: isMobile
                             ? _buildMobileSheet(context, ctrl)
@@ -155,7 +159,9 @@ class _ValenceShellState extends State<ValenceShell> {
                       ),
                       VlToastOverlay(
                         controller: ctrl.toast,
-                        bottomOffset: isMobile ? 124 : 38,
+                        bottomOffset: isMobile
+                            ? (imeBottom > 0 ? imeBottom + 16 : 124)
+                            : 38,
                       ),
                     ],
                   );
@@ -178,6 +184,11 @@ class _ValenceShellState extends State<ValenceShell> {
                       ): wb.toggleRightPanel,
                       const SingleActivator(LogicalKeyboardKey.escape): () {
                         if (!isMobile) return;
+                        if (MediaQuery.viewInsetsOf(context).bottom > 0) {
+                          _dismissKeyboard();
+                          return;
+                        }
+                        _dismissKeyboard();
                         if (wb.mobileSheet != null) {
                           wb.closeMobileSheet();
                         } else if (wb.mobileDockDetent != VlDockDetent.docked) {
@@ -190,9 +201,14 @@ class _ValenceShellState extends State<ValenceShell> {
                     child: shell,
                   );
                   return PopScope(
-                    canPop: !hasMobileOverlay,
+                    canPop: !(hasMobileOverlay || keyboardOpen),
                     onPopInvokedWithResult: (didPop, _) {
                       if (didPop || !isMobile) return;
+                      if (MediaQuery.viewInsetsOf(context).bottom > 0) {
+                        _dismissKeyboard();
+                        return;
+                      }
+                      _dismissKeyboard();
                       if (wb.mobileSheet != null) {
                         wb.closeMobileSheet();
                       } else if (wb.mobileDockDetent != VlDockDetent.docked) {
@@ -396,9 +412,15 @@ class _ValenceShellState extends State<ValenceShell> {
     );
   }
 
-  Widget _buildMobileDrawer(BuildContext context, ValenceAppController ctrl) {
+  Widget _buildMobileDrawer(
+    BuildContext context,
+    ValenceAppController ctrl,
+    double imeBottom,
+  ) {
     final t = context.vl;
     final wb = ctrl.workbench;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final drawerIme = math.max(0.0, imeBottom - safeBottom);
 
     Widget content;
     switch (wb.mobileDrawerSection) {
@@ -423,11 +445,14 @@ class _ValenceShellState extends State<ValenceShell> {
             Expanded(
               child: Container(
                 color: t.bgSurface,
-                child: VlTransitionSwitcher(
-                  activeKey: wb.mobileDrawerSection.name,
-                  preset: VlTransitionPreset.slideFadeV,
-                  direction: wb.mobileDrawerDirection,
-                  child: content,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: drawerIme),
+                  child: VlTransitionSwitcher(
+                    activeKey: wb.mobileDrawerSection.name,
+                    preset: VlTransitionPreset.slideFadeV,
+                    direction: wb.mobileDrawerDirection,
+                    child: content,
+                  ),
                 ),
               ),
             ),
@@ -437,9 +462,19 @@ class _ValenceShellState extends State<ValenceShell> {
     );
   }
 
-  Widget _buildMobileCenter(BuildContext context, ValenceAppController ctrl) {
+  Widget _buildMobileCenter(
+    BuildContext context,
+    ValenceAppController ctrl,
+    double imeBottom,
+  ) {
     final t = context.vl;
     final wb = ctrl.workbench;
+    final centerIme =
+        (wb.mobileSheet == null &&
+            wb.mobileDockDetent == VlDockDetent.docked &&
+            !wb.mobileDrawerOpen)
+        ? imeBottom
+        : 0.0;
 
     return ListenableBuilder(
       listenable: Listenable.merge([ctrl.locale, ctrl.engine]),
@@ -524,37 +559,42 @@ class _ValenceShellState extends State<ValenceShell> {
           ],
         );
 
-        if (ctrl.engine.error == null) return pager;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: t.danger.soft,
-                border: Border(bottom: BorderSide(color: t.danger.base)),
-              ),
-              child: Text(
-                '${msg.errors.engineInitPrefix}${ctrl.engine.error}',
-                style: TextStyle(
-                  color: t.danger.text,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            Expanded(child: pager),
-          ],
+        final body = ctrl.engine.error == null
+            ? pager
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: t.danger.soft,
+                      border: Border(bottom: BorderSide(color: t.danger.base)),
+                    ),
+                    child: Text(
+                      '${msg.errors.engineInitPrefix}${ctrl.engine.error}',
+                      style: TextStyle(
+                        color: t.danger.text,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Expanded(child: pager),
+                ],
+              );
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: centerIme),
+          child: body,
         );
       },
     );
   }
 
-  Widget _buildMobileDock(
-    BuildContext context,
-    ValenceAppController ctrl,
-    bool keyboardOpen,
-  ) {
+  Widget _buildMobileDock(BuildContext context, ValenceAppController ctrl) {
     final wb = ctrl.workbench;
     return ListenableBuilder(
       listenable: ctrl.locale,
@@ -570,7 +610,10 @@ class _ValenceShellState extends State<ValenceShell> {
 
         return VlDockSheet(
           detent: wb.mobileDockDetent,
-          onDetentChanged: wb.setMobileDockDetent,
+          onDetentChanged: (next) {
+            if (next == VlDockDetent.docked) _dismissKeyboard();
+            wb.setMobileDockDetent(next);
+          },
           title: msg.doseForm.dockSheetTitle,
           badge: 'DOSE',
           actionIcon: 'plus',
@@ -579,42 +622,41 @@ class _ValenceShellState extends State<ValenceShell> {
           collapsePillText: collapseText,
           halfRatio: 0.60,
           fullRatio: 0.92,
-          navBar: keyboardOpen
-              ? null
-              : VlBottomDock(
-                  embedded: true,
-                  items: [
-                    VlDockItem(
-                      id: MobileTab.curve.name,
-                      icon: 'curve',
-                      label: msg.nav.mobileDock.curve,
-                    ),
-                    VlDockItem(
-                      id: MobileTab.records.name,
-                      icon: 'clock',
-                      label: msg.nav.mobileDock.records,
-                    ),
-                    VlDockItem(
-                      id: MobileTab.calibration.name,
-                      icon: 'biotech',
-                      label: msg.nav.mobileDock.calibration,
-                    ),
-                    VlDockItem(
-                      id: MobileTab.help.name,
-                      icon: 'help-circle',
-                      label: msg.nav.mobileDock.help,
-                    ),
-                  ],
-                  activeId: wb.mobileTab.name,
-                  onSelect: (id) {
-                    for (final t in MobileTab.values) {
-                      if (t.name == id) {
-                        wb.setMobileTab(t);
-                        break;
-                      }
-                    }
-                  },
-                ),
+          navBar: VlBottomDock(
+            embedded: true,
+            items: [
+              VlDockItem(
+                id: MobileTab.curve.name,
+                icon: 'curve',
+                label: msg.nav.mobileDock.curve,
+              ),
+              VlDockItem(
+                id: MobileTab.records.name,
+                icon: 'clock',
+                label: msg.nav.mobileDock.records,
+              ),
+              VlDockItem(
+                id: MobileTab.calibration.name,
+                icon: 'biotech',
+                label: msg.nav.mobileDock.calibration,
+              ),
+              VlDockItem(
+                id: MobileTab.help.name,
+                icon: 'help-circle',
+                label: msg.nav.mobileDock.help,
+              ),
+            ],
+            activeId: wb.mobileTab.name,
+            onSelect: (id) {
+              _dismissKeyboard();
+              for (final t in MobileTab.values) {
+                if (t.name == id) {
+                  wb.setMobileTab(t);
+                  break;
+                }
+              }
+            },
+          ),
           child: const VlScrollArea(
             padding: EdgeInsets.fromLTRB(12, 12, 12, 18),
             child: DoseFormView(inSheet: true),
@@ -628,6 +670,11 @@ class _ValenceShellState extends State<ValenceShell> {
     final wb = ctrl.workbench;
     final sheet = wb.mobileSheet ?? _lastMobileSheet;
     if (sheet == null) return const SizedBox.shrink();
+
+    void closeSheet() {
+      _dismissKeyboard();
+      wb.closeMobileSheet();
+    }
 
     final msg = ctrl.messages;
     final loc = ctrl.locale.locale;
@@ -679,7 +726,7 @@ class _ValenceShellState extends State<ValenceShell> {
           inSheet: true,
           initialPlan: plan,
           isEditingExisting: wb.editingPlanIsExisting,
-          onDone: wb.closeMobileSheet,
+          onDone: closeSheet,
         );
       case MobileSheetKind.credits:
         body = const CreditsView(inSheet: true);
@@ -695,7 +742,7 @@ class _ValenceShellState extends State<ValenceShell> {
       expandable: true,
       full: _sheetFull,
       onToggleDetent: () => setState(() => _sheetFull = !_sheetFull),
-      onClose: wb.closeMobileSheet,
+      onClose: closeSheet,
       onClosed: () {
         if (mounted && wb.mobileSheet == null) {
           setState(() => _lastMobileSheet = null);
@@ -975,7 +1022,7 @@ class _ShellTitleBar extends StatelessWidget {
           );
         }
 
-        final bar = VlTitleBar(
+        Widget bar = VlTitleBar(
           mode: isMobile
               ? VlTitleBarMode.mobile
               : (isDual ? VlTitleBarMode.tablet : VlTitleBarMode.desktop),
@@ -989,11 +1036,28 @@ class _ShellTitleBar extends StatelessWidget {
           showRightToggle: !isMobile,
           leftTitle: isMobile ? tb.leftTitleMobile : tb.leftTitleDesktop,
           rightTitle: tb.rightTitleDesktop,
-          onToggleLeft: isMobile ? wb.toggleMobileDrawer : wb.toggleLeftPanel,
+          onToggleLeft: isMobile
+              ? () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  unawaited(
+                    SystemChannels.textInput.invokeMethod<void>(
+                      'TextInput.hide',
+                    ),
+                  );
+                  wb.toggleMobileDrawer();
+                }
+              : wb.toggleLeftPanel,
           onToggleRight: wb.toggleRightPanel,
           right: rightWidget,
         );
         if (!WindowBridge.isSupported) return bar;
+        if (isMobile) {
+          bar = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [_MobileWindowBar(), bar],
+          );
+        }
         return GestureDetector(
           behavior: HitTestBehavior.translucent,
           onPanStart: (_) => WindowBridge.startDragging(),
@@ -1004,8 +1068,6 @@ class _ShellTitleBar extends StatelessWidget {
     );
   }
 }
-
-enum _WindowGlyph { minimize, maximize, restore, close }
 
 class _WindowControls extends StatefulWidget {
   const _WindowControls();
@@ -1037,111 +1099,46 @@ class _WindowControlsState extends State<_WindowControls> {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _WindowButton(
-          glyph: _WindowGlyph.minimize,
-          onTap: WindowBridge.minimize,
-        ),
-        _WindowButton(
-          glyph: _maximized ? _WindowGlyph.restore : _WindowGlyph.maximize,
-          onTap: _toggleMaximize,
-        ),
-        _WindowButton(
-          glyph: _WindowGlyph.close,
-          onTap: WindowBridge.close,
-          danger: true,
-        ),
-      ],
+    return VlWindowControls(
+      maximized: _maximized,
+      onMinimize: WindowBridge.minimize,
+      onToggleMaximize: _toggleMaximize,
+      onClose: WindowBridge.close,
     );
   }
 }
 
-class _WindowButton extends StatefulWidget {
-  const _WindowButton({
-    required this.glyph,
-    required this.onTap,
-    this.danger = false,
-  });
-
-  final _WindowGlyph glyph;
-  final Future<void> Function() onTap;
-  final bool danger;
-
-  @override
-  State<_WindowButton> createState() => _WindowButtonState();
-}
-
-class _WindowButtonState extends State<_WindowButton> {
-  bool _hover = false;
+class _MobileWindowBar extends StatelessWidget {
+  const _MobileWindowBar();
 
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
-    final color = _hover
-        ? (widget.danger ? t.danger.text : t.textPrimary)
-        : t.textSecondary;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => widget.onTap(),
-        child: Container(
-          width: 30,
-          height: 28,
-          color: _hover
-              ? (widget.danger ? t.danger.soft : t.bgHover)
-              : Colors.transparent,
-          child: Center(
-            child: CustomPaint(
-              size: const Size(12, 12),
-              painter: _WindowGlyphPainter(widget.glyph, color),
+    final scale = context.vlScale;
+    return Container(
+      height: 36,
+      padding: EdgeInsets.symmetric(horizontal: scale.panePad),
+      decoration: BoxDecoration(
+        color: t.bgTitlebar,
+        border: Border(bottom: BorderSide(color: t.dividerHairline)),
+      ),
+      child: Row(
+        children: [
+          Text(
+            'VALENCE',
+            style: TextStyle(
+              color: t.textSecondary,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.4,
             ),
           ),
-        ),
+          const Spacer(),
+          const _WindowControls(),
+        ],
       ),
     );
   }
-}
-
-class _WindowGlyphPainter extends CustomPainter {
-  const _WindowGlyphPainter(this.glyph, this.color);
-
-  final _WindowGlyph glyph;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.25
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    switch (glyph) {
-      case _WindowGlyph.minimize:
-        canvas.drawLine(const Offset(2.5, 8.5), const Offset(9.5, 8.5), paint);
-        break;
-      case _WindowGlyph.maximize:
-        canvas.drawRect(const Rect.fromLTWH(2.5, 2.5, 7, 7), paint);
-        break;
-      case _WindowGlyph.restore:
-        canvas.drawRect(const Rect.fromLTWH(4, 2.5, 5.5, 5.5), paint);
-        canvas.drawRect(const Rect.fromLTWH(2.5, 4, 5.5, 5.5), paint);
-        break;
-      case _WindowGlyph.close:
-        canvas.drawLine(const Offset(2.8, 2.8), const Offset(9.2, 9.2), paint);
-        canvas.drawLine(const Offset(9.2, 2.8), const Offset(2.8, 9.2), paint);
-        break;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _WindowGlyphPainter oldDelegate) =>
-      oldDelegate.glyph != glyph || oldDelegate.color != color;
 }
 
 class _ShellActivityBar extends StatelessWidget {
