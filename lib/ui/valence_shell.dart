@@ -4,6 +4,7 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../engine/index.dart';
 import '../i18n/i18n.dart';
+import '../services/window_bridge.dart';
 import '../state/app_scope.dart';
 import '../state/workbench_store.dart';
 import 'panels/dose_history_panel.dart';
@@ -553,6 +554,10 @@ class _ValenceShellState extends State<ValenceShell> {
           VlLocale.zhCN => ('展开', '全屏', '收起'),
         };
 
+        // Scaffold strips keyboard insets from its body's MediaQuery, so read
+        // the raw view metrics here instead.
+        final keyboardOpen = View.of(context).viewInsets.bottom > 0;
+
         return VlDockSheet(
           detent: wb.mobileDockDetent,
           onDetentChanged: wb.setMobileDockDetent,
@@ -564,40 +569,42 @@ class _ValenceShellState extends State<ValenceShell> {
           collapsePillText: collapseText,
           halfRatio: 0.60,
           fullRatio: 0.92,
-          navBar: VlBottomDock(
-            embedded: true,
-            items: [
-              VlDockItem(
-                id: MobileTab.curve.name,
-                icon: 'curve',
-                label: msg.nav.mobileDock.curve,
-              ),
-              VlDockItem(
-                id: MobileTab.records.name,
-                icon: 'clock',
-                label: msg.nav.mobileDock.records,
-              ),
-              VlDockItem(
-                id: MobileTab.calibration.name,
-                icon: 'biotech',
-                label: msg.nav.mobileDock.calibration,
-              ),
-              VlDockItem(
-                id: MobileTab.help.name,
-                icon: 'help-circle',
-                label: msg.nav.mobileDock.help,
-              ),
-            ],
-            activeId: wb.mobileTab.name,
-            onSelect: (id) {
-              for (final t in MobileTab.values) {
-                if (t.name == id) {
-                  wb.setMobileTab(t);
-                  break;
-                }
-              }
-            },
-          ),
+          navBar: keyboardOpen
+              ? null
+              : VlBottomDock(
+                  embedded: true,
+                  items: [
+                    VlDockItem(
+                      id: MobileTab.curve.name,
+                      icon: 'curve',
+                      label: msg.nav.mobileDock.curve,
+                    ),
+                    VlDockItem(
+                      id: MobileTab.records.name,
+                      icon: 'clock',
+                      label: msg.nav.mobileDock.records,
+                    ),
+                    VlDockItem(
+                      id: MobileTab.calibration.name,
+                      icon: 'biotech',
+                      label: msg.nav.mobileDock.calibration,
+                    ),
+                    VlDockItem(
+                      id: MobileTab.help.name,
+                      icon: 'help-circle',
+                      label: msg.nav.mobileDock.help,
+                    ),
+                  ],
+                  activeId: wb.mobileTab.name,
+                  onSelect: (id) {
+                    for (final t in MobileTab.values) {
+                      if (t.name == id) {
+                        wb.setMobileTab(t);
+                        break;
+                      }
+                    }
+                  },
+                ),
           child: const VlScrollArea(
             padding: EdgeInsets.fromLTRB(12, 12, 12, 18),
             child: DoseFormView(inSheet: true),
@@ -948,11 +955,17 @@ class _ShellTitleBar extends StatelessWidget {
                 active: rightShown,
                 onPressed: wb.toggleRightPanel,
               ),
+              if (WindowBridge.isSupported) ...[
+                const SizedBox(width: 10),
+                Container(width: 1, height: 18, color: t.dividerHairline),
+                const SizedBox(width: 4),
+                const _WindowControls(),
+              ],
             ],
           );
         }
 
-        return VlTitleBar(
+        final bar = VlTitleBar(
           mode: isMobile
               ? VlTitleBarMode.mobile
               : (isDual ? VlTitleBarMode.tablet : VlTitleBarMode.desktop),
@@ -970,9 +983,156 @@ class _ShellTitleBar extends StatelessWidget {
           onToggleRight: wb.toggleRightPanel,
           right: rightWidget,
         );
+        if (!WindowBridge.isSupported) return bar;
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onPanStart: (_) => WindowBridge.startDragging(),
+          onDoubleTap: () => WindowBridge.toggleMaximize(),
+          child: bar,
+        );
       },
     );
   }
+}
+
+enum _WindowGlyph { minimize, maximize, restore, close }
+
+class _WindowControls extends StatefulWidget {
+  const _WindowControls();
+
+  @override
+  State<_WindowControls> createState() => _WindowControlsState();
+}
+
+class _WindowControlsState extends State<_WindowControls> {
+  bool _maximized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final maximized = await WindowBridge.isMaximized();
+    if (mounted && maximized != _maximized) {
+      setState(() => _maximized = maximized);
+    }
+  }
+
+  Future<void> _toggleMaximize() async {
+    await WindowBridge.toggleMaximize();
+    await _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _WindowButton(
+          glyph: _WindowGlyph.minimize,
+          onTap: WindowBridge.minimize,
+        ),
+        _WindowButton(
+          glyph: _maximized ? _WindowGlyph.restore : _WindowGlyph.maximize,
+          onTap: _toggleMaximize,
+        ),
+        _WindowButton(
+          glyph: _WindowGlyph.close,
+          onTap: WindowBridge.close,
+          danger: true,
+        ),
+      ],
+    );
+  }
+}
+
+class _WindowButton extends StatefulWidget {
+  const _WindowButton({
+    required this.glyph,
+    required this.onTap,
+    this.danger = false,
+  });
+
+  final _WindowGlyph glyph;
+  final Future<void> Function() onTap;
+  final bool danger;
+
+  @override
+  State<_WindowButton> createState() => _WindowButtonState();
+}
+
+class _WindowButtonState extends State<_WindowButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final color = _hover
+        ? (widget.danger ? t.danger.text : t.textPrimary)
+        : t.textSecondary;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => widget.onTap(),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          width: 30,
+          height: 28,
+          color: _hover
+              ? (widget.danger ? t.danger.soft : t.bgHover)
+              : Colors.transparent,
+          child: Center(
+            child: CustomPaint(
+              size: const Size(12, 12),
+              painter: _WindowGlyphPainter(widget.glyph, color),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WindowGlyphPainter extends CustomPainter {
+  const _WindowGlyphPainter(this.glyph, this.color);
+
+  final _WindowGlyph glyph;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.25
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    switch (glyph) {
+      case _WindowGlyph.minimize:
+        canvas.drawLine(const Offset(2.5, 8.5), const Offset(9.5, 8.5), paint);
+        break;
+      case _WindowGlyph.maximize:
+        canvas.drawRect(const Rect.fromLTWH(2.5, 2.5, 7, 7), paint);
+        break;
+      case _WindowGlyph.restore:
+        canvas.drawRect(const Rect.fromLTWH(4, 2.5, 5.5, 5.5), paint);
+        canvas.drawRect(const Rect.fromLTWH(2.5, 4, 5.5, 5.5), paint);
+        break;
+      case _WindowGlyph.close:
+        canvas.drawLine(const Offset(2.8, 2.8), const Offset(9.2, 9.2), paint);
+        canvas.drawLine(const Offset(9.2, 2.8), const Offset(2.8, 9.2), paint);
+        break;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WindowGlyphPainter oldDelegate) =>
+      oldDelegate.glyph != glyph || oldDelegate.color != color;
 }
 
 class _ShellActivityBar extends StatelessWidget {

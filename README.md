@@ -38,6 +38,13 @@ flutter build apk --release         # build/app/outputs/flutter-apk/app-release.
 healthy. The debug APK was verified on a Medium Phone API 37 emulator,
 including hot reload and DevFS sync.
 
+### Windows
+
+The Windows runner uses a Flutter-drawn title bar with native drag, minimize,
+maximize/restore and close actions. The window itself is still a normal DWM
+window: Windows keeps drawing the rounded shell and drop shadow. The minimum
+window size is the iPhone SE logical viewport, `375 × 667`.
+
 ### Windows debug troubleshooting
 
 If `flutter run -d windows` stops with

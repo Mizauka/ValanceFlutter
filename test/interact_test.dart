@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/workbench_store.dart';
 import 'package:valence_app/ui/charts/valence_effect_chart.dart';
 import 'package:valence_app/ui/charts/valence_pk_chart.dart';
+import 'package:valence_app/ui/valence_shell.dart';
 
 void main() {
   for (final size in [const Size(1440, 900), const Size(390, 844)]) {
@@ -23,10 +25,14 @@ void main() {
         final j = jsonDecode(File('assets/data/$f').readAsStringSync());
         return j is List ? j : j['drugs'] as List;
       }
+
       final c = ValenceAppController();
-      await t.runAsync(() => c.init(
+      await t.runAsync(
+        () => c.init(
           presetDrugs: [...l('hrtDrugs.json'), ...l('journalDrugs.json')],
-          loadBundledAssets: false));
+          loadBundledAssets: false,
+        ),
+      );
       await t.pumpWidget(ValenceRootApp(controller: c));
       await t.pump(const Duration(milliseconds: 400));
       final wb = c.workbench;
@@ -37,6 +43,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 400));
         debugPrint('step: $n -> ${t.takeException()}');
       }
+
       if (size.width > 700) {
         for (final s in ActivitySection.values) {
           await step('section ${s.name}', () => wb.setActivitySection(s));
@@ -51,7 +58,10 @@ void main() {
         for (final m in MobileTab.values) {
           await step('tab ${m.name}', () => wb.setMobileTab(m));
         }
-        await step('dock half', () => wb.setMobileDockDetent(VlDockDetent.half));
+        await step(
+          'dock half',
+          () => wb.setMobileDockDetent(VlDockDetent.half),
+        );
         await step('drawer', () => wb.setMobileDrawerOpen(true));
         await step('plan sheet', () => wb.startNewPlan(loc));
         await step('credits sheet', () => wb.openCreditsTab(loc));
@@ -60,63 +70,74 @@ void main() {
     });
   }
 
-  testWidgets('same-tier desktop resize fires zero WorkbenchStore notifications',
-      (t) async {
-    t.view.devicePixelRatio = 1.0;
-    t.view.physicalSize = const Size(1440, 900);
-    addTearDown(t.view.reset);
-    SharedPreferences.setMockInitialValues({});
+  testWidgets(
+    'same-tier desktop resize fires zero WorkbenchStore notifications',
+    (t) async {
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(1440, 900);
+      addTearDown(t.view.reset);
+      SharedPreferences.setMockInitialValues({});
 
-    final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
-    final c = ValenceAppController();
-    await t.runAsync(() => c.init(
+      final hrt = jsonDecode(
+        File('assets/data/hrtDrugs.json').readAsStringSync(),
+      );
+      final c = ValenceAppController();
+      await t.runAsync(
+        () => c.init(
           presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
           loadBundledAssets: false,
-        ));
-    await t.pumpWidget(ValenceRootApp(controller: c));
-    await t.pump(const Duration(milliseconds: 400));
+        ),
+      );
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pump(const Duration(milliseconds: 400));
 
-    var wbNotifications = 0;
-    c.workbench.addListener(() => wbNotifications++);
+      var wbNotifications = 0;
+      c.workbench.addListener(() => wbNotifications++);
 
-    for (final nextSize in [
-      const Size(1360, 880),
-      const Size(1280, 840),
-      const Size(1220, 820),
-    ]) {
-      t.view.physicalSize = nextSize;
+      for (final nextSize in [
+        const Size(1360, 880),
+        const Size(1280, 840),
+        const Size(1220, 820),
+      ]) {
+        t.view.physicalSize = nextSize;
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 30));
+      }
+
+      expect(wbNotifications, 0);
+      expect(c.workbench.viewportTier, ViewportTier.desktop);
+      expect(t.takeException(), isNull);
+
+      t.view.physicalSize = const Size(900, 820);
       await t.pump();
-      await t.pump(const Duration(milliseconds: 30));
-    }
+      await t.pump(const Duration(milliseconds: 60));
+      expect(c.workbench.viewportTier, ViewportTier.dual);
+      expect(t.takeException(), isNull);
+    },
+  );
 
-    expect(wbNotifications, 0);
-    expect(c.workbench.viewportTier, ViewportTier.desktop);
-    expect(t.takeException(), isNull);
-
-    t.view.physicalSize = const Size(900, 820);
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 60));
-    expect(c.workbench.viewportTier, ViewportTier.dual);
-    expect(t.takeException(), isNull);
-  });
-
-  testWidgets('desktop chart hover and sidebar collapse animate cleanly',
-      (t) async {
+  testWidgets('desktop chart hover and sidebar collapse animate cleanly', (
+    t,
+  ) async {
     t.view.devicePixelRatio = 1.0;
     t.view.physicalSize = const Size(1440, 900);
     addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({});
 
-    final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
+    final hrt = jsonDecode(
+      File('assets/data/hrtDrugs.json').readAsStringSync(),
+    );
     final jr = jsonDecode(
       File('assets/data/journalDrugs.json').readAsStringSync(),
     );
     List<dynamic> list(dynamic j) => j is List ? j : (j['drugs'] as List);
     final c = ValenceAppController();
-    await t.runAsync(() => c.init(
-          presetDrugs: [...list(hrt), ...list(jr)],
-          loadBundledAssets: false,
-        ));
+    await t.runAsync(
+      () => c.init(
+        presetDrugs: [...list(hrt), ...list(jr)],
+        loadBundledAssets: false,
+      ),
+    );
     c.prefs.setShowJournalDrugs(true);
 
     final firstHrt = c.engine.allDrugs.firstWhere(
@@ -129,22 +150,26 @@ void main() {
     );
     final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
     await t.runAsync(() async {
-      await c.engine.addDose(DoseRecord(
-        doseId: generateUuid(),
-        drugId: firstHrt.drugId,
-        doseAmount: 2.0,
-        timestamp: nowH - 4.0,
-        route: firstHrt.routes.first.route,
-        inputUnit: 'mg',
-      ));
-      await c.engine.addDose(DoseRecord(
-        doseId: generateUuid(),
-        drugId: dxm.drugId,
-        doseAmount: 300.0,
-        timestamp: nowH - 2.0,
-        route: dxm.routes.first.route,
-        inputUnit: 'mg',
-      ));
+      await c.engine.addDose(
+        DoseRecord(
+          doseId: generateUuid(),
+          drugId: firstHrt.drugId,
+          doseAmount: 2.0,
+          timestamp: nowH - 4.0,
+          route: firstHrt.routes.first.route,
+          inputUnit: 'mg',
+        ),
+      );
+      await c.engine.addDose(
+        DoseRecord(
+          doseId: generateUuid(),
+          drugId: dxm.drugId,
+          doseAmount: 300.0,
+          timestamp: nowH - 2.0,
+          route: dxm.routes.first.route,
+          inputUnit: 'mg',
+        ),
+      );
     });
 
     await t.pumpWidget(ValenceRootApp(controller: c));
@@ -158,11 +183,15 @@ void main() {
     final pointer = TestPointer(1, PointerDeviceKind.mouse);
     for (final finder in [pkFinder, effFinder]) {
       final box = t.getRect(finder);
-      await t.sendEventToBinding(pointer.hover(box.centerLeft + const Offset(24, 0)));
+      await t.sendEventToBinding(
+        pointer.hover(box.centerLeft + const Offset(24, 0)),
+      );
       await t.pump(const Duration(milliseconds: 16));
       await t.sendEventToBinding(pointer.hover(box.center));
       await t.pump(const Duration(milliseconds: 16));
-      await t.sendEventToBinding(pointer.hover(box.centerRight - const Offset(24, 0)));
+      await t.sendEventToBinding(
+        pointer.hover(box.centerRight - const Offset(24, 0)),
+      );
       await t.pump(const Duration(milliseconds: 16));
     }
     await t.sendEventToBinding(pointer.removePointer());
@@ -184,12 +213,16 @@ void main() {
     addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({});
 
-    final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
+    final hrt = jsonDecode(
+      File('assets/data/hrtDrugs.json').readAsStringSync(),
+    );
     final c = ValenceAppController();
-    await t.runAsync(() => c.init(
-          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
-          loadBundledAssets: false,
-        ));
+    await t.runAsync(
+      () => c.init(
+        presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+        loadBundledAssets: false,
+      ),
+    );
     await t.pumpWidget(ValenceRootApp(controller: c));
     await t.pump(const Duration(milliseconds: 400));
 
@@ -204,19 +237,56 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('mobile HelpView VlSelect dropdowns open and select cleanly',
-      (t) async {
+  testWidgets('mobile dock hides while the keyboard is open', (t) async {
     t.view.devicePixelRatio = 1.0;
     t.view.physicalSize = const Size(390, 844);
     addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({});
 
-    final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
+    final hrt = jsonDecode(
+      File('assets/data/hrtDrugs.json').readAsStringSync(),
+    );
     final c = ValenceAppController();
-    await t.runAsync(() => c.init(
-          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
-          loadBundledAssets: false,
-        ));
+    await t.runAsync(
+      () => c.init(
+        presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+        loadBundledAssets: false,
+      ),
+    );
+    await t.pumpWidget(ValenceRootApp(controller: c));
+    c.workbench.setMobileDockDetent(VlDockDetent.half);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byType(VlBottomDock), findsOneWidget);
+
+    t.view.viewInsets = const FakeViewPadding(bottom: 300);
+    expect(MediaQueryData.fromView(t.view).viewInsets.bottom, 300);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(
+      View.of(t.element(find.byType(ValenceShell))).viewInsets.bottom,
+      300,
+    );
+    expect(find.byType(VlBottomDock), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('mobile HelpView VlSelect dropdowns open and select cleanly', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1.0;
+    t.view.physicalSize = const Size(390, 844);
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+
+    final hrt = jsonDecode(
+      File('assets/data/hrtDrugs.json').readAsStringSync(),
+    );
+    final c = ValenceAppController();
+    await t.runAsync(
+      () => c.init(
+        presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+        loadBundledAssets: false,
+      ),
+    );
     c.locale.setLocale(VlLocalePreference.zhCN);
     await t.pumpWidget(ValenceRootApp(controller: c));
     await t.pump(const Duration(milliseconds: 400));
@@ -241,50 +311,55 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('SettingsPanel theme/accent taps and desktop sash drag work cleanly',
-      (t) async {
-    t.view.devicePixelRatio = 1.0;
-    t.view.physicalSize = const Size(1440, 900);
-    addTearDown(t.view.reset);
-    SharedPreferences.setMockInitialValues({});
+  testWidgets(
+    'SettingsPanel theme/accent taps and desktop sash drag work cleanly',
+    (t) async {
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(1440, 900);
+      addTearDown(t.view.reset);
+      SharedPreferences.setMockInitialValues({});
 
-    final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
-    final c = ValenceAppController();
-    await t.runAsync(() => c.init(
+      final hrt = jsonDecode(
+        File('assets/data/hrtDrugs.json').readAsStringSync(),
+      );
+      final c = ValenceAppController();
+      await t.runAsync(
+        () => c.init(
           presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
           loadBundledAssets: false,
-        ));
-    c.locale.setLocale(VlLocalePreference.zhCN);
-    c.theme.setThemePreference(VlThemePreference.light);
-    await t.pumpWidget(ValenceRootApp(controller: c));
-    await t.pump(const Duration(milliseconds: 400));
+        ),
+      );
+      c.locale.setLocale(VlLocalePreference.zhCN);
+      c.theme.setThemePreference(VlThemePreference.light);
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pump(const Duration(milliseconds: 400));
 
-    c.workbench.setActivitySection(ActivitySection.settings);
-    await t.pumpAndSettle();
+      c.workbench.setActivitySection(ActivitySection.settings);
+      await t.pumpAndSettle();
 
-    await t.tap(find.text('暗色'));
-    await t.pump();
-    await t.pumpAndSettle();
-    expect(c.theme.resolvedTheme, VlResolvedTheme.dark);
+      await t.tap(find.text('暗色'));
+      await t.pump();
+      await t.pumpAndSettle();
+      expect(c.theme.resolvedTheme, VlResolvedTheme.dark);
 
-    await t.tap(find.text('亮色'));
-    await t.pump();
-    await t.pumpAndSettle();
-    expect(c.theme.resolvedTheme, VlResolvedTheme.light);
+      await t.tap(find.text('亮色'));
+      await t.pump();
+      await t.pumpAndSettle();
+      expect(c.theme.resolvedTheme, VlResolvedTheme.light);
 
-    await t.tap(find.text('对调'));
-    await t.pump();
-    await t.pumpAndSettle();
-    expect(c.theme.accentScheme, VlAccentScheme.swapped);
+      await t.tap(find.text('对调'));
+      await t.pump();
+      await t.pumpAndSettle();
+      expect(c.theme.accentScheme, VlAccentScheme.swapped);
 
-    final startW = c.workbench.leftWidth;
-    final sashX = 50.0 + startW + 5.0;
-    await t.dragFrom(Offset(sashX, 450), const Offset(60, 0));
-    await t.pumpAndSettle();
-    expect(c.workbench.leftWidth, greaterThan(startW));
-    expect(t.takeException(), isNull);
-  });
+      final startW = c.workbench.leftWidth;
+      final sashX = 50.0 + startW + 5.0;
+      await t.dragFrom(Offset(sashX, 450), const Offset(60, 0));
+      await t.pumpAndSettle();
+      expect(c.workbench.leftWidth, greaterThan(startW));
+      expect(t.takeException(), isNull);
+    },
+  );
 }
+
 Object? tester(WidgetTester t) => t.takeException();
-
-
