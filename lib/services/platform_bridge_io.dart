@@ -42,14 +42,12 @@ class PlatformBridge {
   String? _folderName;
 
   bool get supportsFolderSync =>
-      !kIsWeb &&
-      (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+      Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
-  bool get supportsFilePicker => !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+  bool get supportsFilePicker =>
+      Platform.isWindows || Platform.isMacOS || Platform.isLinux;
   bool get supportsNotifications => false;
-  bool get isStandalone => false;
-  bool get isIOS => !kIsWeb && Platform.isIOS;
-  bool get canInstallPwa => false;
+  bool get isIOS => Platform.isIOS;
   String? get savedFolderName => _folderName;
   bool get folderPermissionGranted =>
       _folderPath != null && Directory(_folderPath!).existsSync();
