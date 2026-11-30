@@ -13,7 +13,7 @@ env:
 jobs:
   unsigned-ipa:
     name: Build unsigned iOS IPA
-    runs-on: macos-14
+    runs-on: macos-15
 
     steps:
       - name: Check out source
