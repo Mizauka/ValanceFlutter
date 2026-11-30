@@ -560,16 +560,13 @@ class _ValencePkChartState extends State<ValencePkChart> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (isZoomed) ...[
-                VlTooltip(
-                  message: msg.valenceChart.resetViewTitle,
-                  child: VlButton(
-                    size: VlButtonSize.xs,
-                    variant: VlButtonVariant.primary,
-                    shape: VlButtonShape.pill,
-                    icon: 'reset',
-                    onPressed: () => setState(() => _customRange = null),
-                    child: Text(msg.valenceChart.resetView),
-                  ),
+                VlIconButton(
+                  icon: 'reset',
+                  size: VlIconButtonSize.sm,
+                  tone: VlIconButtonTone.primary,
+                  morphOnHover: true,
+                  tooltip: msg.valenceChart.resetViewTitle,
+                  onPressed: () => setState(() => _customRange = null),
                 ),
                 const SizedBox(width: 6),
               ],

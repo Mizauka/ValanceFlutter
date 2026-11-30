@@ -24,4 +24,20 @@ class SystemAccentBridge {
       return null;
     }
   }
+
+  /// Reads the physical screen bottom corner radius in logical dp on Android
+  /// API 31+ (`RoundedCorner.POSITION_BOTTOM_LEFT/RIGHT`), falling back to
+  /// `0.0` on Windows and unsupported platforms.
+  static Future<double> getDeviceCornerRadius() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return 0.0;
+    }
+    try {
+      final result = await _channel.invokeMethod<double>('getDeviceCornerRadius');
+      if (result == null || !result.isFinite || result < 0) return 0.0;
+      return result;
+    } catch (_) {
+      return 0.0;
+    }
+  }
 }

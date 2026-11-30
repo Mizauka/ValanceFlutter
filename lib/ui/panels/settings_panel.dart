@@ -94,7 +94,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                 child: VlScrollArea(
                   padding: EdgeInsets.fromLTRB(
                     scale.panePad,
-                    4,
+                    0,
                     scale.panePad,
                     scale.isPhone ? 120 : 24,
                   ),
@@ -113,6 +113,11 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             for (final o in ctrl.locale.localeOptions)
                               VlSegmentOption(value: o.value, label: o.label),
                           ],
+                          onSelectWithOrigin: (pref, origin) =>
+                              ctrl.theme.runRipple(
+                                origin,
+                                () => ctrl.locale.setLocale(pref),
+                              ),
                           onChanged: (pref) => ctrl.locale.setLocale(pref),
                         ),
                       ),

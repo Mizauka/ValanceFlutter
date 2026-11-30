@@ -6,6 +6,7 @@ import '../../i18n/i18n.dart';
 import '../../services/platform_bridge.dart';
 import '../../state/app_scope.dart';
 import '../widgets/android_keep_alive_dialog.dart';
+import '../widgets/drug_picker_panel.dart';
 import '../widgets/flat_ui.dart';
 
 class PlanEditorView extends StatefulWidget {
@@ -38,8 +39,6 @@ class _PlanEditorViewState extends State<PlanEditorView> {
   late List<PlanScheduleSlot> _slots;
   late bool _reminderEnabled;
 
-  String _search = '';
-  String _activeSource = 'all';
   String _lastSlotDose = '1';
 
   @override
@@ -52,9 +51,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     _drugName = p.drugName;
     _route = p.route.isNotEmpty ? p.route : 'oral';
     _doseUnit = p.doseUnit.isNotEmpty ? p.doseUnit : 'mg';
-    _weekdays = p.weekdays.isNotEmpty
-        ? p.weekdays.toSet()
-        : {1, 2, 3, 4, 5, 6, 7};
+    _weekdays = p.weekdays.toSet();
     _slots = List<PlanScheduleSlot>.from(p.slots);
     _reminderEnabled = p.reminderEnabled;
     if (_slots.isNotEmpty && _slots.first.doseAmount > 0) {
@@ -239,110 +236,22 @@ class _PlanEditorViewState extends State<PlanEditorView> {
   Future<void> _openMobileDrugPicker({
     required BuildContext context,
     required ValenceAppController ctrl,
-    required List<VlSegmentOption<String>> sourceOptions,
   }) async {
     final pe = ctrl.messages.planEditor;
     final loc = ctrl.locale.locale;
-    final allowJournal = ctrl.prefs.showJournalDrugs;
-    var query = '';
-    var source = _activeSource;
 
     final picked = await showVlDialog<DrugRecord>(
       context: context,
       title: pe.selectDrugDialogTitle,
       maxWidth: 460,
-      builder: (_) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final t = ctx.vl;
-          final scale = ctx.vlScale;
-          final q = query.trim().toLowerCase();
-          final items = ctrl.engine.allDrugs.where((d) {
-            if (!allowJournal && d.source == DrugSource.journal) return false;
-            if (source != 'all' && d.source.name != source) return false;
-            return ctrl.engine.matchesDrugQuery(d, q);
-          }).toList();
-
-          return SizedBox(
-            height: 400,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                VlInput(
-                  value: query,
-                  shape: VlInputShape.pill,
-                  prefixIcon: 'search',
-                  clearable: true,
-                  placeholder: pe.searchPlaceholder,
-                  onChanged: (v) => setModalState(() => query = v),
-                ),
-                const SizedBox(height: 8),
-                VlSegmentedControl<String>(
-                  value: source,
-                  surface: VlSegmentSurface.activity,
-                  fullWidth: true,
-                  options: sourceOptions,
-                  onChanged: (s) => setModalState(() => source = s),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: items.isEmpty
-                      ? Center(
-                          child: Text(
-                            pe.emptyDrugs,
-                            style: TextStyle(
-                              color: t.textMuted,
-                              fontSize: scale.fontSm,
-                            ),
-                          ),
-                        )
-                      : ListView.builder(
-                          itemCount: items.length,
-                          itemBuilder: (_, index) {
-                            final d = items[index];
-                            final active = _drugId == d.drugId;
-                            return GestureDetector(
-                              onTap: () => Navigator.of(ctx).pop(d),
-                              child: Container(
-                                margin: const EdgeInsets.only(bottom: 4),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 9,
-                                ),
-                                color: active ? t.primary.soft : t.bgActivity,
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        getDrugPrimaryName(d, loc),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: active
-                                              ? t.primary.text
-                                              : t.textPrimary,
-                                          fontSize: scale.fontSm,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      d.doseUnit,
-                                      style: TextStyle(
-                                        color: t.textMuted,
-                                        fontSize: scale.fontXs,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
-          );
-        },
+      builder: (ctx) => DrugPickerPanel(
+        height: 400,
+        selectedDrugId: _drugId,
+        backgroundColor: Colors.transparent,
+        padding: EdgeInsets.zero,
+        searchPlaceholder: pe.searchPlaceholder,
+        emptyText: pe.emptyDrugs,
+        onSelect: (d) => Navigator.of(ctx).pop(d),
       ),
     );
 
@@ -447,10 +356,6 @@ class _PlanEditorViewState extends State<PlanEditorView> {
         final pe = msg.planEditor;
         final loc = ctrl.locale.locale;
         final isMobile = ctrl.workbench.isMobile || widget.inSheet;
-        final allowJournal = ctrl.prefs.showJournalDrugs;
-        if (!allowJournal && _activeSource == 'journal') {
-          _activeSource = 'all';
-        }
 
         final selectedDrug =
             _drugId.isNotEmpty ? ctrl.engine.getDrug(_drugId) : null;
@@ -479,17 +384,6 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                 ),
               ];
 
-        final sourceOptions = <VlSegmentOption<String>>[
-          VlSegmentOption(value: 'all', label: msg.drugSources['all']!),
-          VlSegmentOption(value: 'hrt', label: msg.drugSources['hrt']!),
-          VlSegmentOption(value: 'custom', label: msg.drugSources['custom']!),
-          if (allowJournal)
-            VlSegmentOption(
-              value: 'journal',
-              label: msg.drugSources['journal']!,
-            ),
-        ];
-
         final canSave = _nameCtrl.text.trim().isNotEmpty &&
             _drugId.isNotEmpty &&
             _slots.isNotEmpty;
@@ -500,11 +394,9 @@ class _PlanEditorViewState extends State<PlanEditorView> {
           pe: pe,
           loc: loc,
           isMobile: isMobile,
-          allowJournal: allowJournal,
           selectedDrug: selectedDrug,
           displayDrugName: displayDrugName,
           routeOptions: routeOptions,
-          sourceOptions: sourceOptions,
         );
 
         final scheduleCard = _buildWeeklyScheduleCard(
@@ -605,21 +497,12 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     required PlanEditorMessages pe,
     required VlLocale loc,
     required bool isMobile,
-    required bool allowJournal,
     required DrugRecord? selectedDrug,
     required String displayDrugName,
     required List<VlSelectOption<String>> routeOptions,
-    required List<VlSegmentOption<String>> sourceOptions,
   }) {
     final t = context.vl;
     final scale = context.vlScale;
-
-    final q = _search.trim().toLowerCase();
-    final filteredDrugs = ctrl.engine.allDrugs.where((d) {
-      if (!allowJournal && d.source == DrugSource.journal) return false;
-      if (_activeSource != 'all' && d.source.name != _activeSource) return false;
-      return ctrl.engine.matchesDrugQuery(d, q);
-    }).toList();
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -660,7 +543,6 @@ class _PlanEditorViewState extends State<PlanEditorView> {
               onPressed: () => _openMobileDrugPicker(
                 context: context,
                 ctrl: ctrl,
-                sourceOptions: sourceOptions,
               ),
               child: Text(
                 displayDrugName.isNotEmpty
@@ -704,82 +586,13 @@ class _PlanEditorViewState extends State<PlanEditorView> {
               ),
               const SizedBox(height: 8),
             ],
-            VlInput(
-              value: _search,
-              shape: VlInputShape.pill,
-              prefixIcon: 'search',
-              clearable: true,
-              placeholder: pe.searchPlaceholder,
-              onChanged: (v) => setState(() => _search = v),
-            ),
-            const SizedBox(height: 8),
-            VlSegmentedControl<String>(
-              value: _activeSource,
-              surface: VlSegmentSurface.activity,
-              fullWidth: true,
-              options: sourceOptions,
-              onChanged: (s) => setState(() => _activeSource = s),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              height: 170,
-              padding: const EdgeInsets.all(4),
-              color: t.bgActivity,
-              child: filteredDrugs.isEmpty
-                  ? Center(
-                      child: Text(
-                        pe.emptyDrugs,
-                        style: TextStyle(
-                          color: t.textMuted,
-                          fontSize: scale.fontSm,
-                        ),
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: filteredDrugs.length > 50
-                          ? 50
-                          : filteredDrugs.length,
-                      itemBuilder: (_, index) {
-                        final d = filteredDrugs[index];
-                        final active = _drugId == d.drugId;
-                        return GestureDetector(
-                          onTap: () => _selectDrug(d, loc),
-                          child: Container(
-                            margin: const EdgeInsets.only(bottom: 3),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 7,
-                            ),
-                            color: active ? t.primary.soft : Colors.transparent,
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    getDrugPrimaryName(d, loc),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: active
-                                          ? t.primary.text
-                                          : t.textPrimary,
-                                      fontSize: scale.fontSm,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  d.doseUnit,
-                                  style: TextStyle(
-                                    color: t.textMuted,
-                                    fontSize: scale.fontXs,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+            DrugPickerPanel(
+              height: 260,
+              selectedDrugId: _drugId,
+              padding: const EdgeInsets.only(bottom: 8),
+              searchPlaceholder: pe.searchPlaceholder,
+              emptyText: pe.emptyDrugs,
+              onSelect: (d) => _selectDrug(d, loc),
             ),
           ],
           if (_drugId.isNotEmpty) ...[
@@ -791,46 +604,6 @@ class _PlanEditorViewState extends State<PlanEditorView> {
               onChanged: (r) => _selectRoute(r, selectedDrug),
             ),
           ],
-          const SizedBox(height: 12),
-          // Native reminder toggle
-          Container(
-            padding: const EdgeInsets.all(10),
-            color: t.bgActivity,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    VlIcon('bell', size: 13, color: t.primary.text),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        pe.reminderTitle,
-                        style: TextStyle(
-                          color: t.textPrimary,
-                          fontSize: scale.fontSm,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    VlSwitch(
-                      value: _reminderEnabled,
-                      onChanged: (next) => _toggleReminder(context, ctrl, next),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  pe.reminderNativeHint,
-                  style: TextStyle(
-                    color: t.textMuted,
-                    fontSize: scale.fontXs,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
@@ -843,56 +616,77 @@ class _PlanEditorViewState extends State<PlanEditorView> {
   }) {
     final t = context.vl;
     final scale = context.vlScale;
-    final sortedDays = _weekdays.toList()..sort();
+    const sunToSat = [7, 1, 2, 3, 4, 5, 6];
+    final sortedDays = [
+      for (final wd in sunToSat)
+        if (_weekdays.contains(wd)) wd,
+    ];
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.zero,
       color: t.bgSurface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            pe.weekdaysLabel,
-            style: TextStyle(
-              color: t.textPrimary,
-              fontSize: scale.fontSm,
-              fontWeight: FontWeight.w800,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            child: Text(
+              pe.weekdaysLabel,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: t.textPrimary,
+                fontSize: scale.fontSm,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (var wd = 1; wd <= 7; wd++)
-                GestureDetector(
-                  onTap: () => _toggleWeekday(wd),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 6,
-                    ),
-                    color: _weekdays.contains(wd)
-                        ? t.primary.base
-                        : t.bgActivity,
-                    child: Text(
-                      pe.weekdaysShort[wd - 1],
-                      style: TextStyle(
-                        color: _weekdays.contains(wd)
-                            ? t.primary.ink
-                            : t.textPrimary,
-                        fontSize: scale.fontXs,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Center(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final wd in sunToSat)
+                    () {
+                      final selected = _weekdays.contains(wd);
+                      return MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          onTap: () => _toggleWeekday(wd),
+                          child: AnimatedContainer(
+                            duration: VlMotion.morph,
+                            curve: VlMotion.standard,
+                            width: 36,
+                            height: 36,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: selected ? t.primary.base : t.bgActivity,
+                              borderRadius: BorderRadius.circular(
+                                selected ? 18 : 0,
+                              ),
+                            ),
+                            child: Text(
+                              pe.weekdaysSunToSat[wd % 7],
+                              style: TextStyle(
+                                color: selected ? t.primary.ink : t.textPrimary,
+                                fontSize: scale.fontSm,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }(),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 12),
           if (sortedDays.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
               child: Text(
                 pe.noDaysSelectedHint,
                 textAlign: TextAlign.center,
@@ -900,15 +694,56 @@ class _PlanEditorViewState extends State<PlanEditorView> {
               ),
             )
           else
-            for (final wd in sortedDays) ...[
+            for (final wd in sortedDays)
               _buildDayScheduleSection(
                 context: context,
                 ctrl: ctrl,
                 pe: pe,
                 weekday: wd,
               ),
-              const SizedBox(height: 8),
-            ],
+          // Native reminder toggle (alongside weekday & time schedule)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              color: t.bgActivity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      VlIcon('bell', size: 13, color: t.primary.text),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          pe.reminderTitle,
+                          style: TextStyle(
+                            color: t.textPrimary,
+                            fontSize: scale.fontSm,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      VlSwitch(
+                        value: _reminderEnabled,
+                        onChanged: (next) =>
+                            _toggleReminder(context, ctrl, next),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    pe.reminderNativeHint,
+                    style: TextStyle(
+                      color: t.textMuted,
+                      fontSize: scale.fontXs,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -959,7 +794,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
               ),
               const Spacer(),
               VlButton(
-                size: VlButtonSize.sm,
+                size: VlButtonSize.md,
                 variant: VlButtonVariant.secondary,
                 shape: VlButtonShape.morph,
                 icon: 'plus',
@@ -974,8 +809,9 @@ class _PlanEditorViewState extends State<PlanEditorView> {
           ),
         ),
         if (daySlots.isEmpty)
-          Padding(
+          Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            color: t.bgSurface,
             child: Text(
               pe.dayEmptySlotsHint,
               style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
@@ -984,12 +820,12 @@ class _PlanEditorViewState extends State<PlanEditorView> {
         else
           for (var i = 0; i < daySlots.length; i++)
             Container(
-              margin: const EdgeInsets.only(top: 3),
+              margin: EdgeInsets.zero,
               padding: const EdgeInsets.symmetric(
                 horizontal: 10,
-                vertical: 6,
+                vertical: 7,
               ),
-              color: t.bgActivity,
+              color: i.isOdd ? t.bgActivity : t.bgSurface,
                 child: Row(
                   children: [
                     VlIcon('clock', size: 12, color: t.primary.text),
@@ -1029,7 +865,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                     VlIconButton(
                       size: VlIconButtonSize.xs,
                       tone: VlIconButtonTone.danger,
-                      icon: 'x',
+                      icon: 'close',
                       onPressed: () => setState(
                         () => _slots.removeWhere((s) => s.id == daySlots[i].id),
                       ),

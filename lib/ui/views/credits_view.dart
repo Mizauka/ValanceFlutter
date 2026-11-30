@@ -27,7 +27,7 @@ class CreditsView extends StatelessWidget {
           padding: inSidebar
               ? EdgeInsets.fromLTRB(
                   scale.panePad,
-                  6,
+                  0,
                   scale.panePad,
                   scale.isPhone ? 120 : 24,
                 )
@@ -130,7 +130,16 @@ class CreditsView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               PanelHeader(title: c.title, badge: 'CREDITS'),
-              Expanded(child: VlScrollArea(child: content)),
+              Expanded(
+                child: VlScrollArea(
+                  padding: EdgeInsets.only(
+                    bottom: scale.isPhone
+                        ? MediaQuery.paddingOf(context).bottom + 16
+                        : 0,
+                  ),
+                  child: content,
+                ),
+              ),
             ],
           ),
         );

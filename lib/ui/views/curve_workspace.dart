@@ -5,6 +5,7 @@ import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/date_time_utils.dart';
+import '../../state/engine_store.dart';
 import '../../state/substance_colors_store.dart';
 import '../charts/valence_effect_chart.dart';
 import '../charts/valence_pk_chart.dart';
@@ -17,7 +18,6 @@ class CurveWorkspace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ctrl = ValenceScope.of(context);
-    final t = context.vl;
     final scale = context.vlScale;
 
     return ListenableBuilder(
@@ -103,11 +103,17 @@ class CurveWorkspace extends StatelessWidget {
             }(),
         ];
 
-        final recentDoses = [...ctrl.engine.doses]
+        final now = DateTime.now();
+        final todayDoses = ctrl.engine.doses.where((d) {
+          final dt = DateTime.fromMillisecondsSinceEpoch(
+            (d.timestamp * 1000.0).round(),
+          );
+          return dt.year == now.year &&
+              dt.month == now.month &&
+              dt.day == now.day;
+        }).toList()
           ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
-        final topRecent = recentDoses.length > 6
-            ? recentDoses.sublist(0, 6)
-            : recentDoses;
+        final topRecent = todayDoses;
         final activeDdi = ctrl.engine.activeDdiWarnings;
 
         return Column(
@@ -173,109 +179,65 @@ class CurveWorkspace extends StatelessWidget {
               ],
             ],
             if (scale.isPhone && topRecent.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Container(
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: Border.all(color: t.dividerHairline),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      height: 34,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      color: t.bgActivity,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            msg.curve.recentTitle,
-                            style: TextStyle(
-                              color: t.textPrimary,
-                              fontSize: scale.fontSm,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            msg.curve.recentCount(topRecent.length),
-                            style: TextStyle(
-                              color: t.textMuted,
-                              fontSize: scale.fontXs,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    for (final d in topRecent)
-                      GestureDetector(
-                        onTap: () =>
-                            ctrl.workbench.openDoseInspector(d.doseId, loc),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              top: BorderSide(color: t.dividerHairline),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  resolveDisplayDrugName(
-                                    d.drugId,
-                                    d.drugName,
-                                    allDrugs,
-                                    loc,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: t.textPrimary,
-                                    fontSize: scale.fontMd,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '${formatDoseAmount(d.displayAmount)} ${d.displayUnit} · ${getLocalizedRouteLabel(d.routeOfAdministration, loc)}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: t.textSecondary,
-                                    fontSize: scale.fontSm,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                formatCompactDateTimeFromMs(
-                                  (d.timestamp * 1000).round(),
-                                ),
-                                style: TextStyle(
-                                  color: t.textMuted,
-                                  fontSize: scale.fontXs,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+              const SizedBox(height: 16),
+              FlatSectionHeader(
+                title: msg.curve.recentTitle,
+                meta: msg.curve.recentCount(topRecent.length),
               ),
+              const SizedBox(height: 6),
+              ...() {
+                final map = <String, List<DisplayDose>>{};
+                for (final d in topRecent) {
+                  final date = formatDateGroup(d.timestamp);
+                  map.putIfAbsent(date, () => []).add(d);
+                }
+                final groups = map.entries
+                    .map((e) => (date: e.key, doses: e.value))
+                    .toList();
+                return <Widget>[
+                  for (var gi = 0; gi < groups.length; gi++) ...[
+                    FlatTimelineDateRow(
+                      date: groups[gi].date,
+                      count: groups[gi].doses.length,
+                      isFirst: gi == 0,
+                      isLast:
+                          gi == groups.length - 1 && groups[gi].doses.isEmpty,
+                    ),
+                    for (var di = 0; di < groups[gi].doses.length; di++)
+                      () {
+                        final d = groups[gi].doses[di];
+                        final matched = ctrl.engine.getDrug(d.drugId);
+                        final colorKey = resolveSubstanceColorKey(
+                          groupId: matched?.groupId,
+                          drugId: d.drugId,
+                          name: d.drugName,
+                        );
+                        final isVeryLast =
+                            gi == groups.length - 1 &&
+                            di == groups[gi].doses.length - 1;
+                        return FlatTimelineEntryRow(
+                          timeText: formatTimeHM(d.timestamp),
+                          dotColor: ctrl.colors.getSubstanceFlutterColor(
+                            colorKey,
+                          ),
+                          title: resolveDisplayDrugName(
+                            d.drugId,
+                            d.drugName,
+                            allDrugs,
+                            loc,
+                          ),
+                          subtitle:
+                              '${formatDoseAmount(d.displayAmount)} ${d.displayUnit} · ${getLocalizedRouteLabel(d.routeOfAdministration, loc)}',
+                          isLast: isVeryLast,
+                          onTap: () => ctrl.workbench.openDoseInspector(
+                            d.doseId,
+                            loc,
+                          ),
+                        );
+                      }(),
+                  ],
+                ];
+              }(),
             ],
           ],
         );
@@ -441,7 +403,7 @@ class _KpiTileCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: t.textPrimary,
-                              fontSize: 15.5,
+                              fontSize: scale.fontLg,
                               fontWeight: FontWeight.w800,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
@@ -485,13 +447,15 @@ class ActiveDdiAlertPanel extends StatelessWidget {
     final topColor = ddiSeverityColor(warnings.first.severity);
 
     return Container(
-      color: t.bgSurface,
+      decoration: BoxDecoration(
+        color: topColor.withValues(alpha: 0.08),
+        border: Border(left: BorderSide(color: topColor, width: 3)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-            color: topColor.withValues(alpha: 0.12),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(11, 9, 11, 6),
             child: Row(
               children: [
                 VlIcon('warning', size: 13, color: topColor),
@@ -516,7 +480,13 @@ class ActiveDdiAlertPanel extends StatelessWidget {
               loc: loc,
               msg: msg,
             ),
-          if (hasHighRisk) const HighRiskMedicalPromptBar(),
+          if (hasHighRisk) ...[
+            Container(
+              height: 1,
+              color: topColor.withValues(alpha: 0.16),
+            ),
+            const HighRiskMedicalPromptBar(compact: true),
+          ],
         ],
       ),
     );
@@ -555,9 +525,8 @@ class _ActiveDdiHomeRow extends StatelessWidget {
       loc,
     );
 
-    return Container(
-      color: sevColor.withValues(alpha: 0.06),
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(11, 4, 11, 9),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -569,7 +538,7 @@ class _ActiveDdiHomeRow extends StatelessWidget {
                   style: TextStyle(
                     color: t.textPrimary,
                     fontSize: scale.fontMd,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -587,7 +556,7 @@ class _ActiveDdiHomeRow extends StatelessWidget {
                   sevLabel,
                   style: TextStyle(
                     color: sevColor,
-                    fontSize: 10.5,
+                    fontSize: scale.fontXs,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -599,7 +568,7 @@ class _ActiveDdiHomeRow extends StatelessWidget {
             warning.summaryForCode(loc.name),
             style: TextStyle(
               color: t.textSecondary,
-              fontSize: scale.fontXs,
+              fontSize: scale.fontSm,
               height: 1.45,
             ),
           ),
@@ -610,8 +579,8 @@ class _ActiveDdiHomeRow extends StatelessWidget {
             ),
             style: TextStyle(
               color: t.textMuted,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
+              fontSize: scale.fontXs,
+              fontWeight: FontWeight.w600,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),

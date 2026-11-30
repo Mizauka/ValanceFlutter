@@ -1,9 +1,11 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
+import '../../state/workbench_store.dart';
 import '../widgets/flat_ui.dart';
 import '../widgets/plan_slot_picker_dialog.dart';
 
@@ -11,11 +13,13 @@ class PlanListPanel extends StatefulWidget {
   const PlanListPanel({
     super.key,
     this.hideHeader = false,
+    this.embedded = false,
     required this.onStartNewPlan,
     required this.onEditPlan,
   });
 
   final bool hideHeader;
+  final bool embedded;
   final VoidCallback onStartNewPlan;
   final ValueChanged<Plan> onEditPlan;
 
@@ -24,7 +28,6 @@ class PlanListPanel extends StatefulWidget {
 }
 
 class _PlanListPanelState extends State<PlanListPanel> {
-  String _search = '';
   String? _selectedId;
 
   @override
@@ -34,43 +37,45 @@ class _PlanListPanelState extends State<PlanListPanel> {
     final scale = context.vlScale;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl.engine, ctrl.locale]),
+      listenable: Listenable.merge([ctrl.engine, ctrl.workbench, ctrl.locale]),
       builder: (context, _) {
         final msg = ctrl.messages;
         final plans = ctrl.engine.plans;
-        final q = _search.trim().toLowerCase();
-        final filtered = q.isEmpty
-            ? plans
-            : plans
-                  .where(
-                    (p) =>
-                        p.name.toLowerCase().contains(q) ||
-                        p.description.toLowerCase().contains(q) ||
-                        p.drugName.toLowerCase().contains(q),
-                  )
-                  .toList();
 
-        final grouped = <String, List<Plan>>{};
-        for (final p in filtered) {
-          final rawDate = p.updatedAt.isNotEmpty ? p.updatedAt : p.createdAt;
-          final date = rawDate.length >= 10
-              ? rawDate.substring(0, 10).replaceAll('-', '/')
-              : msg.history.uncategorized;
-          grouped.putIfAbsent(date, () => []).add(p);
-        }
-        final sortedDates = grouped.keys.toList()
-          ..sort((a, b) => b.compareTo(a));
+        Widget wrapBody(Widget child) =>
+            widget.embedded ? child : Expanded(child: child);
+
+        Widget wrapScroll(Widget child) => widget.embedded
+            ? child
+            : VlScrollArea(
+                padding: EdgeInsets.fromLTRB(
+                  scale.panePad,
+                  0,
+                  scale.panePad,
+                  scale.isPhone
+                      ? VlDockSheet.dockedClearance(context)
+                      : scale.panePad,
+                ),
+                child: child,
+              );
 
         return Container(
-          color: t.bgSurface,
+          color: (widget.hideHeader || widget.embedded) ? t.bgBase : t.bgSurface,
           child: Column(
+            mainAxisSize:
+                widget.embedded ? MainAxisSize.min : MainAxisSize.max,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!widget.hideHeader)
+              if (widget.embedded)
+                FlatSectionHeader(
+                  title: msg.plans.title,
+                  meta: msg.plans.countText(plans.length),
+                )
+              else if (!widget.hideHeader)
                 PanelHeader(
                   title: msg.plans.title,
                   action: VlButton(
-                    size: VlButtonSize.xs,
+                    size: VlButtonSize.md,
                     variant: VlButtonVariant.primary,
                     shape: VlButtonShape.pill,
                     icon: 'plus',
@@ -78,91 +83,51 @@ class _PlanListPanelState extends State<PlanListPanel> {
                     child: Text(msg.plans.newBtn),
                   ),
                 ),
-              Padding(
-                padding: EdgeInsets.all(scale.panePad),
-                child: VlInput(
-                  value: _search,
-                  shape: VlInputShape.pill,
-                  prefixIcon: 'search',
-                  clearable: true,
-                  placeholder: msg.plans.searchPlaceholder,
-                  onChanged: (v) => setState(() => _search = v),
+              if (!widget.embedded)
+                ContextBar(
+                  label: msg.plans.savedLabel,
+                  meta: msg.plans.countText(plans.length),
                 ),
-              ),
-              ContextBar(
-                label: msg.plans.savedLabel,
-                meta: msg.plans.countText(plans.length),
-              ),
-              Expanded(
-                child: sortedDates.isEmpty
+              if (widget.embedded && plans.isNotEmpty)
+                const SizedBox(height: 6),
+              wrapBody(
+                plans.isEmpty
                     ? Align(
                         alignment: Alignment.topCenter,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 32,
+                            vertical: 8,
                           ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 12,
-                                height: 12,
-                                decoration: BoxDecoration(
-                                  color: t.primary.base,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                msg.plans.emptyTitle,
-                                style: TextStyle(
-                                  color: t.textPrimary,
-                                  fontSize: scale.fontBase,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                msg.plans.emptyDesc,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: t.textMuted,
-                                  fontSize: scale.fontSm,
-                                  height: 1.55,
-                                ),
-                              ),
-                            ],
+                          child: VlEmptyState(
+                            compact: true,
+                            shape: M3ShapeName.flower,
+                            icon: 'calendar',
+                            title: msg.plans.emptyTitle,
+                            description: msg.plans.emptyDesc,
                           ),
                         ),
                       )
-                    : VlScrollArea(
-                        padding: EdgeInsets.fromLTRB(
-                          scale.panePad,
-                          scale.panePad,
-                          scale.panePad,
-                          scale.isPhone
-                              ? VlDockSheet.dockedClearance(context)
-                              : scale.panePad,
-                        ),
-                        child: Column(
+                    : wrapScroll(
+                        Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final date in sortedDates) ...[
-                              GroupSectionBar(title: date),
-                              const SizedBox(height: 4),
-                              for (final p in grouped[date]!)
-                                _PlanRow(
+                            for (var i = 0; i < plans.length; i++) ...[
+                              if (i > 0) const VlDivider(),
+                              () {
+                                final p = plans[i];
+                                return _PlanRow(
                                   plan: p,
                                   unnamed: msg.plans.unnamed,
                                   subtitle: p.description.isNotEmpty
                                       ? p.description
-                                      : _planSummary(
-                                          p,
-                                          ctrl,
-                                          msg,
-                                        ),
-                                  active: _selectedId == p.id,
+                                      : _planSummary(p, ctrl, msg),
+                                  active: ctrl.workbench.isMobile
+                                      ? (ctrl.workbench.mobileSheet?.kind ==
+                                                MobileSheetKind.planEditor &&
+                                            ctrl.workbench.editingPlan?.id ==
+                                                p.id)
+                                      : _selectedId == p.id,
                                   onTap: () {
                                     setState(() => _selectedId = p.id);
                                     widget.onEditPlan(p);
@@ -172,10 +137,10 @@ class _PlanListPanelState extends State<PlanListPanel> {
                                     if (p.hasVaryingDoses) {
                                       chosenSlot =
                                           await showPlanSlotPickerDialog(
-                                        context: context,
-                                        ctrl: ctrl,
-                                        plan: p,
-                                      );
+                                            context: context,
+                                            ctrl: ctrl,
+                                            plan: p,
+                                          );
                                       if (chosenSlot == null) return;
                                     }
                                     final count = await ctrl.engine.applyPlan(
@@ -208,8 +173,8 @@ class _PlanListPanelState extends State<PlanListPanel> {
                                       tone: VlToastTone.info,
                                     );
                                   },
-                                ),
-                              const SizedBox(height: 10),
+                                );
+                              }(),
                             ],
                           ],
                         ),
@@ -256,100 +221,109 @@ class _PlanRowState extends State<_PlanRow> {
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: VlMotion.fast,
-          curve: VlMotion.standard,
-          margin: const EdgeInsets.only(bottom: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      onEnter: (e) {
+        if (e.kind == PointerDeviceKind.mouse) setState(() => _hover = true);
+      },
+      onExit: (_) {
+        if (_hover) setState(() => _hover = false);
+      },
+      child: AnimatedContainer(
+        duration: VlMotion.fast,
+        curve: VlMotion.standard,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
           color: widget.active
               ? t.primary.soft
-              : (_hover ? t.bgHover : t.bgActivity),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              : _hover
+              ? t.bgHover.withValues(alpha: 0.42)
+              : t.bgHover.withValues(alpha: 0),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            splashFactory: InkRipple.splashFactory,
+            splashColor: t.primary.base.withValues(alpha: 0.18),
+            highlightColor: t.primary.base.withValues(alpha: 0.08),
+            hoverColor: Colors.transparent,
+            focusColor: Colors.transparent,
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Flexible(
-                          child: Text(
-                            widget.plan.name.isNotEmpty
-                                ? widget.plan.name
-                                : widget.unnamed,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: t.textPrimary,
-                              fontSize: scale.fontMd,
-                              fontWeight: FontWeight.w800,
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                widget.plan.name.isNotEmpty
+                                    ? widget.plan.name
+                                    : widget.unnamed,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: t.textPrimary,
+                                  fontSize: scale.fontMd,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
+                            if (widget.plan.reminderEnabled) ...[
+                              const SizedBox(width: 8),
+                              VlBadge(
+                                tone: VlTone.secondary,
+                                size: VlBadgeSize.xs,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    VlIcon(
+                                      'bell',
+                                      size: 10,
+                                      color: t.secondary.text,
+                                    ),
+                                    if (widget.plan.slots.isNotEmpty) ...[
+                                      const SizedBox(width: 4),
+                                      Text(widget.plan.slots.first.time),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          widget.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: t.textMuted,
+                            fontSize: scale.fontSm,
                           ),
                         ),
-                        if (widget.plan.reminderEnabled) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: t.secondary.soft,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                VlIcon('bell', size: 10, color: t.secondary.text),
-                                if (widget.plan.slots.isNotEmpty) ...[
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    widget.plan.slots.first.time,
-                                    style: TextStyle(
-                                      color: t.secondary.text,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      widget.subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.textMuted,
-                        fontSize: scale.fontXs,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  VlIconButton(
+                    icon: 'play',
+                    size: VlIconButtonSize.sm,
+                    tone: VlIconButtonTone.primary,
+                    onPressed: widget.onApply,
+                  ),
+                  const SizedBox(width: 6),
+                  VlIconButton(
+                    icon: 'trash',
+                    size: VlIconButtonSize.sm,
+                    tone: VlIconButtonTone.danger,
+                    onPressed: widget.onDelete,
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
-              VlIconButton(
-                icon: 'play',
-                size: VlIconButtonSize.xs,
-                tone: VlIconButtonTone.primary,
-                onPressed: widget.onApply,
-              ),
-              const SizedBox(width: 4),
-              VlIconButton(
-                icon: 'trash',
-                size: VlIconButtonSize.xs,
-                tone: VlIconButtonTone.danger,
-                onPressed: widget.onDelete,
-              ),
-            ],
+            ),
           ),
         ),
       ),

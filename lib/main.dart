@@ -9,7 +9,8 @@ import 'ui/valence_shell.dart';
 import 'ui/widgets/window_resize_frame.dart';
 
 void main() {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  binding.deferFirstFrame();
   runApp(const ValenceBootstrapApp());
 }
 
@@ -40,17 +41,24 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
     } catch (error) {
       bootError = error;
     }
-    if (!mounted) return;
+    if (!mounted) {
+      WidgetsBinding.instance.allowFirstFrame();
+      return;
+    }
     _controller.theme.updatePlatformBrightness(
       WidgetsBinding.instance.platformDispatcher.platformBrightness,
     );
     _reminders = ReminderService(_controller)..start();
     setState(() => _ready = true);
+    WidgetsBinding.instance.allowFirstFrame();
     if (bootError != null) {
-      _controller.toast.show(
-        '${_controller.messages.errors.engineInitPrefix}$bootError',
-        tone: VlToastTone.error,
-      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _controller.toast.show(
+          '${_controller.messages.errors.engineInitPrefix}$bootError',
+          tone: VlToastTone.error,
+        );
+      });
     }
   }
 
@@ -86,47 +94,8 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
   @override
   Widget build(BuildContext context) {
     if (!_ready) {
-      return ListenableBuilder(
-        listenable: _controller.theme,
-        builder: (context, _) {
-          final tokens = _controller.theme.tokens;
-          return MaterialApp(
-            debugShowCheckedModeBanner: false,
-            themeAnimationDuration: Duration.zero,
-            theme: _controller.theme.materialTheme,
-            home: Scaffold(
-              backgroundColor: tokens.bgBase,
-              body: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        color: tokens.primary.base,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'VALENCE',
-                      style: TextStyle(
-                        color: tokens.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      );
+      return const SizedBox.shrink();
     }
-
     return ValenceRootApp(controller: _controller);
   }
 }

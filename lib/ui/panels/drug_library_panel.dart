@@ -1,9 +1,11 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
+import '../../state/workbench_store.dart';
 import '../widgets/flat_ui.dart';
 
 class DrugLibraryPanel extends StatefulWidget {
@@ -30,7 +32,12 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
     final scale = context.vlScale;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl.engine, ctrl.prefs, ctrl.locale]),
+      listenable: Listenable.merge([
+        ctrl.engine,
+        ctrl.prefs,
+        ctrl.workbench,
+        ctrl.locale,
+      ]),
       builder: (context, _) {
         final msg = ctrl.messages;
         final loc = ctrl.locale.locale;
@@ -98,9 +105,9 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                 PanelHeader(
                   title: msg.library.title,
                   action: VlButton(
-                    size: VlButtonSize.xs,
+                    size: VlButtonSize.md,
                     variant: VlButtonVariant.secondary,
-                    shape: VlButtonShape.morph,
+                    shape: VlButtonShape.pill,
                     icon: 'plus',
                     onPressed: () =>
                         ctrl.workbench.openCustomDrugTab(locale: loc),
@@ -108,7 +115,12 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                   ),
                 ),
               Padding(
-                padding: EdgeInsets.all(scale.panePad),
+                padding: EdgeInsets.fromLTRB(
+                  scale.panePad,
+                  0,
+                  scale.panePad,
+                  8,
+                ),
                 child: VlInput(
                   value: _search,
                   shape: VlInputShape.pill,
@@ -121,16 +133,15 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                   }),
                 ),
               ),
-              Container(
-                color: t.bgActivity,
-                padding: EdgeInsets.symmetric(
-                  horizontal: scale.panePad,
-                  vertical: 6,
-                ),
+              Padding(
+                // The scroll area already contributes its top panePad. Do
+                // not add a second bottom gap here or the first category is
+                // pushed down by two stacked margins.
+                padding: EdgeInsets.symmetric(horizontal: scale.panePad),
                 child: VlSegmentedControl<String>(
                   value: _activeSource,
                   size: VlSegmentSize.md,
-                  surface: VlSegmentSurface.surface,
+                  surface: VlSegmentSurface.activity,
                   fullWidth: true,
                   options: sourceOptions,
                   onChanged: (src) => setState(() {
@@ -225,7 +236,12 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                     drug: visible[i],
                     primaryName: getDrugPrimaryName(visible[i], loc),
                     secondaryName: getDrugSecondaryName(visible[i], loc),
-                    active: _selectedId == visible[i].drugId,
+                    active: ctrl.workbench.isMobile
+                        ? (ctrl.workbench.mobileSheet?.kind ==
+                                  MobileSheetKind.drugDetail &&
+                              ctrl.workbench.mobileSheet?.drugId ==
+                                  visible[i].drugId)
+                        : _selectedId == visible[i].drugId,
                     onTap: () {
                       setState(() => _selectedId = visible[i].drugId);
                       ctrl.workbench.openDrugDetailTab(visible[i], loc);
@@ -283,68 +299,89 @@ class _DrugFolderRowState extends State<_DrugFolderRow> {
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          curve: VlMotion.decel,
-          height: scale.rowHeight,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          color: _hover ? t.bgHover : t.bgHover.withValues(alpha: 0),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 14,
-                child: AnimatedRotation(
-                  turns: widget.expanded ? 0.25 : 0.0,
-                  duration: const Duration(milliseconds: 280),
-                  curve: VlMotion.decel,
-                  child: VlIcon(
-                    'chevron-right',
-                    size: 13,
-                    color: widget.expanded ? t.primary.text : t.textMuted,
+      onEnter: (e) {
+        if (e.kind == PointerDeviceKind.mouse) setState(() => _hover = true);
+      },
+      onExit: (_) {
+        if (_hover) setState(() => _hover = false);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: VlMotion.decel,
+        clipBehavior: Clip.antiAlias,
+        height: scale.rowHeight,
+        decoration: BoxDecoration(
+          color: _hover
+              ? t.bgHover.withValues(alpha: 0.42)
+              : t.bgHover.withValues(alpha: 0),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            splashFactory: InkRipple.splashFactory,
+            splashColor: t.primary.base.withValues(alpha: 0.18),
+            highlightColor: t.primary.base.withValues(alpha: 0.08),
+            hoverColor: Colors.transparent,
+            focusColor: Colors.transparent,
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 14,
+                    child: AnimatedRotation(
+                      turns: widget.expanded ? 0.25 : 0.0,
+                      duration: const Duration(milliseconds: 280),
+                      curve: VlMotion.decel,
+                      child: VlIcon(
+                        'chevron-right',
+                        size: 13,
+                        color: widget.expanded ? t.primary.text : t.textMuted,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 7),
-              VlIcon(
-                widget.expanded ? 'folder-open' : 'folder',
-                size: 14,
-                color: t.primary.base,
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: t.textPrimary,
-                    fontSize: scale.fontBase,
-                    fontWeight: FontWeight.w700,
+                  const SizedBox(width: 7),
+                  VlIcon(
+                    widget.expanded ? 'folder-open' : 'folder',
+                    size: 14,
+                    color: t.primary.base,
                   ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-                decoration: BoxDecoration(
-                  color: t.secondary.soft,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '${widget.count}',
-                  style: TextStyle(
-                    color: t.secondary.text,
-                    fontSize: scale.fontXs,
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.textPrimary,
+                        fontSize: scale.fontBase,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: t.secondary.soft,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '${widget.count}',
+                      style: TextStyle(
+                        color: t.secondary.text,
+                        fontSize: scale.fontXs,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -381,127 +418,143 @@ class _DrugFileRowState extends State<_DrugFileRow> {
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: VlMotion.fast,
-          curve: VlMotion.standard,
-          height: scale.rowHeight,
+      onEnter: (e) {
+        if (e.kind == PointerDeviceKind.mouse) setState(() => _hover = true);
+      },
+      onExit: (_) {
+        if (_hover) setState(() => _hover = false);
+      },
+      child: AnimatedContainer(
+        duration: VlMotion.fast,
+        curve: VlMotion.standard,
+        clipBehavior: Clip.antiAlias,
+        height: scale.rowHeight,
+        decoration: BoxDecoration(
           color: widget.active
               ? t.primary.soft
-              : (_hover ? t.bgHover : t.bgHover.withValues(alpha: 0)),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: 3,
-                child: AnimatedContainer(
-                  duration: VlMotion.fast,
-                  curve: VlMotion.decel,
-                  color: widget.active
-                      ? t.primary.base
-                      : t.primary.base.withValues(alpha: 0),
+              : _hover
+              ? t.bgHover.withValues(alpha: 0.42)
+              : t.bgHover.withValues(alpha: 0),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            splashFactory: InkRipple.splashFactory,
+            splashColor: t.primary.base.withValues(alpha: 0.18),
+            highlightColor: t.primary.base.withValues(alpha: 0.08),
+            hoverColor: Colors.transparent,
+            focusColor: Colors.transparent,
+            onTap: widget.onTap,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 3,
+                  child: AnimatedContainer(
+                    duration: VlMotion.fast,
+                    curve: VlMotion.decel,
+                    color: widget.active
+                        ? t.primary.base
+                        : t.primary.base.withValues(alpha: 0),
+                  ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(left: 22, right: 8),
-                child: Row(
-                  children: [
-                    VlIcon('pill', size: 13, color: t.secondary.text),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: widget.primaryName,
-                              style: TextStyle(
-                                color: widget.active || _hover
-                                    ? t.textPrimary
-                                    : t.textSecondary,
-                                fontSize: scale.fontBase,
-                                fontWeight: widget.active
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                            if (widget.secondaryName.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: 22, right: 8),
+                  child: Row(
+                    children: [
+                      VlIcon('pill', size: 13, color: t.secondary.text),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
                               TextSpan(
-                                text: ' · ${widget.secondaryName}',
+                                text: widget.primaryName,
                                 style: TextStyle(
-                                  color: t.textMuted,
-                                  fontSize: scale.fontXs,
+                                  color: widget.active || _hover
+                                      ? t.textPrimary
+                                      : t.textSecondary,
+                                  fontSize: scale.fontBase,
+                                  fontWeight: widget.active
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
                                 ),
                               ),
-                          ],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (widget.drug.tags.isNotEmpty) ...[
-                      const SizedBox(width: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: t.primary.soft,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          widget.drug.tags.first,
-                          style: TextStyle(
-                            color: t.primary.text,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
+                              if (widget.secondaryName.isNotEmpty)
+                                TextSpan(
+                                  text: ' · ${widget.secondaryName}',
+                                  style: TextStyle(
+                                    color: t.textMuted,
+                                    fontSize: scale.fontXs,
+                                  ),
+                                ),
+                            ],
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (widget.drug.tags.isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: t.primary.soft,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            widget.drug.tags.first,
+                            style: TextStyle(
+                              color: t.primary.text,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (widget.drug.groupId.isNotEmpty ||
+                          (widget.drug.category ?? '').isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: t.bgChip,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            widget.drug.groupId.isNotEmpty
+                                ? widget.drug.groupId
+                                : widget.drug.category!,
+                            style: TextStyle(
+                              color: t.textSecondary,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 5),
+                      Text(
+                        widget.drug.doseUnit,
+                        style: TextStyle(
+                          color: t.textMuted,
+                          fontSize: scale.fontXs,
                         ),
                       ),
                     ],
-                    if (widget.drug.groupId.isNotEmpty ||
-                        (widget.drug.category ?? '').isNotEmpty) ...[
-                      const SizedBox(width: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: t.bgChip,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          widget.drug.groupId.isNotEmpty
-                              ? widget.drug.groupId
-                              : widget.drug.category!,
-                          style: TextStyle(
-                            color: t.textSecondary,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(width: 5),
-                    Text(
-                      widget.drug.doseUnit,
-                      style: TextStyle(
-                        color: t.textMuted,
-                        fontSize: scale.fontXs,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

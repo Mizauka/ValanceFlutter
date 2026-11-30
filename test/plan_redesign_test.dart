@@ -222,7 +222,7 @@ void main() {
         await tester.tap(find.text('点击选择药物'));
         await tester.pumpAndSettle();
         expect(find.text('选择方案药物'), findsOneWidget);
-        await tester.tap(find.text('雌二醇'));
+        await tester.tap(find.textContaining('雌二醇').first);
         await tester.pumpAndSettle();
         expect(find.text('雌二醇'), findsOneWidget);
 

@@ -8,6 +8,7 @@ import '../../state/date_time_utils.dart';
 import '../../state/engine_store.dart';
 import '../../state/workbench_store.dart';
 import '../views/dose_route_extras_fields.dart';
+import '../widgets/flat_ui.dart';
 
 const List<String> kLabUnits = [
   'pg/mL',
@@ -100,10 +101,12 @@ class RightPanel extends StatefulWidget {
     super.key,
     this.hideHeader = false,
     this.calibrationOnly = false,
+    this.embedded = false,
   });
 
   final bool hideHeader;
   final bool calibrationOnly;
+  final bool embedded;
 
   @override
   State<RightPanel> createState() => _RightPanelState();
@@ -182,26 +185,36 @@ class _RightPanelState extends State<RightPanel> {
       builder: (context, _) {
         final msg = ctrl.messages;
         final rp = msg.rightPanel;
-        final loc = ctrl.locale.locale;
         final showCal = widget.calibrationOnly ||
             ctrl.workbench.rightTab == RightPanelTab.calibration;
 
+        if (widget.embedded && widget.calibrationOnly) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FlatSectionHeader(
+                title: rp.tabCalibration,
+              ),
+              const SizedBox(height: 12),
+              _buildCalibrationTab(context, ctrl),
+            ],
+          );
+        }
+
         return Container(
-          color: t.bgSurface,
+          color: widget.hideHeader ? t.bgBase : t.bgSurface,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (!widget.hideHeader)
-                Container(
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: t.dividerHairline),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: SingleChildScrollView(scrollDirection: Axis.horizontal, physics: const NeverScrollableScrollPhysics(), child: VlTabs(
+                Row(
+                  children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        physics: const NeverScrollableScrollPhysics(),
+                        child: VlTabs(
                           activeValue: ctrl.workbench.rightTab.name,
                           items: [
                             VlDockItem(
@@ -221,36 +234,9 @@ class _RightPanelState extends State<RightPanel> {
                                 : RightPanelTab.calibration,
                           ),
                         ),
-                        )),
-                      if (ctrl.workbench.rightTab == RightPanelTab.calibration)
-                        Padding(
-                          padding: EdgeInsets.only(right: scale.panePad),
-                          child: VlButton(
-                            size: VlButtonSize.xs,
-                            variant: VlButtonVariant.secondary,
-                            shape: VlButtonShape.pill,
-                            icon: _showLabForm ? 'close' : 'plus',
-                            onPressed: () {
-                              if (widget.calibrationOnly) {
-                                ctrl.workbench.openLabSheet(locale: loc);
-                                return;
-                              }
-                              setState(() {
-                                if (_showLabForm) {
-                                  _showLabForm = false;
-                                } else {
-                                  _resetLabForm();
-                                  _showLabForm = true;
-                                }
-                              });
-                            },
-                            child: Text(
-                              _showLabForm ? rp.collapseBtn : rp.addBtn,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                      ),
+                    ),
+                  ],
                 ),
               Expanded(
                 child: widget.calibrationOnly
@@ -304,31 +290,6 @@ class _RightPanelState extends State<RightPanel> {
     final target = ctrl.prefs.activeHrtTarget;
     _syncHrtBandControllers(target);
 
-    ({String valueText, String label, Color color})? hrtStatus;
-    if (target != null) {
-      for (final s in ctrl.engine.summaries) {
-        if (s.groupId == target.groupId || s.name == target.groupId) {
-          final rawVal = s.calibratedCurrent ?? s.current;
-          final inTargetUnit =
-              convertConcentration(rawVal, s.unit, target.unit);
-          final zone = evaluateHrtTargetZone(inTargetUnit, target.bands);
-          final (label, color) = switch (zone) {
-            HrtTargetZone.below => (rp.zoneBelow, const Color(0xFF64748B)),
-            HrtTargetZone.low => (rp.zoneLow, const Color(0xFF0EA5E9)),
-            HrtTargetZone.mid => (rp.zoneMid, const Color(0xFF16A34A)),
-            HrtTargetZone.high => (rp.zoneHigh, const Color(0xFFD97706)),
-            HrtTargetZone.above => (rp.zoneAbove, const Color(0xFFDC2626)),
-          };
-          hrtStatus = (
-            valueText: '${inTargetUnit.toStringAsFixed(1)} ${target.unit}',
-            label: label,
-            color: color,
-          );
-          break;
-        }
-      }
-    }
-
     final groupOpts = buildLabGroupOptions(ctrl);
     final q = _labGroupSearch.trim().toLowerCase();
     final filteredGroups = q.isEmpty
@@ -348,209 +309,13 @@ class _RightPanelState extends State<RightPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Posterior Model
-        Text(
-          rp.posteriorModel,
-          style: TextStyle(
-            color: t.textPrimary,
-            fontSize: scale.fontSm,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.4,
-          ),
-        ),
-        const SizedBox(height: 8),
-        VlSegmentedControl<CalibrationModelType>(
-          value: model,
-          surface: VlSegmentSurface.activity,
-          fullWidth: true,
-          options: [
-            VlSegmentOption(
-              value: CalibrationModelType.ratio,
-              label: rp.modelRatio,
-            ),
-            VlSegmentOption(
-              value: CalibrationModelType.ouKalman,
-              label: rp.modelOuKalman,
-            ),
-          ],
-          onChanged: (m) => ctrl.engine.setCalibrationModel(m),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          model == CalibrationModelType.ouKalman
-              ? rp.descOuKalman
-              : rp.descRatio,
-          style: TextStyle(
-            color: t.textMuted,
-            fontSize: scale.fontXs,
-            height: 1.55,
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // HRT Target Expectation Section
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: t.bgActivity,
-            border: Border.all(color: t.dividerHairline),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    rp.hrtTargetTitle,
-                    style: TextStyle(
-                      color: t.textPrimary,
-                      fontSize: scale.fontSm,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  if (target != null)
-                    VlButton(
-                      size: VlButtonSize.xs,
-                      variant: VlButtonVariant.ghost,
-                      onPressed: () {
-                        ctrl.prefs.resetHrtTargetBands(target.mode);
-                        _lastSyncedMode = HrtTargetMode.none;
-                        _syncHrtBandControllers(ctrl.prefs.activeHrtTarget);
-                      },
-                      child: Text(rp.hrtTargetReset),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              VlSegmentedControl<HrtTargetMode>(
-                value: ctrl.prefs.hrtTargetMode,
-                surface: VlSegmentSurface.surface,
-                fullWidth: true,
-                options: [
-                  VlSegmentOption(
-                    value: HrtTargetMode.none,
-                    label: rp.hrtModeNone,
-                  ),
-                  VlSegmentOption(
-                    value: HrtTargetMode.feminizing,
-                    label: rp.hrtModeFeminizing,
-                  ),
-                  VlSegmentOption(
-                    value: HrtTargetMode.masculinizing,
-                    label: rp.hrtModeMasculinizing,
-                  ),
-                ],
-                onChanged: (m) => ctrl.prefs.setHrtTargetMode(m),
-              ),
-              if (target != null) ...[
-                if (hrtStatus != null) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: t.bgSurface,
-                      border: Border.all(color: t.dividerHairline),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          target.groupId,
-                          style: TextStyle(
-                            color: t.textPrimary,
-                            fontSize: scale.fontXs,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: t.bgActivity,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '${hrtStatus.valueText} · ${hrtStatus.label}',
-                            style: TextStyle(
-                              color: hrtStatus.color,
-                              fontSize: scale.fontXs,
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                _HrtBandRow(
-                  label: rp.bandLow,
-                  accent: const Color(0xFF0EA5E9),
-                  unit: target.unit,
-                  minCtrl: _lowMinCtrl,
-                  maxCtrl: _lowMaxCtrl,
-                  onMinChanged: (v) => ctrl.prefs.updateHrtTargetBands(
-                    target.mode,
-                    lowMin: v,
-                  ),
-                  onMaxChanged: (v) => ctrl.prefs.updateHrtTargetBands(
-                    target.mode,
-                    lowMax: v,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                _HrtBandRow(
-                  label: rp.bandMid,
-                  accent: const Color(0xFF16A34A),
-                  unit: target.unit,
-                  minCtrl: _midMinCtrl,
-                  maxCtrl: _midMaxCtrl,
-                  onMinChanged: (v) => ctrl.prefs.updateHrtTargetBands(
-                    target.mode,
-                    midMin: v,
-                  ),
-                  onMaxChanged: (v) => ctrl.prefs.updateHrtTargetBands(
-                    target.mode,
-                    midMax: v,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                _HrtBandRow(
-                  label: rp.bandHigh,
-                  accent: const Color(0xFFD97706),
-                  unit: target.unit,
-                  minCtrl: _highMinCtrl,
-                  maxCtrl: _highMaxCtrl,
-                  onMinChanged: (v) => ctrl.prefs.updateHrtTargetBands(
-                    target.mode,
-                    highMin: v,
-                  ),
-                  onMaxChanged: (v) => ctrl.prefs.updateHrtTargetBands(
-                    target.mode,
-                    highMax: v,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-
         // Inline Lab Entry Form (Desktop/Dual)
         if (_showLabForm) ...[
-          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(10),
             color: t.bgActivity,
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
@@ -619,10 +384,7 @@ class _RightPanelState extends State<RightPanel> {
                 const SizedBox(height: 6),
                 Container(
                   constraints: const BoxConstraints(maxHeight: 164),
-                  decoration: BoxDecoration(
-                    color: t.bgSurface,
-                    border: Border.all(color: t.dividerHairline),
-                  ),
+                  color: t.bgSurface,
                   child: ListView(
                     shrinkWrap: true,
                     children: [
@@ -662,40 +424,143 @@ class _RightPanelState extends State<RightPanel> {
               ],
             ),
           ),
+          const SizedBox(height: 18),
         ],
 
-        // Lab Results List
-        const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              rp.labRecordsCount(labs.length),
-              style: TextStyle(
-                color: t.textPrimary,
-                fontSize: scale.fontSm,
-                fontWeight: FontWeight.w800,
+        // HRT Target Expectation Section
+        FlatSubHeader(title: rp.hrtTargetTitle),
+        const SizedBox(height: 8),
+        VlSegmentedControl<HrtTargetMode>(
+          value: ctrl.prefs.hrtTargetMode,
+          surface: VlSegmentSurface.activity,
+          fullWidth: true,
+          options: [
+            VlSegmentOption(
+              value: HrtTargetMode.none,
+              label: rp.hrtModeNone,
+            ),
+            VlSegmentOption(
+              value: HrtTargetMode.feminizing,
+              label: rp.hrtModeFeminizing,
+            ),
+            VlSegmentOption(
+              value: HrtTargetMode.masculinizing,
+              label: rp.hrtModeMasculinizing,
+            ),
+          ],
+          onChanged: (m) => ctrl.prefs.setHrtTargetMode(m),
+        ),
+        if (target != null) ...[
+          const SizedBox(height: 6),
+          VlAccordion(
+            key: ValueKey('hrt-bands-${target.mode.name}'),
+            title: switch (loc) {
+              VlLocale.zhTW => '目標區間設定',
+              VlLocale.ja => '目標範囲設定',
+              VlLocale.en => 'Target Range Settings',
+              VlLocale.zhCN => '目标区间设置',
+            },
+            defaultOpen: false,
+            transparent: true,
+            bordered: false,
+            headerPadding: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _HrtBandRow(
+                    label: rp.bandLow,
+                    accent: const Color(0xFF0EA5E9),
+                    unit: target.unit,
+                    minCtrl: _lowMinCtrl,
+                    maxCtrl: _lowMaxCtrl,
+                    onMinChanged: (v) => ctrl.prefs.updateHrtTargetBands(
+                      target.mode,
+                      lowMin: v,
+                    ),
+                    onMaxChanged: (v) => ctrl.prefs.updateHrtTargetBands(
+                      target.mode,
+                      lowMax: v,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _HrtBandRow(
+                    label: rp.bandMid,
+                    accent: const Color(0xFF16A34A),
+                    unit: target.unit,
+                    minCtrl: _midMinCtrl,
+                    maxCtrl: _midMaxCtrl,
+                    onMinChanged: (v) => ctrl.prefs.updateHrtTargetBands(
+                      target.mode,
+                      midMin: v,
+                    ),
+                    onMaxChanged: (v) => ctrl.prefs.updateHrtTargetBands(
+                      target.mode,
+                      midMax: v,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _HrtBandRow(
+                    label: rp.bandHigh,
+                    accent: const Color(0xFFD97706),
+                    unit: target.unit,
+                    minCtrl: _highMinCtrl,
+                    maxCtrl: _highMaxCtrl,
+                    onMinChanged: (v) => ctrl.prefs.updateHrtTargetBands(
+                      target.mode,
+                      highMin: v,
+                    ),
+                    onMaxChanged: (v) => ctrl.prefs.updateHrtTargetBands(
+                      target.mode,
+                      highMax: v,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: VlButton(
+                      size: VlButtonSize.sm,
+                      variant: VlButtonVariant.ghost,
+                      onPressed: () {
+                        ctrl.prefs.resetHrtTargetBands(target.mode);
+                        _lastSyncedMode = HrtTargetMode.none;
+                        _syncHrtBandControllers(ctrl.prefs.activeHrtTarget);
+                      },
+                      child: Text(rp.hrtTargetReset),
+                    ),
+                  ),
+                ],
               ),
             ),
-            if (labs.isNotEmpty)
-              GestureDetector(
-                onTap: () async {
-                  await ctrl.engine.clearLabResults();
-                  ctrl.toast.show(
-                    rp.toasts.labsCleared,
-                    tone: VlToastTone.info,
-                  );
-                },
-                child: Text(
-                  rp.clearLabsBtn,
-                  style: TextStyle(
-                    color: t.danger.text,
-                    fontSize: scale.fontXs,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-          ],
+          ),
+        ],
+        const SizedBox(height: 18),
+
+        // Lab Results List (timeline, flat, borderless)
+        FlatSubHeader(
+          title: rp.labRecordsCount(labs.length),
+          trailing: VlButton(
+            size: VlButtonSize.md,
+            variant: VlButtonVariant.secondary,
+            shape: VlButtonShape.pill,
+            icon: _showLabForm ? 'close' : 'plus',
+            onPressed: () {
+              if (widget.calibrationOnly) {
+                ctrl.workbench.openLabSheet(locale: loc);
+                return;
+              }
+              setState(() {
+                if (_showLabForm) {
+                  _showLabForm = false;
+                } else {
+                  _resetLabForm();
+                  _showLabForm = true;
+                }
+              });
+            },
+            child: Text(_showLabForm ? rp.collapseBtn : rp.addBtn),
+          ),
         ),
         const SizedBox(height: 8),
         if (labs.isEmpty)
@@ -708,98 +573,108 @@ class _RightPanelState extends State<RightPanel> {
             ),
           )
         else
-          for (final lab in labs)
-            GestureDetector(
-              onTap: () {
-                if (widget.calibrationOnly) {
-                  ctrl.workbench.openLabSheet(lab: lab, locale: loc);
-                  return;
-                }
-                setState(() {
-                  _editingLabId = lab.id;
-                  _labDateTime = epochHoursToDateTime(lab.timeH);
-                  _concCtrl.text = lab.concValue.toString();
-                  _labUnit = kLabUnits.contains(lab.unit) ? lab.unit : 'pg/mL';
-                  _labGroupId = lab.groupId;
-                  _showLabForm = true;
-                });
-              },
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 5),
-                decoration: BoxDecoration(
-                  color: t.bgActivity,
-                  border: Border.all(color: t.dividerHairline),
+          ...() {
+            final sortedLabs = [...labs]
+              ..sort((a, b) => b.timeH.compareTo(a.timeH));
+            final labMap = <String, List<LabResult>>{};
+            for (final lab in sortedLabs) {
+              final date = formatDateGroup(lab.timeH * 3600.0);
+              labMap.putIfAbsent(date, () => []).add(lab);
+            }
+            final labGroups = labMap.entries
+                .map((e) => (date: e.key, labs: e.value))
+                .toList();
+            return <Widget>[
+              for (var gi = 0; gi < labGroups.length; gi++) ...[
+                FlatTimelineDateRow(
+                  date: labGroups[gi].date,
+                  count: labGroups[gi].labs.length,
+                  isFirst: gi == 0,
+                  isLast:
+                      gi == labGroups.length - 1 &&
+                      labGroups[gi].labs.isEmpty,
+                  accentColor: t.secondary.base,
                 ),
-                child: IntrinsicHeight(
-                  child: Row(
-                    children: [
-                      Container(width: 4, color: t.secondary.base),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    '${formatDoseAmount(lab.concValue)} ${lab.unit}',
-                                    style: TextStyle(
-                                      color: t.textPrimary,
-                                      fontSize: scale.fontMd,
-                                      fontWeight: FontWeight.w800,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 1,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: t.secondary.soft,
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      lab.groupId.isNotEmpty
-                                          ? lab.groupId
-                                          : rp.allGroups,
-                                      style: TextStyle(
-                                        color: t.secondary.text,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                formatEpochHours(lab.timeH),
-                                style: TextStyle(
-                                  color: t.textMuted,
-                                  fontSize: scale.fontXs,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
+                for (var li = 0; li < labGroups[gi].labs.length; li++)
+                  () {
+                    final lab = labGroups[gi].labs[li];
+                    final isVeryLast =
+                        gi == labGroups.length - 1 &&
+                        li == labGroups[gi].labs.length - 1;
+                    return FlatTimelineEntryRow(
+                      timeText: formatTimeHM(lab.timeH * 3600.0),
+                      dotColor: t.secondary.base,
+                      title: '${formatDoseAmount(lab.concValue)} ${lab.unit}',
+                      badge: VlBadge(
+                        tone: VlTone.secondary,
+                        size: VlBadgeSize.xs,
+                        child: Text(
+                          lab.groupId.isNotEmpty ? lab.groupId : rp.allGroups,
                         ),
                       ),
-                      VlIconButton(
+                      isLast: isVeryLast,
+                      onTap: () {
+                        if (widget.calibrationOnly) {
+                          ctrl.workbench.openLabSheet(lab: lab, locale: loc);
+                          return;
+                        }
+                        setState(() {
+                          _editingLabId = lab.id;
+                          _labDateTime = epochHoursToDateTime(lab.timeH);
+                          _concCtrl.text = lab.concValue.toString();
+                          _labUnit = kLabUnits.contains(lab.unit)
+                              ? lab.unit
+                              : 'pg/mL';
+                          _labGroupId = lab.groupId;
+                          _showLabForm = true;
+                        });
+                      },
+                      trailing: VlIconButton(
                         icon: 'trash',
-                        size: VlIconButtonSize.xs,
+                        size: VlIconButtonSize.sm,
                         tone: VlIconButtonTone.danger,
                         surface: VlIconButtonSurface.transparent,
                         onPressed: () async {
+                          final confirmed = await showVlDialog<bool>(
+                            context: context,
+                            title: rp.confirmDeleteBtn,
+                            maxWidth: 360,
+                            builder: (dlgCtx) => Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  '${formatDoseAmount(lab.concValue)} ${lab.unit} (${formatDateGroup(lab.timeH * 3600.0)} ${formatTimeHM(lab.timeH * 3600.0)})',
+                                  style: TextStyle(
+                                    color: dlgCtx.vl.textSecondary,
+                                    fontSize: dlgCtx.vlScale.fontSm,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    VlButton(
+                                      variant: VlButtonVariant.neutral,
+                                      shape: VlButtonShape.morph,
+                                      onPressed: () =>
+                                          Navigator.of(dlgCtx).pop(false),
+                                      child: Text(ctrl.messages.planEditor.cancel),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    VlButton(
+                                      variant: VlButtonVariant.danger,
+                                      shape: VlButtonShape.morph,
+                                      onPressed: () =>
+                                          Navigator.of(dlgCtx).pop(true),
+                                      child: Text(rp.confirmDeleteBtn),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed != true) return;
                           await ctrl.engine.removeLabResult(lab.id);
                           ctrl.toast.show(
                             rp.toasts.labDeleted,
@@ -807,11 +682,33 @@ class _RightPanelState extends State<RightPanel> {
                           );
                         },
                       ),
-                    ],
-                  ),
-                ),
-              ),
+                    );
+                  }(),
+              ],
+            ];
+          }(),
+        const SizedBox(height: 18),
+
+        // Posterior Model
+        FlatSubHeader(title: rp.posteriorModel),
+        const SizedBox(height: 8),
+        VlRadioGroup<CalibrationModelType>(
+          value: model,
+          variant: VlRadioVariant.card,
+          options: [
+            VlRadioOption(
+              value: CalibrationModelType.ouKalman,
+              label: rp.modelOuKalman,
+              description: rp.descOuKalman,
             ),
+            VlRadioOption(
+              value: CalibrationModelType.ratio,
+              label: rp.modelRatio,
+              description: rp.descRatio,
+            ),
+          ],
+          onChanged: (m) => ctrl.engine.setCalibrationModel(m),
+        ),
       ],
     );
   }
@@ -1086,21 +983,20 @@ class _HrtBandRow extends StatelessWidget {
     final scale = context.vlScale;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+      padding: const EdgeInsets.only(left: 8, top: 4, bottom: 4),
       decoration: BoxDecoration(
-        color: t.bgSurface,
         border: Border(left: BorderSide(color: accent, width: 3)),
       ),
       child: Row(
         children: [
           SizedBox(
-            width: 26,
+            width: 28,
             child: Text(
               label,
               style: TextStyle(
                 color: t.textSecondary,
-                fontSize: scale.fontXs,
-                fontWeight: FontWeight.w800,
+                fontSize: scale.fontSm,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -1108,19 +1004,19 @@ class _HrtBandRow extends StatelessWidget {
             child: _CompactNumField(controller: minCtrl, onCommit: onMinChanged),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Text(
               '–',
-              style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
+              style: TextStyle(color: t.textMuted, fontSize: scale.fontSm),
             ),
           ),
           Expanded(
             child: _CompactNumField(controller: maxCtrl, onCommit: onMaxChanged),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           Text(
             unit,
-            style: TextStyle(color: t.textMuted, fontSize: 10.5),
+            style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
           ),
         ],
       ),
@@ -1140,11 +1036,12 @@ class _CompactNumField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
+    final scale = context.vlScale;
     return Container(
-      height: 24,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      height: 34,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: t.bgActivity,
+        color: t.bgBase,
         border: Border.all(color: t.dividerHairline),
       ),
       alignment: Alignment.center,
@@ -1153,7 +1050,7 @@ class _CompactNumField extends StatelessWidget {
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         style: TextStyle(
           color: t.textPrimary,
-          fontSize: 11,
+          fontSize: scale.fontMd,
           fontWeight: FontWeight.w700,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
@@ -1193,10 +1090,7 @@ class _DesktopGroupRow extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.fromLTRB(0, 7, 9, 7),
-        decoration: BoxDecoration(
-          color: active ? t.primary.soft : Colors.transparent,
-          border: Border(bottom: BorderSide(color: t.dividerHairline)),
-        ),
+        color: active ? t.primary.soft : Colors.transparent,
         child: Row(
           children: [
             Container(

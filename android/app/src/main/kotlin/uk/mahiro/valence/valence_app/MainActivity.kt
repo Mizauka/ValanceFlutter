@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.TypedValue
+import android.view.RoundedCorner
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -44,10 +45,10 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL_SYSTEM_THEME,
         ).setMethodCallHandler { call, result ->
-            if (call.method == "getSystemAccentColor") {
-                result.success(readSystemAccentHex())
-            } else {
-                result.notImplemented()
+            when (call.method) {
+                "getSystemAccentColor" -> result.success(readSystemAccentHex())
+                "getDeviceCornerRadius" -> result.success(readDeviceCornerRadiusDp())
+                else -> result.notImplemented()
             }
         }
 
@@ -208,5 +209,19 @@ class MainActivity : FlutterActivity() {
             return String.format("#%06X", typedValue.data and 0xFFFFFF)
         }
         return null
+    }
+
+    private fun readDeviceCornerRadiusDp(): Double {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val insets = window.decorView.rootWindowInsets ?: return 0.0
+            val bl = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0
+            val br = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0
+            val px = maxOf(bl, br)
+            if (px > 0) {
+                val density = resources.displayMetrics.density
+                if (density > 0f) return px.toDouble() / density.toDouble()
+            }
+        }
+        return 0.0
     }
 }

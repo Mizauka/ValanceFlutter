@@ -22,6 +22,39 @@ constexpr UINT kTrayIconId = 1;
 constexpr UINT kTrayCallbackMessage = WM_APP + 101;
 constexpr UINT kTrayMenuOpen = 40001;
 constexpr UINT kTrayMenuExit = 40002;
+constexpr wchar_t kWindowRegKey[] = L"Software\\Valence\\Window";
+
+void SaveWindowBounds(HWND hwnd) {
+  if (!hwnd || !::IsWindow(hwnd)) return;
+  WINDOWPLACEMENT wp{sizeof(WINDOWPLACEMENT)};
+  if (!::GetWindowPlacement(hwnd, &wp)) return;
+  UINT dpi = ::GetDpiForWindow(hwnd);
+  double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+  const RECT& r = wp.rcNormalPosition;
+  int w = static_cast<int>((r.right - r.left) / scale);
+  int h = static_cast<int>((r.bottom - r.top) / scale);
+  int x = static_cast<int>(r.left / scale);
+  int y = static_cast<int>(r.top / scale);
+  if (w < 375 || h < 667) return;
+  DWORD maximized =
+      (wp.showCmd == SW_SHOWMAXIMIZED || ::IsZoomed(hwnd) != 0) ? 1 : 0;
+
+  HKEY key = nullptr;
+  if (::RegCreateKeyExW(HKEY_CURRENT_USER, kWindowRegKey, 0, nullptr, 0,
+                        KEY_WRITE, nullptr, &key, nullptr) != ERROR_SUCCESS) {
+    return;
+  }
+  auto write_dword = [key](const wchar_t* name, DWORD val) {
+    ::RegSetValueExW(key, name, 0, REG_DWORD,
+                     reinterpret_cast<const BYTE*>(&val), sizeof(val));
+  };
+  write_dword(L"Left", static_cast<DWORD>(static_cast<LONG>(x)));
+  write_dword(L"Top", static_cast<DWORD>(static_cast<LONG>(y)));
+  write_dword(L"Width", static_cast<DWORD>(w));
+  write_dword(L"Height", static_cast<DWORD>(h));
+  write_dword(L"Maximized", maximized);
+  ::RegCloseKey(key);
+}
 
 std::wstring Utf8ToWide(const std::string& input) {
   if (input.empty()) return std::wstring();
@@ -298,6 +331,7 @@ void FlutterWindow::ShowTrayContextMenu() {
 }
 
 void FlutterWindow::OnDestroy() {
+  SaveWindowBounds(GetHandle());
   RemoveTrayIcon();
   notification_channel_.reset();
   system_theme_channel_.reset();
@@ -313,10 +347,13 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
-  if (message == WM_CLOSE && minimize_to_tray_ && !force_close_) {
-    AddTrayIcon();
-    ShowWindow(hwnd, SW_HIDE);
-    return 0;
+  if (message == WM_CLOSE) {
+    SaveWindowBounds(hwnd);
+    if (minimize_to_tray_ && !force_close_) {
+      AddTrayIcon();
+      ShowWindow(hwnd, SW_HIDE);
+      return 0;
+    }
   }
 
   if (message == kTrayCallbackMessage) {

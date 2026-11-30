@@ -1,12 +1,22 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
+
 import '../engine/index.dart';
 import '../i18n/i18n.dart';
 
-enum ActivitySection { history, library, plans, colors, help, credits, settings }
+enum ActivitySection {
+  history,
+  library,
+  plans,
+  colors,
+  help,
+  credits,
+  settings,
+}
 
 enum RightPanelTab { calibration, inspector }
 
@@ -26,6 +36,8 @@ enum MobileSheetKind {
   planEditor,
   customDrug,
   credits,
+  emergencyHotlines,
+  interactions,
 }
 
 class MobileSheetState {
@@ -48,6 +60,8 @@ enum WorkspaceTabKind {
   customDrug,
   credits,
   help,
+  ddiLookup,
+  emergencyHotlines,
 }
 
 class WorkspaceTab {
@@ -67,11 +81,7 @@ class WorkspaceTab {
   final bool pinned;
   final String? drugId;
 
-  WorkspaceTab copyWith({
-    String? title,
-    String? subtitle,
-    String? drugId,
-  }) =>
+  WorkspaceTab copyWith({String? title, String? subtitle, String? drugId}) =>
       WorkspaceTab(
         id: id,
         kind: kind,
@@ -141,6 +151,8 @@ class WorkbenchStore extends ChangeNotifier {
   Timer? _persistTimer;
   int _activityDirection = 1;
   int _mobileDrawerDirection = 1;
+  final List<_WorkbenchBackState> _navHistory = <_WorkbenchBackState>[];
+  bool _restoringNavigation = false;
 
   int get activityDirection => _activityDirection;
   int get mobileDrawerDirection => _mobileDrawerDirection;
@@ -165,7 +177,8 @@ class WorkbenchStore extends ChangeNotifier {
   double get rightWidth => _rightWidth;
   bool get leftVisible => _leftVisible;
   bool get rightVisible => _rightVisible;
-  bool get leftShown => isDual ? _dualSide == DualActiveSide.left : _leftVisible;
+  bool get leftShown =>
+      isDual ? _dualSide == DualActiveSide.left : _leftVisible;
   bool get rightShown =>
       isDual ? _dualSide == DualActiveSide.right : _rightVisible;
 
@@ -174,9 +187,9 @@ class WorkbenchStore extends ChangeNotifier {
   List<WorkspaceTab> get openTabs => List.unmodifiable(_openTabs);
   String get activeTabId => _activeTabId;
   WorkspaceTab get activeTab => _openTabs.firstWhere(
-        (t) => t.id == _activeTabId,
-        orElse: () => _openTabs.first,
-      );
+    (t) => t.id == _activeTabId,
+    orElse: () => _openTabs.first,
+  );
 
   String? get addDosePresetDrugId => _addDosePresetDrugId;
   String? get addDosePresetPlanId => _addDosePresetPlanId;
@@ -261,6 +274,8 @@ class WorkbenchStore extends ChangeNotifier {
     _viewportWidth = width;
     final nextTier = viewportTier;
     if (prevTier == nextTier) return;
+    // Snapshots from another layout tier are not meaningful.
+    _navHistory.clear();
     if (nextTier != ViewportTier.phone) {
       _mobileDrawerOpen = false;
     }
@@ -282,7 +297,65 @@ class WorkbenchStore extends ChangeNotifier {
     super.dispose();
   }
 
+  String _navigationSignature() {
+    final tabs = _openTabs
+        .map(
+          (t) =>
+              '${t.id}:${t.kind.name}:${t.pinned}:${t.title}:${t.subtitle}:${t.drugId}',
+        )
+        .join('|');
+    return '${_activitySection.name}|${_dualSide.name}|$_leftVisible|$_rightVisible|${_rightTab.name}|$_activeTabId|$tabs';
+  }
+
+  void _recordNavigation() {
+    if (_restoringNavigation || isMobile || !_hydrated) return;
+    final signature = _navigationSignature();
+    if (_navHistory.isNotEmpty && _navHistory.last.signature == signature) {
+      return;
+    }
+    _navHistory.add(
+      _WorkbenchBackState(
+        signature: signature,
+        activitySection: _activitySection,
+        dualSide: _dualSide,
+        leftVisible: _leftVisible,
+        rightVisible: _rightVisible,
+        rightTab: _rightTab,
+        activeTabId: _activeTabId,
+        tabs: List<WorkspaceTab>.unmodifiable(_openTabs),
+      ),
+    );
+    if (_navHistory.length > 32) _navHistory.removeAt(0);
+  }
+
+  bool get canGoBack => !isMobile && _navHistory.isNotEmpty;
+
+  /// Pops the previous navigation state. Returns false when the shell is at
+  /// its root state and the system should handle back normally (exit).
+  bool goBack() {
+    while (_navHistory.isNotEmpty) {
+      final state = _navHistory.removeLast();
+      if (state.signature == _navigationSignature()) continue;
+      _restoringNavigation = true;
+      _activitySection = state.activitySection;
+      _dualSide = state.dualSide;
+      _leftVisible = state.leftVisible;
+      _rightVisible = state.rightVisible;
+      _rightTab = state.rightTab;
+      _openTabs
+        ..clear()
+        ..addAll(state.tabs);
+      _activeTabId = state.activeTabId;
+      _restoringNavigation = false;
+      _persistLayout();
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
   void _openOrFocusTab(WorkspaceTab tab) {
+    _recordNavigation();
     final idx = _openTabs.indexWhere((t) => t.id == tab.id);
     if (idx >= 0) {
       _openTabs[idx] = _openTabs[idx].copyWith(
@@ -297,13 +370,14 @@ class WorkbenchStore extends ChangeNotifier {
   }
 
   void selectTab(String id) {
-    if (_openTabs.any((t) => t.id == id)) {
+    if (_openTabs.any((t) => t.id == id) && _activeTabId != id) {
+      _recordNavigation();
       _activeTabId = id;
       notifyListeners();
     }
   }
 
-  void closeTab(String id) {
+  void closeTab(String id, {bool record = true}) {
     if (isMobile) {
       _mobileSheet = null;
       if (id == 'add-dose') {
@@ -314,6 +388,7 @@ class WorkbenchStore extends ChangeNotifier {
     }
     final idx = _openTabs.indexWhere((t) => t.id == id);
     if (idx < 0 || _openTabs[idx].pinned) return;
+    if (record) _recordNavigation();
     _openTabs.removeAt(idx);
     if (_activeTabId == id) {
       _activeTabId = _openTabs.isEmpty
@@ -324,6 +399,7 @@ class WorkbenchStore extends ChangeNotifier {
   }
 
   void closeOtherTabs(String keepId) {
+    _recordNavigation();
     _openTabs.removeWhere((t) => !t.pinned && t.id != keepId);
     _activeTabId = _openTabs.any((t) => t.id == keepId) ? keepId : 'curve';
     notifyListeners();
@@ -364,8 +440,9 @@ class WorkbenchStore extends ChangeNotifier {
 
   void setMobileDrawerSection(MobileDrawerSection section) {
     if (_mobileDrawerSection == section) return;
-    _mobileDrawerDirection =
-        section.index >= _mobileDrawerSection.index ? 1 : -1;
+    _mobileDrawerDirection = section.index >= _mobileDrawerSection.index
+        ? 1
+        : -1;
     _mobileDrawerSection = section;
     notifyListeners();
   }
@@ -385,6 +462,7 @@ class WorkbenchStore extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (_activeTabId != 'curve') _recordNavigation();
     _activeTabId = 'curve';
     notifyListeners();
   }
@@ -465,8 +543,9 @@ class WorkbenchStore extends ChangeNotifier {
         id: 'drug:${drug.drugId}',
         kind: WorkspaceTabKind.drugDetail,
         title: localizedName,
-        subtitle:
-            drug.groupId.isNotEmpty ? drug.groupId : drug.source.name.toUpperCase(),
+        subtitle: drug.groupId.isNotEmpty
+            ? drug.groupId
+            : drug.source.name.toUpperCase(),
         drugId: drug.drugId,
       ),
     );
@@ -485,7 +564,7 @@ class WorkbenchStore extends ChangeNotifier {
       drugName: '',
       route: 'oral',
       doseUnit: 'mg',
-      weekdays: const [1, 2, 3, 4, 5, 6, 7],
+      weekdays: const [],
       slots: const [],
       reminderEnabled: false,
     );
@@ -572,6 +651,28 @@ class WorkbenchStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void openEmergencyHotlines(VlLocale locale) {
+    final title = getTvpMessages(locale).emergency.sheetTitle;
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _mobileSheet = MobileSheetState(
+        kind: MobileSheetKind.emergencyHotlines,
+        title: title,
+      );
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'emergency-hotlines',
+        kind: WorkspaceTabKind.emergencyHotlines,
+        title: title,
+        subtitle: 'SOS',
+      ),
+    );
+    notifyListeners();
+  }
+
   void openHelpTab(VlLocale locale) {
     if (isMobile) {
       setMobileTab(MobileTab.help);
@@ -582,6 +683,32 @@ class WorkbenchStore extends ChangeNotifier {
         id: 'help',
         kind: WorkspaceTabKind.help,
         title: getTvpMessages(locale).tabs.helpTitle,
+        subtitle: 'DDI',
+      ),
+    );
+    notifyListeners();
+  }
+
+  /// Opens the DDI lookup in the standard mobile sheet host so it shares the
+  /// same predictive-back, detent and close behavior as the other sheets.
+  void openInteractionsSheet(String title) {
+    _mobileDrawerOpen = false;
+    _mobileSheet = MobileSheetState(
+      kind: MobileSheetKind.interactions,
+      title: title,
+    );
+    notifyListeners();
+  }
+
+  void openDdiLookupTab(VlLocale locale) {
+    if (isMobile) return;
+    final msg = getTvpMessages(locale);
+    final count = 0; // Title dynamically updated in _localizedTabTitle.
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'ddi-lookup',
+        kind: WorkspaceTabKind.ddiLookup,
+        title: msg.help.interactionsTitle(count),
         subtitle: 'DDI',
       ),
     );
@@ -599,6 +726,7 @@ class WorkbenchStore extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    _recordNavigation();
     _rightTab = RightPanelTab.inspector;
     if (isDual) {
       _dualSide = DualActiveSide.right;
@@ -616,6 +744,7 @@ class WorkbenchStore extends ChangeNotifier {
   }
 
   void setActivitySection(ActivitySection section) {
+    _recordNavigation();
     if (isDual) {
       if (_activitySection == section && _dualSide == DualActiveSide.left) {
         _dualSide = DualActiveSide.none;
@@ -644,6 +773,7 @@ class WorkbenchStore extends ChangeNotifier {
   }
 
   void toggleLeftPanel() {
+    _recordNavigation();
     if (isDual) {
       _dualSide = _dualSide == DualActiveSide.left
           ? DualActiveSide.none
@@ -656,7 +786,8 @@ class WorkbenchStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleRightPanel() {
+  void toggleRightPanel({bool record = true}) {
+    if (record) _recordNavigation();
     if (isDual) {
       _dualSide = _dualSide == DualActiveSide.right
           ? DualActiveSide.none
@@ -671,6 +802,7 @@ class WorkbenchStore extends ChangeNotifier {
 
   void setRightTab(RightPanelTab tab) {
     if (_rightTab == tab) return;
+    _recordNavigation();
     _rightTab = tab;
     _persistLayout();
     notifyListeners();
@@ -705,4 +837,26 @@ class WorkbenchStore extends ChangeNotifier {
     _persistLayout();
     notifyListeners();
   }
+}
+
+class _WorkbenchBackState {
+  const _WorkbenchBackState({
+    required this.signature,
+    required this.activitySection,
+    required this.dualSide,
+    required this.leftVisible,
+    required this.rightVisible,
+    required this.rightTab,
+    required this.activeTabId,
+    required this.tabs,
+  });
+
+  final String signature;
+  final ActivitySection activitySection;
+  final DualActiveSide dualSide;
+  final bool leftVisible;
+  final bool rightVisible;
+  final RightPanelTab rightTab;
+  final String activeTabId;
+  final List<WorkspaceTab> tabs;
 }

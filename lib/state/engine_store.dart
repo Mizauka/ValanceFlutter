@@ -171,29 +171,55 @@ class EngineStore extends ChangeNotifier {
     _error = null;
     try {
       _prefs = prefs ?? await SharedPreferences.getInstance();
+      final loadDdi = ddiConfigJson == null && loadBundledAssets;
+      final loadDrugs = presetDrugs == null && loadBundledAssets;
+
+      if (loadDdi || loadDrugs) {
+        final assetFutures = <Future<String?>>[
+          loadDdi
+              ? rootBundle
+                  .loadString('assets/data/ddiConfig.json')
+                  .then<String?>((v) => v)
+                  .catchError((_) => null)
+              : Future.value(null),
+          loadDrugs
+              ? rootBundle.loadString('assets/data/hrtDrugs.json')
+              : Future.value(null),
+          loadDrugs
+              ? rootBundle.loadString('assets/data/journalDrugs.json')
+              : Future.value(null),
+        ];
+        final loaded = await Future.wait(assetFutures);
+
+        if (loadDdi) {
+          final ddiRaw = loaded[0];
+          if (ddiRaw != null) {
+            try {
+              final decoded = jsonDecode(ddiRaw);
+              if (decoded is Map) {
+                _ddiConfig = DdiConfig.fromJson(
+                  Map<String, dynamic>.from(decoded),
+                );
+              }
+            } catch (_) {
+              _ddiConfig = DdiConfig.defaultConfig;
+            }
+          } else {
+            _ddiConfig = DdiConfig.defaultConfig;
+          }
+        }
+        if (loadDrugs) {
+          final hrtList = jsonDecode(loaded[1]!) as List<dynamic>;
+          final journalList = jsonDecode(loaded[2]!) as List<dynamic>;
+          _engine.registerDrugs([...hrtList, ...journalList]);
+        }
+      }
+
       if (ddiConfigJson != null) {
         _ddiConfig = DdiConfig.fromJson(ddiConfigJson);
-      } else if (loadBundledAssets) {
-        try {
-          final ddiRaw =
-              await rootBundle.loadString('assets/data/ddiConfig.json');
-          final decoded = jsonDecode(ddiRaw);
-          if (decoded is Map) {
-            _ddiConfig = DdiConfig.fromJson(Map<String, dynamic>.from(decoded));
-          }
-        } catch (_) {
-          _ddiConfig = DdiConfig.defaultConfig;
-        }
       }
       if (presetDrugs != null) {
         _engine.registerDrugs(presetDrugs);
-      } else if (loadBundledAssets) {
-        final hrtRaw = await rootBundle.loadString('assets/data/hrtDrugs.json');
-        final journalRaw =
-            await rootBundle.loadString('assets/data/journalDrugs.json');
-        final hrtList = jsonDecode(hrtRaw) as List<dynamic>;
-        final journalList = jsonDecode(journalRaw) as List<dynamic>;
-        _engine.registerDrugs([...hrtList, ...journalList]);
       }
 
       final userRaw = _prefs?.getString(userStorageKey);

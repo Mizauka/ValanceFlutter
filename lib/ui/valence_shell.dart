@@ -7,6 +7,7 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../engine/index.dart';
 import '../i18n/i18n.dart';
+import '../services/system_accent_bridge.dart';
 import '../services/window_bridge.dart';
 import '../state/app_scope.dart';
 import '../state/workbench_store.dart';
@@ -26,6 +27,7 @@ import 'views/help_view.dart';
 import 'views/lab_form_view.dart';
 import 'views/plan_editor_view.dart';
 import 'widgets/disclaimer_dialogs.dart';
+import 'widgets/emergency_help_sheet.dart';
 
 class ValenceShell extends StatefulWidget {
   const ValenceShell({super.key});
@@ -34,34 +36,67 @@ class ValenceShell extends StatefulWidget {
   State<ValenceShell> createState() => _ValenceShellState();
 }
 
-class _ValenceShellState extends State<ValenceShell> {
+class _ValenceShellState extends State<ValenceShell>
+    with WidgetsBindingObserver, TickerProviderStateMixin {
+  final ValueNotifier<double> _backSheet = ValueNotifier<double>(0.0);
+  final ValueNotifier<double> _backDock = ValueNotifier<double>(0.0);
+  final ValueNotifier<double> _backDrawer = ValueNotifier<double>(0.0);
+  ValueNotifier<double>? _backTarget;
+  VoidCallback? _backCommit;
+  late final AnimationController _backCancel;
+  Timer? _backResetTimer;
+  bool _backCanceling = false;
   double? _syncedViewportW;
   bool _sheetFull = false;
   MobileSheetState? _lastMobileSheet;
   MobileSheetKind? _lastSheetKind;
   bool _startupDisclaimerPrompted = false;
   Timer? _ddiTicker;
+  final ValueNotifier<bool> _mobileScrolled = ValueNotifier<bool>(false);
+  MobileTab? _lastMobileTab;
+  MobileRecordsSubTab? _lastMobileSubTab;
+  double _deviceCornerRadius = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _backCancel =
+        AnimationController(
+            vsync: this,
+            duration: const Duration(milliseconds: 220),
+          )
+          ..addListener(() {
+            if (_backCanceling) {
+              _backTarget?.value = _backCancel.value;
+            }
+          })
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.dismissed && _backCanceling) {
+              _resetBackPreview();
+            }
+          });
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final r = await SystemAccentBridge.getDeviceCornerRadius();
+      if (mounted && r > 0 && (r - _deviceCornerRadius).abs() > 0.1) {
+        setState(() => _deviceCornerRadius = r);
+      }
+    });
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final ctrl = ValenceScope.of(context);
-    _ddiTicker ??= Timer.periodic(
-      const Duration(minutes: 1),
-      (_) {
-        if (mounted) ctrl.engine.refreshActiveDdiWarnings();
-      },
-    );
+    _ddiTicker ??= Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) ctrl.engine.refreshActiveDdiWarnings();
+    });
     if (!_startupDisclaimerPrompted && !ctrl.prefs.disclaimerAccepted) {
       _startupDisclaimerPrompted = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || ctrl.prefs.disclaimerAccepted) return;
         unawaited(
-          showGeneralDisclaimerDialog(
-            context,
-            ctrl,
-            requireAcceptance: true,
-          ),
+          showGeneralDisclaimerDialog(context, ctrl, requireAcceptance: true),
         );
       });
     }
@@ -69,8 +104,132 @@ class _ValenceShellState extends State<ValenceShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _backResetTimer?.cancel();
+    _backCancel.dispose();
+    _backSheet.dispose();
+    _backDock.dispose();
+    _backDrawer.dispose();
     _ddiTicker?.cancel();
+    _mobileScrolled.dispose();
     super.dispose();
+  }
+
+  void _resetBackPreview() {
+    _backResetTimer?.cancel();
+    _backCancel.stop();
+    _backCanceling = false;
+    _backSheet.value = 0.0;
+    _backDock.value = 0.0;
+    _backDrawer.value = 0.0;
+    _backTarget = null;
+    _backCommit = null;
+  }
+
+  /// Back target for the foldable/tablet split layout. Phone overlays are
+  /// handled by the existing mobile sheet/drawer path below.
+  VoidCallback? _nonMobileBackAction(WorkbenchStore wb) {
+    // Restore the previous navigation state first: the tab/section/panel the
+    // user came from, rather than slamming the current sidebar shut.
+    if (wb.canGoBack) return wb.goBack;
+    final tab = wb.activeTab;
+    if (tab.id != 'curve') {
+      return () => wb.closeTab(tab.id, record: false);
+    }
+    if (!wb.isDual && wb.rightVisible) {
+      return () => wb.toggleRightPanel(record: false);
+    }
+    return null;
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    if (!mounted) return false;
+    // A dialog or other pushed route owns the gesture. Let Navigator's
+    // predictive-back transition handle it instead of closing a shell overlay.
+    if (ModalRoute.of(context)?.isCurrent != true) return false;
+    // Hardware/3-button back has no drag progress. Let PopScope dispatch it.
+    if (backEvent.isButtonEvent) return false;
+    final wb = ValenceScope.of(context).workbench;
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) return false;
+    if (!wb.isMobile) {
+      final action = _nonMobileBackAction(wb);
+      if (action == null) return false;
+      _backResetTimer?.cancel();
+      _backCancel.stop();
+      _backCanceling = false;
+      _backTarget = null;
+      _backCommit = action;
+      return true;
+    }
+    _backResetTimer?.cancel();
+    _backCancel.stop();
+    _backCanceling = false;
+    if (wb.mobileSheet != null) {
+      _backTarget = _backSheet;
+      _backCommit = wb.closeMobileSheet;
+    } else if (wb.mobileDockDetent != VlDockDetent.docked) {
+      _backTarget = _backDock;
+      _backCommit = () => wb.setMobileDockDetent(VlDockDetent.docked);
+    } else if (wb.mobileDrawerOpen) {
+      _backTarget = _backDrawer;
+      _backCommit = () => wb.setMobileDrawerOpen(false);
+    } else {
+      return false;
+    }
+    _backTarget!.value = backEvent.progress;
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (_backCanceling) return;
+    _backTarget?.value = backEvent.progress;
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    final commit = _backCommit;
+    final target = _backTarget;
+    if (commit == null) return;
+    _backCommit = null;
+    _backTarget = null;
+    _backCanceling = false;
+    _backCancel.stop();
+    _dismissKeyboard();
+    commit();
+    // Foldable/tablet panels have no Flutter preview animation; their action
+    // is complete as soon as it is invoked.
+    if (target == null) return;
+    // The overlay continues its normal close spring from the previewed
+    // position. Keep the progress value until that spring has settled; resetting
+    // it on the next frame would rewind the preview and cause a visible snap.
+    _backResetTimer?.cancel();
+    _backResetTimer = Timer(const Duration(milliseconds: 500), () {
+      if (mounted) _resetBackPreview();
+    });
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    final target = _backTarget;
+    _backCommit = null;
+    if (target == null) return;
+
+    // Android sends cancellation progress updates, but some devices stop at a
+    // non-zero value. Animate the seek value back to 0 locally so the reverse
+    // motion is always continuous.
+    if (target.value <= 0.001) {
+      _resetBackPreview();
+      return;
+    }
+    _backCanceling = true;
+    _backCancel.value = target.value.clamp(0.0, 1.0);
+    _backCancel.animateBack(
+      0.0,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   void _dismissKeyboard() {
@@ -107,7 +266,7 @@ class _ValenceShellState extends State<ValenceShell> {
           final isDual = tier == ViewportTier.dual;
 
           final imeBottom = MediaQuery.viewInsetsOf(context).bottom;
-          final keyboardOpen = isMobile && imeBottom > 0;
+          final keyboardOpen = imeBottom > 0;
 
           return RepaintBoundary(
             child: VlScaleScope(
@@ -134,7 +293,7 @@ class _ValenceShellState extends State<ValenceShell> {
                       ? wb.dualSide == DualActiveSide.right
                       : wb.rightVisible;
 
-                  final shell = Stack(
+                  Widget shell = Stack(
                     fit: StackFit.expand,
                     children: [
                       VlWorkbenchShell(
@@ -143,6 +302,8 @@ class _ValenceShellState extends State<ValenceShell> {
                         mobileDrawerDisabled:
                             wb.mobileSheet != null ||
                             wb.mobileDockDetent != VlDockDetent.docked,
+                        mobileDrawerCornerRadius: _deviceCornerRadius,
+                        mobileBackProgress: _backDrawer,
                         onMobileDrawerChanged: (open) {
                           if (!open) _dismissKeyboard();
                           wb.setMobileDrawerOpen(open);
@@ -156,12 +317,24 @@ class _ValenceShellState extends State<ValenceShell> {
                         onLeftWidthChanged: wb.setLeftWidth,
                         onRightWidthChanged: wb.setRightWidth,
                         onDualSideRatioChanged: wb.setDualSideRatio,
-                        titlebar: _ShellTitleBar(
-                          isMobile: isMobile,
-                          isDual: isDual,
-                          leftShown: leftShown,
-                          rightShown: rightShown,
-                        ),
+                        titlebar: isMobile
+                            ? ValueListenableBuilder<bool>(
+                                valueListenable: _mobileScrolled,
+                                builder: (context, scrolled, _) =>
+                                    _ShellTitleBar(
+                                      isMobile: true,
+                                      isDual: isDual,
+                                      leftShown: leftShown,
+                                      rightShown: rightShown,
+                                      transparent: !scrolled,
+                                    ),
+                              )
+                            : _ShellTitleBar(
+                                isMobile: false,
+                                isDual: isDual,
+                                leftShown: leftShown,
+                                rightShown: rightShown,
+                              ),
                         activity: isMobile
                             ? null
                             : _ShellActivityBar(
@@ -205,11 +378,23 @@ class _ValenceShellState extends State<ValenceShell> {
                     ],
                   );
 
+                  if (WindowBridge.isSupported && isMobile) {
+                    shell = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _WindowDragRegion(child: _MobileWindowBar()),
+                        Expanded(child: shell),
+                      ],
+                    );
+                  }
+
                   final hasMobileOverlay =
                       isMobile &&
                       (wb.mobileSheet != null ||
                           wb.mobileDrawerOpen ||
                           wb.mobileDockDetent != VlDockDetent.docked);
+                  final hasNonMobileBack =
+                      !isMobile && _nonMobileBackAction(wb) != null;
                   final body = CallbackShortcuts(
                     bindings: {
                       const SingleActivator(
@@ -240,14 +425,19 @@ class _ValenceShellState extends State<ValenceShell> {
                     child: shell,
                   );
                   return PopScope(
-                    canPop: !(hasMobileOverlay || keyboardOpen),
+                    canPop:
+                        !(hasMobileOverlay || hasNonMobileBack || keyboardOpen),
                     onPopInvokedWithResult: (didPop, _) {
-                      if (didPop || !isMobile) return;
+                      if (didPop) return;
                       if (MediaQuery.viewInsetsOf(context).bottom > 0) {
                         _dismissKeyboard();
                         return;
                       }
                       _dismissKeyboard();
+                      if (!isMobile) {
+                        _nonMobileBackAction(wb)?.call();
+                        return;
+                      }
                       if (wb.mobileSheet != null) {
                         wb.closeMobileSheet();
                       } else if (wb.mobileDockDetent != VlDockDetent.docked) {
@@ -326,16 +516,22 @@ class _ValenceShellState extends State<ValenceShell> {
                     activeId: activeId,
                     onSelect: wb.selectTab,
                     onClose: wb.closeTab,
+                    actionsRightPadding:
+                        !WindowBridge.isSupported &&
+                            !(wb.isDual
+                                ? wb.dualSide == DualActiveSide.right
+                                : wb.rightVisible)
+                        ? context.vlScale.panePad +
+                              MediaQuery.paddingOf(context).right
+                        : 6.0,
                     actions: tabs.length > 1
-                        ? Padding(
-                            padding: const EdgeInsets.only(right: 10),
-                            child: VlButton(
-                              size: VlButtonSize.xs,
-                              variant: VlButtonVariant.neutral,
-                              shape: VlButtonShape.pill,
-                              onPressed: () => wb.closeOtherTabs(activeId),
-                              child: Text(msg.tabBar.cleanTabs),
-                            ),
+                        ? VlIconButton(
+                            icon: 'trash',
+                            size: VlIconButtonSize.sm,
+                            tone: VlIconButtonTone.neutral,
+                            morphOnHover: true,
+                            tooltip: msg.tabBar.cleanTabsTitle,
+                            onPressed: () => wb.closeOtherTabs(activeId),
                           )
                         : null,
                   ),
@@ -429,8 +625,12 @@ class _ValenceShellState extends State<ValenceShell> {
         return const CreditsView();
       case WorkspaceTabKind.help:
         return const HelpView();
+      case WorkspaceTabKind.ddiLookup:
+        return InteractionsLookupView(ctrl: ctrl);
       case WorkspaceTabKind.customDrug:
         return const CustomDrugView();
+      case WorkspaceTabKind.emergencyHotlines:
+        return const EmergencyHotlinesView();
     }
   }
 
@@ -446,7 +646,7 @@ class _ValenceShellState extends State<ValenceShell> {
       drugName: '',
       route: 'oral',
       doseUnit: 'mg',
-      weekdays: const [1, 2, 3, 4, 5, 6, 7],
+      weekdays: const [],
       slots: const [],
       reminderEnabled: false,
     );
@@ -459,6 +659,7 @@ class _ValenceShellState extends State<ValenceShell> {
   ) {
     final t = context.vl;
     final wb = ctrl.workbench;
+    final safeTop = MediaQuery.paddingOf(context).top;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final drawerIme = math.max(0.0, imeBottom - safeBottom);
 
@@ -476,28 +677,25 @@ class _ValenceShellState extends State<ValenceShell> {
 
     return ColoredBox(
       color: t.bgSurface,
-      child: SafeArea(
-        bottom: true,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _ShellActivityBar(mobile: true, activeVisible: true),
-            Expanded(
-              child: Container(
-                color: t.bgSurface,
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: drawerIme),
-                  child: VlTransitionSwitcher(
-                    activeKey: wb.mobileDrawerSection.name,
-                    preset: VlTransitionPreset.slideFadeV,
-                    direction: wb.mobileDrawerDirection,
-                    child: content,
-                  ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _ShellActivityBar(mobile: true, activeVisible: true),
+          Expanded(
+            child: Container(
+              color: t.bgSurface,
+              child: Padding(
+                padding: EdgeInsets.only(top: safeTop, bottom: drawerIme),
+                child: VlTransitionSwitcher(
+                  activeKey: wb.mobileDrawerSection.name,
+                  preset: VlTransitionPreset.slideFadeV,
+                  direction: wb.mobileDrawerDirection,
+                  child: content,
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -521,83 +719,72 @@ class _ValenceShellState extends State<ValenceShell> {
       builder: (context, _) {
         final msg = ctrl.messages;
         final loc = ctrl.locale.locale;
+        final scale = context.vlScale;
         final dockBottomPad = VlDockSheet.dockedClearance(context);
 
-        final pager = VlSnapPager(
-          activeId: wb.mobileTab.name,
-          fade: true,
-          pages: [
-            VlSnapPage(
-              id: MobileTab.curve.name,
-              child: VlScrollArea(
-                padding: EdgeInsets.fromLTRB(12, 12, 12, dockBottomPad),
-                child: const CurveWorkspace(),
-              ),
-            ),
-            VlSnapPage(
-              id: MobileTab.records.name,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                    decoration: BoxDecoration(
-                      color: t.bgSurface,
-                      border: Border(
-                        bottom: BorderSide(color: t.dividerHairline),
-                      ),
-                    ),
-                    child: VlSegmentedControl<MobileRecordsSubTab>(
-                      value: wb.mobileRecordsSubTab,
-                      fullWidth: true,
-                      surface: VlSegmentSurface.activity,
-                      options: [
-                        VlSegmentOption(
-                          value: MobileRecordsSubTab.history,
-                          label: msg.nav.mobileSubTabs.history,
-                        ),
-                        VlSegmentOption(
-                          value: MobileRecordsSubTab.plans,
-                          label: msg.nav.mobileSubTabs.plans,
-                        ),
-                      ],
-                      onChanged: wb.setMobileRecordsSubTab,
-                    ),
+        if (_lastMobileTab != wb.mobileTab ||
+            _lastMobileSubTab != wb.mobileRecordsSubTab) {
+          _lastMobileTab = wb.mobileTab;
+          _lastMobileSubTab = wb.mobileRecordsSubTab;
+          if (_mobileScrolled.value) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _mobileScrolled.value = false;
+            });
+          }
+        }
+
+        final pager = NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n.metrics.axis == Axis.vertical) {
+              final next = n.metrics.pixels > 4.0;
+              if (_mobileScrolled.value != next) {
+                _mobileScrolled.value = next;
+              }
+            }
+            return false;
+          },
+          child: VlSnapPager(
+            activeId: wb.mobileTab.name,
+            fade: false,
+            pages: [
+              VlSnapPage(
+                id: MobileTab.curve.name,
+                child: VlScrollArea(
+                  padding: EdgeInsets.fromLTRB(
+                    scale.panePad,
+                    0,
+                    scale.panePad,
+                    dockBottomPad,
                   ),
-                  Expanded(
-                    child: VlSnapPager(
-                      activeId: wb.mobileRecordsSubTab.name,
-                      pages: [
-                        VlSnapPage(
-                          id: MobileRecordsSubTab.history.name,
-                          child: const DoseHistoryPanel(hideHeader: true),
-                        ),
-                        VlSnapPage(
-                          id: MobileRecordsSubTab.plans.name,
-                          child: PlanListPanel(
-                            hideHeader: true,
-                            onStartNewPlan: () => wb.startNewPlan(loc),
-                            onEditPlan: (p) => wb.startEditPlan(p, loc),
-                          ),
-                        ),
-                      ],
-                    ),
+                  child: const CurveWorkspace(),
+                ),
+              ),
+              VlSnapPage(
+                id: MobileTab.records.name,
+                child: const DoseHistoryPanel(hideHeader: true),
+              ),
+              VlSnapPage(
+                id: MobileTab.calibration.name,
+                child: VlScrollArea(
+                  padding: EdgeInsets.fromLTRB(
+                    scale.panePad,
+                    0,
+                    scale.panePad,
+                    dockBottomPad,
                   ),
-                ],
+                  child: const HelpView(),
+                ),
               ),
-            ),
-            VlSnapPage(
-              id: MobileTab.calibration.name,
-              child: const RightPanel(hideHeader: true, calibrationOnly: true),
-            ),
-            VlSnapPage(
-              id: MobileTab.help.name,
-              child: VlScrollArea(
-                padding: EdgeInsets.fromLTRB(12, 12, 12, dockBottomPad),
-                child: const HelpView(),
+              VlSnapPage(
+                id: MobileTab.help.name,
+                child: _MobilePlanningPage(
+                  dockBottomPad: dockBottomPad,
+                  onStartNewPlan: () => wb.startNewPlan(loc),
+                  onEditPlan: (p) => wb.startEditPlan(p, loc),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
 
         final body = ctrl.engine.error == null
@@ -640,6 +827,7 @@ class _ValenceShellState extends State<ValenceShell> {
     return ListenableBuilder(
       listenable: ctrl.locale,
       builder: (context, _) {
+        final t = context.vl;
         final msg = ctrl.messages;
         final loc = ctrl.locale.locale;
         final (expandText, fullText, collapseText) = switch (loc) {
@@ -663,8 +851,13 @@ class _ValenceShellState extends State<ValenceShell> {
           collapsePillText: collapseText,
           halfRatio: 0.60,
           fullRatio: 0.92,
+          expandedBottomRadius: _deviceCornerRadius,
+          backProgress: _backDock,
           navBar: VlBottomDock(
             embedded: true,
+            embeddedTrackColor: wb.mobileDockDetent == VlDockDetent.docked
+                ? t.bgElevated
+                : t.bgChip,
             items: [
               VlDockItem(
                 id: MobileTab.curve.name,
@@ -678,12 +871,12 @@ class _ValenceShellState extends State<ValenceShell> {
               ),
               VlDockItem(
                 id: MobileTab.calibration.name,
-                icon: 'biotech',
+                icon: 'sparkles',
                 label: msg.nav.mobileDock.calibration,
               ),
               VlDockItem(
                 id: MobileTab.help.name,
-                icon: 'help-circle',
+                icon: 'calendar',
                 label: msg.nav.mobileDock.help,
               ),
             ],
@@ -700,7 +893,7 @@ class _ValenceShellState extends State<ValenceShell> {
           ),
           child: const VlScrollArea(
             padding: EdgeInsets.fromLTRB(12, 12, 12, 18),
-            child: DoseFormView(inSheet: true),
+            child: _DockEntrySheetContent(),
           ),
         );
       },
@@ -745,6 +938,10 @@ class _ValenceShellState extends State<ValenceShell> {
             : msg.tabs.customDrugNew;
       case MobileSheetKind.planEditor:
         sheetTitle = sheet.title;
+      case MobileSheetKind.emergencyHotlines:
+        sheetTitle = msg.emergency.sheetTitle;
+      case MobileSheetKind.interactions:
+        sheetTitle = sheet.title;
     }
 
     Widget body;
@@ -773,10 +970,15 @@ class _ValenceShellState extends State<ValenceShell> {
         body = const CreditsView(inSheet: true);
       case MobileSheetKind.customDrug:
         body = const CustomDrugView(inSheet: true);
+      case MobileSheetKind.emergencyHotlines:
+        body = const EmergencyHotlinesView(inSheet: true);
+      case MobileSheetKind.interactions:
+        body = InteractionsLookupSheet(ctrl: ctrl);
     }
 
     return VlSheet(
       open: wb.mobileSheet != null,
+      backProgress: _backSheet,
       title: sheetTitle,
       halfRatio: 0.56,
       fullRatio: 0.90,
@@ -789,10 +991,141 @@ class _ValenceShellState extends State<ValenceShell> {
           setState(() => _lastMobileSheet = null);
         }
       },
+      child: sheet.kind == MobileSheetKind.interactions
+          ? body
+          : VlScrollArea(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+              child: body,
+            ),
+    );
+  }
+}
+
+class _MobilePlanningPage extends StatelessWidget {
+  const _MobilePlanningPage({
+    required this.dockBottomPad,
+    required this.onStartNewPlan,
+    required this.onEditPlan,
+  });
+
+  final double dockBottomPad;
+  final VoidCallback onStartNewPlan;
+  final ValueChanged<Plan> onEditPlan;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final scale = context.vlScale;
+    return ColoredBox(
+      color: t.bgBase,
       child: VlScrollArea(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-        child: body,
+        padding: EdgeInsets.fromLTRB(
+          scale.panePad,
+          0,
+          scale.panePad,
+          dockBottomPad,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PlanListPanel(
+              embedded: true,
+              onStartNewPlan: onStartNewPlan,
+              onEditPlan: onEditPlan,
+            ),
+            const SizedBox(height: 18),
+            const RightPanel(
+              hideHeader: true,
+              calibrationOnly: true,
+              embedded: true,
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+class _DockEntrySheetContent extends StatefulWidget {
+  const _DockEntrySheetContent();
+
+  @override
+  State<_DockEntrySheetContent> createState() => _DockEntrySheetContentState();
+}
+
+class _DockEntrySheetContentState extends State<_DockEntrySheetContent> {
+  String _mode = 'dose';
+  int _direction = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = ValenceScope.of(context);
+    final t = context.vl;
+    final scale = context.vlScale;
+
+    return ListenableBuilder(
+      listenable: ctrl.locale,
+      builder: (context, _) {
+        final df = ctrl.messages.doseForm;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            VlSegmentedControl<String>(
+              value: _mode,
+              surface: VlSegmentSurface.activity,
+              fullWidth: true,
+              options: [
+                VlSegmentOption(value: 'dose', label: df.dockTabDose),
+                VlSegmentOption(value: 'mood', label: df.dockTabMood),
+              ],
+              onChanged: (next) => setState(() {
+                _direction = next == 'mood' ? 1 : -1;
+                _mode = next;
+              }),
+            ),
+            const SizedBox(height: 12),
+            VlTransitionSwitcher(
+              activeKey: _mode,
+              direction: _direction,
+              preset: VlTransitionPreset.slideFadeH,
+              child: _mode == 'dose'
+                  ? const DoseFormView(inSheet: true)
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 40,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          VlIcon('sparkles', size: 28, color: t.primary.text),
+                          const SizedBox(height: 12),
+                          Text(
+                            df.moodPlaceholderTitle,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: t.textPrimary,
+                              fontSize: scale.fontLg,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            df.moodPlaceholderDesc,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: t.textMuted,
+                              fontSize: scale.fontSm,
+                              height: 1.55,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -884,18 +1217,19 @@ class _ShellTitleBar extends StatelessWidget {
     required this.isDual,
     required this.leftShown,
     required this.rightShown,
+    this.transparent = false,
   });
 
   final bool isMobile;
   final bool isDual;
   final bool leftShown;
   final bool rightShown;
+  final bool transparent;
 
   @override
   Widget build(BuildContext context) {
     final ctrl = ValenceScope.of(context);
     final t = context.vl;
-    final scale = context.vlScale;
 
     return ListenableBuilder(
       listenable: Listenable.merge([ctrl.engine, ctrl.workbench, ctrl.locale]),
@@ -920,9 +1254,7 @@ class _ShellTitleBar extends StatelessWidget {
                 centerText = tb.mobile.curvePk;
               }
             case MobileTab.records:
-              centerText = wb.mobileRecordsSubTab == MobileRecordsSubTab.plans
-                  ? tb.mobile.recordsPlans
-                  : tb.mobile.recordsHistory;
+              centerText = tb.mobile.recordsHistory;
             case MobileTab.calibration:
               centerText = tb.mobile.calibration;
             case MobileTab.help:
@@ -994,45 +1326,20 @@ class _ShellTitleBar extends StatelessWidget {
         if (isMobile) {
           late final String actionLabel;
           late final VoidCallback onAction;
-          if (wb.mobileTab == MobileTab.records &&
-              wb.mobileRecordsSubTab == MobileRecordsSubTab.plans) {
+          if (wb.mobileTab == MobileTab.help) {
             actionLabel = tb.quickActions.newPlan;
             onAction = () => wb.startNewPlan(loc);
-          } else if (wb.mobileTab == MobileTab.calibration) {
-            actionLabel = tb.quickActions.addLab;
-            onAction = () => wb.openLabSheet(locale: loc);
           } else {
             actionLabel = tb.quickActions.logDose;
             onAction = () => wb.openAddDoseTab(locale: loc);
           }
-          rightWidget = MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: onAction,
-              child: Container(
-                height: scale.titlebarPillHeight,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: ShapeDecoration(
-                  color: t.primary.base,
-                  shape: const StadiumBorder(),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    VlIcon('plus', size: 12, color: t.primary.ink),
-                    const SizedBox(width: 5),
-                    Text(
-                      actionLabel,
-                      style: TextStyle(
-                        color: t.primary.ink,
-                        fontSize: scale.fontMd,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          rightWidget = VlButton(
+            size: VlButtonSize.md,
+            variant: VlButtonVariant.primary,
+            shape: VlButtonShape.pill,
+            icon: 'plus',
+            onPressed: onAction,
+            child: Text(actionLabel),
           );
         } else {
           rightWidget = Row(
@@ -1072,6 +1379,7 @@ class _ShellTitleBar extends StatelessWidget {
           centerText: centerText,
           centerActive:
               isMobile || eng.summaries.isNotEmpty || eng.hasEffectDoses,
+          transparent: transparent,
           leftActive: isMobile ? wb.mobileDrawerOpen : leftShown,
           rightActive: rightShown,
           showRightToggle: !isMobile,
@@ -1092,21 +1400,47 @@ class _ShellTitleBar extends StatelessWidget {
           right: rightWidget,
           rightPadding: !isMobile && WindowBridge.isSupported ? 7.0 : null,
         );
-        if (!WindowBridge.isSupported) return bar;
-        if (isMobile) {
-          bar = Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [_MobileWindowBar(), bar],
-          );
-        }
-        return GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onPanStart: (_) => WindowBridge.startDragging(),
-          onDoubleTap: () => WindowBridge.toggleMaximize(),
-          child: bar,
-        );
+        if (!WindowBridge.isSupported || isMobile) return bar;
+        return _WindowDragRegion(child: bar);
       },
+    );
+  }
+}
+
+/// Hosts native window drag and double-click-to-maximize on empty titlebar
+/// space without registering a `DoubleTapGestureRecognizer` over child buttons,
+/// which would otherwise add a ~300 ms tap-arena delay to every button click.
+class _WindowDragRegion extends StatefulWidget {
+  const _WindowDragRegion({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_WindowDragRegion> createState() => _WindowDragRegionState();
+}
+
+class _WindowDragRegionState extends State<_WindowDragRegion> {
+  DateTime? _lastEmptyTapAt;
+
+  void _handleEmptyTap() {
+    final now = DateTime.now();
+    final prev = _lastEmptyTapAt;
+    if (prev != null &&
+        now.difference(prev) <= const Duration(milliseconds: 350)) {
+      _lastEmptyTapAt = null;
+      unawaited(WindowBridge.toggleMaximize());
+    } else {
+      _lastEmptyTapAt = now;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onPanStart: (_) => WindowBridge.startDragging(),
+      onTap: _handleEmptyTap,
+      child: widget.child,
     );
   }
 }
@@ -1444,6 +1778,11 @@ String _localizedTabTitle(WorkspaceTab tab, ValenceAppController ctrl) {
       return msg.tabs.creditsTitle;
     case WorkspaceTabKind.help:
       return msg.tabs.helpTitle;
+    case WorkspaceTabKind.ddiLookup:
+      final count = ctrl.engine.ddiConfig
+          .visibleInteractions(includeJournal: ctrl.prefs.showJournalDrugs)
+          .length;
+      return msg.help.interactionsTitle(count);
     case WorkspaceTabKind.drugDetail:
       return resolveDisplayDrugName(
         tab.drugId ?? '',
@@ -1454,6 +1793,8 @@ String _localizedTabTitle(WorkspaceTab tab, ValenceAppController ctrl) {
     case WorkspaceTabKind.planEditor:
     case WorkspaceTabKind.customDrug:
       return tab.title;
+    case WorkspaceTabKind.emergencyHotlines:
+      return msg.emergency.sheetTitle;
   }
 }
 
@@ -1473,5 +1814,9 @@ String _tabIcon(WorkspaceTabKind kind) {
       return 'book';
     case WorkspaceTabKind.help:
       return 'help-circle';
+    case WorkspaceTabKind.ddiLookup:
+      return 'alert-triangle';
+    case WorkspaceTabKind.emergencyHotlines:
+      return 'phone';
   }
 }

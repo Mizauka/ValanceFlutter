@@ -62,16 +62,16 @@ class ValenceAppController {
       workbench.init(_sharedPrefs),
       PlatformBridge.instance.init(),
       refreshSystemAccentColor(),
+      engine.init(
+        prefs: _sharedPrefs,
+        presetDrugs: presetDrugs,
+        ddiConfigJson: ddiConfigJson,
+        loadBundledAssets: loadBundledAssets,
+      ),
     ]);
     if (PlatformBridge.instance.supportsTrayResidency) {
       unawaited(PlatformBridge.instance.setMinimizeToTray(prefs.minimizeToTray));
     }
-    await engine.init(
-      prefs: _sharedPrefs,
-      presetDrugs: presetDrugs,
-      ddiConfigJson: ddiConfigJson,
-      loadBundledAssets: loadBundledAssets,
-    );
   }
 
   Future<void> refreshSystemAccentColor() async {

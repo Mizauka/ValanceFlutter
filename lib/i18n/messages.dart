@@ -828,6 +828,10 @@ class DoseFormMessages {
     required this.recordedDose,
     required this.savedBatchToast,
     required this.dockSheetTitle,
+    required this.dockTabDose,
+    required this.dockTabMood,
+    required this.moodPlaceholderTitle,
+    required this.moodPlaceholderDesc,
     required this.highRiskDialogTitle,
     required this.highRiskDialogDesc,
     required this.highRiskCancelBtn,
@@ -874,6 +878,10 @@ class DoseFormMessages {
   final String Function(String name, double amount, String unit) recordedDose;
   final String Function(String name, int count) savedBatchToast;
   final String dockSheetTitle;
+  final String dockTabDose;
+  final String dockTabMood;
+  final String moodPlaceholderTitle;
+  final String moodPlaceholderDesc;
   final String highRiskDialogTitle;
   final String highRiskDialogDesc;
   final String highRiskCancelBtn;
@@ -1135,6 +1143,7 @@ class PlanEditorMessages {
     required this.routeLabel,
     required this.weekdaysLabel,
     required this.weekdaysShort,
+    required this.weekdaysSunToSat,
     required this.weekdaysFull,
     required this.addSlotBtn,
     required this.addSlotTitle,
@@ -1171,6 +1180,7 @@ class PlanEditorMessages {
   final String routeLabel;
   final String weekdaysLabel;
   final List<String> weekdaysShort;
+  final List<String> weekdaysSunToSat;
   final List<String> weekdaysFull;
   final String addSlotBtn;
   final String addSlotTitle;
@@ -1217,6 +1227,8 @@ class HelpMessages {
     required this.sameClassLabel,
     required this.lowRiskLabel,
     required this.interactionsTitle,
+    required this.viewAllInteractionsBtn,
+    required this.exampleDrugsLabel,
     required this.searchPlaceholder,
     required this.sevAll,
     required this.sevDanger,
@@ -1232,6 +1244,8 @@ class HelpMessages {
   final String sameClassLabel;
   final String lowRiskLabel;
   final String Function(int count) interactionsTitle;
+  final String Function(int count) viewAllInteractionsBtn;
+  final String exampleDrugsLabel;
   final String searchPlaceholder;
   final String sevAll;
   final String sevDanger;

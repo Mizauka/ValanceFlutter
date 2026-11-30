@@ -8,6 +8,7 @@ import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/date_time_utils.dart';
 import 'dose_route_extras_fields.dart';
+import '../widgets/drug_picker_panel.dart';
 import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
 import '../widgets/plan_slot_picker_dialog.dart';
@@ -22,9 +23,8 @@ class DoseFormView extends StatefulWidget {
 }
 
 class _DoseFormViewState extends State<DoseFormView> {
-  String _search = '';
-  String _activeSource = 'all';
-  int _displayedCount = 60;
+  String _entryMode = 'dose';
+  int _entryDirection = 1;
 
   DrugRecord? _selectedDrug;
   final TextEditingController _amountCtrl = TextEditingController();
@@ -62,8 +62,12 @@ class _DoseFormViewState extends State<DoseFormView> {
           .where((x) => x.id == presetPlanId)
           .firstOrNull;
       if (p != null) {
-        _applyPlanSlot(ctrl, p, p.nearestSlotForTime(DateTime.now()),
-            showToast: false);
+        _applyPlanSlot(
+          ctrl,
+          p,
+          p.nearestSlotForTime(DateTime.now()),
+          showToast: false,
+        );
       }
       wb.clearAddDosePresets();
     }
@@ -120,7 +124,10 @@ class _DoseFormViewState extends State<DoseFormView> {
     if (nearest == null) return;
 
     // Auto-apply the nearest slot immediately so the form is ready.
-    setState(() => _applyPlanSlot(ctrl, plan, nearest, showToast: !plan.hasVaryingDoses));
+    setState(
+      () =>
+          _applyPlanSlot(ctrl, plan, nearest, showToast: !plan.hasVaryingDoses),
+    );
 
     // When different time slots have different doses, prompt the user to
     // confirm the auto-matched nearest slot or pick another slot.
@@ -157,34 +164,6 @@ class _DoseFormViewState extends State<DoseFormView> {
         final df = msg.doseForm;
         final loc = ctrl.locale.locale;
         final isMobile = ctrl.workbench.isMobile;
-        final allowJournal = ctrl.prefs.showJournalDrugs;
-        if (!allowJournal && _activeSource == 'journal') {
-          _activeSource = 'all';
-        }
-
-        final sourceOptions = <VlSegmentOption<String>>[
-          VlSegmentOption(value: 'all', label: msg.drugSources['all']!),
-          VlSegmentOption(value: 'hrt', label: msg.drugSources['hrt']!),
-          VlSegmentOption(value: 'custom', label: msg.drugSources['custom']!),
-          if (allowJournal)
-            VlSegmentOption(
-              value: 'journal',
-              label: msg.drugSources['journal']!,
-            ),
-        ];
-
-        final q = _search.trim().toLowerCase();
-        final filtered = ctrl.engine.allDrugs.where((d) {
-          if (!allowJournal && d.source == DrugSource.journal) return false;
-          if (_activeSource != 'all' && d.source.name != _activeSource) {
-            return false;
-          }
-          return ctrl.engine.matchesDrugQuery(d, q);
-        }).toList();
-        final displayDrugs = filtered.length > _displayedCount
-            ? filtered.sublist(0, _displayedCount)
-            : filtered;
-        final hasMore = _displayedCount < filtered.length;
 
         final usablePlans = ctrl.engine.plans
             .where((p) => p.isConfigured)
@@ -195,201 +174,209 @@ class _DoseFormViewState extends State<DoseFormView> {
           children: [
             if (!widget.inSheet) ...[
               WorkspaceViewHeader(title: df.title, badge: df.autoConvertBadge),
+              const SizedBox(height: 12),
+              VlSegmentedControl<String>(
+                value: _entryMode,
+                surface: VlSegmentSurface.activity,
+                fullWidth: true,
+                options: [
+                  VlSegmentOption(value: 'dose', label: df.dockTabDose),
+                  VlSegmentOption(value: 'mood', label: df.dockTabMood),
+                ],
+                onChanged: (next) => setState(() {
+                  _entryDirection = next == 'mood' ? 1 : -1;
+                  _entryMode = next;
+                }),
+              ),
               const SizedBox(height: 14),
             ],
-            if (usablePlans.isNotEmpty) ...[
-              Container(
-                padding: const EdgeInsets.all(10),
-                color: t.bgSurface,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            VlIcon('calendar', size: 12, color: t.primary.text),
-                            const SizedBox(width: 5),
-                            Text(
-                              df.applyPlanTitle,
-                              style: TextStyle(
-                                color: t.textPrimary,
-                                fontSize: scale.fontSm,
-                                fontWeight: FontWeight.w800,
-                              ),
+            VlTransitionSwitcher(
+              activeKey: _entryMode,
+              direction: _entryDirection,
+              preset: VlTransitionPreset.slideFadeH,
+              child: (!widget.inSheet && _entryMode == 'mood')
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 48,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          VlIcon('sparkles', size: 28, color: t.primary.text),
+                          const SizedBox(height: 12),
+                          Text(
+                            df.moodPlaceholderTitle,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: t.textPrimary,
+                              fontSize: scale.fontLg,
+                              fontWeight: FontWeight.w800,
                             ),
-                          ],
-                        ),
-                        Flexible(
-                          child: Text(
-                            df.applyPlanTip,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            df.moodPlaceholderDesc,
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               color: t.textMuted,
-                              fontSize: scale.fontXs,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final p in usablePlans)
-                          GestureDetector(
-                            onTap: () => _onTapPlanPreset(ctrl, p),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _activePlan?.id == p.id
-                                    ? t.primary.base
-                                    : t.bgChip,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    p.name.isNotEmpty
-                                        ? p.name
-                                        : msg.plans.unnamed,
-                                    style: TextStyle(
-                                      color: _activePlan?.id == p.id
-                                          ? t.primary.ink
-                                          : t.textPrimary,
-                                      fontSize: scale.fontXs,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    msg.planEditor.slotCountBadge(
-                                      p.slots.length,
-                                    ),
-                                    style: TextStyle(
-                                      color: _activePlan?.id == p.id
-                                          ? t.primary.ink.withValues(
-                                              alpha: 0.85,
-                                            )
-                                          : t.textMuted,
-                                      fontSize: 10,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (isMobile) ...[
-              VlButton(
-                variant: VlButtonVariant.outline,
-                shape: VlButtonShape.morph,
-                block: true,
-                icon: 'flask',
-                iconRight: 'chevron-right',
-                onPressed: () => _openMobileSubstancePicker(
-                  context: context,
-                  ctrl: ctrl,
-                  sourceOptions: sourceOptions,
-                ),
-                child: Text(
-                  _selectedDrug != null
-                      ? getDrugPrimaryName(_selectedDrug!, loc)
-                      : df.selectSubstancePlaceholder,
-                ),
-              ),
-              const SizedBox(height: 12),
-              _buildFormColumn(context, ctrl),
-            ] else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: Container(
-                      height: 460,
-                      color: t.bgSurface,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: Column(
-                              children: [
-                                VlInput(
-                                  value: _search,
-                                  shape: VlInputShape.pill,
-                                  prefixIcon: 'search',
-                                  clearable: true,
-                                  placeholder: df.searchPlaceholder,
-                                  onChanged: (v) => setState(() {
-                                    _search = v;
-                                    _displayedCount = 60;
-                                  }),
-                                ),
-                                const SizedBox(height: 8),
-                                VlSegmentedControl<String>(
-                                  value: _activeSource,
-                                  surface: VlSegmentSurface.activity,
-                                  fullWidth: true,
-                                  options: sourceOptions,
-                                  onChanged: (s) =>
-                                      setState(() => _activeSource = s),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Expanded(
-                            child: ListView(
-                              children: [
-                                for (final d in displayDrugs)
-                                  _DrugPickRow(
-                                    drug: d,
-                                    loc: loc,
-                                    active: _selectedDrug?.drugId == d.drugId,
-                                    onTap: () => setState(() => _selectDrug(d)),
-                                  ),
-                                if (hasMore)
-                                  Padding(
-                                    padding: const EdgeInsets.all(8),
-                                    child: VlButton(
-                                      variant: VlButtonVariant.secondary,
-                                      shape: VlButtonShape.morph,
-                                      block: true,
-                                      onPressed: () =>
-                                          setState(() => _displayedCount += 60),
-                                      child: Text(
-                                        df.loadMore(
-                                          filtered.length - _displayedCount,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
+                              fontSize: scale.fontSm,
+                              height: 1.55,
                             ),
                           ),
                         ],
                       ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (usablePlans.isNotEmpty) ...[
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            color: t.bgSurface,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        VlIcon(
+                                          'calendar',
+                                          size: 12,
+                                          color: t.primary.text,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          df.applyPlanTitle,
+                                          style: TextStyle(
+                                            color: t.textPrimary,
+                                            fontSize: scale.fontSm,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Flexible(
+                                      child: Text(
+                                        df.applyPlanTip,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: t.textMuted,
+                                          fontSize: scale.fontXs,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (final p in usablePlans)
+                                      GestureDetector(
+                                        onTap: () => _onTapPlanPreset(ctrl, p),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: _activePlan?.id == p.id
+                                                ? t.primary.base
+                                                : t.bgChip,
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                p.name.isNotEmpty
+                                                    ? p.name
+                                                    : msg.plans.unnamed,
+                                                style: TextStyle(
+                                                  color: _activePlan?.id == p.id
+                                                      ? t.primary.ink
+                                                      : t.textPrimary,
+                                                  fontSize: scale.fontXs,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 5),
+                                              Text(
+                                                msg.planEditor.slotCountBadge(
+                                                  p.slots.length,
+                                                ),
+                                                style: TextStyle(
+                                                  color: _activePlan?.id == p.id
+                                                      ? t.primary.ink
+                                                            .withValues(
+                                                              alpha: 0.85,
+                                                            )
+                                                      : t.textMuted,
+                                                  fontSize: 10,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        if (isMobile) ...[
+                          VlButton(
+                            variant: VlButtonVariant.outline,
+                            shape: VlButtonShape.morph,
+                            block: true,
+                            icon: 'flask',
+                            iconRight: 'chevron-right',
+                            onPressed: () => _openMobileSubstancePicker(
+                              context: context,
+                              ctrl: ctrl,
+                            ),
+                            child: Text(
+                              _selectedDrug != null
+                                  ? getDrugPrimaryName(_selectedDrug!, loc)
+                                  : df.selectSubstancePlaceholder,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          _buildFormColumn(context, ctrl),
+                        ] else
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 5,
+                                child: DrugPickerPanel(
+                                  height: 460,
+                                  selectedDrugId: _selectedDrug?.drugId,
+                                  onSelect: (d) =>
+                                      setState(() => _selectDrug(d)),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                flex: 6,
+                                child: _buildFormColumn(context, ctrl),
+                              ),
+                            ],
+                          ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(flex: 6, child: _buildFormColumn(context, ctrl)),
-                ],
-              ),
+            ),
           ],
         );
       },
@@ -398,7 +385,6 @@ class _DoseFormViewState extends State<DoseFormView> {
 
   Widget _buildFormColumn(BuildContext context, ValenceAppController ctrl) {
     final t = context.vl;
-    final scale = context.vlScale;
     final msg = ctrl.messages;
     final df = msg.doseForm;
     final isMobile = ctrl.workbench.isMobile;
@@ -414,41 +400,12 @@ class _DoseFormViewState extends State<DoseFormView> {
                 _buildSingleDrugForm(context, ctrl, isMobile),
               ],
             )
-          : Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 36),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: t.primary.base,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    df.emptyTitle,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: t.textPrimary,
-                      fontSize: scale.fontBase,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    df.emptyDesc,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: t.textMuted,
-                      fontSize: scale.fontSm,
-                      height: 1.55,
-                    ),
-                  ),
-                ],
-              ),
+          : VlEmptyState(
+              compact: true,
+              shape: M3ShapeName.clover4,
+              icon: 'flask',
+              title: df.emptyTitle,
+              description: df.emptyDesc,
             ),
     );
   }
@@ -590,34 +547,11 @@ class _DoseFormViewState extends State<DoseFormView> {
                 ),
               ),
               VlButton(
-                size: VlButtonSize.sm,
+                size: VlButtonSize.md,
                 variant: VlButtonVariant.neutral,
                 onPressed: () {
                   if (isMobile) {
-                    final srcOpts = <VlSegmentOption<String>>[
-                      VlSegmentOption(
-                        value: 'all',
-                        label: msg.drugSources['all']!,
-                      ),
-                      VlSegmentOption(
-                        value: 'hrt',
-                        label: msg.drugSources['hrt']!,
-                      ),
-                      VlSegmentOption(
-                        value: 'custom',
-                        label: msg.drugSources['custom']!,
-                      ),
-                      if (ctrl.prefs.showJournalDrugs)
-                        VlSegmentOption(
-                          value: 'journal',
-                          label: msg.drugSources['journal']!,
-                        ),
-                    ];
-                    _openMobileSubstancePicker(
-                      context: context,
-                      ctrl: ctrl,
-                      sourceOptions: srcOpts,
-                    );
+                    _openMobileSubstancePicker(context: context, ctrl: ctrl);
                   } else {
                     setState(() => _selectedDrug = null);
                   }
@@ -959,191 +893,22 @@ class _DoseFormViewState extends State<DoseFormView> {
   Future<void> _openMobileSubstancePicker({
     required BuildContext context,
     required ValenceAppController ctrl,
-    required List<VlSegmentOption<String>> sourceOptions,
   }) async {
-    final msg = ctrl.messages;
-    final df = msg.doseForm;
-    final loc = ctrl.locale.locale;
+    final df = ctrl.messages.doseForm;
 
     await showVlDialog<void>(
       context: context,
       title: df.selectSubstanceDialogTitle,
       maxWidth: 460,
-      builder: (dlgCtx) => StatefulBuilder(
-        builder: (dlgCtx, setS) {
-          final t = dlgCtx.vl;
-          final allowJournal = ctrl.prefs.showJournalDrugs;
-          final q = _search.trim().toLowerCase();
-          final filtered = ctrl.engine.allDrugs.where((d) {
-            if (!allowJournal && d.source == DrugSource.journal) return false;
-            if (_activeSource != 'all' && d.source.name != _activeSource) {
-              return false;
-            }
-            return ctrl.engine.matchesDrugQuery(d, q);
-          }).toList();
-          final vis = filtered.length > _displayedCount
-              ? filtered.sublist(0, _displayedCount)
-              : filtered;
-
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              VlInput(
-                value: _search,
-                shape: VlInputShape.pill,
-                prefixIcon: 'search',
-                clearable: true,
-                placeholder: df.searchPlaceholder,
-                onChanged: (v) {
-                  setState(() {
-                    _search = v;
-                    _displayedCount = 60;
-                  });
-                  setS(() {});
-                },
-              ),
-              const SizedBox(height: 8),
-              VlSegmentedControl<String>(
-                value: _activeSource,
-                surface: VlSegmentSurface.activity,
-                fullWidth: true,
-                options: sourceOptions,
-                onChanged: (src) {
-                  setState(() => _activeSource = src);
-                  setS(() {});
-                },
-              ),
-              const SizedBox(height: 8),
-              Container(
-                height: 310,
-                padding: const EdgeInsets.all(4),
-                color: t.bgActivity,
-                child: ListView(
-                  children: [
-                    for (final d in vis)
-                      _DrugPickRow(
-                        drug: d,
-                        loc: loc,
-                        active: _selectedDrug?.drugId == d.drugId,
-                        onTap: () {
-                          setState(() => _selectDrug(d));
-                          Navigator.of(dlgCtx).pop();
-                        },
-                      ),
-                    if (_displayedCount < filtered.length)
-                      Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: VlButton(
-                          variant: VlButtonVariant.secondary,
-                          shape: VlButtonShape.morph,
-                          block: true,
-                          onPressed: () {
-                            setState(() => _displayedCount += 60);
-                            setS(() {});
-                          },
-                          child: Text(
-                            df.loadMore(filtered.length - _displayedCount),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          );
+      builder: (dlgCtx) => DrugPickerPanel(
+        height: 400,
+        selectedDrugId: _selectedDrug?.drugId,
+        backgroundColor: Colors.transparent,
+        padding: EdgeInsets.zero,
+        onSelect: (d) {
+          setState(() => _selectDrug(d));
+          Navigator.of(dlgCtx).pop();
         },
-      ),
-    );
-  }
-}
-
-class _DrugPickRow extends StatelessWidget {
-  const _DrugPickRow({
-    required this.drug,
-    required this.loc,
-    required this.active,
-    required this.onTap,
-  });
-
-  final DrugRecord drug;
-  final VlLocale loc;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.vl;
-    final scale = context.vlScale;
-    final primary = getDrugPrimaryName(drug, loc);
-    final secondary = getDrugSecondaryName(drug, loc);
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 3),
-        padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
-        color: active ? t.primary.soft : Colors.transparent,
-        child: Row(
-          children: [
-            Container(
-              width: 3,
-              height: 22,
-              color: active ? t.primary.base : Colors.transparent,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: primary,
-                      style: TextStyle(
-                        color: t.textPrimary,
-                        fontSize: scale.fontSm,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (secondary.isNotEmpty)
-                      TextSpan(
-                        text: ' · $secondary',
-                        style: TextStyle(
-                          color: t.textMuted,
-                          fontSize: scale.fontXs,
-                        ),
-                      ),
-                  ],
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (drug.groupId.isNotEmpty ||
-                (drug.category ?? '').isNotEmpty) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: t.bgChip,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  drug.groupId.isNotEmpty ? drug.groupId : drug.category!,
-                  style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(width: 6),
-            Text(
-              drug.doseUnit,
-              style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
-            ),
-          ],
-        ),
       ),
     );
   }

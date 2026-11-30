@@ -325,13 +325,13 @@ void main() {
       t.view.viewInsets = const FakeViewPadding(bottom: 300);
       await t.pumpAndSettle();
 
-      // Cycle half -> full -> collapse via pill button.
-      await t.tap(find.text('Full'));
+      // Cycle half -> full -> collapse via icon button.
+      await t.tap(find.byKey(const ValueKey('vl-dock-detent-btn')));
       await t.pumpAndSettle();
       expect(c.workbench.mobileDockDetent, VlDockDetent.full);
       expect(doseFocus2?.hasFocus, isTrue);
 
-      await t.tap(find.text('Collapse'));
+      await t.tap(find.byKey(const ValueKey('vl-dock-detent-btn')));
       await t.pumpAndSettle();
       expect(c.workbench.mobileDockDetent, VlDockDetent.docked);
       expect(doseFocus2?.hasFocus, isFalse);
@@ -361,17 +361,20 @@ void main() {
       expect(labFocus?.hasFocus, isFalse);
       expect(c.workbench.mobileSheet, isNotNull);
 
-      // Re-focus and tap the VlSheet close button directly.
+      // Re-focus and tap the VlSheet detent/close pill button.
       await t.tap(labField);
       await t.pump();
       expect(labFocus?.hasFocus, isTrue);
-      await t.tap(
-        find.descendant(
-          of: find.byType(VlSheet),
-          matching: find.byType(VlIconButton),
-        ),
+      final sheetPill = find.descendant(
+        of: find.byType(VlSheet),
+        matching: find.byKey(const ValueKey('vl-sheet-detent-btn')),
       );
+      await t.tap(sheetPill);
       await t.pumpAndSettle();
+      if (c.workbench.mobileSheet != null) {
+        await t.tap(sheetPill);
+        await t.pumpAndSettle();
+      }
       expect(labFocus?.hasFocus, isFalse);
       expect(c.workbench.mobileSheet, isNull);
       expect(t.takeException(), isNull);
@@ -402,7 +405,7 @@ void main() {
     await t.pumpWidget(ValenceRootApp(controller: c));
     await t.pump(const Duration(milliseconds: 400));
 
-    c.workbench.setMobileTab(MobileTab.help);
+    c.workbench.setMobileTab(MobileTab.calibration);
     await t.pumpAndSettle();
 
     // When Journal mode is OFF, journal-only classes are hidden from HelpView.
@@ -425,6 +428,24 @@ void main() {
     expect(find.textContaining('右美沙芬').first, findsOneWidget);
     await t.tap(find.textContaining('右美沙芬').last);
     await t.pumpAndSettle();
+
+    // Open the Interactions Lookup Sheet from inside the checker card.
+    final browseBtn = find.textContaining('查看全部相互作用风险');
+    expect(browseBtn, findsOneWidget);
+    await t.ensureVisible(browseBtn);
+    await t.tap(browseBtn);
+    await t.pumpAndSettle();
+
+    // Search by a specific drug name -> matches its ddi_class interaction cards.
+    final searchField = find.byType(EditableText).last;
+    await t.enterText(searchField, '雌二醇');
+    await t.pumpAndSettle();
+
+    // Tap the first interaction card to expand its accordion example drugs.
+    final cardFinder = find.textContaining('HRT').last;
+    await t.tap(cardFinder);
+    await t.pumpAndSettle();
+    expect(find.textContaining('包含药物'), findsWidgets);
 
     expect(t.takeException(), isNull);
   });
@@ -476,6 +497,9 @@ void main() {
       final sashX = 50.0 + startW + 5.0;
       await t.dragFrom(Offset(sashX, 450), const Offset(60, 0));
       await t.pumpAndSettle();
+      // The layout persistence debounce is a Timer, not a frame-driven
+      // animation, so pump past it before the invariant check.
+      await t.pump(const Duration(milliseconds: 300));
       expect(c.workbench.leftWidth, greaterThan(startW));
       expect(t.takeException(), isNull);
     },
@@ -520,11 +544,11 @@ void main() {
       final dockHeaderTop = t.getTopLeft(find.text('DOSE')).dy;
       expect(bottomPad24, greaterThan(844.0 - dockHeaderTop));
 
-      // Expanded (fixed full-width) dock must still lift VlBottomDock above 24dp gesture bar.
+      // Expanded dock sits directly on the gesture safe area (zero margin).
       c.workbench.setMobileDockDetent(VlDockDetent.half);
       await t.pumpAndSettle();
       final dockRectExpanded = t.getRect(find.byType(VlBottomDock));
-      expect(dockRectExpanded.bottom, lessThanOrEqualTo(844.0 - 24.0 - 6.0));
+      expect(dockRectExpanded.bottom, closeTo(844.0 - 24.0, 1.0));
 
       // Under tall 3-button Android nav (48dp > 36dp), floating dock and list clearance both lift.
       c.workbench.setMobileDockDetent(VlDockDetent.docked);

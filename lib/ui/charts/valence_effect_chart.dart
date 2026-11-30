@@ -468,16 +468,13 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (isZoomed) ...[
-                VlTooltip(
-                  message: msg.effectChart.resetViewTitle,
-                  child: VlButton(
-                    size: VlButtonSize.xs,
-                    variant: VlButtonVariant.secondary,
-                    shape: VlButtonShape.pill,
-                    icon: 'reset',
-                    onPressed: () => setState(() => _customRange = null),
-                    child: Text(msg.effectChart.resetView),
-                  ),
+                VlIconButton(
+                  icon: 'reset',
+                  size: VlIconButtonSize.sm,
+                  tone: VlIconButtonTone.secondary,
+                  morphOnHover: true,
+                  tooltip: msg.effectChart.resetViewTitle,
+                  onPressed: () => setState(() => _customRange = null),
                 ),
                 const SizedBox(width: 6),
               ],

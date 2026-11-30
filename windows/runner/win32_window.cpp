@@ -145,8 +145,7 @@ bool Win32Window::Create(const std::wstring& title,
 
   HWND window = CreateWindow(
       window_class, title.c_str(),
-      WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX |
-          WS_MAXIMIZEBOX,
+      WS_OVERLAPPEDWINDOW,
       Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
       Scale(size.width, scale_factor), Scale(size.height, scale_factor),
       nullptr, nullptr, GetModuleHandle(nullptr), this);
@@ -155,8 +154,17 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
+  // Trigger WM_NCCALCSIZE immediately so GetClientArea() reflects the
+  // borderless client rect before FlutterWindow creates the child view.
+  SetWindowPos(window, nullptr, 0, 0, 0, 0,
+               SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                   SWP_NOACTIVATE);
+
   // The Flutter title bar is drawn edge to edge. Let DWM keep the native
-  // rounded shell and drop shadow while the client area covers the frame.
+  // rounded shell, drop shadow, and standard maximize/minimize animations
+  // while the client area covers the frame.
+  MARGINS margins = {0, 0, 0, 1};
+  DwmExtendFrameIntoClientArea(window, &margins);
   int corner_preference = DWMWCP_ROUND;
   DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE,
                         &corner_preference, sizeof(corner_preference));

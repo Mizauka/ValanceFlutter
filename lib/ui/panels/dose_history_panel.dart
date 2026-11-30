@@ -6,6 +6,8 @@ import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/date_time_utils.dart';
 import '../../state/engine_store.dart';
+import '../../state/substance_colors_store.dart';
+import '../../state/workbench_store.dart';
 import '../widgets/flat_ui.dart';
 
 class DoseHistoryPanel extends StatefulWidget {
@@ -29,7 +31,12 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
     final scale = context.vlScale;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl.engine, ctrl.workbench, ctrl.locale]),
+      listenable: Listenable.merge([
+        ctrl.engine,
+        ctrl.colors,
+        ctrl.workbench,
+        ctrl.locale,
+      ]),
       builder: (context, _) {
         final msg = ctrl.messages;
         final loc = ctrl.locale.locale;
@@ -89,7 +96,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
         );
 
         return Container(
-          color: t.bgSurface,
+          color: widget.hideHeader ? t.bgBase : t.bgSurface,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -97,7 +104,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                 PanelHeader(
                   title: msg.history.title,
                   action: VlButton(
-                    size: VlButtonSize.xs,
+                    size: VlButtonSize.md,
                     variant: VlButtonVariant.primary,
                     shape: VlButtonShape.pill,
                     icon: 'plus',
@@ -106,7 +113,12 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                   ),
                 ),
               Padding(
-                padding: EdgeInsets.all(scale.panePad),
+                padding: EdgeInsets.fromLTRB(
+                  scale.panePad,
+                  0,
+                  scale.panePad,
+                  8,
+                ),
                 child: VlInput(
                   value: _searchQuery,
                   shape: VlInputShape.pill,
@@ -119,10 +131,24 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                   }),
                 ),
               ),
-              ContextBar(
-                label: msg.history.timelineLabel,
-                meta: msg.history.countText(allDoses.length),
-              ),
+              if (widget.hideHeader)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    scale.panePad,
+                    4,
+                    scale.panePad,
+                    4,
+                  ),
+                  child: FlatSectionHeader(
+                    title: msg.history.timelineLabel,
+                    meta: msg.history.countText(allDoses.length),
+                  ),
+                )
+              else
+                ContextBar(
+                  label: msg.history.timelineLabel,
+                  meta: msg.history.countText(allDoses.length),
+                ),
               Expanded(
                 child: visibleGroups.isEmpty
                     ? Align(
@@ -130,41 +156,16 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 32,
+                            vertical: 8,
                           ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 12,
-                                height: 12,
-                                decoration: BoxDecoration(
-                                  color: t.primary.base,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                _searchQuery.isNotEmpty
-                                    ? msg.history.emptyFiltered
-                                    : msg.history.emptyDefault,
-                                style: TextStyle(
-                                  color: t.textPrimary,
-                                  fontSize: scale.fontBase,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                msg.history.emptyDesc,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: t.textMuted,
-                                  fontSize: scale.fontSm,
-                                  height: 1.55,
-                                ),
-                              ),
-                            ],
+                          child: VlEmptyState(
+                            compact: true,
+                            shape: M3ShapeName.clover4,
+                            icon: 'clock',
+                            title: _searchQuery.isNotEmpty
+                                ? msg.history.emptyFiltered
+                                : msg.history.emptyDefault,
+                            description: msg.history.emptyDesc,
                           ),
                         ),
                       )
@@ -180,34 +181,60 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final g in visibleGroups) ...[
-                              GroupSectionBar(
-                                title: g.date,
-                                count: g.doses.length,
+                            for (var gi = 0; gi < visibleGroups.length; gi++) ...[
+                              FlatTimelineDateRow(
+                                date: visibleGroups[gi].date,
+                                count: visibleGroups[gi].doses.length,
+                                isFirst: gi == 0,
+                                isLast:
+                                    gi == visibleGroups.length - 1 &&
+                                    visibleGroups[gi].doses.isEmpty &&
+                                    remainingCount == 0,
                               ),
-                              const SizedBox(height: 3),
-                              for (final d in g.doses)
-                                _DoseHistoryRow(
-                                  dose: d,
-                                  displayName: resolveDisplayDrugName(
-                                    d.drugId,
-                                    d.drugName,
-                                    allDrugs,
-                                    loc,
-                                  ),
-                                  routeLabel: getLocalizedRouteLabel(
+                              for (var di = 0;
+                                  di < visibleGroups[gi].doses.length;
+                                  di++)
+                                () {
+                                  final d = visibleGroups[gi].doses[di];
+                                  final matched = ctrl.engine.getDrug(d.drugId);
+                                  final colorKey = resolveSubstanceColorKey(
+                                    groupId: matched?.groupId,
+                                    drugId: d.drugId,
+                                    name: d.drugName,
+                                  );
+                                  final isVeryLast =
+                                      gi == visibleGroups.length - 1 &&
+                                      di ==
+                                          visibleGroups[gi].doses.length - 1 &&
+                                      remainingCount == 0;
+                                  final routeLabel = getLocalizedRouteLabel(
                                     d.routeOfAdministration,
                                     loc,
-                                  ),
-                                  active: editingDoseId == d.doseId,
-                                  onTap: () => ctrl.workbench.openDoseInspector(
-                                    d.doseId,
-                                    loc,
-                                  ),
-                                ),
-                              const SizedBox(height: 12),
+                                  );
+                                  return FlatTimelineEntryRow(
+                                    timeText: formatTimeHM(d.timestamp),
+                                    dotColor: ctrl.colors
+                                        .getSubstanceFlutterColor(colorKey),
+                                    title: resolveDisplayDrugName(
+                                      d.drugId,
+                                      d.drugName,
+                                      allDrugs,
+                                      loc,
+                                    ),
+                                    subtitle:
+                                        '${formatDoseAmount(d.displayAmount)} ${d.displayUnit} · $routeLabel',
+                                    active: (!ctrl.workbench.isMobile ||
+                                            ctrl.workbench.mobileSheet?.kind ==
+                                                MobileSheetKind.editDose) &&
+                                        editingDoseId == d.doseId,
+                                    isLast: isVeryLast,
+                                    onTap: () => ctrl.workbench
+                                        .openDoseInspector(d.doseId, loc),
+                                  );
+                                }(),
                             ],
-                            if (remainingCount > 0)
+                            if (remainingCount > 0) ...[
+                              const SizedBox(height: 8),
                               VlButton(
                                 variant: VlButtonVariant.secondary,
                                 shape: VlButtonShape.morph,
@@ -218,6 +245,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                                   msg.history.loadMore(remainingCount),
                                 ),
                               ),
+                            ],
                           ],
                         ),
                       ),
@@ -226,105 +254,6 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
           ),
         );
       },
-    );
-  }
-}
-
-class _DoseHistoryRow extends StatefulWidget {
-  const _DoseHistoryRow({
-    required this.dose,
-    required this.displayName,
-    required this.routeLabel,
-    required this.active,
-    required this.onTap,
-  });
-
-  final DisplayDose dose;
-  final String displayName;
-  final String routeLabel;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  State<_DoseHistoryRow> createState() => _DoseHistoryRowState();
-}
-
-class _DoseHistoryRowState extends State<_DoseHistoryRow> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.vl;
-    final scale = context.vlScale;
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: VlMotion.fast,
-          curve: VlMotion.standard,
-          margin: const EdgeInsets.only(bottom: 2),
-          padding: const EdgeInsets.fromLTRB(0, 7, 8, 7),
-          color: widget.active
-              ? t.primary.soft
-              : (_hover ? t.bgHover : t.bgHover.withValues(alpha: 0)),
-          child: Row(
-            children: [
-              AnimatedContainer(
-                duration: VlMotion.fast,
-                curve: VlMotion.decel,
-                width: 3,
-                height: 28,
-                color: widget.active
-                    ? t.primary.base
-                    : t.primary.base.withValues(alpha: 0),
-              ),
-              const SizedBox(width: 7),
-              Text(
-                formatTimeHM(widget.dose.timestamp),
-                style: TextStyle(
-                  color: t.secondary.text,
-                  fontSize: scale.fontSm,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.textPrimary,
-                        fontSize: scale.fontMd,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      '${formatDoseAmount(widget.dose.displayAmount)} ${widget.dose.displayUnit} · ${widget.routeLabel}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.textMuted,
-                        fontSize: scale.fontXs,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              VlIcon('chevron-right', size: 12, color: t.textMuted),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

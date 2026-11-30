@@ -85,7 +85,7 @@ class SubstanceColorsPanel extends StatelessWidget {
                   title: msg.title,
                   action: used.isNotEmpty
                       ? VlButton(
-                          size: VlButtonSize.xs,
+                          size: VlButtonSize.md,
                           variant: VlButtonVariant.secondary,
                           shape: VlButtonShape.pill,
                           icon: 'sparkles',
@@ -111,17 +111,23 @@ class SubstanceColorsPanel extends StatelessWidget {
                         ),
                       )
                     : VlScrollArea(
-                        padding: EdgeInsets.all(scale.panePad),
+                        padding: EdgeInsets.fromLTRB(
+                          scale.panePad,
+                          0,
+                          scale.panePad,
+                          scale.isPhone
+                              ? scale.panePad +
+                                    MediaQuery.paddingOf(context).bottom +
+                                    16
+                              : scale.panePad,
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             for (final item in used)
                               Container(
-                                margin: const EdgeInsets.only(bottom: 7),
-                                decoration: BoxDecoration(
-                                  color: t.bgActivity,
-                                  border: Border.all(color: t.dividerHairline),
-                                ),
+                                margin: const EdgeInsets.only(bottom: 4),
+                                color: t.bgActivity,
                                 child: IntrinsicHeight(
                                   child: Row(
                                     children: [
@@ -426,7 +432,7 @@ Future<void> openSubstanceColorDialog({
                 ),
                 const SizedBox(width: 8),
                 VlButton(
-                  size: VlButtonSize.sm,
+                  size: VlButtonSize.md,
                   variant: VlButtonVariant.secondary,
                   icon: 'refresh',
                   onPressed: () {
