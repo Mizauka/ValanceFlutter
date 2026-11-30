@@ -630,8 +630,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "5b4de3a0b7ac080b71f2e5fd571a6e958f23dbc0"
-      resolved-ref: "5b4de3a0b7ac080b71f2e5fd571a6e958f23dbc0"
+      ref: "62a729f7c4dcf2d556430e9c97bdc67312a28e31"
+      resolved-ref: "62a729f7c4dcf2d556430e9c97bdc67312a28e31"
       url: "git@github.com:Mizauka/ValanceUIFlutter.git"
     source: git
     version: "0.2.1"
