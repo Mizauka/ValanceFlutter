@@ -1,0 +1,69 @@
+name: iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.50.1
+  FLUTTER_CHANNEL: stable
+
+jobs:
+  unsigned-ipa:
+    name: Build unsigned iOS IPA
+    runs-on: macos-15
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Route pub SSH dependencies through HTTPS
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Show toolchain
+        run: |
+          flutter --version
+          xcodebuild -version
+
+      - name: Resolve packages
+        run: flutter pub get
+
+      - name: Build unsigned Runner.app
+        run: |
+          flutter build ios \
+            --release \
+            --no-codesign
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="build/ios/iphoneos/Runner.app"
+          if [ ! -d "$APP" ]; then
+            echo "Runner.app not found at $APP" >&2
+            find build/ios -maxdepth 4 -type d -name '*.app' >&2 || true
+            exit 1
+          fi
+          rm -rf build/unsigned-ipa
+          mkdir -p build/unsigned-ipa/Payload
+          cp -R "$APP" build/unsigned-ipa/Payload/Runner.app
+          cd build/unsigned-ipa
+          zip -qry Valence-unsigned.ipa Payload
+          shasum -a 256 Valence-unsigned.ipa
+          ls -lh Valence-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: valence-ios-unsigned-ipa
+          path: build/unsigned-ipa/Valence-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
