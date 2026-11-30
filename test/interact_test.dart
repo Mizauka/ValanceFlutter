@@ -557,7 +557,7 @@ void main() {
       await t.pumpAndSettle();
       expect(
         t.getRect(find.byType(VlBottomDock)).bottom,
-        closeTo(844.0 - 48.0 - 6.0, 1.0),
+        closeTo(844.0 - 48.0 - 12.0, 1.0),
       );
 
       // Windows / desktop has no bottom safe area; keep the same fixed margin.
@@ -566,7 +566,7 @@ void main() {
       await t.pumpAndSettle();
       expect(
         t.getRect(find.byType(VlBottomDock)).bottom,
-        closeTo(844.0 - 6.0, 1.0),
+        closeTo(844.0 - 12.0, 1.0),
       );
 
       t.view.padding = const FakeViewPadding(bottom: 24);
