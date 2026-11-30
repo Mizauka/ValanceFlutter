@@ -69,12 +69,7 @@ Future<PlanScheduleSlot?> showPlanSlotPickerDialog({
                       horizontal: 12,
                       vertical: 10,
                     ),
-                    decoration: BoxDecoration(
-                      color: isNearest ? t.primary.soft : t.bgActivity,
-                      border: Border.all(
-                        color: isNearest ? t.primary.base : t.dividerHairline,
-                      ),
-                    ),
+                    color: isNearest ? t.primary.soft : t.bgActivity,
                     child: Row(
                       children: [
                         Text(

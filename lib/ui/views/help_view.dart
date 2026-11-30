@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
-import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
+import 'curve_workspace.dart';
 
 class HelpView extends StatefulWidget {
   const HelpView({super.key, this.inSidebar = false});
@@ -102,23 +102,13 @@ class _HelpViewState extends State<HelpView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (activeWarnings.isNotEmpty) ...[
-                _SectionHead(
-                  title: hMsg.activeAlertsTitle(activeWarnings.length),
-                  barColor: const Color(0xFFDC2626),
+                ActiveDdiAlertPanel(
+                  warnings: activeWarnings,
+                  allDrugs: ctrl.engine.allDrugs,
+                  loc: loc,
+                  msg: msg,
                 ),
-                const SizedBox(height: 8),
-                for (final w in activeWarnings) ...[
-                  _DdiCard(
-                    pair:
-                        '${resolveDisplayDrugName(w.drugAId, w.drugAName, ctrl.engine.allDrugs, loc)} + ${resolveDisplayDrugName(w.drugBId, w.drugBName, ctrl.engine.allDrugs, loc)}',
-                    severityLabel: ddiSeverityLabel(w.severity, msg),
-                    severityColor: ddiSeverityColor(w.severity),
-                    description: w.summaryForCode(locName),
-                    showMedicalPrompt: isHighRiskDdi(w.severity),
-                  ),
-                  const SizedBox(height: 7),
-                ],
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
               ],
 
               // Pairwise Checker Box
@@ -127,10 +117,7 @@ class _HelpViewState extends State<HelpView> {
                   horizontal: 12,
                   vertical: 10,
                 ),
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: Border.all(color: t.dividerHairline),
-                ),
+                color: t.bgSurface,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -255,15 +242,15 @@ class _HelpViewState extends State<HelpView> {
                 onChanged: (v) => setState(() => _sevFilter = v),
               ),
               const SizedBox(height: 8),
-              for (final item in filtered) ...[
+              for (var i = 0; i < filtered.length; i++)
                 _DdiCard(
-                  pair: '${classLabel(item.a)} + ${classLabel(item.b)}',
-                  severityLabel: ddiSeverityLabel(item.severity, msg),
-                  severityColor: ddiSeverityColor(item.severity),
-                  description: item.summaryForCode(locName),
+                  pair:
+                      '${classLabel(filtered[i].a)} + ${classLabel(filtered[i].b)}',
+                  severityLabel: ddiSeverityLabel(filtered[i].severity, msg),
+                  severityColor: ddiSeverityColor(filtered[i].severity),
+                  description: filtered[i].summaryForCode(locName),
+                  tintedBg: i.isOdd,
                 ),
-                const SizedBox(height: 7),
-              ],
             ],
           ),
         );
@@ -347,10 +334,7 @@ class _DdiCard extends StatelessWidget {
     final scale = context.vlScale;
 
     return Container(
-      decoration: BoxDecoration(
-        color: tintedBg ? t.bgActivity : t.bgSurface,
-        border: Border.all(color: t.dividerHairline),
-      ),
+      color: tintedBg ? t.bgActivity : t.bgSurface,
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,

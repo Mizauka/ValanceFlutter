@@ -169,21 +169,11 @@ class _SettingsPanelState extends State<SettingsPanel> {
 
                       // Palette Picker (Monet & Pride)
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            border: Border(
-                              top: BorderSide(color: t.dividerHairline),
-                            ),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 13),
-                            child: VlPalettePicker(
-                              themeController: ctrl.theme,
-                              locale: loc,
-                              compact: true,
-                            ),
-                          ),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: VlPalettePicker(
+                          themeController: ctrl.theme,
+                          locale: loc,
+                          compact: true,
                         ),
                       ),
 
@@ -498,15 +488,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                 horizontal: 10,
                                 vertical: 8,
                               ),
-                              decoration: BoxDecoration(
-                                color: t.bgActivity,
-                                border: Border(
-                                  left: BorderSide(
-                                    color: t.secondary.base,
-                                    width: 3,
-                                  ),
-                                ),
-                              ),
+                              color: t.bgActivity,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -847,12 +829,7 @@ class _SettingSection extends StatelessWidget {
     final scale = context.vlScale;
 
     return Container(
-      padding: EdgeInsets.only(top: first ? 6 : 13, bottom: 13),
-      decoration: BoxDecoration(
-        border: first
-            ? null
-            : Border(top: BorderSide(color: t.dividerHairline)),
-      ),
+      padding: EdgeInsets.only(top: first ? 6 : 12, bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -20,9 +20,6 @@ class PanelHeader extends StatelessWidget {
     return Container(
       height: 40,
       padding: EdgeInsets.symmetric(horizontal: scale.panePad),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.dividerHairline)),
-      ),
       child: Row(
         children: [
           Expanded(
@@ -84,12 +81,13 @@ class WorkspaceViewHeader extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: barColor, width: 2)),
-      ),
       child: Row(
         children: [
-          Container(width: 5, height: 18, color: barColor),
+          Container(
+            width: 5,
+            height: 18,
+            color: barColor,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -142,7 +140,11 @@ class GroupSectionBar extends StatelessWidget {
       color: t.bgActivity,
       child: Row(
         children: [
-          Container(width: 3, height: 12, color: t.primary.base),
+          Container(
+            width: 3,
+            height: 12,
+            color: t.primary.base,
+          ),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
@@ -303,6 +305,7 @@ class DoseDotsRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 3),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
             child: Wrap(

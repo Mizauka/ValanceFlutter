@@ -200,10 +200,7 @@ class _DoseFormViewState extends State<DoseFormView> {
             if (usablePlans.isNotEmpty) ...[
               Container(
                 padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: Border.all(color: t.dividerHairline),
-                ),
+                color: t.bgSurface,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -325,10 +322,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                     flex: 5,
                     child: Container(
                       height: 460,
-                      decoration: BoxDecoration(
-                        color: t.bgSurface,
-                        border: Border.all(color: t.dividerHairline),
-                      ),
+                      color: t.bgSurface,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -358,11 +352,6 @@ class _DoseFormViewState extends State<DoseFormView> {
                                 ),
                               ],
                             ),
-                          ),
-                          Divider(
-                            height: 1,
-                            thickness: 1,
-                            color: t.dividerHairline,
                           ),
                           Expanded(
                             child: ListView(
@@ -415,10 +404,7 @@ class _DoseFormViewState extends State<DoseFormView> {
     final isMobile = ctrl.workbench.isMobile;
 
     return Container(
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border.all(color: t.dividerHairline),
-      ),
+      color: t.bgSurface,
       child: _selectedDrug != null
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -759,10 +745,7 @@ class _DoseFormViewState extends State<DoseFormView> {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: t.bgActivity,
-        border: Border(bottom: BorderSide(color: t.dividerHairline)),
-      ),
+      color: t.bgActivity,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -811,16 +794,9 @@ class _DoseFormViewState extends State<DoseFormView> {
                       horizontal: 8,
                       vertical: 4,
                     ),
-                    decoration: BoxDecoration(
-                      color: _activePlanSlotId == s.id
-                          ? t.primary.base
-                          : t.bgSurface,
-                      border: Border.all(
-                        color: _activePlanSlotId == s.id
-                            ? t.primary.base
-                            : t.dividerHairline,
-                      ),
-                    ),
+                    color: _activePlanSlotId == s.id
+                        ? t.primary.base
+                        : t.bgSurface,
                     child: Text(
                       '${s.time} · ${formatDoseAmount(s.doseAmount)}${plan.doseUnit}${nearest?.id == s.id ? ' (${df.nearestSlotBadge})' : ''}',
                       style: TextStyle(
@@ -1041,10 +1017,8 @@ class _DoseFormViewState extends State<DoseFormView> {
               const SizedBox(height: 8),
               Container(
                 height: 310,
-                decoration: BoxDecoration(
-                  color: t.bgBase,
-                  border: Border.all(color: t.dividerHairline),
-                ),
+                padding: const EdgeInsets.all(4),
+                color: t.bgActivity,
                 child: ListView(
                   children: [
                     for (final d in vis)
@@ -1107,11 +1081,9 @@ class _DrugPickRow extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(0, 8, 10, 8),
-        decoration: BoxDecoration(
-          color: active ? t.primary.soft : Colors.transparent,
-          border: Border(bottom: BorderSide(color: t.dividerHairline)),
-        ),
+        margin: const EdgeInsets.only(bottom: 3),
+        padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
+        color: active ? t.primary.soft : Colors.transparent,
         child: Row(
           children: [
             Container(
@@ -1202,10 +1174,7 @@ class _DosageTiersBox extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: t.bgActivity,
-        border: Border.all(color: t.dividerHairline),
-      ),
+      color: t.bgActivity,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1426,16 +1395,7 @@ class _DdiAlertsBlock extends StatelessWidget {
           if (i > 0) const SizedBox(height: 6),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: ddiSeverityColor(alerts[i].severity)
-                  .withValues(alpha: 0.08),
-              border: Border(
-                left: BorderSide(
-                  color: ddiSeverityColor(alerts[i].severity),
-                  width: 3,
-                ),
-              ),
-            ),
+            color: ddiSeverityColor(alerts[i].severity).withValues(alpha: 0.10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

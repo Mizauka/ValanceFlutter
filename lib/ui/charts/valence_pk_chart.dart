@@ -193,7 +193,6 @@ class _ValencePkChartState extends State<ValencePkChart> {
                 context: context,
                 ctrl: ctrl,
                 msg: msg,
-                hasEffectDoses: ctrl.engine.hasEffectDoses,
                 isZoomed: isZoomed && seriesList.isNotEmpty,
                 hasSeries: seriesList.isNotEmpty,
               ),
@@ -518,11 +517,9 @@ class _ValencePkChartState extends State<ValencePkChart> {
     required BuildContext context,
     required ValenceAppController ctrl,
     required TvpMessages msg,
-    required bool hasEffectDoses,
     required bool isZoomed,
     required bool hasSeries,
   }) {
-    final t = context.vl;
     final scale = context.vlScale;
 
     return Container(
@@ -533,56 +530,31 @@ class _ValencePkChartState extends State<ValencePkChart> {
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (hasEffectDoses) ...[
-                Container(
-                  height: 24,
-                  padding: const EdgeInsets.symmetric(horizontal: 9),
-                  decoration: BoxDecoration(
-                    color: t.primary.soft,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    msg.valenceChart.pkChip,
-                    style: TextStyle(
-                      color: t.primary.text,
-                      fontSize: scale.fontXs,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-              ],
-              VlSegmentedControl<PkTimeWindow>(
-                value: _timeWindow,
-                surface: VlSegmentSurface.activity,
-                options: [
-                  VlSegmentOption(
-                    value: PkTimeWindow.day,
-                    label: msg.valenceChart.winDay,
-                  ),
-                  VlSegmentOption(
-                    value: PkTimeWindow.week,
-                    label: msg.valenceChart.winWeek,
-                  ),
-                  VlSegmentOption(
-                    value: PkTimeWindow.month,
-                    label: msg.valenceChart.winMonth,
-                  ),
-                  VlSegmentOption(
-                    value: PkTimeWindow.all,
-                    label: msg.valenceChart.winAll,
-                  ),
-                ],
-                onChanged: (w) => setState(() {
-                  _timeWindow = w;
-                  _customRange = null;
-                }),
+          VlSegmentedControl<PkTimeWindow>(
+            value: _timeWindow,
+            surface: VlSegmentSurface.activity,
+            options: [
+              VlSegmentOption(
+                value: PkTimeWindow.day,
+                label: msg.valenceChart.winDay,
+              ),
+              VlSegmentOption(
+                value: PkTimeWindow.week,
+                label: msg.valenceChart.winWeek,
+              ),
+              VlSegmentOption(
+                value: PkTimeWindow.month,
+                label: msg.valenceChart.winMonth,
+              ),
+              VlSegmentOption(
+                value: PkTimeWindow.all,
+                label: msg.valenceChart.winAll,
               ),
             ],
+            onChanged: (w) => setState(() {
+              _timeWindow = w;
+              _customRange = null;
+            }),
           ),
           Row(
             mainAxisSize: MainAxisSize.min,

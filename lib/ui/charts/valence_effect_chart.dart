@@ -428,7 +428,6 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
     required bool isZoomed,
     required bool hasSeries,
   }) {
-    final t = context.vl;
     final scale = context.vlScale;
 
     return Container(
@@ -439,54 +438,31 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                height: 24,
-                padding: const EdgeInsets.symmetric(horizontal: 9),
-                decoration: BoxDecoration(
-                  color: t.secondary.soft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  msg.effectChart.chip,
-                  style: TextStyle(
-                    color: t.secondary.text,
-                    fontSize: scale.fontXs,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+          VlSegmentedControl<EffectWindow>(
+            value: _timeWindow,
+            surface: VlSegmentSurface.activity,
+            options: [
+              VlSegmentOption(
+                value: EffectWindow.day,
+                label: msg.effectChart.winDay,
               ),
-              const SizedBox(width: 6),
-              VlSegmentedControl<EffectWindow>(
-                value: _timeWindow,
-                surface: VlSegmentSurface.activity,
-                options: [
-                  VlSegmentOption(
-                    value: EffectWindow.day,
-                    label: msg.effectChart.winDay,
-                  ),
-                  VlSegmentOption(
-                    value: EffectWindow.h48,
-                    label: msg.effectChart.win48h,
-                  ),
-                  VlSegmentOption(
-                    value: EffectWindow.week,
-                    label: msg.effectChart.winWeek,
-                  ),
-                  VlSegmentOption(
-                    value: EffectWindow.all,
-                    label: msg.effectChart.winAll,
-                  ),
-                ],
-                onChanged: (w) => setState(() {
-                  _timeWindow = w;
-                  _customRange = null;
-                }),
+              VlSegmentOption(
+                value: EffectWindow.h48,
+                label: msg.effectChart.win48h,
+              ),
+              VlSegmentOption(
+                value: EffectWindow.week,
+                label: msg.effectChart.winWeek,
+              ),
+              VlSegmentOption(
+                value: EffectWindow.all,
+                label: msg.effectChart.winAll,
               ),
             ],
+            onChanged: (w) => setState(() {
+              _timeWindow = w;
+              _customRange = null;
+            }),
           ),
           Row(
             mainAxisSize: MainAxisSize.min,

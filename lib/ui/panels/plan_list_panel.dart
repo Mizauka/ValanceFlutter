@@ -265,17 +265,9 @@ class _PlanRowState extends State<_PlanRow> {
           curve: VlMotion.standard,
           margin: const EdgeInsets.only(bottom: 4),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: widget.active
-                ? t.primary.soft
-                : (_hover ? t.bgHover : t.bgActivity),
-            border: Border(
-              left: BorderSide(
-                color: widget.active ? t.primary.base : t.dividerStrong,
-                width: 3,
-              ),
-            ),
-          ),
+          color: widget.active
+              ? t.primary.soft
+              : (_hover ? t.bgHover : t.bgActivity),
           child: Row(
             children: [
               Expanded(

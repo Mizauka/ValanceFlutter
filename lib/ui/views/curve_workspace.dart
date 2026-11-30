@@ -114,7 +114,7 @@ class CurveWorkspace extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (activeDdi.isNotEmpty) ...[
-              _ActiveDdiHomePanel(
+              ActiveDdiAlertPanel(
                 warnings: activeDdi,
                 allDrugs: allDrugs,
                 loc: loc,
@@ -297,7 +297,7 @@ class _ResponsiveKpiGrid extends StatelessWidget {
         final cols = w >= 440 ? (w / 220).floor().clamp(1, 4) : 1;
         final rows = <Widget>[];
         for (var r = 0; r < children.length; r += cols) {
-          if (r > 0) rows.add(const SizedBox(height: 8));
+          if (r > 0 && cols > 1) rows.add(const SizedBox(height: 8));
           final rowChildren = <Widget>[];
           for (var c = 0; c < cols; c++) {
             if (c > 0) rowChildren.add(const SizedBox(width: 8));
@@ -353,26 +353,25 @@ class _KpiTileCard extends StatelessWidget {
     final scale = context.vlScale;
 
     return Container(
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border.all(color: t.dividerHairline),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      color: t.bgSurface,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Container(width: 4, color: stripeColor),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Expanded(
-                          child: Row(
+                    Expanded(
+                      flex: 11,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
                             children: [
                               Flexible(
                                 child: Text(
@@ -413,41 +412,60 @@ class _KpiTileCard extends StatelessWidget {
                               ],
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          valueText,
-                          style: TextStyle(
-                            color: t.textPrimary,
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                          const SizedBox(height: 3),
+                          Text(
+                            subText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: t.textMuted,
+                              fontSize: scale.fontXs,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subText,
-                      style: TextStyle(
-                        color: t.textMuted,
-                        fontSize: scale.fontXs,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                        ],
                       ),
                     ),
-                    if (severity != null) DoseDotsRow(info: severity!),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 9,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            valueText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: t.textPrimary,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          if (severity != null) DoseDotsRow(info: severity!),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
           ],
+        ),
       ),
     );
   }
 }
 
-class _ActiveDdiHomePanel extends StatelessWidget {
-  const _ActiveDdiHomePanel({
+class ActiveDdiAlertPanel extends StatelessWidget {
+  const ActiveDdiAlertPanel({
+    super.key,
     required this.warnings,
     required this.allDrugs,
     required this.loc,
@@ -467,26 +485,13 @@ class _ActiveDdiHomePanel extends StatelessWidget {
     final topColor = ddiSeverityColor(warnings.first.severity);
 
     return Container(
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border.all(
-          color: hasHighRisk
-              ? const Color(0xFFDC2626).withValues(alpha: 0.55)
-              : t.dividerStrong,
-        ),
-      ),
+      color: t.bgSurface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-            decoration: BoxDecoration(
-              color: topColor.withValues(alpha: 0.11),
-              border: Border(
-                left: BorderSide(color: topColor, width: 4),
-                bottom: BorderSide(color: t.dividerHairline),
-              ),
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+            color: topColor.withValues(alpha: 0.12),
             child: Row(
               children: [
                 VlIcon('warning', size: 13, color: topColor),
@@ -504,21 +509,14 @@ class _ActiveDdiHomePanel extends StatelessWidget {
               ],
             ),
           ),
-          for (var i = 0; i < warnings.length; i++) ...[
-            if (i > 0)
-              Divider(height: 1, thickness: 1, color: t.dividerHairline),
+          for (var i = 0; i < warnings.length; i++)
             _ActiveDdiHomeRow(
               warning: warnings[i],
               allDrugs: allDrugs,
               loc: loc,
               msg: msg,
             ),
-          ],
-          if (hasHighRisk)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-              child: const HighRiskMedicalPromptBar(),
-            ),
+          if (hasHighRisk) const HighRiskMedicalPromptBar(),
         ],
       ),
     );
@@ -558,9 +556,7 @@ class _ActiveDdiHomeRow extends StatelessWidget {
     );
 
     return Container(
-      decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: sevColor, width: 4)),
-      ),
+      color: sevColor.withValues(alpha: 0.06),
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

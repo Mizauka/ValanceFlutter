@@ -303,20 +303,12 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                             return GestureDetector(
                               onTap: () => Navigator.of(ctx).pop(d),
                               child: Container(
+                                margin: const EdgeInsets.only(bottom: 4),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
                                   vertical: 9,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: active
-                                      ? t.primary.soft
-                                      : Colors.transparent,
-                                  border: Border(
-                                    bottom: BorderSide(
-                                      color: t.dividerHairline,
-                                    ),
-                                  ),
-                                ),
+                                color: active ? t.primary.soft : t.bgActivity,
                                 child: Row(
                                   children: [
                                     Expanded(
@@ -631,10 +623,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
 
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border.all(color: t.dividerHairline),
-      ),
+      color: t.bgSurface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -686,12 +675,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                   horizontal: 10,
                   vertical: 8,
                 ),
-                decoration: BoxDecoration(
-                  color: t.primary.soft,
-                  border: Border(
-                    left: BorderSide(color: t.primary.base, width: 3),
-                  ),
-                ),
+                color: t.primary.soft,
                 child: Row(
                   children: [
                     VlIcon('flask', size: 13, color: t.primary.text),
@@ -739,10 +723,8 @@ class _PlanEditorViewState extends State<PlanEditorView> {
             const SizedBox(height: 8),
             Container(
               height: 170,
-              decoration: BoxDecoration(
-                color: t.bgActivity,
-                border: Border.all(color: t.dividerHairline),
-              ),
+              padding: const EdgeInsets.all(4),
+              color: t.bgActivity,
               child: filteredDrugs.isEmpty
                   ? Center(
                       child: Text(
@@ -763,17 +745,12 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                         return GestureDetector(
                           onTap: () => _selectDrug(d, loc),
                           child: Container(
+                            margin: const EdgeInsets.only(bottom: 3),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 7,
                             ),
-                            decoration: BoxDecoration(
-                              color:
-                                  active ? t.primary.soft : Colors.transparent,
-                              border: Border(
-                                bottom: BorderSide(color: t.dividerHairline),
-                              ),
-                            ),
+                            color: active ? t.primary.soft : Colors.transparent,
                             child: Row(
                               children: [
                                 Expanded(
@@ -818,10 +795,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
           // Native reminder toggle
           Container(
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: t.bgActivity,
-              border: Border.all(color: t.dividerHairline),
-            ),
+            color: t.bgActivity,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -873,10 +847,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
 
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border.all(color: t.dividerHairline),
-      ),
+      color: t.bgSurface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -898,19 +869,12 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                   onTap: () => _toggleWeekday(wd),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 11,
                       vertical: 6,
                     ),
-                    decoration: BoxDecoration(
-                      color: _weekdays.contains(wd)
-                          ? t.primary.base
-                          : t.bgActivity,
-                      border: Border.all(
-                        color: _weekdays.contains(wd)
-                            ? t.primary.base
-                            : t.dividerHairline,
-                      ),
-                    ),
+                    color: _weekdays.contains(wd)
+                        ? t.primary.base
+                        : t.bgActivity,
                     child: Text(
                       pe.weekdaysShort[wd - 1],
                       style: TextStyle(
@@ -961,80 +925,71 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     final daySlots = _slots.where((s) => s.weekday == weekday).toList()
       ..sort((a, b) => a.minutesFromMidnight.compareTo(b.minutesFromMidnight));
 
-    return Container(
-      decoration: BoxDecoration(
-        color: t.bgActivity,
-        border: Border.all(color: t.dividerHairline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-            child: Row(
-              children: [
-                Text(
-                  pe.weekdaysFull[weekday - 1],
-                  style: TextStyle(
-                    color: t.textPrimary,
-                    fontSize: scale.fontSm,
-                    fontWeight: FontWeight.w800,
-                  ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+          color: t.bgActivity,
+          child: Row(
+            children: [
+              Text(
+                pe.weekdaysFull[weekday - 1],
+                style: TextStyle(
+                  color: t.textPrimary,
+                  fontSize: scale.fontSm,
+                  fontWeight: FontWeight.w800,
                 ),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  color: t.primary.soft,
-                  child: Text(
-                    pe.slotCountBadge(daySlots.length),
-                    style: TextStyle(
-                      color: t.primary.text,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                VlButton(
-                  size: VlButtonSize.sm,
-                  variant: VlButtonVariant.secondary,
-                  shape: VlButtonShape.morph,
-                  icon: 'plus',
-                  onPressed: () => _openSlotDialog(
-                    context: context,
-                    ctrl: ctrl,
-                    weekday: weekday,
-                  ),
-                  child: Text(pe.addSlotBtn),
-                ),
-              ],
-            ),
-          ),
-          Divider(height: 1, thickness: 1, color: t.dividerHairline),
-          if (daySlots.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Text(
-                pe.dayEmptySlotsHint,
-                style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
               ),
-            )
-          else
-            for (var i = 0; i < daySlots.length; i++)
+              const SizedBox(width: 6),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7,
+                  horizontal: 6,
+                  vertical: 2,
                 ),
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: i > 0
-                      ? Border(top: BorderSide(color: t.dividerHairline))
-                      : null,
+                color: t.primary.soft,
+                child: Text(
+                  pe.slotCountBadge(daySlots.length),
+                  style: TextStyle(
+                    color: t.primary.text,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
+              ),
+              const Spacer(),
+              VlButton(
+                size: VlButtonSize.sm,
+                variant: VlButtonVariant.secondary,
+                shape: VlButtonShape.morph,
+                icon: 'plus',
+                onPressed: () => _openSlotDialog(
+                  context: context,
+                  ctrl: ctrl,
+                  weekday: weekday,
+                ),
+                child: Text(pe.addSlotBtn),
+              ),
+            ],
+          ),
+        ),
+        if (daySlots.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Text(
+              pe.dayEmptySlotsHint,
+              style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
+            ),
+          )
+        else
+          for (var i = 0; i < daySlots.length; i++)
+            Container(
+              margin: const EdgeInsets.only(top: 3),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 6,
+              ),
+              color: t.bgActivity,
                 child: Row(
                   children: [
                     VlIcon('clock', size: 12, color: t.primary.text),
@@ -1082,8 +1037,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                   ],
                 ),
               ),
-        ],
-      ),
+      ],
     );
   }
 }

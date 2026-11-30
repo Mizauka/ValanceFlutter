@@ -282,10 +282,7 @@ class HighRiskMedicalPromptBar extends StatelessWidget {
           horizontal: compact ? 9 : 11,
           vertical: compact ? 7 : 9,
         ),
-        decoration: BoxDecoration(
-          color: dangerColor.withValues(alpha: 0.12),
-          border: Border.all(color: dangerColor.withValues(alpha: 0.55)),
-        ),
+        color: dangerColor.withValues(alpha: 0.12),
         child: Row(
           children: [
             const VlIcon('phone', size: 14, color: dangerColor),
