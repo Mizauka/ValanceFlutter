@@ -550,6 +550,29 @@ void main() {
       final dockRectExpanded = t.getRect(find.byType(VlBottomDock));
       expect(dockRectExpanded.bottom, closeTo(844.0 - 24.0, 1.0));
 
+      // Three-button navigation has a tall opaque inset: use equal fixed
+      // margins instead of the gesture-specific flush rhythm.
+      t.view.padding = const FakeViewPadding(bottom: 48);
+      t.view.viewPadding = const FakeViewPadding(bottom: 48);
+      await t.pumpAndSettle();
+      expect(
+        t.getRect(find.byType(VlBottomDock)).bottom,
+        closeTo(844.0 - 48.0 - 6.0, 1.0),
+      );
+
+      // Windows / desktop has no bottom safe area; keep the same fixed margin.
+      t.view.padding = const FakeViewPadding();
+      t.view.viewPadding = const FakeViewPadding();
+      await t.pumpAndSettle();
+      expect(
+        t.getRect(find.byType(VlBottomDock)).bottom,
+        closeTo(844.0 - 6.0, 1.0),
+      );
+
+      t.view.padding = const FakeViewPadding(bottom: 24);
+      t.view.viewPadding = const FakeViewPadding(bottom: 24);
+      await t.pumpAndSettle();
+
       // Under tall 3-button Android nav (48dp > 36dp), floating dock and list clearance both lift.
       c.workbench.setMobileDockDetent(VlDockDetent.docked);
       t.view.padding = const FakeViewPadding(bottom: 48);
