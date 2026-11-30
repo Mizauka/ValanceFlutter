@@ -2,7 +2,7 @@ name: valence_app
 description: "The Valence Project - Pharmacokinetic & Pharmacodynamic Monitor."
 publish_to: 'none'
 repository: https://github.com/Mizauka/ValanceFlutter
-version: 1.0.2-alpha.1+3
+version: 1.0.3-alpha.1+4
 
 environment:
   sdk: ^3.14.0
