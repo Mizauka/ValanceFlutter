@@ -1,0 +1,163 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.1
+  FLUTTER_CHANNEL: stable
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Route pub SSH dependencies through HTTPS
+        shell: pwsh
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - name: Set up Flutter (x64 host)
+        if: matrix.arch == 'x64'
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Set up Flutter (arm64 host)
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'C:\flutter'
+          $env:PROCESSOR_ARCHITECTURE = 'ARM64'
+          $zip = 'C:\flutter-sdk.zip'
+          if (Test-Path $root) { Remove-Item $root -Recurse -Force }
+          Invoke-WebRequest `
+            -Uri "https://storage.googleapis.com/flutter_infra_release/releases/$env:FLUTTER_CHANNEL/windows/flutter_windows_$env:FLUTTER_VERSION-$env:FLUTTER_CHANNEL.zip" `
+            -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath 'C:\' -Force
+          Remove-Item $zip -Force
+
+          # Flutter ships an x64 SDK archive. On an ARM64 PowerShell host,
+          # refreshing the Dart SDK stamp pulls the native arm64 Dart SDK.
+          Remove-Item "$root\bin\cache\engine-dart-sdk.stamp" -Force -ErrorAction SilentlyContinue
+          Remove-Item "$root\bin\cache\artifacts\engine" -Recurse -Force -ErrorAction SilentlyContinue
+          & "$root\bin\internal\update_dart_sdk.ps1"
+          $dartVersion = (& "$root\bin\dart.exe" --version 2>&1 | Out-String)
+          Write-Host $dartVersion
+          if ($dartVersion -notmatch 'windows_arm64') {
+            throw "Expected native Windows arm64 Dart SDK, got: $dartVersion"
+          }
+          & "$root\bin\flutter.bat" --version
+          "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Resolve packages
+        run: flutter pub get
+
+      - name: Build Windows
+        run: flutter build windows --release
+
+      - name: Package Windows
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build\windows -Recurse -Filter valence_app.exe |
+            Where-Object { $_.FullName -match '\\Release\\' } |
+            Select-Object -First 1
+          if (-not $exe) { throw 'Release executable not found' }
+          $out = Join-Path $PWD 'dist'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $archive = Join-Path $out "valence-windows-${{ matrix.arch }}.zip"
+          Compress-Archive -Path (Join-Path $exe.Directory.FullName '*') -DestinationPath $archive -Force
+          Get-Item $archive | Select-Object FullName,Length
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: valence-windows-${{ matrix.arch }}
+          path: dist/valence-windows-${{ matrix.arch }}.zip
+          if-no-files-found: error
+
+  android:
+    name: Android ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            target: android-arm64
+          - abi: x86_64
+            target: android-x64
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358 cmake;3.22.1'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Route pub SSH dependencies through HTTPS
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - name: Resolve packages
+        run: flutter pub get
+
+      - name: Build APK
+        run: |
+          flutter build apk \
+            --release \
+            --target-platform ${{ matrix.target }} \
+            --split-per-abi
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp "build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk" \
+             "dist/valence-android-${{ matrix.abi }}.apk"
+          ls -lh dist
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: valence-android-${{ matrix.abi }}
+          path: dist/valence-android-${{ matrix.abi }}.apk
+          if-no-files-found: error
