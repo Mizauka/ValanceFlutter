@@ -19,18 +19,9 @@ env:
   FLUTTER_CHANNEL: stable
 
 jobs:
-  windows:
-    name: Windows ${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: windows-latest
-            arch: x64
-          - runner: windows-11-arm
-            arch: arm64
-
+  windows-x64:
+    name: Windows x64
+    runs-on: windows-latest
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -39,16 +30,51 @@ jobs:
         shell: pwsh
         run: git config --global url."https://github.com/".insteadOf "git@github.com:"
 
-      - name: Set up Flutter (x64 host)
-        if: matrix.arch == 'x64'
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: ${{ env.FLUTTER_CHANNEL }}
           cache: true
 
+      - name: Resolve packages
+        run: flutter pub get
+
+      - name: Build Windows
+        run: flutter build windows --release
+
+      - name: Package Windows
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build\windows -Recurse -Filter valence_app.exe |
+            Where-Object { $_.FullName -match '\\Release\\' } |
+            Select-Object -First 1
+          if (-not $exe) { throw 'Release executable not found' }
+          $out = Join-Path $PWD 'dist'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $archive = Join-Path $out 'valence-windows-x64.zip'
+          Compress-Archive -Path (Join-Path $exe.Directory.FullName '*') -DestinationPath $archive -Force
+          Get-Item $archive | Select-Object FullName,Length
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: valence-windows-x64
+          path: dist/valence-windows-x64.zip
+          if-no-files-found: error
+
+  windows-arm64:
+    name: Windows arm64 (CI only)
+    runs-on: windows-11-arm
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Route pub SSH dependencies through HTTPS
+        shell: pwsh
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
       - name: Set up Flutter (arm64 host)
-        if: matrix.arch == 'arm64'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -85,27 +111,27 @@ jobs:
       - name: Resolve packages
         run: flutter pub get
 
-      - name: Build Windows
+      - name: Build Windows arm64
         run: flutter build windows --release
 
-      - name: Package Windows
+      - name: Package Windows arm64 CI artifact
         shell: pwsh
         run: |
           $exe = Get-ChildItem build\windows -Recurse -Filter valence_app.exe |
             Where-Object { $_.FullName -match '\\Release\\' } |
             Select-Object -First 1
           if (-not $exe) { throw 'Release executable not found' }
-          $out = Join-Path $PWD 'dist'
+          $out = Join-Path $PWD 'dist-ci'
           New-Item -ItemType Directory -Force $out | Out-Null
-          $archive = Join-Path $out "valence-windows-${{ matrix.arch }}.zip"
+          $archive = Join-Path $out 'valence-windows-arm64-ci.zip'
           Compress-Archive -Path (Join-Path $exe.Directory.FullName '*') -DestinationPath $archive -Force
           Get-Item $archive | Select-Object FullName,Length
 
-      - name: Upload Windows artifact
+      - name: Upload Windows arm64 CI artifact
         uses: actions/upload-artifact@v4
         with:
-          name: valence-windows-${{ matrix.arch }}
-          path: dist/valence-windows-${{ matrix.arch }}.zip
+          name: valence-windows-arm64-ci
+          path: dist-ci/valence-windows-arm64-ci.zip
           if-no-files-found: error
 
   android:
@@ -172,14 +198,60 @@ jobs:
   release:
     name: Publish GitHub release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, android]
+    needs: [windows-x64, android]
     runs-on: ubuntu-latest
     steps:
-      - name: Download build artifacts
+      # Windows arm64 remains a CI-only build. It is deliberately not a
+      # release dependency and is never uploaded to the GitHub release.
+      - name: Download Windows x64
         uses: actions/download-artifact@v4
         with:
+          name: valence-windows-x64
           path: dist
-          merge-multiple: true
+
+      - name: Download Android arm64
+        uses: actions/download-artifact@v4
+        with:
+          name: valence-android-arm64-v8a
+          path: dist
+
+      - name: Download Android x86_64
+        uses: actions/download-artifact@v4
+        with:
+          name: valence-android-x86_64
+          path: dist
+
+      - name: Remove legacy Windows arm64 asset
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const tag = context.ref.replace('refs/tags/', '');
+            try {
+              const { data: release } = await github.rest.repos.getReleaseByTag({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                tag,
+              });
+              const assets = await github.paginate(
+                github.rest.repos.listReleaseAssets,
+                {
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  release_id: release.id,
+                },
+              );
+              for (const asset of assets) {
+                if (asset.name === 'valence-windows-arm64.zip') {
+                  await github.rest.repos.deleteReleaseAsset({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    asset_id: asset.id,
+                  });
+                }
+              }
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
