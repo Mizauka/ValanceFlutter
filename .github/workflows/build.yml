@@ -67,7 +67,9 @@ jobs:
           Remove-Item "$root\bin\cache\engine-dart-sdk.stamp" -Force -ErrorAction SilentlyContinue
           Remove-Item "$root\bin\cache\artifacts\engine" -Recurse -Force -ErrorAction SilentlyContinue
           & "$root\bin\internal\update_dart_sdk.ps1"
-          $dartVersion = (& "$root\bin\dart.exe" --version 2>&1 | Out-String)
+          $dartExe = "$root\bin\cache\dart-sdk\bin\dart.exe"
+          if (-not (Test-Path $dartExe)) { throw "Dart SDK not found at $dartExe" }
+          $dartVersion = (& $dartExe --version 2>&1 | Out-String)
           Write-Host $dartVersion
           if ($dartVersion -notmatch 'windows_arm64') {
             throw "Expected native Windows arm64 Dart SDK, got: $dartVersion"
