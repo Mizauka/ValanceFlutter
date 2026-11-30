@@ -74,6 +74,11 @@ jobs:
           if ($dartVersion -notmatch 'windows_arm64') {
             throw "Expected native Windows arm64 Dart SDK, got: $dartVersion"
           }
+
+          # The SDK archive also contains an x64 flutter_tools snapshot. Drop
+          # it so the next flutter invocation builds an arm64 snapshot.
+          Remove-Item "$root\bin\cache\flutter_tools.snapshot" -Force -ErrorAction SilentlyContinue
+          Remove-Item "$root\bin\cache\flutter_tools.stamp" -Force -ErrorAction SilentlyContinue
           & "$root\bin\flutter.bat" --version
           "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
