@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
 
@@ -9,15 +10,16 @@ import '../i18n/i18n.dart';
 import '../services/platform_bridge.dart';
 import 'app_scope.dart';
 
-/// Foreground scheduler for medication-plan reminders.
+/// Native scheduler for weekly medication-plan reminders.
 ///
-/// Mirrors the Vue PWA's due-slot check: once a minute, plans whose enabled
-/// reminder falls inside a 15-minute catch-up window are announced through the
-/// browser Notification API when available, otherwise through an in-app toast.
+/// Once a minute (including while resident in the Windows system tray), plans
+/// whose enabled reminder has a slot matching today's weekday inside a
+/// 15-minute catch-up window are announced through native platform
+/// notifications, falling back to an in-app toast if unavailable.
 class ReminderService {
   ReminderService(this.controller);
 
-  static const String _storageKey = 'valence-notified-slots-v1';
+  static const String _storageKey = 'valence-notified-slots-v2';
   static const Duration _checkInterval = Duration(minutes: 1);
 
   final ValenceAppController controller;
@@ -65,78 +67,63 @@ class ReminderService {
     } catch (_) {}
   }
 
-  bool _isDueToday(Plan plan, DateTime now) {
-    final interval = (plan.reminder?.intervalDays ?? 1).clamp(1, 3650);
-    if (interval <= 1) return true;
-    final created = DateTime.tryParse(plan.createdAt) ?? now;
-    final base = DateTime(created.year, created.month, created.day);
-    final today = DateTime(now.year, now.month, now.day);
-    final days = today.difference(base).inDays;
-    return days >= 0 && days % interval == 0;
+  String _slotBody(
+    Plan plan,
+    PlanScheduleSlot slot,
+    VlLocale locale,
+  ) {
+    final drugLabel = resolveDisplayDrugName(
+      plan.drugId,
+      plan.drugName,
+      controller.engine.allDrugs,
+      locale,
+    );
+    final routeLabel = getLocalizedRouteLabel(plan.route, locale);
+    return '${slot.time} · $drugLabel ${formatDoseAmount(slot.doseAmount)}${plan.doseUnit} ($routeLabel)';
   }
 
-  String _body(Plan plan, TvpMessages msg, VlLocale locale) {
-    final tr = msg.settings.toasts;
-    if (plan.doses.isEmpty) return tr.planDue(plan.name);
-    final summary = plan.doses
-        .take(3)
-        .map(
-          (d) =>
-              '${d.drugName} ${formatDoseAmount(d.doseAmount)}${d.doseUnit} '
-              '(${getLocalizedRouteLabel(d.route, locale)})',
-        )
-        .join(' · ');
-    return plan.doses.length > 3
-        ? tr.planSummaryMore(summary, plan.doses.length)
-        : summary;
-  }
-
-  Future<void> checkDue() async {
+  Future<void> checkDue({@visibleForTesting DateTime? now}) async {
     if (_checking) return;
     _checking = true;
     try {
       _prefs ??= await SharedPreferences.getInstance();
       final plans = controller.engine.plans;
       if (plans.isEmpty) return;
-      final now = DateTime.now();
-      final minutes = now.hour * 60 + now.minute;
+      final current = now ?? DateTime.now();
+      final minutes = current.hour * 60 + current.minute;
       final dateKey =
-          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-      final slots = _loadSlots();
+          '${current.year}-${current.month.toString().padLeft(2, '0')}-${current.day.toString().padLeft(2, '0')}';
+      final notified = _loadSlots();
       final msg = controller.messages;
       final locale = controller.locale.locale;
       final tr = msg.settings.toasts;
 
       for (final plan in plans) {
-        final reminder = plan.reminder;
-        if (reminder == null || !reminder.enabled || reminder.time.isEmpty) {
-          continue;
-        }
-        if (!_isDueToday(plan, now)) continue;
-        final parts = reminder.time.split(':');
-        final hh = int.tryParse(parts.first);
-        final mm = parts.length > 1 ? int.tryParse(parts[1]) : 0;
-        if (hh == null || mm == null) continue;
-        final delta = minutes - (hh * 60 + mm);
-        if (delta < 0 || delta > 15) continue;
-        final slotKey = '${plan.id}:$dateKey:${reminder.time}';
-        if (slots.containsKey(slotKey)) continue;
-        _saveSlot(slotKey);
+        if (!plan.reminderEnabled || !plan.isConfigured) continue;
+        final todaySlots = plan.slotsForWeekday(current.weekday);
+        for (final slot in todaySlots) {
+          final delta = minutes - slot.minutesFromMidnight;
+          if (delta < 0 || delta > 15) continue;
+          final slotKey = '${plan.id}:$dateKey:${slot.id}:${slot.time}';
+          if (notified.containsKey(slotKey)) continue;
+          notified[slotKey] = current.millisecondsSinceEpoch;
+          _saveSlot(slotKey);
 
-        final title = tr.reminderNotifTitle(
-          plan.name.isEmpty ? tr.defaultPlanName : plan.name,
-        );
-        final body = _body(plan, msg, locale);
-        final sent = await PlatformBridge.instance.showNotification(
-          title: title,
-          body: body,
-          tag: 'valence-plan-${plan.id}',
-        );
-        if (!sent) {
-          controller.toast.show(
-            '$title: $body',
-            tone: VlToastTone.info,
+          final title = tr.reminderNotifTitle(
+            plan.name.isEmpty ? tr.defaultPlanName : plan.name,
           );
+          final body = _slotBody(plan, slot, locale);
+          final sent = await PlatformBridge.instance.showNotification(
+            title: title,
+            body: body,
+            tag: 'valence-plan-${plan.id}-${slot.id}',
+          );
+          if (!sent) {
+            controller.toast.show(
+              '$title: $body',
+              tone: VlToastTone.info,
+            );
+          }
         }
       }
     } finally {

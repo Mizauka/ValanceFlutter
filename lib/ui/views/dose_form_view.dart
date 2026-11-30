@@ -10,22 +10,7 @@ import '../../state/date_time_utils.dart';
 import 'dose_route_extras_fields.dart';
 import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
-
-class _DraftPlanItem {
-  _DraftPlanItem({
-    required this.drugId,
-    required this.drugName,
-    required this.amountText,
-    required this.unit,
-    required this.route,
-  });
-
-  final String drugId;
-  final String drugName;
-  String amountText;
-  String unit;
-  String route;
-}
+import '../widgets/plan_slot_picker_dialog.dart';
 
 class DoseFormView extends StatefulWidget {
   const DoseFormView({super.key, this.inSheet = false});
@@ -48,8 +33,8 @@ class _DoseFormViewState extends State<DoseFormView> {
   DateTime _dateTime = DateTime.now();
   bool _saving = false;
 
-  String? _activePlanPresetName;
-  List<_DraftPlanItem> _draftPlanItems = [];
+  Plan? _activePlan;
+  String? _activePlanSlotId;
   int _lastOpenNonce = -1;
 
   @override
@@ -77,75 +62,78 @@ class _DoseFormViewState extends State<DoseFormView> {
           .where((x) => x.id == presetPlanId)
           .firstOrNull;
       if (p != null) {
-        _applyPlanPreset(ctrl, p, showToast: false);
+        _applyPlanSlot(ctrl, p, p.nearestSlotForTime(DateTime.now()),
+            showToast: false);
       }
       wb.clearAddDosePresets();
     }
   }
 
   void _selectDrug(DrugRecord drug) {
-    _activePlanPresetName = null;
-    _draftPlanItems = [];
+    _activePlan = null;
+    _activePlanSlotId = null;
     _selectedDrug = drug;
     _amountCtrl.text = '';
     _selectedRoute = drug.routes.isNotEmpty ? drug.routes.first.route : 'oral';
     _doseExtras = const DoseExtras();
   }
 
-  void _applyPlanPreset(
+  void _applyPlanSlot(
     ValenceAppController ctrl,
-    Plan plan, {
+    Plan plan,
+    PlanScheduleSlot? slot, {
     bool showToast = true,
   }) {
-    if (plan.doses.isEmpty) return;
+    if (!plan.isConfigured || slot == null) return;
+    final matched = ctrl.engine.getDrug(plan.drugId);
+    if (matched == null) return;
+
     _dateTime = DateTime.now();
-    final msg = ctrl.messages;
+    _activePlan = plan;
+    _activePlanSlotId = slot.id;
+    _selectedDrug = matched;
+    _selectedRoute = plan.route.isNotEmpty
+        ? plan.route
+        : (matched.routes.isNotEmpty ? matched.routes.first.route : 'oral');
+    _doseExtras = const DoseExtras();
+    _amountCtrl.text = formatDoseAmount(slot.doseAmount);
 
-    if (plan.doses.length == 1) {
-      final first = plan.doses.first;
-      final matched = ctrl.engine.getDrug(first.drugId);
-      if (matched != null) {
-        _activePlanPresetName = null;
-        _draftPlanItems = [];
-        _selectedDrug = matched;
-        _selectedRoute = first.route.isNotEmpty
-            ? first.route
-            : (matched.routes.isNotEmpty ? matched.routes.first.route : 'oral');
-        _amountCtrl.text = formatDoseAmount(first.doseAmount);
-        if (showToast) {
-          ctrl.toast.show(
-            msg.doseForm.appliedSingleToast(
-              plan.name.isNotEmpty ? plan.name : msg.plans.unnamed,
-            ),
-            tone: VlToastTone.info,
-          );
-        }
-        return;
-      }
-    }
-
-    _selectedDrug = null;
-    _activePlanPresetName = plan.name.isNotEmpty
-        ? plan.name
-        : msg.plans.unnamed;
-    _draftPlanItems = [
-      for (final d in plan.doses)
-        _DraftPlanItem(
-          drugId: d.drugId,
-          drugName: d.drugName,
-          amountText: formatDoseAmount(d.doseAmount),
-          unit: d.doseUnit.isNotEmpty ? d.doseUnit : 'mg',
-          route: d.route.isNotEmpty ? d.route : 'oral',
-        ),
-    ];
     if (showToast) {
+      final msg = ctrl.messages;
+      final planName = plan.name.isNotEmpty ? plan.name : msg.plans.unnamed;
       ctrl.toast.show(
-        msg.doseForm.appliedMultiToast(
-          _activePlanPresetName!,
-          plan.doses.length,
+        msg.doseForm.autoMatchedSlotToast(
+          planName,
+          slot.time,
+          slot.doseAmount,
+          plan.doseUnit,
         ),
         tone: VlToastTone.info,
       );
+    }
+  }
+
+  Future<void> _onTapPlanPreset(ValenceAppController ctrl, Plan plan) async {
+    if (!plan.isConfigured) return;
+    final now = DateTime.now();
+    final nearest = plan.nearestSlotForTime(now);
+    if (nearest == null) return;
+
+    // Auto-apply the nearest slot immediately so the form is ready.
+    setState(() => _applyPlanSlot(ctrl, plan, nearest, showToast: !plan.hasVaryingDoses));
+
+    // When different time slots have different doses, prompt the user to
+    // confirm the auto-matched nearest slot or pick another slot.
+    if (plan.hasVaryingDoses && mounted) {
+      final picked = await showPlanSlotPickerDialog(
+        context: context,
+        ctrl: ctrl,
+        plan: plan,
+        referenceTime: now,
+      );
+      if (picked != null && mounted) {
+        setState(() => _applyPlanSlot(ctrl, plan, picked, showToast: true));
+      }
     }
   }
 
@@ -199,7 +187,7 @@ class _DoseFormViewState extends State<DoseFormView> {
         final hasMore = _displayedCount < filtered.length;
 
         final usablePlans = ctrl.engine.plans
-            .where((p) => p.doses.isNotEmpty)
+            .where((p) => p.isConfigured)
             .toList();
 
         return Column(
@@ -257,19 +245,14 @@ class _DoseFormViewState extends State<DoseFormView> {
                       children: [
                         for (final p in usablePlans)
                           GestureDetector(
-                            onTap: () =>
-                                setState(() => _applyPlanPreset(ctrl, p)),
+                            onTap: () => _onTapPlanPreset(ctrl, p),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
                                 vertical: 5,
                               ),
                               decoration: BoxDecoration(
-                                color:
-                                    _activePlanPresetName ==
-                                        (p.name.isNotEmpty
-                                            ? p.name
-                                            : msg.plans.unnamed)
+                                color: _activePlan?.id == p.id
                                     ? t.primary.base
                                     : t.bgChip,
                                 borderRadius: BorderRadius.circular(14),
@@ -282,11 +265,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                                         ? p.name
                                         : msg.plans.unnamed,
                                     style: TextStyle(
-                                      color:
-                                          _activePlanPresetName ==
-                                              (p.name.isNotEmpty
-                                                  ? p.name
-                                                  : msg.plans.unnamed)
+                                      color: _activePlan?.id == p.id
                                           ? t.primary.ink
                                           : t.textPrimary,
                                       fontSize: scale.fontXs,
@@ -295,13 +274,11 @@ class _DoseFormViewState extends State<DoseFormView> {
                                   ),
                                   const SizedBox(width: 5),
                                   Text(
-                                    df.presetCount(p.doses.length),
+                                    msg.planEditor.slotCountBadge(
+                                      p.slots.length,
+                                    ),
                                     style: TextStyle(
-                                      color:
-                                          _activePlanPresetName ==
-                                              (p.name.isNotEmpty
-                                                  ? p.name
-                                                  : msg.plans.unnamed)
+                                      color: _activePlan?.id == p.id
                                           ? t.primary.ink.withValues(
                                               alpha: 0.85,
                                             )
@@ -435,7 +412,6 @@ class _DoseFormViewState extends State<DoseFormView> {
     final scale = context.vlScale;
     final msg = ctrl.messages;
     final df = msg.doseForm;
-    final loc = ctrl.locale.locale;
     final isMobile = ctrl.workbench.isMobile;
 
     return Container(
@@ -443,182 +419,15 @@ class _DoseFormViewState extends State<DoseFormView> {
         color: t.bgSurface,
         border: Border.all(color: t.dividerHairline),
       ),
-      child: (_activePlanPresetName != null && _draftPlanItems.isNotEmpty)
+      child: _selectedDrug != null
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  color: t.bgActivity,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              df.planPrefix(_activePlanPresetName!),
-                              style: TextStyle(
-                                color: t.textPrimary,
-                                fontSize: scale.fontLg,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              df.planSub(_draftPlanItems.length),
-                              style: TextStyle(
-                                color: t.textMuted,
-                                fontSize: scale.fontXs,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      VlButton(
-                        size: VlButtonSize.sm,
-                        variant: VlButtonVariant.neutral,
-                        onPressed: () => setState(() {
-                          _activePlanPresetName = null;
-                          _draftPlanItems = [];
-                        }),
-                        child: Text(df.cancelPreset),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final item in _draftPlanItems) ...[
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: t.bgActivity,
-                            border: Border(
-                              left: BorderSide(color: t.primary.base, width: 3),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                resolveDisplayDrugName(
-                                  item.drugId,
-                                  item.drugName,
-                                  ctrl.engine.allDrugs,
-                                  loc,
-                                ),
-                                style: TextStyle(
-                                  color: t.textPrimary,
-                                  fontSize: scale.fontMd,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: VlInput(
-                                      value: item.amountText,
-                                      label: df.amountLabel(item.unit),
-                                      keyboardType:
-                                          const TextInputType.numberWithOptions(
-                                            decimal: true,
-                                          ),
-                                      onChanged: (v) =>
-                                          setState(() => item.amountText = v),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: VlSelect<String>(
-                                      label: df.routeLabel,
-                                      value: item.route,
-                                      options: [
-                                        for (final r in _routesForDrugId(
-                                          ctrl,
-                                          item.drugId,
-                                          item.route,
-                                          item.unit,
-                                        ))
-                                          VlSelectOption(
-                                            value: r.route,
-                                            label: getLocalizedRouteLabel(
-                                              r.route,
-                                              loc,
-                                            ),
-                                          ),
-                                      ],
-                                      onChanged: (r) =>
-                                          setState(() => item.route = r),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      VlDateTimePicker(
-                        label: df.planTimeLabel,
-                        value: _dateTime,
-                        onChanged: (dt) => setState(() => _dateTime = dt),
-                      ),
-                      const SizedBox(height: 8),
-                      _QuickTimeChips(
-                        df: df,
-                        onOffsetMinutes: (m) => setState(
-                          () => _dateTime = DateTime.now().subtract(
-                            Duration(minutes: m),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Builder(
-                        builder: (context) {
-                          final batchAlerts = _evaluatePlanBatchDdi(ctrl);
-                          if (batchAlerts.isEmpty) {
-                            return const SizedBox.shrink();
-                          }
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: _DdiAlertsBlock(
-                              alerts: batchAlerts,
-                              localeName: loc.name,
-                              headerForAlert: (w) =>
-                                  '${resolveDisplayDrugName(w.drugAId, w.drugAName, ctrl.engine.allDrugs, loc)} + ${resolveDisplayDrugName(w.drugBId, w.drugBName, ctrl.engine.allDrugs, loc)}',
-                              msg: msg,
-                            ),
-                          );
-                        },
-                      ),
-                      VlButton(
-                        variant: VlButtonVariant.primary,
-                        shape: VlButtonShape.morph,
-                        block: true,
-                        icon: 'check',
-                        disabled:
-                            _saving ||
-                            !_draftPlanItems.any(
-                              (i) => (double.tryParse(i.amountText) ?? 0) > 0,
-                            ),
-                        onPressed: () => _handleSavePlanPreset(ctrl),
-                        child: Text(
-                          _saving
-                              ? df.savingBtn
-                              : df.savePlanBtn(_draftPlanItems.length),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                if (_activePlan != null && _activePlan!.hasVaryingDoses)
+                  _buildActivePlanSlotBar(context, ctrl, _activePlan!),
+                _buildSingleDrugForm(context, ctrl, isMobile),
               ],
             )
-          : _selectedDrug != null
-          ? _buildSingleDrugForm(context, ctrl, isMobile)
           : Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 36),
               child: Column(
@@ -935,57 +744,100 @@ class _DoseFormViewState extends State<DoseFormView> {
     );
   }
 
-  List<RouteInfo> _routesForDrugId(
+  Widget _buildActivePlanSlotBar(
+    BuildContext context,
     ValenceAppController ctrl,
-    String drugId,
-    String fallbackRoute,
-    String fallbackUnit,
+    Plan plan,
   ) {
-    final d = ctrl.engine.getDrug(drugId);
-    if (d != null && d.routes.isNotEmpty) return d.routes;
-    return [
-      RouteInfo(
-        route: fallbackRoute.isNotEmpty ? fallbackRoute : 'oral',
-        unit: fallbackUnit.isNotEmpty ? fallbackUnit : 'mg',
-      ),
-    ];
-  }
+    final t = context.vl;
+    final scale = context.vlScale;
+    final now = DateTime.now();
+    final todaySlots = plan.slotsForWeekday(now.weekday);
+    final slots = todaySlots.isNotEmpty ? todaySlots : plan.slots;
+    final nearest = plan.nearestSlotForTime(now);
+    final df = ctrl.messages.doseForm;
 
-  List<ActiveDdiWarning> _evaluatePlanBatchDdi(ValenceAppController ctrl) {
-    final timeH = dateTimeToEpochHours(_dateTime);
-    final weightKg = ctrl.engine.weight;
-    final candidates = <({DrugRecord drug, String route, double timeH, double doseMg})>[];
-    for (final it in _draftPlanItems) {
-      final amt = double.tryParse(it.amountText.trim());
-      if (amt == null || amt <= 0) continue;
-      final d = ctrl.engine.getDrug(it.drugId);
-      if (d == null) continue;
-      final density = d.parameters['density_g_per_ml'] ?? 1.0;
-      final unit = it.unit.isNotEmpty ? it.unit : d.doseUnit;
-      candidates.add((
-        drug: d,
-        route: it.route.isNotEmpty ? it.route : 'oral',
-        timeH: timeH,
-        doseMg: doseToMg(amt, unit, densityGPerMl: density, weightKg: weightKg),
-      ));
-    }
-    if (candidates.isEmpty) return const [];
-    return evaluateBatchCandidateInteractions(
-      candidates: candidates,
-      existingDoses: [
-        for (final d in ctrl.engine.doses)
-          DoseRecord(
-            doseId: d.doseId,
-            drugId: d.drugId,
-            doseAmount: d.doseAmount,
-            timestamp: d.timeH,
-            route: d.routeOfAdministration,
-            inputUnit: d.displayUnit,
-            extras: d.extras,
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: t.bgActivity,
+        border: Border(bottom: BorderSide(color: t.dividerHairline)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              VlIcon('clock', size: 12, color: t.primary.text),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  df.selectSlotDialogTitle,
+                  style: TextStyle(
+                    color: t.textPrimary,
+                    fontSize: scale.fontXs,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: () => setState(() {
+                  _activePlan = null;
+                  _activePlanSlotId = null;
+                }),
+                child: Text(
+                  df.cancelPreset,
+                  style: TextStyle(
+                    color: t.textMuted,
+                    fontSize: scale.fontXs,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
-      ],
-      getDrug: ctrl.engine.getDrug,
-      config: ctrl.engine.ddiConfig,
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final s in slots)
+                GestureDetector(
+                  onTap: () => setState(
+                    () => _applyPlanSlot(ctrl, plan, s, showToast: false),
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _activePlanSlotId == s.id
+                          ? t.primary.base
+                          : t.bgSurface,
+                      border: Border.all(
+                        color: _activePlanSlotId == s.id
+                            ? t.primary.base
+                            : t.dividerHairline,
+                      ),
+                    ),
+                    child: Text(
+                      '${s.time} · ${formatDoseAmount(s.doseAmount)}${plan.doseUnit}${nearest?.id == s.id ? ' (${df.nearestSlotBadge})' : ''}',
+                      style: TextStyle(
+                        color: _activePlanSlotId == s.id
+                            ? t.primary.ink
+                            : t.textPrimary,
+                        fontSize: scale.fontXs,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -1122,63 +974,6 @@ class _DoseFormViewState extends State<DoseFormView> {
         ctrl.workbench.closeTab('add-dose');
       } else {
         ctrl.workbench.openCurveTab();
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _handleSavePlanPreset(ValenceAppController ctrl) async {
-    final batchAlerts = _evaluatePlanBatchDdi(ctrl);
-    final proceed = await _confirmHighRiskDdiIfNeeded(
-      context,
-      ctrl,
-      batchAlerts,
-    );
-    if (!proceed || !mounted) return;
-
-    setState(() => _saving = true);
-    try {
-      final df = ctrl.messages.doseForm;
-      final timeH = dateTimeToEpochHours(_dateTime);
-      final weightKg = ctrl.engine.weight;
-      final batch = <DoseRecord>[];
-      for (final it in _draftPlanItems) {
-        final amt = double.tryParse(it.amountText.trim());
-        if (amt == null || amt <= 0) continue;
-        final d = ctrl.engine.getDrug(it.drugId);
-        final density = d?.parameters['density_g_per_ml'] ?? 1.0;
-        final unit = it.unit.isNotEmpty ? it.unit : (d?.doseUnit ?? 'mg');
-        batch.add(
-          DoseRecord(
-            doseId: generateUuid(),
-            drugId: it.drugId,
-            doseAmount: doseToMg(
-              amt,
-              unit,
-              densityGPerMl: density,
-              weightKg: weightKg,
-            ),
-            timestamp: timeH,
-            route: it.route.isNotEmpty ? it.route : 'oral',
-            inputUnit: unit,
-          ),
-        );
-      }
-      if (batch.isNotEmpty) {
-        await ctrl.engine.addDosesBatch(batch);
-        ctrl.toast.show(
-          df.savedBatchToast(_activePlanPresetName ?? '', batch.length),
-          tone: VlToastTone.success,
-        );
-        _activePlanPresetName = null;
-        _draftPlanItems = [];
-        _dateTime = DateTime.now();
-        if (ctrl.workbench.isMobile) {
-          ctrl.workbench.closeTab('add-dose');
-        } else {
-          ctrl.workbench.openCurveTab();
-        }
       }
     } finally {
       if (mounted) setState(() => _saving = false);

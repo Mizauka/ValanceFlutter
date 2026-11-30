@@ -507,18 +507,19 @@ class SettingsMessages {
     required this.weightSave,
     required this.journalLibraryLabel,
     required this.showJournalLabel,
-    required this.pwaTitle,
-    required this.pwaNeedInstall,
-    required this.pwaGranted,
-    required this.pwaDenied,
-    required this.pwaOff,
-    required this.pwaEnabledBtn,
-    required this.pwaEnableBtn,
-    required this.pwaTestBtn,
-    required this.pwaInstallBtn,
-    required this.pwaStandaloneHint,
-    required this.pwaIosHint,
-    required this.pwaDesktopHint,
+    required this.notifTitle,
+    required this.notifGranted,
+    required this.notifDenied,
+    required this.notifOff,
+    required this.notifEnabledBtn,
+    required this.notifEnableBtn,
+    required this.notifTestBtn,
+    required this.windowsTrayLabel,
+    required this.windowsTrayHint,
+    required this.androidKeepAliveTitle,
+    required this.androidKeepAliveDesc,
+    required this.androidBatterySettingsBtn,
+    required this.androidKeepAliveDismissBtn,
     required this.dirSyncLabel,
     required this.dirGranted,
     required this.dirPending,
@@ -576,18 +577,19 @@ class SettingsMessages {
   final String weightSave;
   final String journalLibraryLabel;
   final String showJournalLabel;
-  final String pwaTitle;
-  final String pwaNeedInstall;
-  final String pwaGranted;
-  final String pwaDenied;
-  final String pwaOff;
-  final String pwaEnabledBtn;
-  final String pwaEnableBtn;
-  final String pwaTestBtn;
-  final String pwaInstallBtn;
-  final String pwaStandaloneHint;
-  final String pwaIosHint;
-  final String pwaDesktopHint;
+  final String notifTitle;
+  final String notifGranted;
+  final String notifDenied;
+  final String notifOff;
+  final String notifEnabledBtn;
+  final String notifEnableBtn;
+  final String notifTestBtn;
+  final String windowsTrayLabel;
+  final String windowsTrayHint;
+  final String androidKeepAliveTitle;
+  final String androidKeepAliveDesc;
+  final String androidBatterySettingsBtn;
+  final String androidKeepAliveDismissBtn;
   final String dirSyncLabel;
   final String dirGranted;
   final String dirPending;
@@ -830,6 +832,10 @@ class DoseFormMessages {
     required this.highRiskDialogDesc,
     required this.highRiskCancelBtn,
     required this.highRiskConfirmBtn,
+    required this.selectSlotDialogTitle,
+    required this.selectSlotDialogDesc,
+    required this.nearestSlotBadge,
+    required this.autoMatchedSlotToast,
   });
 
   final String title;
@@ -872,6 +878,11 @@ class DoseFormMessages {
   final String highRiskDialogDesc;
   final String highRiskCancelBtn;
   final String highRiskConfirmBtn;
+  final String selectSlotDialogTitle;
+  final String selectSlotDialogDesc;
+  final String nearestSlotBadge;
+  final String Function(String planName, String time, double amount, String unit)
+      autoMatchedSlotToast;
 }
 
 class DoseEditMessages {
@@ -1105,7 +1116,6 @@ class PlanEditorMessages {
     required this.newTitle,
     required this.cancel,
     required this.saveBtn,
-    required this.infoHeader,
     required this.nameLabel,
     required this.namePlaceholder,
     required this.descLabel,
@@ -1113,19 +1123,28 @@ class PlanEditorMessages {
     required this.reminderTitle,
     required this.reminderOn,
     required this.reminderOff,
-    required this.reminderTimeLabel,
-    required this.reminderIntervalLabel,
-    required this.doseSummary,
-    required this.emptyDosesHint,
-    required this.addDrugHeader,
+    required this.reminderNativeHint,
+    required this.drugSectionTitle,
+    required this.selectDrugPlaceholder,
+    required this.selectDrugDialogTitle,
+    required this.changeDrugBtn,
     required this.searchPlaceholder,
     required this.emptyDrugs,
     required this.amountLabel,
     required this.amountPlaceholder,
     required this.routeLabel,
-    required this.intervalLabel,
-    required this.durationLabel,
-    required this.addBtn,
+    required this.weekdaysLabel,
+    required this.weekdaysShort,
+    required this.weekdaysFull,
+    required this.addSlotBtn,
+    required this.addSlotTitle,
+    required this.editSlotTitle,
+    required this.slotTimeLabel,
+    required this.slotConfirmBtn,
+    required this.dayEmptySlotsHint,
+    required this.noDaysSelectedHint,
+    required this.slotCountBadge,
+    required this.needDrugAndSlotHint,
   });
 
   final String Function(String name) savedToast;
@@ -1133,7 +1152,6 @@ class PlanEditorMessages {
   final String newTitle;
   final String cancel;
   final String saveBtn;
-  final String Function(int count) infoHeader;
   final String nameLabel;
   final String namePlaceholder;
   final String descLabel;
@@ -1141,25 +1159,28 @@ class PlanEditorMessages {
   final String reminderTitle;
   final String reminderOn;
   final String reminderOff;
-  final String reminderTimeLabel;
-  final String reminderIntervalLabel;
-  final String Function(
-    double amount,
-    String unit,
-    String route,
-    double interval,
-    double duration,
-  ) doseSummary;
-  final String emptyDosesHint;
-  final String addDrugHeader;
+  final String reminderNativeHint;
+  final String drugSectionTitle;
+  final String selectDrugPlaceholder;
+  final String selectDrugDialogTitle;
+  final String changeDrugBtn;
   final String searchPlaceholder;
   final String emptyDrugs;
   final String Function(String unit) amountLabel;
   final String amountPlaceholder;
   final String routeLabel;
-  final String intervalLabel;
-  final String durationLabel;
-  final String Function(String name) addBtn;
+  final String weekdaysLabel;
+  final List<String> weekdaysShort;
+  final List<String> weekdaysFull;
+  final String addSlotBtn;
+  final String addSlotTitle;
+  final String editSlotTitle;
+  final String slotTimeLabel;
+  final String slotConfirmBtn;
+  final String dayEmptySlotsHint;
+  final String noDaysSelectedHint;
+  final String Function(int count) slotCountBadge;
+  final String needDrugAndSlotHint;
 }
 
 class ColorsPanelMessages {

@@ -130,6 +130,7 @@ class AppPreferencesStore extends ChangeNotifier {
   bool _disclaimerAccepted = false;
   bool _journalDisclaimerAccepted = false;
   bool _showJournalDrugs = false;
+  bool _minimizeToTray = true;
   HrtTargetMode _mode = HrtTargetMode.none;
   HrtTargetBands _feminizing = kDefaultFeminizingBands;
   HrtTargetBands _masculinizing = kDefaultMasculinizingBands;
@@ -138,6 +139,7 @@ class AppPreferencesStore extends ChangeNotifier {
   bool get disclaimerAccepted => _disclaimerAccepted;
   bool get journalDisclaimerAccepted => _journalDisclaimerAccepted;
   bool get showJournalDrugs => _showJournalDrugs;
+  bool get minimizeToTray => _minimizeToTray;
   HrtTargetMode get hrtTargetMode => _mode;
   HrtTargetBands get feminizingBands => _feminizing;
   HrtTargetBands get masculinizingBands => _masculinizing;
@@ -171,6 +173,9 @@ class AppPreferencesStore extends ChangeNotifier {
       _disclaimerAccepted = parsed['disclaimerAccepted'] == true;
       _journalDisclaimerAccepted = parsed['journalDisclaimerAccepted'] == true;
       _showJournalDrugs = parsed['showJournalDrugs'] == true;
+      if (parsed.containsKey('minimizeToTray')) {
+        _minimizeToTray = parsed['minimizeToTray'] == true;
+      }
       final hrtRaw = parsed['hrtTarget'];
       if (hrtRaw is Map) {
         final hrt = Map<String, dynamic>.from(hrtRaw);
@@ -204,6 +209,7 @@ class AppPreferencesStore extends ChangeNotifier {
           'disclaimerAccepted': _disclaimerAccepted,
           'journalDisclaimerAccepted': _journalDisclaimerAccepted,
           'showJournalDrugs': _showJournalDrugs,
+          'minimizeToTray': _minimizeToTray,
           'hrtTarget': {
             'mode': _mode.id,
             'feminizing': _feminizing.toJson(),
@@ -231,6 +237,13 @@ class AppPreferencesStore extends ChangeNotifier {
   void setShowJournalDrugs(bool enabled) {
     if (_showJournalDrugs == enabled) return;
     _showJournalDrugs = enabled;
+    notifyListeners();
+    _persist();
+  }
+
+  void setMinimizeToTray(bool enabled) {
+    if (_minimizeToTray == enabled) return;
+    _minimizeToTray = enabled;
     notifyListeners();
     _persist();
   }

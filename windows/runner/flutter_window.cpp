@@ -2,17 +2,47 @@
 
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
+#include <shellapi.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <optional>
 #include <string>
 #include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "resource.h"
 
 #pragma comment(lib, "dwmapi.lib")
+#pragma comment(lib, "shell32.lib")
 
 namespace {
+
+constexpr UINT kTrayIconId = 1;
+constexpr UINT kTrayCallbackMessage = WM_APP + 101;
+constexpr UINT kTrayMenuOpen = 40001;
+constexpr UINT kTrayMenuExit = 40002;
+
+std::wstring Utf8ToWide(const std::string& input) {
+  if (input.empty()) return std::wstring();
+  int len = MultiByteToWideChar(CP_UTF8, 0, input.c_str(),
+                                static_cast<int>(input.size()), nullptr, 0);
+  if (len <= 0) return std::wstring();
+  std::wstring out(static_cast<size_t>(len), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, input.c_str(),
+                      static_cast<int>(input.size()), out.data(), len);
+  return out;
+}
+
+void CopyWideTruncated(wchar_t* dst, size_t dst_count,
+                       const std::wstring& src) {
+  if (dst_count == 0) return;
+  size_t copy_len = (std::min)(src.size(), dst_count - 1);
+  if (copy_len > 0) {
+    wmemcpy(dst, src.data(), copy_len);
+  }
+  dst[copy_len] = L'\0';
+}
 
 std::optional<std::string> ReadWindowsAccentHex() {
   DWORD accent_abgr = 0;
@@ -124,6 +154,56 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  notification_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "valence/notifications",
+          &flutter::StandardMethodCodec::GetInstance());
+  notification_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        const std::string& method = call.method_name();
+        if (method == "getPermissionState" || method == "requestPermission") {
+          result->Success(flutter::EncodableValue("granted"));
+        } else if (method == "showNotification") {
+          std::string title = "Valence";
+          std::string body;
+          if (const auto* map =
+                  std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto title_it = map->find(flutter::EncodableValue("title"));
+            if (title_it != map->end()) {
+              if (const auto* s = std::get_if<std::string>(&title_it->second)) {
+                title = *s;
+              }
+            }
+            auto body_it = map->find(flutter::EncodableValue("body"));
+            if (body_it != map->end()) {
+              if (const auto* s = std::get_if<std::string>(&body_it->second)) {
+                body = *s;
+              }
+            }
+          }
+          result->Success(
+              flutter::EncodableValue(ShowTrayNotification(title, body)));
+        } else if (method == "setMinimizeToTray") {
+          if (const auto* enabled = std::get_if<bool>(call.arguments())) {
+            minimize_to_tray_ = *enabled;
+            if (minimize_to_tray_) {
+              AddTrayIcon();
+            }
+          }
+          result->Success(flutter::EncodableValue(true));
+        } else if (method == "exitApp") {
+          force_close_ = true;
+          PostMessage(GetHandle(), WM_CLOSE, 0, 0);
+          result->Success(flutter::EncodableValue(true));
+        } else {
+          result->NotImplemented();
+        }
+      });
+
+  AddTrayIcon();
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -136,7 +216,90 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::AddTrayIcon() {
+  HWND hwnd = GetHandle();
+  if (!hwnd || tray_added_) return;
+
+  NOTIFYICONDATAW nid = {};
+  nid.cbSize = sizeof(nid);
+  nid.hWnd = hwnd;
+  nid.uID = kTrayIconId;
+  nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+  nid.uCallbackMessage = kTrayCallbackMessage;
+  HICON icon =
+      LoadIconW(GetModuleHandle(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON));
+  if (!icon) {
+    icon = LoadIcon(nullptr, IDI_APPLICATION);
+  }
+  nid.hIcon = icon;
+  CopyWideTruncated(nid.szTip, sizeof(nid.szTip) / sizeof(wchar_t), L"Valence");
+  if (Shell_NotifyIconW(NIM_ADD, &nid)) {
+    tray_added_ = true;
+  }
+}
+
+void FlutterWindow::RemoveTrayIcon() {
+  if (!tray_added_) return;
+  NOTIFYICONDATAW nid = {};
+  nid.cbSize = sizeof(nid);
+  nid.hWnd = GetHandle();
+  nid.uID = kTrayIconId;
+  Shell_NotifyIconW(NIM_DELETE, &nid);
+  tray_added_ = false;
+}
+
+bool FlutterWindow::ShowTrayNotification(const std::string& title,
+                                         const std::string& body) {
+  AddTrayIcon();
+  if (!tray_added_) return false;
+  NOTIFYICONDATAW nid = {};
+  nid.cbSize = sizeof(nid);
+  nid.hWnd = GetHandle();
+  nid.uID = kTrayIconId;
+  nid.uFlags = NIF_INFO;
+  nid.dwInfoFlags = NIIF_INFO;
+  CopyWideTruncated(nid.szInfoTitle,
+                    sizeof(nid.szInfoTitle) / sizeof(wchar_t),
+                    Utf8ToWide(title));
+  CopyWideTruncated(nid.szInfo, sizeof(nid.szInfo) / sizeof(wchar_t),
+                    Utf8ToWide(body));
+  return Shell_NotifyIconW(NIM_MODIFY, &nid) != FALSE;
+}
+
+void FlutterWindow::RestoreFromTray() {
+  HWND hwnd = GetHandle();
+  if (!hwnd) return;
+  ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
+  SetForegroundWindow(hwnd);
+}
+
+void FlutterWindow::ShowTrayContextMenu() {
+  HWND hwnd = GetHandle();
+  if (!hwnd) return;
+  HMENU menu = CreatePopupMenu();
+  if (!menu) return;
+  AppendMenuW(menu, MF_STRING, kTrayMenuOpen, L"Open Valence");
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING, kTrayMenuExit, L"Exit");
+
+  POINT pt = {};
+  GetCursorPos(&pt);
+  SetForegroundWindow(hwnd);
+  UINT cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+                            pt.x, pt.y, 0, hwnd, nullptr);
+  DestroyMenu(menu);
+
+  if (cmd == kTrayMenuOpen) {
+    RestoreFromTray();
+  } else if (cmd == kTrayMenuExit) {
+    force_close_ = true;
+    PostMessage(hwnd, WM_CLOSE, 0, 0);
+  }
+}
+
 void FlutterWindow::OnDestroy() {
+  RemoveTrayIcon();
+  notification_channel_.reset();
   system_theme_channel_.reset();
   window_channel_.reset();
   if (flutter_controller_) {
@@ -150,6 +313,27 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_CLOSE && minimize_to_tray_ && !force_close_) {
+    AddTrayIcon();
+    ShowWindow(hwnd, SW_HIDE);
+    return 0;
+  }
+
+  if (message == kTrayCallbackMessage) {
+    switch (LOWORD(lparam)) {
+      case WM_LBUTTONUP:
+      case WM_LBUTTONDBLCLK:
+        RestoreFromTray();
+        return 0;
+      case WM_RBUTTONUP:
+      case WM_CONTEXTMENU:
+        ShowTrayContextMenu();
+        return 0;
+      default:
+        break;
+    }
+  }
+
   // The custom frame needs first refusal on non-client hit testing and sizing;
   // otherwise the Flutter child window reports HTCLIENT for every edge and the
   // window can no longer be resized.

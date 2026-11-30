@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:valance_ui/valance_ui.dart';
 
+import '../../i18n/i18n.dart';
 import '../../services/platform_bridge.dart';
 import '../../state/app_scope.dart';
+import '../widgets/android_keep_alive_dialog.dart';
 import '../widgets/disclaimer_dialogs.dart';
 import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
@@ -233,6 +235,90 @@ class _SettingsPanelState extends State<SettingsPanel> {
                           },
                         ),
                       ),
+
+                      // Native Notifications & Background Residency
+                      if (_bridge.supportsNotifications)
+                        _SettingSection(
+                          label: sMsg.notifTitle,
+                          meta: _notifStatusLabel(sMsg),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: VlButton(
+                                      variant:
+                                          _bridge.notificationState ==
+                                              NotificationPermissionState
+                                                  .granted
+                                          ? VlButtonVariant.secondary
+                                          : VlButtonVariant.primary,
+                                      shape: VlButtonShape.morph,
+                                      icon: 'bell',
+                                      onPressed: () =>
+                                          _enableNotifications(context, ctrl),
+                                      child: Text(
+                                        _bridge.notificationState ==
+                                                NotificationPermissionState
+                                                    .granted
+                                            ? sMsg.notifEnabledBtn
+                                            : sMsg.notifEnableBtn,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  VlButton(
+                                    variant: VlButtonVariant.neutral,
+                                    shape: VlButtonShape.morph,
+                                    onPressed: () => _testNotification(ctrl),
+                                    child: Text(sMsg.notifTestBtn),
+                                  ),
+                                ],
+                              ),
+                              if (_bridge.supportsTrayResidency) ...[
+                                const SizedBox(height: 10),
+                                VlSwitch(
+                                  value: ctrl.prefs.minimizeToTray,
+                                  label: sMsg.windowsTrayLabel,
+                                  onChanged: (next) {
+                                    ctrl.prefs.setMinimizeToTray(next);
+                                    _bridge.setMinimizeToTray(next);
+                                  },
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  sMsg.windowsTrayHint,
+                                  style: TextStyle(
+                                    color: t.textMuted,
+                                    fontSize: scale.fontXs,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ],
+                              if (_bridge.needsAndroidKeepAliveNotice) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  sMsg.androidKeepAliveDesc,
+                                  style: TextStyle(
+                                    color: t.textMuted,
+                                    fontSize: scale.fontXs,
+                                    height: 1.4,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                VlButton(
+                                  variant: VlButtonVariant.outline,
+                                  shape: VlButtonShape.morph,
+                                  icon: 'settings',
+                                  onPressed: () =>
+                                      _bridge.openBatterySettings(),
+                                  child: Text(sMsg.androidBatterySettingsBtn),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
 
                       // Local Directory Sync (native desktop)
                       if (_bridge.supportsFolderSync)
@@ -523,6 +609,52 @@ class _SettingsPanelState extends State<SettingsPanel> {
           ),
         );
       },
+    );
+  }
+
+  String _notifStatusLabel(SettingsMessages sMsg) {
+    switch (_bridge.notificationState) {
+      case NotificationPermissionState.granted:
+        return sMsg.notifGranted;
+      case NotificationPermissionState.denied:
+        return sMsg.notifDenied;
+      case NotificationPermissionState.prompt:
+      case NotificationPermissionState.unsupported:
+        return sMsg.notifOff;
+    }
+  }
+
+  Future<void> _enableNotifications(
+    BuildContext context,
+    ValenceAppController ctrl,
+  ) async {
+    final tr = ctrl.messages.settings.toasts;
+    final state = await _bridge.requestNotificationPermission();
+    if (!mounted) return;
+    setState(() {});
+    if (state == NotificationPermissionState.granted) {
+      ctrl.toast.show(tr.notifGranted, tone: VlToastTone.success);
+      if (_bridge.needsAndroidKeepAliveNotice && context.mounted) {
+        await showAndroidKeepAliveDialog(context, ctrl);
+      }
+    } else if (state == NotificationPermissionState.denied) {
+      ctrl.toast.show(tr.notifDenied, tone: VlToastTone.warning);
+    } else {
+      ctrl.toast.show(tr.notifUnsupported, tone: VlToastTone.warning);
+    }
+  }
+
+  Future<void> _testNotification(ValenceAppController ctrl) async {
+    final tr = ctrl.messages.settings.toasts;
+    final ok = await _bridge.showNotification(
+      title: tr.notifTestTitle,
+      body: tr.notifTestBody,
+      tag: 'valence-test',
+    );
+    if (!mounted) return;
+    ctrl.toast.show(
+      ok ? tr.notifTestSent : tr.notifTestFailed,
+      tone: ok ? VlToastTone.success : VlToastTone.warning,
     );
   }
 

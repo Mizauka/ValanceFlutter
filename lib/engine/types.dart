@@ -429,67 +429,55 @@ class LabResult {
       };
 }
 
-class PlanDose {
-  const PlanDose({
-    required this.drugId,
-    required this.drugName,
-    required this.doseAmount,
-    required this.doseUnit,
-    required this.route,
-    required this.intervalH,
-    required this.durationD,
-  });
-
-  final String drugId;
-  final String drugName;
-  final double doseAmount;
-  final String doseUnit;
-  final String route;
-  final double intervalH;
-  final double durationD;
-
-  factory PlanDose.fromJson(Map<String, dynamic> json) => PlanDose(
-        drugId: json['drug_id']?.toString() ?? '',
-        drugName: json['drugName']?.toString() ?? '',
-        doseAmount: (json['dose_amount'] as num?)?.toDouble() ?? 0.0,
-        doseUnit: json['dose_unit']?.toString() ?? 'mg',
-        route: json['route']?.toString() ?? 'oral',
-        intervalH: (json['interval_h'] as num?)?.toDouble() ?? 24.0,
-        durationD: (json['duration_d'] as num?)?.toDouble() ?? 7.0,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'drug_id': drugId,
-        'drugName': drugName,
-        'dose_amount': doseAmount,
-        'dose_unit': doseUnit,
-        'route': route,
-        'interval_h': intervalH,
-        'duration_d': durationD,
-      };
-}
-
-class PlanReminder {
-  const PlanReminder({
-    required this.enabled,
+class PlanScheduleSlot {
+  const PlanScheduleSlot({
+    required this.id,
+    required this.weekday,
     required this.time,
-    this.intervalDays,
+    required this.doseAmount,
   });
 
-  final bool enabled;
-  final String time;
-  final int? intervalDays;
+  final String id;
+  final int weekday; // 1 = Monday .. 7 = Sunday
+  final String time; // 'HH:mm'
+  final double doseAmount;
 
-  factory PlanReminder.fromJson(Map<String, dynamic> json) => PlanReminder(
-        enabled: json['enabled'] == true,
+  int get minutesFromMidnight {
+    final parts = time.split(':');
+    if (parts.length != 2) return 9 * 60;
+    final h = (int.tryParse(parts[0]) ?? 9).clamp(0, 23);
+    final m = (int.tryParse(parts[1]) ?? 0).clamp(0, 59);
+    return h * 60 + m;
+  }
+
+  PlanScheduleSlot copyWith({
+    String? id,
+    int? weekday,
+    String? time,
+    double? doseAmount,
+  }) =>
+      PlanScheduleSlot(
+        id: id ?? this.id,
+        weekday: weekday ?? this.weekday,
+        time: time ?? this.time,
+        doseAmount: doseAmount ?? this.doseAmount,
+      );
+
+  factory PlanScheduleSlot.fromJson(Map<String, dynamic> json) =>
+      PlanScheduleSlot(
+        id: json['id']?.toString() ?? '',
+        weekday: ((json['weekday'] as num?)?.toInt() ?? 1).clamp(1, 7),
         time: json['time']?.toString() ?? '09:00',
-        intervalDays: (json['intervalDays'] as num?)?.toInt(),
+        doseAmount: (json['doseAmount'] as num?)?.toDouble() ??
+            (json['dose_amount'] as num?)?.toDouble() ??
+            0.0,
       );
 
   Map<String, dynamic> toJson() => {
-        'enabled': enabled,
+        'id': id,
+        'weekday': weekday,
         'time': time,
-        if (intervalDays != null) 'intervalDays': intervalDays,
+        'doseAmount': doseAmount,
       };
 }
 
@@ -500,8 +488,13 @@ class Plan {
     required this.description,
     required this.createdAt,
     required this.updatedAt,
-    required this.doses,
-    this.reminder,
+    required this.drugId,
+    required this.drugName,
+    required this.route,
+    required this.doseUnit,
+    required this.weekdays,
+    required this.slots,
+    this.reminderEnabled = false,
   });
 
   final String id;
@@ -509,25 +502,158 @@ class Plan {
   final String description;
   final String createdAt;
   final String updatedAt;
-  final List<PlanDose> doses;
-  final PlanReminder? reminder;
+  final String drugId;
+  final String drugName;
+  final String route;
+  final String doseUnit;
+  final List<int> weekdays;
+  final List<PlanScheduleSlot> slots;
+  final bool reminderEnabled;
 
-  factory Plan.fromJson(Map<String, dynamic> json) => Plan(
+  bool get isConfigured => drugId.isNotEmpty && slots.isNotEmpty;
+
+  List<PlanScheduleSlot> slotsForWeekday(int weekday) {
+    final list = slots.where((s) => s.weekday == weekday).toList()
+      ..sort((a, b) => a.minutesFromMidnight.compareTo(b.minutesFromMidnight));
+    return list;
+  }
+
+  List<double> get distinctDoseAmounts {
+    final seen = <String, double>{};
+    for (final s in slots) {
+      if (s.doseAmount > 0) {
+        seen[s.doseAmount.toStringAsFixed(6)] = s.doseAmount;
+      }
+    }
+    return seen.values.toList();
+  }
+
+  bool get hasVaryingDoses => distinctDoseAmounts.length > 1;
+
+  /// Finds the nearest schedule slot within the day (preferring today's weekday
+  /// slots when available, otherwise matching by time-of-day across all slots).
+  PlanScheduleSlot? nearestSlotForTime(DateTime now) {
+    if (slots.isEmpty) return null;
+    final todaySlots = slotsForWeekday(now.weekday);
+    final candidates = todaySlots.isNotEmpty ? todaySlots : slots;
+    final nowMinutes = now.hour * 60 + now.minute;
+    PlanScheduleSlot? best;
+    var bestDiff = 24 * 60 + 1;
+    for (final s in candidates) {
+      final rawDiff = (s.minutesFromMidnight - nowMinutes).abs();
+      final circularDiff =
+          rawDiff < (1440 - rawDiff) ? rawDiff : (1440 - rawDiff);
+      if (best == null || circularDiff < bestDiff) {
+        best = s;
+        bestDiff = circularDiff;
+      }
+    }
+    return best;
+  }
+
+  Plan copyWith({
+    String? id,
+    String? name,
+    String? description,
+    String? createdAt,
+    String? updatedAt,
+    String? drugId,
+    String? drugName,
+    String? route,
+    String? doseUnit,
+    List<int>? weekdays,
+    List<PlanScheduleSlot>? slots,
+    bool? reminderEnabled,
+  }) =>
+      Plan(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        description: description ?? this.description,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+        drugId: drugId ?? this.drugId,
+        drugName: drugName ?? this.drugName,
+        route: route ?? this.route,
+        doseUnit: doseUnit ?? this.doseUnit,
+        weekdays: weekdays ?? this.weekdays,
+        slots: slots ?? this.slots,
+        reminderEnabled: reminderEnabled ?? this.reminderEnabled,
+      );
+
+  factory Plan.fromJson(Map<String, dynamic> json) {
+    final hasNewSchema = json.containsKey('drugId') || json.containsKey('slots');
+    if (hasNewSchema) {
+      final rawDays = (json['weekdays'] as List<dynamic>?)
+              ?.map((e) => (e as num?)?.toInt())
+              .whereType<int>()
+              .where((d) => d >= 1 && d <= 7)
+              .toSet()
+              .toList() ??
+          <int>[];
+      rawDays.sort();
+      final parsedSlots = (json['slots'] as List<dynamic>?)
+              ?.whereType<Map>()
+              .map((s) => PlanScheduleSlot.fromJson(Map<String, dynamic>.from(s)))
+              .toList() ??
+          const <PlanScheduleSlot>[];
+      return Plan(
         id: json['id']?.toString() ?? '',
         name: json['name']?.toString() ?? '',
         description: json['description']?.toString() ?? '',
         createdAt: json['createdAt']?.toString() ?? '',
         updatedAt: json['updatedAt']?.toString() ?? '',
-        doses: (json['doses'] as List<dynamic>?)
-                ?.map((d) => PlanDose.fromJson(Map<String, dynamic>.from(d as Map)))
-                .toList() ??
-            const [],
-        reminder: json['reminder'] is Map
-            ? PlanReminder.fromJson(
-                Map<String, dynamic>.from(json['reminder'] as Map),
-              )
-            : null,
+        drugId: json['drugId']?.toString() ?? '',
+        drugName: json['drugName']?.toString() ?? '',
+        route: json['route']?.toString() ?? 'oral',
+        doseUnit: json['doseUnit']?.toString() ?? 'mg',
+        weekdays: rawDays,
+        slots: parsedSlots,
+        reminderEnabled: json['reminderEnabled'] == true,
       );
+    }
+
+    // Legacy migration from old multi-dose schema (`doses` + `reminder`)
+    final legacyDoses = (json['doses'] as List<dynamic>?)
+            ?.whereType<Map>()
+            .map((d) => Map<String, dynamic>.from(d))
+            .toList() ??
+        const <Map<String, dynamic>>[];
+    final first = legacyDoses.isNotEmpty ? legacyDoses.first : null;
+    final reminderMap = json['reminder'] is Map
+        ? Map<String, dynamic>.from(json['reminder'] as Map)
+        : null;
+    final reminderEnabled = reminderMap?['enabled'] == true;
+    final reminderTime = reminderMap?['time']?.toString() ?? '09:00';
+    final doseAmount = (first?['dose_amount'] as num?)?.toDouble() ?? 0.0;
+    final weekdays =
+        first != null ? const [1, 2, 3, 4, 5, 6, 7] : const <int>[];
+    final slots = first != null && doseAmount > 0
+        ? [
+            for (final wd in weekdays)
+              PlanScheduleSlot(
+                id: 'legacy-$wd',
+                weekday: wd,
+                time: reminderTime,
+                doseAmount: doseAmount,
+              ),
+          ]
+        : const <PlanScheduleSlot>[];
+
+    return Plan(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      createdAt: json['createdAt']?.toString() ?? '',
+      updatedAt: json['updatedAt']?.toString() ?? '',
+      drugId: first?['drug_id']?.toString() ?? '',
+      drugName: first?['drugName']?.toString() ?? '',
+      route: first?['route']?.toString() ?? 'oral',
+      doseUnit: first?['dose_unit']?.toString() ?? 'mg',
+      weekdays: weekdays,
+      slots: slots,
+      reminderEnabled: reminderEnabled,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -535,7 +661,12 @@ class Plan {
         'description': description,
         'createdAt': createdAt,
         'updatedAt': updatedAt,
-        'doses': doses.map((d) => d.toJson()).toList(),
-        if (reminder != null) 'reminder': reminder!.toJson(),
+        'drugId': drugId,
+        'drugName': drugName,
+        'route': route,
+        'doseUnit': doseUnit,
+        'weekdays': weekdays,
+        'slots': slots.map((s) => s.toJson()).toList(),
+        'reminderEnabled': reminderEnabled,
       };
 }

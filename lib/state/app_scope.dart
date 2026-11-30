@@ -63,6 +63,9 @@ class ValenceAppController {
       PlatformBridge.instance.init(),
       refreshSystemAccentColor(),
     ]);
+    if (PlatformBridge.instance.supportsTrayResidency) {
+      unawaited(PlatformBridge.instance.setMinimizeToTray(prefs.minimizeToTray));
+    }
     await engine.init(
       prefs: _sharedPrefs,
       presetDrugs: presetDrugs,

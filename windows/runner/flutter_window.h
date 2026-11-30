@@ -7,6 +7,7 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
 
@@ -25,6 +26,12 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  void AddTrayIcon();
+  void RemoveTrayIcon();
+  bool ShowTrayNotification(const std::string& title, const std::string& body);
+  void RestoreFromTray();
+  void ShowTrayContextMenu();
+
   // The project to run.
   flutter::DartProject project_;
 
@@ -38,6 +45,14 @@ class FlutterWindow : public Win32Window {
   // Exposes Windows system accent color to Flutter.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       system_theme_channel_;
+
+  // Native Windows notifications and system tray residency.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      notification_channel_;
+
+  bool tray_added_ = false;
+  bool minimize_to_tray_ = true;
+  bool force_close_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

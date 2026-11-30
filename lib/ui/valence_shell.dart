@@ -442,12 +442,13 @@ class _ValenceShellState extends State<ValenceShell> {
       description: '',
       createdAt: nowIso,
       updatedAt: nowIso,
-      doses: const [],
-      reminder: const PlanReminder(
-        enabled: false,
-        time: '09:00',
-        intervalDays: 1,
-      ),
+      drugId: '',
+      drugName: '',
+      route: 'oral',
+      doseUnit: 'mg',
+      weekdays: const [1, 2, 3, 4, 5, 6, 7],
+      slots: const [],
+      reminderEnabled: false,
     );
   }
 

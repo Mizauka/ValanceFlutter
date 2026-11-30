@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
+import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../widgets/flat_ui.dart';
+import '../widgets/plan_slot_picker_dialog.dart';
 
 class PlanListPanel extends StatefulWidget {
   const PlanListPanel({
@@ -44,9 +46,7 @@ class _PlanListPanelState extends State<PlanListPanel> {
                     (p) =>
                         p.name.toLowerCase().contains(q) ||
                         p.description.toLowerCase().contains(q) ||
-                        p.doses.any(
-                          (d) => d.drugName.toLowerCase().contains(q),
-                        ),
+                        p.drugName.toLowerCase().contains(q),
                   )
                   .toList();
 
@@ -157,8 +157,10 @@ class _PlanListPanelState extends State<PlanListPanel> {
                                   unnamed: msg.plans.unnamed,
                                   subtitle: p.description.isNotEmpty
                                       ? p.description
-                                      : msg.plans.dosesCountDesc(
-                                          p.doses.length,
+                                      : _planSummary(
+                                          p,
+                                          ctrl,
+                                          msg,
                                         ),
                                   active: _selectedId == p.id,
                                   onTap: () {
@@ -166,8 +168,19 @@ class _PlanListPanelState extends State<PlanListPanel> {
                                     widget.onEditPlan(p);
                                   },
                                   onApply: () async {
+                                    PlanScheduleSlot? chosenSlot;
+                                    if (p.hasVaryingDoses) {
+                                      chosenSlot =
+                                          await showPlanSlotPickerDialog(
+                                        context: context,
+                                        ctrl: ctrl,
+                                        plan: p,
+                                      );
+                                      if (chosenSlot == null) return;
+                                    }
                                     final count = await ctrl.engine.applyPlan(
                                       p.id,
+                                      slot: chosenSlot,
                                     );
                                     final pName = p.name.isNotEmpty
                                         ? p.name
@@ -285,7 +298,7 @@ class _PlanRowState extends State<_PlanRow> {
                             ),
                           ),
                         ),
-                        if (widget.plan.reminder?.enabled == true) ...[
+                        if (widget.plan.reminderEnabled) ...[
                           const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -300,15 +313,17 @@ class _PlanRowState extends State<_PlanRow> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 VlIcon('bell', size: 10, color: t.secondary.text),
-                                const SizedBox(width: 3),
-                                Text(
-                                  widget.plan.reminder!.time,
-                                  style: TextStyle(
-                                    color: t.secondary.text,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
+                                if (widget.plan.slots.isNotEmpty) ...[
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    widget.plan.slots.first.time,
+                                    style: TextStyle(
+                                      color: t.secondary.text,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ),
@@ -348,4 +363,33 @@ class _PlanRowState extends State<_PlanRow> {
       ),
     );
   }
+}
+
+String _planSummary(
+  Plan plan,
+  ValenceAppController ctrl,
+  TvpMessages msg,
+) {
+  final loc = ctrl.locale.locale;
+  final parts = <String>[];
+  if (plan.drugId.isNotEmpty) {
+    parts.add(
+      resolveDisplayDrugName(
+        plan.drugId,
+        plan.drugName,
+        ctrl.engine.allDrugs,
+        loc,
+      ),
+    );
+  }
+  if (plan.weekdays.isNotEmpty) {
+    final labels = msg.planEditor.weekdaysShort;
+    final days = plan.weekdays
+        .where((d) => d >= 1 && d <= 7)
+        .map((d) => labels[d - 1])
+        .join(' ');
+    if (days.isNotEmpty) parts.add(days);
+  }
+  parts.add(msg.plans.dosesCountDesc(plan.slots.length));
+  return parts.join(' · ');
 }

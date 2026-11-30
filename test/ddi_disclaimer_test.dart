@@ -74,9 +74,9 @@ void main() {
       c.workbench.setActivitySection(ActivitySection.settings);
       await t.pumpAndSettle();
 
-      await t.ensureVisible(find.byType(VlSwitch));
+      await t.ensureVisible(find.byType(VlSwitch).first);
       await t.pumpAndSettle();
-      await t.tap(find.byType(VlSwitch));
+      await t.tap(find.byType(VlSwitch).first);
       await t.pumpAndSettle();
       expect(find.text('启用精神活性物质数据库（Journal）声明'), findsOneWidget);
 
@@ -86,9 +86,9 @@ void main() {
       expect(c.prefs.showJournalDrugs, isFalse);
 
       // Confirm enables Journal.
-      await t.ensureVisible(find.byType(VlSwitch));
+      await t.ensureVisible(find.byType(VlSwitch).first);
       await t.pumpAndSettle();
-      await t.tap(find.byType(VlSwitch));
+      await t.tap(find.byType(VlSwitch).first);
       await t.pumpAndSettle();
       await t.tap(find.text('我已了解风险并开启'));
       await t.pumpAndSettle();
@@ -223,9 +223,9 @@ void main() {
       c.workbench.setMobileDrawerOpen(true);
       await t.pumpAndSettle();
 
-      await t.ensureVisible(find.byType(VlSwitch));
+      await t.ensureVisible(find.byType(VlSwitch).first);
       await t.pumpAndSettle();
-      await t.tap(find.byType(VlSwitch));
+      await t.tap(find.byType(VlSwitch).first);
       await t.pumpAndSettle();
 
       expect(find.text('Psychoactive Library (Journal) Risk Notice'), findsOneWidget);

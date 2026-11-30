@@ -755,7 +755,11 @@ class EngineStore extends ChangeNotifier {
     await _persistAll();
   }
 
-  Future<int> applyPlan(String planId, {double? startTimeMs}) async {
+  Future<int> applyPlan(
+    String planId, {
+    PlanScheduleSlot? slot,
+    double? startTimeMs,
+  }) async {
     Plan? plan;
     for (final p in _plans) {
       if (p.id == planId) {
@@ -763,44 +767,39 @@ class EngineStore extends ChangeNotifier {
         break;
       }
     }
-    if (plan == null || plan.doses.isEmpty) return 0;
+    if (plan == null || !plan.isConfigured) return 0;
+
+    final now = startTimeMs != null
+        ? DateTime.fromMillisecondsSinceEpoch(startTimeMs.round())
+        : DateTime.now();
+    final targetSlot = slot ?? plan.nearestSlotForTime(now);
+    if (targetSlot == null || targetSlot.doseAmount <= 0) return 0;
 
     final startH =
         (startTimeMs ?? DateTime.now().millisecondsSinceEpoch.toDouble()) /
             3600000.0;
-    final batch = <DoseRecord>[];
     final weightKg = _engine.getWeight();
+    final drug = _engine.getDrug(plan.drugId);
+    final density = drug?.parameters['density_g_per_ml'] ?? 1.0;
+    final unit = plan.doseUnit.isNotEmpty ? plan.doseUnit : 'mg';
+    final amountMg = doseToMg(
+      targetSlot.doseAmount,
+      unit,
+      densityGPerMl: density,
+      weightKg: weightKg,
+    );
 
-    for (final d in plan.doses) {
-      if (d.intervalH <= 0 || d.durationD <= 0 || d.doseAmount <= 0) continue;
-      final drug = _engine.getDrug(d.drugId);
-      final density = drug?.parameters['density_g_per_ml'] ?? 1.0;
-      final amountMg = doseToMg(
-        d.doseAmount,
-        d.doseUnit.isNotEmpty ? d.doseUnit : 'mg',
-        densityGPerMl: density,
-        weightKg: weightKg,
-      );
-      final numDoses = ((d.durationD * 24.0) / d.intervalH).floor();
-      final count = numDoses < 1 ? 1 : numDoses;
-      for (var i = 0; i < count; i++) {
-        batch.add(
-          DoseRecord(
-            doseId: generateUuid(),
-            drugId: d.drugId,
-            doseAmount: amountMg,
-            timestamp: startH + i * d.intervalH,
-            route: d.route,
-            inputUnit: d.doseUnit,
-          ),
-        );
-      }
-    }
-
-    if (batch.isNotEmpty) {
-      await addDosesBatch(batch);
-    }
-    return batch.length;
+    await addDose(
+      DoseRecord(
+        doseId: generateUuid(),
+        drugId: plan.drugId,
+        doseAmount: amountMg,
+        timestamp: startH,
+        route: plan.route,
+        inputUnit: unit,
+      ),
+    );
+    return 1;
   }
 
   String exportAllDataJson() => const JsonEncoder.withIndent('  ')
