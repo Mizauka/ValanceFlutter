@@ -45,8 +45,22 @@ class ValenceAppController {
   SharedPreferences? _sharedPrefs;
   bool _listenersAttached = false;
   Set<JournalGroup> _deferredJournalGroups = const {};
+  Future<void> Function()? onSyncReminders;
+
+  int _ddiCacheRevision = -1;
+  Set<JournalGroup>? _ddiCacheGroups;
+  Set<String> _cachedVisibleDdiClassIds = const {};
+  List<DdiClassInfo>? _cachedVisibleDdiClasses;
+  List<DdiInteraction>? _cachedVisibleDdiInteractions;
 
   TvpMessages get messages => getTvpMessages(locale.locale);
+
+  Future<void> syncScheduledReminders() async {
+    final handler = onSyncReminders;
+    if (handler != null) {
+      await handler();
+    }
+  }
 
   bool isDrugVisible(DrugRecord drug) {
     if (drug.source != DrugSource.journal) return true;
@@ -54,27 +68,48 @@ class ValenceAppController {
     return group != null && prefs.isJournalGroupEnabled(group);
   }
 
-  Set<String> get visibleDdiClassIds => {
-    for (final drug in engine.allDrugs)
-      if (isDrugVisible(drug) &&
-          drug.ddiClass != null &&
-          drug.ddiClass!.isNotEmpty)
-        drug.ddiClass!,
-  };
+  void _ensureDdiCache() {
+    final rev = engine.revision;
+    final groups = prefs.enabledJournalGroups;
+    if (_ddiCacheRevision == rev &&
+        _ddiCacheGroups != null &&
+        _ddiCacheGroups!.length == groups.length &&
+        _ddiCacheGroups!.containsAll(groups)) {
+      return;
+    }
+    _ddiCacheRevision = rev;
+    _ddiCacheGroups = Set<JournalGroup>.of(groups);
+    _cachedVisibleDdiClassIds = {
+      for (final drug in engine.allDrugs)
+        if (isDrugVisible(drug) &&
+            drug.ddiClass != null &&
+            drug.ddiClass!.isNotEmpty)
+          drug.ddiClass!,
+    };
+    _cachedVisibleDdiClasses = null;
+    _cachedVisibleDdiInteractions = null;
+  }
+
+  Set<String> get visibleDdiClassIds {
+    _ensureDdiCache();
+    return _cachedVisibleDdiClassIds;
+  }
 
   List<DdiClassInfo> get visibleDdiClasses {
-    final ids = visibleDdiClassIds;
-    return [
+    _ensureDdiCache();
+    return _cachedVisibleDdiClasses ??= [
       for (final info in engine.ddiConfig.classes)
-        if (ids.contains(info.id)) info,
+        if (_cachedVisibleDdiClassIds.contains(info.id)) info,
     ];
   }
 
   List<DdiInteraction> get visibleDdiInteractions {
-    final ids = visibleDdiClassIds;
-    return [
+    _ensureDdiCache();
+    return _cachedVisibleDdiInteractions ??= [
       for (final item in engine.ddiConfig.interactions)
-        if (ids.contains(item.a) && ids.contains(item.b)) item,
+        if (_cachedVisibleDdiClassIds.contains(item.a) &&
+            _cachedVisibleDdiClassIds.contains(item.b))
+          item,
     ];
   }
 

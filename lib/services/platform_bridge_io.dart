@@ -16,10 +16,37 @@ class PlatformBridge {
   static const MethodChannel _notifChannel = MethodChannel(
     'valence/notifications',
   );
+  static const MethodChannel _filesChannel = MethodChannel('valence/files');
+
+  /// Cross-platform JSON type group with explicit UTIs for iOS/macOS and MIME
+  /// types for Android so `.json` files are selectable across Files/iCloud/SAF.
+  static const List<XTypeGroup> jsonTypeGroups = <XTypeGroup>[
+    XTypeGroup(
+      label: 'JSON',
+      extensions: <String>['json'],
+      mimeTypes: <String>['application/json', 'text/plain'],
+      uniformTypeIdentifiers: <String>[
+        'public.json',
+        'public.plain-text',
+        'public.text',
+        'public.data',
+      ],
+    ),
+  ];
 
   static XTypeGroup _typeGroupFor(String filename) {
     final ext = filename.contains('.') ? filename.split('.').last : 'txt';
-    return XTypeGroup(label: ext.toUpperCase(), extensions: <String>[ext]);
+    final utis = switch (ext.toLowerCase()) {
+      'json' => const <String>['public.json', 'public.plain-text'],
+      'csv' => const <String>['public.comma-separated-values-text', 'public.plain-text'],
+      _ => const <String>['public.plain-text', 'public.text'],
+    };
+    return XTypeGroup(
+      label: ext.toUpperCase(),
+      extensions: <String>[ext],
+      mimeTypes: <String>[_mimeFor(filename)],
+      uniformTypeIdentifiers: utis,
+    );
   }
 
   static String _mimeFor(String filename) {
@@ -60,9 +87,16 @@ class PlatformBridge {
       Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
   bool get supportsFilePicker =>
-      Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+      Platform.isWindows ||
+      Platform.isMacOS ||
+      Platform.isLinux ||
+      Platform.isIOS ||
+      Platform.isAndroid;
 
-  bool get supportsNotifications => Platform.isWindows || Platform.isAndroid;
+  bool get supportsNotifications =>
+      Platform.isWindows || Platform.isAndroid || Platform.isIOS;
+
+  bool get supportsScheduledReminders => Platform.isIOS;
 
   bool get supportsTrayResidency => Platform.isWindows;
 
@@ -81,11 +115,13 @@ class PlatformBridge {
       _folderPath = path;
       _folderName = _baseName(path);
     }
-    _notificationState = !supportsNotifications
-        ? NotificationPermissionState.unsupported
-        : Platform.isWindows
-        ? NotificationPermissionState.granted
-        : NotificationPermissionState.prompt;
+    if (!supportsNotifications) {
+      _notificationState = NotificationPermissionState.unsupported;
+    } else if (Platform.isWindows) {
+      _notificationState = NotificationPermissionState.granted;
+    } else {
+      await refreshNotificationPermission();
+    }
   }
 
   Future<NotificationPermissionState> refreshNotificationPermission() async {
@@ -146,6 +182,13 @@ class PlatformBridge {
 
   Future<bool> saveTextFile(String filename, String content) async {
     try {
+      if (Platform.isIOS) {
+        final ok = await _filesChannel.invokeMethod<bool>(
+          'exportTextFile',
+          <String, dynamic>{'filename': filename, 'content': content},
+        );
+        return ok == true;
+      }
       final location = await getSaveLocation(
         suggestedName: filename,
         acceptedTypeGroups: [_typeGroupFor(filename)],
@@ -163,17 +206,45 @@ class PlatformBridge {
     }
   }
 
-  Future<String?> pickBackup() async {
+  Future<PickedTextFile?> pickJsonFile() async {
     try {
-      final file = await openFile(
-        acceptedTypeGroups: const [
-          XTypeGroup(label: 'JSON', extensions: <String>['json']),
-        ],
-      );
+      XFile? file;
+      try {
+        file = await openFile(acceptedTypeGroups: jsonTypeGroups);
+      } on ArgumentError {
+        file = await openFile();
+      } on PlatformException {
+        file = await openFile();
+      }
       if (file == null) return null;
-      return await file.readAsString();
+      final bytes = await file.readAsBytes();
+      var text = utf8.decode(bytes, allowMalformed: true);
+      if (text.startsWith('\uFEFF')) {
+        text = text.substring(1);
+      }
+      return PickedTextFile(name: file.name, content: text);
     } catch (_) {
       return null;
+    }
+  }
+
+  Future<String?> pickBackup() async {
+    final picked = await pickJsonFile();
+    return picked?.content;
+  }
+
+  Future<bool> syncScheduledReminders(
+    List<ScheduledReminderPayload> items,
+  ) async {
+    if (!supportsScheduledReminders) return false;
+    try {
+      final ok = await _notifChannel.invokeMethod<bool>(
+        'syncScheduledReminders',
+        items.map((item) => item.toJson()).toList(),
+      );
+      return ok == true;
+    } catch (_) {
+      return false;
     }
   }
 

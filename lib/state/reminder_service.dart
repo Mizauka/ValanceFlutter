@@ -26,16 +26,69 @@ class ReminderService {
   Timer? _timer;
   SharedPreferences? _prefs;
   bool _checking = false;
+  bool _listening = false;
 
   void start() {
     _timer?.cancel();
+    if (!_listening) {
+      _listening = true;
+      controller.engine.addListener(_onScheduleChanged);
+      controller.locale.addListener(_onScheduleChanged);
+    }
     unawaited(_loadPrefsAndCheck());
+    unawaited(syncNativeSchedule());
     _timer = Timer.periodic(_checkInterval, (_) => unawaited(checkDue()));
   }
 
   void dispose() {
+    if (_listening) {
+      _listening = false;
+      controller.engine.removeListener(_onScheduleChanged);
+      controller.locale.removeListener(_onScheduleChanged);
+    }
     _timer?.cancel();
     _timer = null;
+  }
+
+  void _onScheduleChanged() {
+    unawaited(syncNativeSchedule());
+  }
+
+  Future<void> syncNativeSchedule() async {
+    final bridge = PlatformBridge.instance;
+    if (!bridge.supportsScheduledReminders) return;
+    final plans = controller.engine.plans;
+    final locale = controller.locale.locale;
+    final tr = controller.messages.settings.toasts;
+    final payloads = <ScheduledReminderPayload>[];
+    for (final plan in plans) {
+      if (!plan.reminderEnabled || !plan.isConfigured) continue;
+      final title = tr.reminderNotifTitle(
+        plan.name.isEmpty ? tr.defaultPlanName : plan.name,
+      );
+      final weekdays = plan.weekdays.isEmpty
+          ? const <int>[1, 2, 3, 4, 5, 6, 7]
+          : plan.weekdays;
+      for (final weekday in weekdays) {
+        if (weekday < 1 || weekday > 7) continue;
+        for (final slot in plan.slotsForWeekday(weekday)) {
+          final mins = slot.minutesFromMidnight;
+          final hour = (mins ~/ 60).clamp(0, 23);
+          final minute = (mins % 60).clamp(0, 59);
+          payloads.add(
+            ScheduledReminderPayload(
+              id: '${plan.id}-$weekday-${slot.id}',
+              title: title,
+              body: _slotBody(plan, slot, locale),
+              weekday: weekday,
+              hour: hour,
+              minute: minute,
+            ),
+          );
+        }
+      }
+    }
+    await bridge.syncScheduledReminders(payloads);
   }
 
   Future<void> _loadPrefsAndCheck() async {
@@ -68,12 +121,10 @@ class ReminderService {
   }
 
   String _slotBody(Plan plan, PlanScheduleSlot slot, VlLocale locale) {
-    final drugLabel = resolveDisplayDrugName(
-      plan.drugId,
-      plan.drugName,
-      controller.engine.allDrugs,
-      locale,
-    );
+    final matched = controller.engine.getDrug(plan.drugId);
+    final drugLabel = matched != null
+        ? getDrugPrimaryName(matched, locale)
+        : (plan.drugName.isNotEmpty ? plan.drugName : plan.drugId);
     final routeLabel = getLocalizedRouteLabel(plan.route, locale);
     return '${slot.time} · $drugLabel ${formatDoseAmount(slot.doseAmount)}${plan.doseUnit} ($routeLabel)';
   }

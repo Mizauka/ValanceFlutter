@@ -1,39 +1,295 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private static let reminderIdentifierPrefix = "valence-reminder-"
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
 
-    guard let registrar = engineBridge.pluginRegistry.registrar(
+    if let registrar = engineBridge.pluginRegistry.registrar(
       forPlugin: "ValenceSystemTheme"
-    ) else {
-      return
+    ) {
+      let channel = FlutterMethodChannel(
+        name: "valence/system_theme",
+        binaryMessenger: registrar.messenger()
+      )
+      channel.setMethodCallHandler { call, result in
+        switch call.method {
+        case "getSystemAccentColor":
+          result(nil)
+        case "getDeviceCornerRadius":
+          result(AppDelegate.displayCornerRadius())
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
     }
 
-    let channel = FlutterMethodChannel(
-      name: "valence/system_theme",
-      binaryMessenger: registrar.messenger()
-    )
-    channel.setMethodCallHandler { call, result in
-      switch call.method {
-      case "getSystemAccentColor":
-        result(nil)
-      case "getDeviceCornerRadius":
-        result(AppDelegate.displayCornerRadius())
-      default:
-        result(FlutterMethodNotImplemented)
+    if let notifRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "ValenceNotifications"
+    ) {
+      let notifChannel = FlutterMethodChannel(
+        name: "valence/notifications",
+        binaryMessenger: notifRegistrar.messenger()
+      )
+      notifChannel.setMethodCallHandler { call, result in
+        switch call.method {
+        case "getPermissionState":
+          AppDelegate.getNotificationPermissionState(result: result)
+        case "requestPermission":
+          AppDelegate.requestNotificationPermission(result: result)
+        case "showNotification":
+          let args = call.arguments as? [String: Any]
+          let title = args?["title"] as? String ?? "Valence"
+          let body = args?["body"] as? String ?? ""
+          let tag = args?["tag"] as? String ?? ""
+          AppDelegate.showLocalNotification(title: title, body: body, tag: tag, result: result)
+        case "syncScheduledReminders":
+          let items = call.arguments as? [[String: Any]] ?? []
+          AppDelegate.syncScheduledReminders(items: items, result: result)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
+
+    if let filesRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "ValenceFiles"
+    ) {
+      let filesChannel = FlutterMethodChannel(
+        name: "valence/files",
+        binaryMessenger: filesRegistrar.messenger()
+      )
+      filesChannel.setMethodCallHandler { call, result in
+        switch call.method {
+        case "exportTextFile":
+          let args = call.arguments as? [String: Any]
+          let filename = args?["filename"] as? String ?? "valence-export.txt"
+          let content = args?["content"] as? String ?? ""
+          AppDelegate.exportTextFile(filename: filename, content: content, result: result)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
       }
     }
   }
+
+  // MARK: - UNUserNotificationCenterDelegate
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    if #available(iOS 14.0, *) {
+      completionHandler([.banner, .list, .sound])
+    } else {
+      completionHandler([.alert, .sound])
+    }
+  }
+
+  // MARK: - Notifications
+
+  private static func getNotificationPermissionState(result: @escaping FlutterResult) {
+    UNUserNotificationCenter.current().getNotificationSettings { settings in
+      let state: String
+      switch settings.authorizationStatus {
+      case .authorized, .provisional, .ephemeral:
+        state = "granted"
+      case .denied:
+        state = "denied"
+      case .notDetermined:
+        state = "default"
+      @unknown default:
+        state = "default"
+      }
+      DispatchQueue.main.async {
+        result(state)
+      }
+    }
+  }
+
+  private static func requestNotificationPermission(result: @escaping FlutterResult) {
+    UNUserNotificationCenter.current().requestAuthorization(
+      options: [.alert, .sound, .badge]
+    ) { granted, _ in
+      DispatchQueue.main.async {
+        result(granted ? "granted" : "denied")
+      }
+    }
+  }
+
+  private static func showLocalNotification(
+    title: String,
+    body: String,
+    tag: String,
+    result: @escaping FlutterResult
+  ) {
+    let center = UNUserNotificationCenter.current()
+    center.getNotificationSettings { settings in
+      let allowed = settings.authorizationStatus == .authorized
+        || settings.authorizationStatus == .provisional
+        || settings.authorizationStatus == .ephemeral
+      guard allowed else {
+        DispatchQueue.main.async { result(false) }
+        return
+      }
+
+      let content = UNMutableNotificationContent()
+      content.title = title
+      content.body = body
+      content.sound = .default
+
+      let identifier = tag.isEmpty ? UUID().uuidString : tag
+      let request = UNNotificationRequest(
+        identifier: identifier,
+        content: content,
+        trigger: nil
+      )
+      center.add(request) { error in
+        DispatchQueue.main.async {
+          result(error == nil)
+        }
+      }
+    }
+  }
+
+  private static func syncScheduledReminders(
+    items: [[String: Any]],
+    result: @escaping FlutterResult
+  ) {
+    let center = UNUserNotificationCenter.current()
+    center.getPendingNotificationRequests { pending in
+      let existingIds = pending
+        .map { $0.identifier }
+        .filter { $0.hasPrefix(reminderIdentifierPrefix) }
+      if !existingIds.isEmpty {
+        center.removePendingNotificationRequests(withIdentifiers: existingIds)
+      }
+
+      guard !items.isEmpty else {
+        DispatchQueue.main.async { result(true) }
+        return
+      }
+
+      center.getNotificationSettings { settings in
+        let allowed = settings.authorizationStatus == .authorized
+          || settings.authorizationStatus == .provisional
+          || settings.authorizationStatus == .ephemeral
+        guard allowed else {
+          DispatchQueue.main.async { result(false) }
+          return
+        }
+
+        // iOS limits pending local notifications to 64 per app; cap cleanly.
+        let capped = items.prefix(60)
+        for item in capped {
+          guard
+            let id = item["id"] as? String,
+            let title = item["title"] as? String,
+            let body = item["body"] as? String,
+            let dartWeekday = item["weekday"] as? Int,
+            let hour = item["hour"] as? Int,
+            let minute = item["minute"] as? Int
+          else { continue }
+
+          let content = UNMutableNotificationContent()
+          content.title = title
+          content.body = body
+          content.sound = .default
+
+          var dateComponents = DateComponents()
+          // Dart DateTime.weekday: 1=Mon..7=Sun -> Calendar weekday: 1=Sun, 2=Mon..7=Sat
+          dateComponents.weekday = (dartWeekday % 7) + 1
+          dateComponents.hour = hour
+          dateComponents.minute = minute
+
+          let trigger = UNCalendarNotificationTrigger(
+            dateMatching: dateComponents,
+            repeats: true
+          )
+          let request = UNNotificationRequest(
+            identifier: "\(reminderIdentifierPrefix)\(id)",
+            content: content,
+            trigger: trigger
+          )
+          center.add(request, withCompletionHandler: nil)
+        }
+
+        DispatchQueue.main.async { result(true) }
+      }
+    }
+  }
+
+  // MARK: - File Export
+
+  private static func topViewController() -> UIViewController? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let keyWindow = scenes
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow } ?? scenes.flatMap { $0.windows }.first
+    var top = keyWindow?.rootViewController
+    while let presented = top?.presentedViewController {
+      top = presented
+    }
+    return top
+  }
+
+  private static func exportTextFile(
+    filename: String,
+    content: String,
+    result: @escaping FlutterResult
+  ) {
+    let sanitized = (filename as NSString).lastPathComponent
+    let safeName = sanitized.isEmpty ? "valence-export.txt" : sanitized
+    let tempUrl = FileManager.default.temporaryDirectory.appendingPathComponent(safeName)
+    do {
+      try content.write(to: tempUrl, atomically: true, encoding: .utf8)
+    } catch {
+      result(false)
+      return
+    }
+
+    DispatchQueue.main.async {
+      guard let presenter = topViewController() else {
+        try? FileManager.default.removeItem(at: tempUrl)
+        result(false)
+        return
+      }
+      let activity = UIActivityViewController(
+        activityItems: [tempUrl],
+        applicationActivities: nil
+      )
+      activity.completionWithItemsHandler = { _, completed, _, _ in
+        try? FileManager.default.removeItem(at: tempUrl)
+        result(completed)
+      }
+      if let popover = activity.popoverPresentationController {
+        popover.sourceView = presenter.view
+        popover.sourceRect = CGRect(
+          x: presenter.view.bounds.midX,
+          y: presenter.view.bounds.midY,
+          width: 1,
+          height: 1
+        )
+        popover.permittedArrowDirections = []
+      }
+      presenter.present(activity, animated: true, completion: nil)
+    }
+  }
+
+  // MARK: - Display Metrics
 
   /// iOS does not expose the display corner radius through a public API.
   /// `_displayCornerRadius` is the value UIKit itself uses for the screen mask;

@@ -65,6 +65,7 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
       WidgetsBinding.instance.platformDispatcher.platformBrightness,
     );
     _reminders = ReminderService(_controller)..start();
+    _controller.onSyncReminders = _reminders!.syncNativeSchedule;
     setState(() => _ready = true);
     WidgetsBinding.instance.allowFirstFrame();
     if (bootError == null) {
