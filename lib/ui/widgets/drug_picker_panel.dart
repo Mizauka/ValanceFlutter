@@ -260,7 +260,7 @@ class DrugPickRow extends StatelessWidget {
                   drug.groupId.isNotEmpty ? drug.groupId : drug.category!,
                   style: TextStyle(
                     color: t.textSecondary,
-                    fontSize: 16,
+                    fontSize: scale.isPhone ? 16 : 10.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

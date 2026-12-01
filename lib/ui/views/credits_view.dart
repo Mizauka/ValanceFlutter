@@ -276,7 +276,7 @@ class _CreditCard extends StatelessWidget {
                     tag,
                     style: TextStyle(
                       color: secondary ? t.secondary.text : t.primary.text,
-                      fontSize: 16,
+                      fontSize: scale.isPhone ? 16 : 10.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
