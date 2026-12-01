@@ -51,3 +51,6 @@ app.*.map.json
 # Local editor settings
 .vscode/
 
+
+dist/
+
