@@ -1,1 +1,5974 @@
-[{"drug_id":"journal_quetiapine","name":"Quetiapine","zh_name":"喹硫平","aliases":["seroquel","思樂康","思乐康"],"category":"Depressant","model_type":"one_compartment","depot_model":false,"molecular_weight":383.5,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":10.5,"volume_of_distribution":1,"k_clear":0.066,"ka":1.3307,"bioavailability":1},"duration_phases":{"oral":{"onset_h":0.5,"peak_h":3.75,"offset_h":6.5,"after_h":36,"total_h":16}},"ddi_class":"alcohol_ghb","journal_group":"prescription"},{"drug_id":"journal_baclofen","name":"Baclofen","zh_name":"巴氯芬","aliases":["gablofen","貝可芬","贝可芬","巴氯芬片","氯苯氨丁酸"],"category":"Depressant","model_type":"one_compartment","depot_model":false,"molecular_weight":213.66,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":4,"volume_of_distribution":1,"k_clear":0.1733,"ka":0.6124,"bioavailability":0.775},"duration_phases":{"oral":{"onset_h":0.875,"comeup_h":1.25,"peak_h":1.5,"offset_h":2,"after_h":9,"total_h":11}},"ddi_class":"alcohol_ghb","journal_group":"prescription"},{"drug_id":"journal_mirtazapine","name":"Mirtazapine","zh_name":"米氮平","category":"Depressant","model_type":"one_compartment","depot_model":false,"molecular_weight":265.35,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":30,"volume_of_distribution":1,"k_clear":0.0231,"ka":3.3386,"bioavailability":0.5},"duration_phases":{"oral":{"onset_h":0.375,"peak_h":2.25,"offset_h":4,"total_h":19}},"ddi_class":"alcohol_ghb","journal_group":"prescription"},{"drug_id":"journal_haloperidol","name":"Haloperidol","zh_name":"氟哌啶醇","category":"Other","model_type":"one_compartment","depot_model":false,"molecular_weight":375.9,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":20,"volume_of_distribution":1,"k_clear":0.0347,"ka":7.1383,"bioavailability":0.65},"duration_phases":{"oral":{"onset_h":0.75,"total_h":24}},"journal_group":"prescription"},{"drug_id":"journal_risperidone","name":"Risperidone","zh_name":"利培酮","aliases":["利司哌酮","理思必妥","維思通","维思通","里斯必妥"],"category":"Other","model_type":"one_compartment","depot_model":false,"molecular_weight":410.5,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":108,"volume_of_distribution":1,"k_clear":0.0064,"ka":1.7832,"bioavailability":0.7},"duration_phases":{"oral":{"onset_h":0.667,"peak_h":5,"offset_h":3,"total_h":16}},"journal_group":"prescription"},{"drug_id":"journal_citalopram","name":"Citalopram","zh_name":"西酞普蘭","aliases":["celexa","cipramil","西酞普兰","喜普妙","氢溴酸西酞普兰","氫溴酸西酞普蘭"],"category":"Other","model_type":"one_compartment","depot_model":false,"molecular_weight":324.4,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":35,"volume_of_distribution":1.5,"k_clear":0.0198,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_atomoxetine","name":"Atomoxetine","zh_name":"阿托莫西汀","aliases":["strattera","思銳","思锐","托莫西汀"],"category":"Stimulant","model_type":"one_compartment","depot_model":false,"molecular_weight":255.35,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":4.9,"volume_of_distribution":3.2,"k_clear":0.1415,"ka":1.4,"bioavailability":0.75},"duration_phases":{"general":{"onset_h":0.5,"after_h":13,"total_h":10}},"ddi_class":"stimulant","journal_group":"prescription"},{"drug_id":"journal_bupropion","name":"Bupropion","zh_name":"安非他酮","aliases":["wellbutrin","zyban","amfebutamone","丁氨苯丙酮","威博雋","威博隽"],"category":"Stimulant","model_type":"one_compartment","depot_model":false,"molecular_weight":239.74,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":11,"volume_of_distribution":3.2,"k_clear":0.063,"ka":1.4,"bioavailability":0.75},"duration_phases":{"general":{"onset_h":0.875,"after_h":3.5},"metabolites":{"onset_h":0.875,"after_h":3.5,"total_h":28.5},"parent":{"onset_h":0.875,"after_h":3.5,"total_h":16}},"ddi_class":"stimulant","journal_group":"prescription"},{"drug_id":"journal_hydroxyzine","name":"Hydroxyzine","zh_name":"羥嗪","aliases":["vistaril","atarax","羟嗪"],"category":"Depressant","model_type":"one_compartment","depot_model":false,"molecular_weight":374.9,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":20,"volume_of_distribution":1.2,"k_clear":0.0347,"ka":1.4,"bioavailability":0.75},"duration_phases":{"general":{"onset_h":0.667,"after_h":4.5,"total_h":4}},"ddi_class":"alcohol_ghb","journal_group":"prescription"},{"drug_id":"journal_trazodone","name":"Trazodone","zh_name":"曲唑酮","category":"Depressant","model_type":"one_compartment","depot_model":false,"molecular_weight":371.9,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":9.5,"volume_of_distribution":1.2,"k_clear":0.073,"ka":1.4,"bioavailability":0.75},"duration_phases":{"general":{"onset_h":0.5,"total_h":8}},"ddi_class":"alcohol_ghb","journal_group":"prescription"},{"drug_id":"journal_viloxazine","name":"Viloxazine","zh_name":"維洛沙嗪","aliases":["维洛沙秦","維洛沙秦","维洛沙嗪"],"category":"Stimulant","model_type":"one_compartment","depot_model":false,"molecular_weight":237.29,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":3.5,"volume_of_distribution":3.2,"k_clear":0.198,"ka":1.4,"bioavailability":0.75},"duration_phases":{"general":{"onset_h":0.375,"total_h":4.5}},"ddi_class":"stimulant","journal_group":"prescription"},{"drug_id":"journal_buspirone","name":"Buspirone","zh_name":"丁螺環酮","aliases":["丁螺环酮"],"category":"Other","model_type":"one_compartment","depot_model":false,"molecular_weight":385.5,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":2.5,"volume_of_distribution":1.5,"k_clear":0.2773,"ka":1.4,"bioavailability":0.75},"journal_group":"prescription"},{"drug_id":"journal_lithium","name":"Lithium","category":"Other","model_type":"one_compartment","depot_model":false,"estimated_pk":true,"molecular_weight":7,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":6,"volume_of_distribution":1.5,"k_clear":0.1155,"ka":1.4,"bioavailability":0.75},"journal_group":"prescription"},{"drug_id":"journal_escitalopram","name":"Escitalopram","zh_name":"艾司西酞普蘭","aliases":["lexapro","cipralex","艾司西酞普兰","依地普仑","依地普侖","草酸艾司西酞普兰"],"category":"Other","model_type":"one_compartment","depot_model":false,"molecular_weight":324.4,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":29.5,"volume_of_distribution":1.5,"k_clear":0.0235,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_fluoxetine","name":"Fluoxetine","zh_name":"氟西汀","aliases":["prozac","sarafem","百优解","百優解","百憂解","百忧解"],"category":"Other","model_type":"one_compartment","depot_model":false,"molecular_weight":309.33,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":48,"volume_of_distribution":1.5,"k_clear":0.0144,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_fluvoxamine","name":"Fluvoxamine","zh_name":"氟伏沙明","aliases":["luvox","faverin","兰释","蘭釋","马来酸氟伏沙明","馬來酸氟伏沙明"],"category":"Other","model_type":"one_compartment","depot_model":false,"molecular_weight":318.33,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":12.5,"volume_of_distribution":1.5,"k_clear":0.0555,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_paroxetine","name":"Paroxetine","zh_name":"帕羅西汀","aliases":["paxil","seroxat","帕罗西汀","帕络西汀","帕絡西汀","盐酸帕罗西汀"],"category":"Other","model_type":"one_compartment","depot_model":false,"molecular_weight":329.4,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":21,"volume_of_distribution":1.5,"k_clear":0.033,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_sertraline","name":"Sertraline","zh_name":"舍曲林","aliases":["zoloft","lustral","左洛复","左洛復","盐酸舍曲林","鹽酸舍曲林"],"category":"Other","model_type":"one_compartment","depot_model":false,"molecular_weight":306.2,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":83,"volume_of_distribution":1.5,"k_clear":0.0084,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_hydroxybupropion","name":"(+/-)-hydroxybupropion","zh_name":"槍機安非他酮","aliases":["枪机安非他酮","羟基安非他酮","羥基安非他酮"],"category":"Antidepressant","model_type":"one_compartment","depot_model":false,"molecular_weight":255.74,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":20,"volume_of_distribution":12,"k_clear":0.0347,"ka":1.4,"bioavailability":0.75},"journal_group":"prescription"},{"drug_id":"journal_amitriptyline","name":"Amitriptyline","zh_name":"阿米替林","aliases":["amitryptiline"],"category":"Antidepressant","model_type":"one_compartment","depot_model":false,"molecular_weight":277.4,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":21,"volume_of_distribution":12,"k_clear":0.033,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_arbaclofen_placarbil","name":"Arbaclofen placarbil","category":"Depressant","model_type":"one_compartment","depot_model":false,"estimated_pk":true,"molecular_weight":399.9,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":6,"volume_of_distribution":1.2,"k_clear":0.1155,"ka":1.4,"bioavailability":0.75},"ddi_class":"alcohol_ghb","journal_group":"prescription"},{"drug_id":"journal_aripiprazole","name":"Aripiprazole","zh_name":"阿立哌唑","aliases":["OPC 14597","OPC 31","OPC-14597"],"category":"Antipsychotic","model_type":"one_compartment","depot_model":false,"molecular_weight":448.4,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":75,"volume_of_distribution":10,"k_clear":0.0092,"ka":1.4,"bioavailability":0.75},"journal_group":"prescription"},{"drug_id":"journal_aripiprazole_lauroxil","name":"Aripiprazole lauroxil","aliases":["ALKS 9070","ALKS 9072","RDC 3317","RDC-3317"],"category":"Antipsychotic","model_type":"one_compartment","depot_model":false,"estimated_pk":true,"molecular_weight":660.7,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":20,"volume_of_distribution":10,"k_clear":0.0347,"ka":1.4,"bioavailability":0.75},"journal_group":"prescription"},{"drug_id":"journal_chlorpromazine","name":"Chlorpromazine","zh_name":"氯丙嗪","aliases":["CPZ","Largactil®","Thorazine®","盐酸氯丙嗪","鹽酸氯丙嗪"],"category":"Antipsychotic","model_type":"one_compartment","depot_model":false,"molecular_weight":318.9,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":30,"volume_of_distribution":10,"k_clear":0.0231,"ka":1.4,"bioavailability":0.75},"journal_group":"prescription"},{"drug_id":"journal_clomipramine","name":"Clomipramine","zh_name":"氯米帕明","aliases":["3-chloroimipramine","chlorimipramine","monochlorimipramine"],"category":"Antidepressant","model_type":"one_compartment","depot_model":false,"molecular_weight":314.9,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":28,"volume_of_distribution":12,"k_clear":0.0248,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_desvenlafaxine","name":"Desvenlafaxine","zh_name":"去甲文拉法辛","aliases":["O-desmethylvenlafaxine","ODV","WY-45233","Pristiq"],"category":"Antidepressant","model_type":"one_compartment","depot_model":false,"molecular_weight":263.37,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":11,"volume_of_distribution":12,"k_clear":0.063,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_duloxetine","name":"Duloxetine","zh_name":"度洛西汀","aliases":["LY 248686","LY248686"],"category":"Antidepressant","model_type":"one_compartment","depot_model":false,"molecular_weight":297.4,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":11,"volume_of_distribution":12,"k_clear":0.063,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_haloperidol_decanoate","name":"Haloperidol decanoate","category":"Antipsychotic","model_type":"one_compartment","depot_model":false,"estimated_pk":true,"molecular_weight":530.1,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":20,"volume_of_distribution":10,"k_clear":0.0347,"ka":1.4,"bioavailability":0.75},"journal_group":"prescription"},{"drug_id":"journal_imipramine","name":"Imipramine","zh_name":"丙咪嗪","aliases":["melipramine","伊米帕明","米帕明"],"category":"Antidepressant","model_type":"one_compartment","depot_model":false,"molecular_weight":280.4,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":20,"volume_of_distribution":12,"k_clear":0.0347,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_lamotrigine","name":"Lamotrigine","zh_name":"拉莫三嗪","aliases":["Qin","Qín","Gizord","Lamictal","Lamictal®","Lamotrigina","樂命達"],"category":"Depressant","model_type":"one_compartment","depot_model":false,"molecular_weight":256.09,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":29,"volume_of_distribution":1.2,"k_clear":0.0239,"ka":1.4,"bioavailability":0.75},"ddi_class":"alcohol_ghb","journal_group":"prescription"},{"drug_id":"journal_lithium_carbonate","name":"Lithium carbonate","zh_name":"碳酸鋰","aliases":["carbonic acid","dilithium salt","dilithium carbonate","Li2CO3","碳酸锂"],"category":"Antidepressant","model_type":"one_compartment","depot_model":false,"estimated_pk":true,"molecular_weight":73.9,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":24,"volume_of_distribution":12,"k_clear":0.0289,"ka":1.4,"bioavailability":0.75},"journal_group":"prescription"},{"drug_id":"journal_nortriptyline","name":"Nortriptyline","zh_name":"去甲替林","aliases":["Pamelor","demethylamitriptyline","desmethylamitriptyline"],"category":"Antidepressant","model_type":"one_compartment","depot_model":false,"molecular_weight":263.4,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":31,"volume_of_distribution":12,"k_clear":0.0224,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_olanzapine","name":"Olanzapine","zh_name":"奧氮平","aliases":["LY-170053","Olanzapin","Olanzapina","Olanzapinum","Zyprexa Zydis","奥氮平"],"category":"Antipsychotic","model_type":"one_compartment","depot_model":false,"molecular_weight":312.4,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":33,"volume_of_distribution":10,"k_clear":0.021,"ka":1.6273,"bioavailability":0.75},"duration_phases":{"oral":{"onset_h":0.833,"peak_h":3.75,"offset_h":10,"after_h":22,"total_h":7}},"journal_group":"prescription"},{"drug_id":"journal_topiramate","name":"Topiramate","zh_name":"托吡酯","aliases":["TPM","Topamax"],"category":"Depressant","model_type":"one_compartment","depot_model":false,"molecular_weight":339.36,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":21,"volume_of_distribution":1.2,"k_clear":0.033,"ka":1.4,"bioavailability":0.75},"ddi_class":"alcohol_ghb","journal_group":"prescription"},{"drug_id":"journal_trimipramine","name":"Trimipramine","zh_name":"曲米帕明","aliases":["beta-methylimipramine","trimeprimine","trimeproprimine"],"category":"Antidepressant","model_type":"one_compartment","depot_model":false,"molecular_weight":294.4,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":23.5,"volume_of_distribution":12,"k_clear":0.0295,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_venlafaxine","name":"Venlafaxine","zh_name":"文拉法辛","aliases":["WY-45030"],"category":"Antidepressant","model_type":"one_compartment","depot_model":false,"molecular_weight":277.4,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":2,"volume_of_distribution":12,"k_clear":0.3466,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_vilazodone","name":"Vilazodone","zh_name":"維拉佐酮","aliases":["EMD-515259","EMD-68-843","SB-659746-A","Viibryd®","Vilazodona","Vilazodonum","维拉佐酮"],"category":"Antidepressant","model_type":"one_compartment","depot_model":false,"molecular_weight":441.5,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":25,"volume_of_distribution":12,"k_clear":0.0277,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_vortioxetine","name":"Vortioxetine","zh_name":"伏硫西汀","aliases":["Brintellix","Lu AA21004","Trintellix","Vortioxetina","Vortioxétine","vortioxetinum","沃替西汀"],"category":"Antidepressant","model_type":"one_compartment","depot_model":false,"molecular_weight":298.4,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":66,"volume_of_distribution":12,"k_clear":0.0105,"ka":1.4,"bioavailability":0.75},"ddi_class":"ssri","journal_group":"prescription"},{"drug_id":"journal_gabapentin","name":"Gabapentin","zh_name":"加巴噴丁","aliases":["neurontin","加巴喷丁","康平癲","康平癫"],"category":"Depressant","model_type":"one_compartment","depot_model":false,"molecular_weight":171.24,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"}],"parameters":{"half_life":6,"volume_of_distribution":1,"k_clear":0.1155,"ka":0.9643,"bioavailability":0.435},"duration_phases":{"oral":{"onset_h":1.25,"peak_h":2.5,"total_h":8}},"ddi_class":"alcohol_ghb","journal_group":"prescription"}]
+[
+  {
+    "drug_id": "journal_quetiapine",
+    "name": "Quetiapine",
+    "zh_name": "喹硫平",
+    "aliases": [
+      "seroquel",
+      "思樂康",
+      "思乐康"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 383.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 10.5,
+      "volume_of_distribution": 1,
+      "k_clear": 0.066,
+      "ka": 1.3307,
+      "bioavailability": 1
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.5,
+        "peak_h": 3.75,
+        "offset_h": 6.5,
+        "after_h": 36,
+        "total_h": 16
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_baclofen",
+    "name": "Baclofen",
+    "zh_name": "巴氯芬",
+    "aliases": [
+      "gablofen",
+      "貝可芬",
+      "贝可芬",
+      "巴氯芬片",
+      "氯苯氨丁酸"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 213.66,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 4,
+      "volume_of_distribution": 1,
+      "k_clear": 0.1733,
+      "ka": 0.6124,
+      "bioavailability": 0.775
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.875,
+        "comeup_h": 1.25,
+        "peak_h": 1.5,
+        "offset_h": 2,
+        "after_h": 9,
+        "total_h": 11
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_mirtazapine",
+    "name": "Mirtazapine",
+    "zh_name": "米氮平",
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 265.35,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 30,
+      "volume_of_distribution": 1,
+      "k_clear": 0.0231,
+      "ka": 3.3386,
+      "bioavailability": 0.5
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.375,
+        "peak_h": 2.25,
+        "offset_h": 4,
+        "total_h": 19
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_haloperidol",
+    "name": "Haloperidol",
+    "zh_name": "氟哌啶醇",
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 375.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 1,
+      "k_clear": 0.0347,
+      "ka": 7.1383,
+      "bioavailability": 0.65
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.75,
+        "total_h": 24
+      }
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_risperidone",
+    "name": "Risperidone",
+    "zh_name": "利培酮",
+    "aliases": [
+      "利司哌酮",
+      "理思必妥",
+      "維思通",
+      "维思通",
+      "里斯必妥"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 410.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 108,
+      "volume_of_distribution": 1,
+      "k_clear": 0.0064,
+      "ka": 1.7832,
+      "bioavailability": 0.7
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.667,
+        "peak_h": 5,
+        "offset_h": 3,
+        "total_h": 16
+      }
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_citalopram",
+    "name": "Citalopram",
+    "zh_name": "西酞普兰",
+    "aliases": [
+      "celexa",
+      "cipramil",
+      "西酞普兰",
+      "喜普妙",
+      "氢溴酸西酞普兰",
+      "氫溴酸西酞普蘭",
+      "西酞普蘭"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 324.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 35,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.0198,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_atomoxetine",
+    "name": "Atomoxetine",
+    "zh_name": "阿托莫西汀",
+    "aliases": [
+      "strattera",
+      "思銳",
+      "思锐",
+      "托莫西汀"
+    ],
+    "category": "Stimulant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 255.35,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 4.9,
+      "volume_of_distribution": 3.2,
+      "k_clear": 0.1415,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "general": {
+        "onset_h": 0.5,
+        "after_h": 13,
+        "total_h": 10
+      }
+    },
+    "ddi_class": "stimulant",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_bupropion",
+    "name": "Bupropion",
+    "zh_name": "安非他酮",
+    "aliases": [
+      "wellbutrin",
+      "zyban",
+      "amfebutamone",
+      "丁氨苯丙酮",
+      "威博雋",
+      "威博隽"
+    ],
+    "category": "Stimulant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 239.74,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 11,
+      "volume_of_distribution": 3.2,
+      "k_clear": 0.063,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "general": {
+        "onset_h": 0.875,
+        "after_h": 3.5
+      },
+      "metabolites": {
+        "onset_h": 0.875,
+        "after_h": 3.5,
+        "total_h": 28.5
+      },
+      "parent": {
+        "onset_h": 0.875,
+        "after_h": 3.5,
+        "total_h": 16
+      }
+    },
+    "ddi_class": "stimulant",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_hydroxyzine",
+    "name": "Hydroxyzine",
+    "zh_name": "羟嗪",
+    "aliases": [
+      "vistaril",
+      "atarax",
+      "羟嗪",
+      "羥嗪"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 374.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "general": {
+        "onset_h": 0.667,
+        "after_h": 4.5,
+        "total_h": 4
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_trazodone",
+    "name": "Trazodone",
+    "zh_name": "曲唑酮",
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 371.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 9.5,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.073,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "general": {
+        "onset_h": 0.5,
+        "total_h": 8
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_viloxazine",
+    "name": "Viloxazine",
+    "zh_name": "维洛沙嗪",
+    "aliases": [
+      "维洛沙秦",
+      "維洛沙秦",
+      "维洛沙嗪",
+      "維洛沙嗪"
+    ],
+    "category": "Stimulant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 237.29,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 3.5,
+      "volume_of_distribution": 3.2,
+      "k_clear": 0.198,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "general": {
+        "onset_h": 0.375,
+        "total_h": 4.5
+      }
+    },
+    "ddi_class": "stimulant",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_buspirone",
+    "name": "Buspirone",
+    "zh_name": "丁螺环酮",
+    "aliases": [
+      "丁螺环酮",
+      "丁螺環酮"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 385.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2.5,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.2773,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_lithium",
+    "name": "Lithium",
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 7,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "锂盐"
+  },
+  {
+    "drug_id": "journal_escitalopram",
+    "name": "Escitalopram",
+    "zh_name": "艾司西酞普兰",
+    "aliases": [
+      "lexapro",
+      "cipralex",
+      "艾司西酞普兰",
+      "依地普仑",
+      "依地普侖",
+      "草酸艾司西酞普兰",
+      "艾司西酞普蘭"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 324.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 29.5,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.0235,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_fluoxetine",
+    "name": "Fluoxetine",
+    "zh_name": "氟西汀",
+    "aliases": [
+      "prozac",
+      "sarafem",
+      "百优解",
+      "百優解",
+      "百憂解",
+      "百忧解"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 309.33,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 48,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.0144,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_fluvoxamine",
+    "name": "Fluvoxamine",
+    "zh_name": "氟伏沙明",
+    "aliases": [
+      "luvox",
+      "faverin",
+      "兰释",
+      "蘭釋",
+      "马来酸氟伏沙明",
+      "馬來酸氟伏沙明"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 318.33,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 12.5,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.0555,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_paroxetine",
+    "name": "Paroxetine",
+    "zh_name": "帕罗西汀",
+    "aliases": [
+      "paxil",
+      "seroxat",
+      "帕罗西汀",
+      "帕络西汀",
+      "帕絡西汀",
+      "盐酸帕罗西汀",
+      "帕羅西汀"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 329.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 21,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.033,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_sertraline",
+    "name": "Sertraline",
+    "zh_name": "舍曲林",
+    "aliases": [
+      "zoloft",
+      "lustral",
+      "左洛复",
+      "左洛復",
+      "盐酸舍曲林",
+      "鹽酸舍曲林"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 306.2,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 83,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.0084,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_hydroxybupropion",
+    "name": "(+/-)-hydroxybupropion",
+    "zh_name": "羟基安非他酮",
+    "aliases": [
+      "枪机安非他酮",
+      "羟基安非他酮",
+      "羥基安非他酮",
+      "槍機安非他酮"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 255.74,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_amitriptyline",
+    "name": "Amitriptyline",
+    "zh_name": "阿米替林",
+    "aliases": [
+      "amitryptiline"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 277.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 21,
+      "volume_of_distribution": 12,
+      "k_clear": 0.033,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_arbaclofen_placarbil",
+    "name": "Arbaclofen placarbil",
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 399.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription",
+    "zh_name": "阿巴氯芬酯"
+  },
+  {
+    "drug_id": "journal_aripiprazole",
+    "name": "Aripiprazole",
+    "zh_name": "阿立哌唑",
+    "aliases": [
+      "OPC 14597",
+      "OPC 31",
+      "OPC-14597"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 448.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 75,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0092,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_aripiprazole_lauroxil",
+    "name": "Aripiprazole lauroxil",
+    "aliases": [
+      "ALKS 9070",
+      "ALKS 9072",
+      "RDC 3317",
+      "RDC-3317"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 660.7,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "月桂酰阿立哌唑"
+  },
+  {
+    "drug_id": "journal_chlorpromazine",
+    "name": "Chlorpromazine",
+    "zh_name": "氯丙嗪",
+    "aliases": [
+      "CPZ",
+      "Largactil®",
+      "Thorazine®",
+      "盐酸氯丙嗪",
+      "鹽酸氯丙嗪"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 318.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 30,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0231,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_clomipramine",
+    "name": "Clomipramine",
+    "zh_name": "氯米帕明",
+    "aliases": [
+      "3-chloroimipramine",
+      "chlorimipramine",
+      "monochlorimipramine"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 314.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 28,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0248,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_desvenlafaxine",
+    "name": "Desvenlafaxine",
+    "zh_name": "去甲文拉法辛",
+    "aliases": [
+      "O-desmethylvenlafaxine",
+      "ODV",
+      "WY-45233",
+      "Pristiq"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 263.37,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 11,
+      "volume_of_distribution": 12,
+      "k_clear": 0.063,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_duloxetine",
+    "name": "Duloxetine",
+    "zh_name": "度洛西汀",
+    "aliases": [
+      "LY 248686",
+      "LY248686"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 297.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 11,
+      "volume_of_distribution": 12,
+      "k_clear": 0.063,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_haloperidol_decanoate",
+    "name": "Haloperidol decanoate",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 530.1,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "癸酸氟哌啶醇"
+  },
+  {
+    "drug_id": "journal_imipramine",
+    "name": "Imipramine",
+    "zh_name": "丙咪嗪",
+    "aliases": [
+      "melipramine",
+      "伊米帕明",
+      "米帕明"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 280.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_lamotrigine",
+    "name": "Lamotrigine",
+    "zh_name": "拉莫三嗪",
+    "aliases": [
+      "Qin",
+      "Qín",
+      "Gizord",
+      "Lamictal",
+      "Lamictal®",
+      "Lamotrigina",
+      "樂命達"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 256.09,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 29,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0239,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_lithium_carbonate",
+    "name": "Lithium carbonate",
+    "zh_name": "碳酸鋰",
+    "aliases": [
+      "carbonic acid",
+      "dilithium salt",
+      "dilithium carbonate",
+      "Li2CO3",
+      "碳酸锂"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 73.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_nortriptyline",
+    "name": "Nortriptyline",
+    "zh_name": "去甲替林",
+    "aliases": [
+      "Pamelor",
+      "demethylamitriptyline",
+      "desmethylamitriptyline"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 263.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 31,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0224,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_olanzapine",
+    "name": "Olanzapine",
+    "zh_name": "奥氮平",
+    "aliases": [
+      "LY-170053",
+      "Olanzapin",
+      "Olanzapina",
+      "Olanzapinum",
+      "Zyprexa Zydis",
+      "奥氮平",
+      "奧氮平"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 312.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 33,
+      "volume_of_distribution": 10,
+      "k_clear": 0.021,
+      "ka": 1.6273,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.833,
+        "peak_h": 3.75,
+        "offset_h": 10,
+        "after_h": 22,
+        "total_h": 7
+      }
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_topiramate",
+    "name": "Topiramate",
+    "zh_name": "托吡酯",
+    "aliases": [
+      "TPM",
+      "Topamax"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 339.36,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 21,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.033,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_trimipramine",
+    "name": "Trimipramine",
+    "zh_name": "曲米帕明",
+    "aliases": [
+      "beta-methylimipramine",
+      "trimeprimine",
+      "trimeproprimine"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 294.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 23.5,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0295,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_venlafaxine",
+    "name": "Venlafaxine",
+    "zh_name": "文拉法辛",
+    "aliases": [
+      "WY-45030"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 277.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2,
+      "volume_of_distribution": 12,
+      "k_clear": 0.3466,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_vilazodone",
+    "name": "Vilazodone",
+    "zh_name": "维拉佐酮",
+    "aliases": [
+      "EMD-515259",
+      "EMD-68-843",
+      "SB-659746-A",
+      "Viibryd®",
+      "Vilazodona",
+      "Vilazodonum",
+      "维拉佐酮",
+      "維拉佐酮"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 441.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 25,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0277,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_vortioxetine",
+    "name": "Vortioxetine",
+    "zh_name": "伏硫西汀",
+    "aliases": [
+      "Brintellix",
+      "Lu AA21004",
+      "Trintellix",
+      "Vortioxetina",
+      "Vortioxétine",
+      "vortioxetinum",
+      "沃替西汀"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 298.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 66,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0105,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_gabapentin",
+    "name": "Gabapentin",
+    "zh_name": "加巴喷丁",
+    "aliases": [
+      "neurontin",
+      "加巴喷丁",
+      "康平癲",
+      "康平癫",
+      "加巴噴丁"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 171.24,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1,
+      "k_clear": 0.1155,
+      "ka": 0.9643,
+      "bioavailability": 0.435
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 1.25,
+        "peak_h": 2.5,
+        "total_h": 8
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_pregabalin",
+    "name": "Pregabalin",
+    "zh_name": "普瑞巴林",
+    "aliases": [
+      "lyrica",
+      "pregablin"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 159.23,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "rectal",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 5.75,
+      "volume_of_distribution": 1,
+      "k_clear": 0.1205,
+      "ka": 0.3526,
+      "bioavailability": 0.9
+    },
+    "route_params": {
+      "oral": {
+        "half_life": 5.75,
+        "ka": 0.3526,
+        "bioavailability": 0.9,
+        "k_clear": 0.1205
+      },
+      "rectal": {
+        "half_life": 5.75,
+        "ka": 0.7618,
+        "bioavailability": 0.85,
+        "k_clear": 0.1205
+      }
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.625,
+        "comeup_h": 1.5,
+        "peak_h": 5,
+        "offset_h": 6,
+        "after_h": 7,
+        "total_h": 13
+      },
+      "rectal": {
+        "onset_h": 0.375,
+        "comeup_h": 1.25,
+        "peak_h": 2.5,
+        "offset_h": 4,
+        "after_h": 9,
+        "total_h": 6.5
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_benzoctamine",
+    "name": "Benzoctamine",
+    "zh_name": "苯佐他明",
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 249.3,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2.5,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.2773,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "benzodiazepine",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_carbamazepin",
+    "name": "Carbamazepin",
+    "zh_name": "卡马西平",
+    "aliases": [
+      "CBZ",
+      "5-carbamoyl-5H-dibenz[b",
+      "f]azepine",
+      "5-carbamoyl-5H-dibenzo[b",
+      "5-carbamyl-5H-dibenzo[b",
+      "5H-dibenz[b",
+      "卡马西平",
+      "卡馬西平"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 236.27,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "benzodiazepine",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_gabapentin_enacarbil",
+    "name": "Gabapentin enacarbil",
+    "aliases": [
+      "XP 13512",
+      "XP-13512",
+      "XP13512"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 329.39,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription",
+    "zh_name": "加巴喷丁酯"
+  },
+  {
+    "drug_id": "journal_noxiptiline",
+    "name": "Noxiptiline",
+    "zh_name": "诺昔替林",
+    "aliases": [
+      "Agedal",
+      "dibenzoxine",
+      "Elronon",
+      "Nogedal",
+      "Noxiptilinum",
+      "NOXIPTYLINE",
+      "诺昔替林",
+      "諾昔替林"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 294.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "benzodiazepine",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_memantine",
+    "name": "Memantine",
+    "zh_name": "美金剛胺",
+    "aliases": [
+      "美金刚胺",
+      "憶必佳",
+      "忆必佳"
+    ],
+    "category": "Nootropic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 179.3,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 70,
+      "volume_of_distribution": 1,
+      "k_clear": 0.0099,
+      "ka": 0.5002,
+      "bioavailability": 1
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 1.75,
+        "comeup_h": 2.5,
+        "peak_h": 7.5,
+        "offset_h": 14.5,
+        "after_h": 16,
+        "total_h": 27
+      }
+    },
+    "ddi_class": "dissociative",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_clonidine",
+    "name": "Clonidine",
+    "zh_name": "可樂定",
+    "aliases": [
+      "catapres",
+      "kapvay",
+      "duraclon",
+      "可乐定"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 230.09,
+    "dose_unit": "µg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "µg"
+      }
+    ],
+    "parameters": {
+      "half_life": 14,
+      "volume_of_distribution": 1,
+      "k_clear": 0.0495,
+      "ka": 3.9399,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.5,
+        "peak_h": 1.25,
+        "offset_h": 7,
+        "total_h": 7
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_tianeptine",
+    "name": "Tianeptine",
+    "zh_name": "噻奈普汀",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 437,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2.75,
+      "volume_of_distribution": 1,
+      "k_clear": 0.2521,
+      "ka": 1.0875,
+      "bioavailability": 0.99
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.75,
+        "comeup_h": 0.375,
+        "peak_h": 1.25,
+        "offset_h": 0.75,
+        "total_h": 2.5
+      }
+    },
+    "ddi_class": "opioid",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_propranolol",
+    "name": "Propranolol",
+    "zh_name": "普萘洛尔",
+    "aliases": [
+      "inderal",
+      "hemangeol",
+      "innopran",
+      "普萘洛尔",
+      "普萘洛爾"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 259.34,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 4,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1733,
+      "ka": 1.4,
+      "bioavailability": 0.25
+    },
+    "duration_phases": {
+      "general": {
+        "onset_h": 0.458,
+        "after_h": 4.5,
+        "total_h": 5
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_prochlorperazine",
+    "name": "Prochlorperazine",
+    "zh_name": "丙氯拉嗪",
+    "aliases": [
+      "普樂明",
+      "普乐明",
+      "蘋果酸丙氯陪拉辛",
+      "苹果酸丙氯陪拉辛"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 373.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1,
+      "k_clear": 0.1155,
+      "ka": 6.5842,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.625,
+        "total_h": 6
+      }
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_noctec",
+    "name": "Chloral hydrate",
+    "zh_name": "水合氯醛",
+    "aliases": [
+      "chloral-hydrate",
+      "aquachloral",
+      "somnos",
+      "水合三氯乙醛"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 165.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 9,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.077,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "general": {
+        "onset_h": 0.667,
+        "after_h": 4,
+        "total_h": 7.5
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_moclobemide",
+    "name": "Moclobemide",
+    "zh_name": "吗氯贝胺",
+    "aliases": [
+      "吗氯贝胺",
+      "嗎氯貝胺"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 268.74,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 1.5,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.4621,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "general": {
+        "onset_h": 1,
+        "total_h": 4
+      }
+    },
+    "ddi_class": "maoi",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_z_thiothixene",
+    "name": "(Z)-thiothixene",
+    "aliases": [
+      "thiothixene",
+      "cis-thiothixene"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 443.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 15,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0462,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "(Z)-替沃噻吨"
+  },
+  {
+    "drug_id": "journal_acamprosate",
+    "name": "Acamprosate",
+    "zh_name": "阿坎酸",
+    "aliases": [
+      "3-Acetamido-1-propanesulfonic acid",
+      "Acamprosato",
+      "Acamprosatum",
+      "Campral®",
+      "N-acetyl homotaurine",
+      "N-Acetylhomotaurine"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 181.21,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 26.5,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.0262,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_acetophenazine",
+    "name": "Acetophenazine",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 411.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "醋奋乃静"
+  },
+  {
+    "drug_id": "journal_agomelatine",
+    "name": "Agomelatine",
+    "zh_name": "阿戈美拉汀",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 243.3,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 1.5,
+      "volume_of_distribution": 12,
+      "k_clear": 0.4621,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_amisulpride",
+    "name": "Amisulpride",
+    "zh_name": "氨磺必利",
+    "aliases": [
+      "aminosultopride",
+      "Solian",
+      "阿米舒必利",
+      "首利安"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 369.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 12,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0578,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_asenapine",
+    "name": "Asenapine",
+    "aliases": [
+      "ORG-5222"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 285.8,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "阿塞那平"
+  },
+  {
+    "drug_id": "journal_benperidol",
+    "name": "Benperidol",
+    "zh_name": "苯哌利多",
+    "aliases": [
+      "MCN-JR-4584",
+      "R-4584"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 381.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 8,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0866,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_bifemelane",
+    "name": "Bifemelane",
+    "zh_name": "二苯美倫",
+    "aliases": [
+      "二苯美伦"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 269.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_blonanserin",
+    "name": "Blonanserin",
+    "zh_name": "布南色林",
+    "aliases": [
+      "AD 5423",
+      "AD-5423"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 367.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 12,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0578,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_brexpiprazole",
+    "name": "Brexpiprazole",
+    "zh_name": "布瑞哌唑",
+    "aliases": [
+      "OPC 34712",
+      "OPC-34712"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 433.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 91,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0076,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_brivaracetam",
+    "name": "Brivaracetam",
+    "aliases": [
+      "compound 83α",
+      "UCB 34714",
+      "UCB-34714",
+      "UCB34714"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 212.29,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 9,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.077,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription",
+    "zh_name": "布瓦西坦"
+  },
+  {
+    "drug_id": "journal_bromperidol",
+    "name": "Bromperidol",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 420.3,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "溴哌利多"
+  },
+  {
+    "drug_id": "journal_bromperidol_decanoate",
+    "name": "Bromperidol decanoate",
+    "aliases": [
+      "Bromidol Depot",
+      "Bromodol Decanoato",
+      "Impromen Decanoas"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 574.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "癸酸溴哌利多"
+  },
+  {
+    "drug_id": "journal_butaperazine",
+    "name": "Butaperazine",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 409.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "布他哌嗪"
+  },
+  {
+    "drug_id": "journal_butriptyline",
+    "name": "Butriptyline",
+    "zh_name": "布替林",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 293.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_cariprazine",
+    "name": "Cariprazine",
+    "zh_name": "卡利拉嗪",
+    "aliases": [
+      "Kariprazin",
+      "RGH 188",
+      "RGH-188",
+      "Vraylar®"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 427.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 72,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0096,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_carphenazine",
+    "name": "Carphenazine",
+    "aliases": [
+      "Carfenazine",
+      "carfenazina",
+      "carfénazine",
+      "carfenazinum",
+      "Proketazine®",
+      "WY-2445"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 425.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "卡奋乃静"
+  },
+  {
+    "drug_id": "journal_carpipramine",
+    "name": "Carpipramine",
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 446.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription",
+    "zh_name": "卡匹帕明"
+  },
+  {
+    "drug_id": "journal_chlothixen",
+    "name": "Chlothixen",
+    "zh_name": "氯普噻噸",
+    "aliases": [
+      "Chlorprothixine",
+      "chlorprothixene",
+      "Alpha-Chlorprothixene",
+      "Chlorprothixen",
+      "Chlorprotixen",
+      "Chlorprotixene",
+      "氯普噻吨"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 315.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 10,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0693,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_clocapramine",
+    "name": "Clocapramine",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 481.1,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "氯卡帕明"
+  },
+  {
+    "drug_id": "journal_clopenthixol",
+    "name": "Clopenthixol",
+    "aliases": [
+      "Chlorpenthixol",
+      "zuclopenthixol",
+      "cis-Clopenthixol",
+      "cis(Z)-cloflupentixol",
+      "Cisordinol®",
+      "Clopixol®"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 401,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "氯哌噻吨"
+  },
+  {
+    "drug_id": "journal_clotiapine",
+    "name": "Clotiapine",
+    "aliases": [
+      "ENU242",
+      "Etumine"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 343.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "氯噻平"
+  },
+  {
+    "drug_id": "journal_clozapine",
+    "name": "Clozapine",
+    "zh_name": "氯氮平",
+    "aliases": [
+      "HF-1854",
+      "LEX123"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 326.8,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 15,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0462,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_crisugabalin",
+    "name": "Crisugabalin",
+    "zh_name": "克利加巴林",
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 209.28,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_cyamemazine",
+    "name": "Cyamemazine",
+    "aliases": [
+      "cyamepromazine",
+      "RP-7204"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 323.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 10,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0693,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "氰美马嗪"
+  },
+  {
+    "drug_id": "journal_dapoxetine",
+    "name": "Dapoxetine",
+    "zh_name": "达泊西汀",
+    "aliases": [
+      "Dapoxetina",
+      "Dapoxetinum",
+      "LY 210448",
+      "LY-210448",
+      "Priligy",
+      "达泊西汀",
+      "達泊西汀"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 305.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 1.55,
+      "volume_of_distribution": 12,
+      "k_clear": 0.4472,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_daridorexant",
+    "name": "Daridorexant",
+    "zh_name": "达利雷生",
+    "aliases": [
+      "ACT-541468",
+      "nemorexant",
+      "达利雷生",
+      "達利雷生"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 450.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 8,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0866,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_demexiptiline",
+    "name": "Demexiptiline",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 278.3,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 35,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0198,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "地美昔替林"
+  },
+  {
+    "drug_id": "journal_deprenyl",
+    "name": "Deprenyl",
+    "zh_name": "司來吉兰",
+    "aliases": [
+      "selegiline",
+      "DL-deprenyl",
+      "(−)-selegiline",
+      "L-Deprenalin",
+      "L-deprenyl",
+      "Selegilina",
+      "司来吉兰",
+      "司來吉蘭"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 187.28,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "maoi",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_desipramine",
+    "name": "Desipramine",
+    "zh_name": "地昔帕明",
+    "aliases": [
+      "DMI",
+      "5-(γ-methylaminopropyl)iminodibenzyl",
+      "demethylimipramine",
+      "Déméthylimipramine",
+      "Desipramin",
+      "Desipramina",
+      "地昔帕明",
+      "去鬱敏"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 266.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 21,
+      "volume_of_distribution": 12,
+      "k_clear": 0.033,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_dibenzepin",
+    "name": "Dibenzepin",
+    "aliases": [
+      "NOV482"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 295.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 5,
+      "volume_of_distribution": 12,
+      "k_clear": 0.1386,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "二苯西平"
+  },
+  {
+    "drug_id": "journal_disulfiram",
+    "name": "Disulfiram",
+    "zh_name": "二硫龙",
+    "aliases": [
+      "Antabuse (tn)",
+      "Antabuse®",
+      "bis(diethylthiocarbamoyl) disulfide",
+      "N",
+      "N'",
+      "N'-tetraethylthiuram disulfide",
+      "双硫仑",
+      "二硫龍"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 296.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 1.5,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.4621,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_dothiepin",
+    "name": "Dothiepin",
+    "aliases": [
+      "dosulepin",
+      "(Z)-dothiepin",
+      "cis-dothiepin",
+      "Dothep®",
+      "Prothiaden®"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 295.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 19.15,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0362,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "度硫平"
+  },
+  {
+    "drug_id": "journal_droperidol",
+    "name": "Droperidol",
+    "zh_name": "氟哌利多",
+    "aliases": [
+      "McN-JR-4749",
+      "R-4749"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 379.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_eslicarbazepine_acetate",
+    "name": "Eslicarbazepine acetate",
+    "aliases": [
+      "ESL",
+      "BIA-2-093",
+      "SEP-0002093"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 296.32,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 15,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0462,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription",
+    "zh_name": "醋酸艾司利卡西平"
+  },
+  {
+    "drug_id": "journal_ethosuximide",
+    "name": "Ethosuximide",
+    "zh_name": "乙琥胺",
+    "aliases": [
+      "(+-)-2-ethyl-2-methylsuccinimide",
+      "(±)-2-ethyl-2-methylsuccinimide",
+      "2-ethyl-2-methylsuccinimide",
+      "2-methyl-2-ethylsuccinimide",
+      "3-ethyl-3-methyl-2",
+      "5-pyrrolidinedione"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 141.17,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 53,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0131,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_ethotoin",
+    "name": "Ethotoin",
+    "zh_name": "乙苯妥英",
+    "aliases": [
+      "(+-)-3-ethyl-5-phenylhydantoin",
+      "1-ethyl-2",
+      "5-dioxo-4-phenylimidazolidine",
+      "3-ethyl-5-phenyl-2",
+      "4-imidazolidinedione",
+      "3-Ethyl-5-phenyl-imidazolidine-2"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 204.22,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_etifoxine",
+    "name": "Etifoxine",
+    "aliases": [
+      "HOE 36-801",
+      "HOE-36801"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 300.8,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription",
+    "zh_name": "依替福辛"
+  },
+  {
+    "drug_id": "journal_etoperidone",
+    "name": "Etoperidone",
+    "aliases": [
+      "Clopradone",
+      "Triazolinone"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 377.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "依托哌酮"
+  },
+  {
+    "drug_id": "journal_felbamate",
+    "name": "Felbamate",
+    "aliases": [
+      "2-Phenyl-1",
+      "3-propanediol dicarbamate",
+      "ADD 03055",
+      "Felbamato",
+      "Felbamatum",
+      "Felbatol®"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 238.24,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 21.5,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0322,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription",
+    "zh_name": "非尔氨酯"
+  },
+  {
+    "drug_id": "journal_femoxetine",
+    "name": "Femoxetine",
+    "zh_name": "非莫西汀",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 311.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 17,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0408,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_flibanserin",
+    "name": "Flibanserin",
+    "zh_name": "氟班色林",
+    "aliases": [
+      "Addyi®",
+      "Bimt 17",
+      "BIMT 17 BS",
+      "BIMT-17",
+      "Female Viagra (Street Name)",
+      "Girosa® (proposed trade name)"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 390.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 11,
+      "volume_of_distribution": 12,
+      "k_clear": 0.063,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_flupentixol",
+    "name": "Flupentixol",
+    "zh_name": "三氟噻噸",
+    "aliases": [
+      "flupenthixol",
+      "Depixol",
+      "Fluanxol",
+      "(Z)-flupentixol",
+      "(Z)-flupenthixol",
+      "alpha-flupenthixol",
+      "三氟噻吨"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 434.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 35,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0198,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_flupentixol_decanoate",
+    "name": "Flupentixol decanoate",
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 588.8,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 35,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0198,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription",
+    "zh_name": "癸酸氟哌噻吨"
+  },
+  {
+    "drug_id": "journal_fluphenazine",
+    "name": "Fluphenazine",
+    "zh_name": "氟奮乃静",
+    "aliases": [
+      "fluorfenazine",
+      "fluorophenazine",
+      "fluorphenazine",
+      "triflumethazine",
+      "氟奋乃静",
+      "氟奮乃靜"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 437.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 204,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0034,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_fluphenazine_decanoate",
+    "name": "Fluphenazine decanoate",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 591.8,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "癸酸氟奋乃静"
+  },
+  {
+    "drug_id": "journal_fluphenazine_enanthate",
+    "name": "Fluphenazine enanthate",
+    "aliases": [
+      "Prolixin enanthate"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 549.7,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 204,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0034,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "庚酸氟奋乃静"
+  },
+  {
+    "drug_id": "journal_fluspirilene",
+    "name": "Fluspirilene",
+    "aliases": [
+      "Imap",
+      "Fluspirileno",
+      "Fluspirilenum",
+      "Imap®",
+      "MCN-JR-6218",
+      "R-6218"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 475.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "五氟利多/氟司必林"
+  },
+  {
+    "drug_id": "journal_fosphenytoin",
+    "name": "Fosphenytoin",
+    "zh_name": "磷苯妥英",
+    "aliases": [
+      "(3-Phosphoryloxymethyl)phenytoin",
+      "ACC-9653-010",
+      "Cerebyx®",
+      "CI-982",
+      "Fosfenitoina",
+      "Fosphenytoine"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 362.27,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 0.25,
+      "volume_of_distribution": 1.2,
+      "k_clear": 2.7726,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_ganaxolone",
+    "name": "Ganaxolone",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 332.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "加奈索酮"
+  },
+  {
+    "drug_id": "journal_gepirone",
+    "name": "Gepirone",
+    "zh_name": "吉哌隆",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 359.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2.5,
+      "volume_of_distribution": 12,
+      "k_clear": 0.2773,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_guanfacine",
+    "name": "Guanfacine",
+    "zh_name": "胍法辛",
+    "aliases": [
+      "Intuniv",
+      "Tenex",
+      "胍法新"
+    ],
+    "category": "Stimulant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 246.09,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 13.5,
+      "volume_of_distribution": 3.2,
+      "k_clear": 0.0513,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "stimulant",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_iloperidone",
+    "name": "Iloperidone",
+    "aliases": [
+      "HP-873",
+      "ILO522"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 426.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 25.5,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0272,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "伊潘立酮"
+  },
+  {
+    "drug_id": "journal_indeloxazine",
+    "name": "Indeloxazine",
+    "zh_name": "茚洛秦",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 231.29,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_iprindole",
+    "name": "Iprindole",
+    "aliases": [
+      "Galatur",
+      "pramindole",
+      "Prondol",
+      "Tertran"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 284.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 52.5,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0132,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "伊普吲哚"
+  },
+  {
+    "drug_id": "journal_isocarboxazid",
+    "name": "Isocarboxazid",
+    "zh_name": "异卡波肼",
+    "aliases": [
+      "异卡波肼",
+      "異卡波肼"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 231.25,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2.75,
+      "volume_of_distribution": 12,
+      "k_clear": 0.2521,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "maoi",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_lacosamide",
+    "name": "Lacosamide",
+    "zh_name": "拉科酰胺",
+    "aliases": [
+      "ADD 234037",
+      "erlosamide",
+      "harkeroside",
+      "Harkoseride",
+      "SPM 927",
+      "Vimpat®",
+      "拉科酰胺",
+      "拉科醯胺"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 250.29,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 13,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0533,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_lemborexant",
+    "name": "Lemborexant",
+    "zh_name": "莱博雷生",
+    "aliases": [
+      "莱博雷生",
+      "萊博雷生"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 410.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 18,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0385,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_levomepromazine",
+    "name": "Levomepromazine",
+    "aliases": [
+      "Methotrimeprazine",
+      "2-Methoxytrimeprazine",
+      "Levomepromazina",
+      "Levomepromazinum",
+      "Levoprome®",
+      "Nosinan®"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 328.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "左美丙嗪"
+  },
+  {
+    "drug_id": "journal_levosulpiride",
+    "name": "Levosulpiride",
+    "aliases": [
+      "(-)-sulpiride",
+      "(S)-sulpiride",
+      "S-(-)-sulpiride"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 341.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "左舒必利"
+  },
+  {
+    "drug_id": "journal_licarbazepine",
+    "name": "Licarbazepine",
+    "zh_name": "利卡西平",
+    "aliases": [
+      "10-hydroxycarbamazepine",
+      "11-dihydro-10-hydroxycarbamazepine",
+      "GP 47779",
+      "TRI477",
+      "eslicarbazepine",
+      "Aptiom®"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 254.28,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_lofepramine",
+    "name": "Lofepramine",
+    "zh_name": "洛非帕明",
+    "aliases": [
+      "Gamanil",
+      "Gamanil ®",
+      "Lomont ®",
+      "Lopramine",
+      "WHR-2908A"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 419,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 18,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0385,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_loxapine",
+    "name": "Loxapine",
+    "zh_name": "洛沙平",
+    "aliases": [
+      "Adasuve®",
+      "CL-62362",
+      "CL-71563",
+      "Cloxazepine",
+      "Loxapac®",
+      "Loxapina"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 327.8,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 4,
+      "volume_of_distribution": 10,
+      "k_clear": 0.1733,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_lumateperone",
+    "name": "Lumateperone",
+    "zh_name": "卢美哌隆",
+    "aliases": [
+      "ITI-007",
+      "deulumateperone",
+      "卢美哌隆",
+      "盧美哌隆"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 393.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_lurasidone",
+    "name": "Lurasidone",
+    "zh_name": "鲁拉西酮",
+    "aliases": [
+      "Latuda®",
+      "Lurasidona",
+      "Lurasidonum",
+      "SM-13496",
+      "鲁拉西酮",
+      "魯拉西酮"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 492.7,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 29,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0239,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_medifoxamine",
+    "name": "Medifoxamine",
+    "zh_name": "美地沙明",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 257.33,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2.8,
+      "volume_of_distribution": 12,
+      "k_clear": 0.2476,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_melitracen",
+    "name": "Melitracen",
+    "zh_name": "美利曲辛",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 291.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_melperone",
+    "name": "Melperone",
+    "zh_name": "美哌隆",
+    "aliases": [
+      "FG-5111"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 263.35,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 3.5,
+      "volume_of_distribution": 10,
+      "k_clear": 0.198,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_mephenytoin",
+    "name": "Mephenytoin",
+    "zh_name": "美芬妥英",
+    "aliases": [
+      "MES204",
+      "Mesantoin®"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 218.25,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 7,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.099,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_mesoridazine",
+    "name": "Mesoridazine",
+    "aliases": [
+      "NC-123",
+      "thioridazine thiomethyl sulfoxide",
+      "thioridazine-2-sulfoxide",
+      "TPS-23"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 386.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 36,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0193,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "美索达嗪"
+  },
+  {
+    "drug_id": "journal_metapramine",
+    "name": "Metapramine",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 238.33,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 7.5,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0924,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "美他帕明"
+  },
+  {
+    "drug_id": "journal_methsuximide",
+    "name": "Methsuximide",
+    "zh_name": "甲琥胺",
+    "aliases": [
+      "Mesuximide",
+      "3-Dimethyl-3-phenylsuccinimide",
+      "Alpha-methylphensuximide",
+      "Celontin®",
+      "Mesuximida",
+      "Mesuximidum"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 203.24,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.3466,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_milnacipran",
+    "name": "Milnacipran",
+    "zh_name": "米那普仑",
+    "aliases": [
+      "Savella",
+      "Midalcipran",
+      "Milnacipranum",
+      "levomilnacipran",
+      "(1S",
+      "2R)-milnacipran",
+      "米那普仑",
+      "米那普侖"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 246.35,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 7,
+      "volume_of_distribution": 12,
+      "k_clear": 0.099,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "ssri",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_minaprine",
+    "name": "Minaprine",
+    "zh_name": "米那普林",
+    "aliases": [
+      "AGR-1240",
+      "CB-30038"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 298.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2.25,
+      "volume_of_distribution": 12,
+      "k_clear": 0.3081,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_mirogabalin",
+    "name": "Mirogabalin",
+    "aliases": [
+      "DS-5565",
+      "Tarlige"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 209.28,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription",
+    "zh_name": "米罗巴林"
+  },
+  {
+    "drug_id": "journal_molindone",
+    "name": "Molindone",
+    "aliases": [
+      "EN-1733A"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 276.37,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2,
+      "volume_of_distribution": 10,
+      "k_clear": 0.3466,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "吗茚酮"
+  },
+  {
+    "drug_id": "journal_mosapramine",
+    "name": "Mosapramine",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 479.1,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "莫沙帕明"
+  },
+  {
+    "drug_id": "journal_nalmefene",
+    "name": "Nalmefene",
+    "zh_name": "纳美芬",
+    "aliases": [
+      "JF-1",
+      "nalmetrene",
+      "ORF-11676",
+      "Selincro®",
+      "纳美芬",
+      "納美芬"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 339.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 5.2,
+      "volume_of_distribution": 3,
+      "k_clear": 0.1333,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "opioid",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_naltrexone",
+    "name": "Naltrexone",
+    "zh_name": "纳曲酮",
+    "aliases": [
+      "N-Cyclopropylmethylnoroxymorphone",
+      "Naltrexon",
+      "Naltrexona",
+      "Naltrexonum",
+      "ReVia®",
+      "那曲酮",
+      "納曲酮"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 341.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 4,
+      "volume_of_distribution": 3,
+      "k_clear": 0.1733,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "opioid",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_nomifensine",
+    "name": "Nomifensine",
+    "aliases": [
+      "(+-)-nomifensin",
+      "D",
+      "L-nomifensine",
+      "nomifenison",
+      "nomiphensine",
+      "R/S-nomifensine"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 238.33,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2.75,
+      "volume_of_distribution": 12,
+      "k_clear": 0.2521,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "诺米芬辛"
+  },
+  {
+    "drug_id": "journal_opipramol",
+    "name": "Opipramol",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 363.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 8.5,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0815,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "奥匹哌醇"
+  },
+  {
+    "drug_id": "journal_oxaflozane",
+    "name": "Oxaflozane",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 273.29,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "奥沙氟生"
+  },
+  {
+    "drug_id": "journal_oxcarbazepine",
+    "name": "Oxcarbazepine",
+    "zh_name": "奥卡西平",
+    "aliases": [
+      "GP-47680",
+      "KIN-493",
+      "OCBZ",
+      "TRI476",
+      "奥卡西平",
+      "奧卡西平"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 252.27,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 3,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.231,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_oxypertine",
+    "name": "Oxypertine",
+    "zh_name": "奥昔哌汀",
+    "aliases": [
+      "奥昔哌汀",
+      "奧昔哌汀"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 379.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_paliperidone_palmitate",
+    "name": "Paliperidone palmitate",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 664.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "棕榈酸帕利哌酮"
+  },
+  {
+    "drug_id": "journal_paramethadione",
+    "name": "Paramethadione",
+    "zh_name": "甲乙双酮",
+    "aliases": [
+      "isoethadione",
+      "甲乙双酮",
+      "甲乙雙酮"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 157.17,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_penfluridol",
+    "name": "Penfluridol",
+    "zh_name": "五氟利多",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 524,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_perazine",
+    "name": "Perazine",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 339.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "哌嗪 (奋乃静类)"
+  },
+  {
+    "drug_id": "journal_periciazine",
+    "name": "Periciazine",
+    "zh_name": "呱氰嗪",
+    "aliases": [
+      "Propericiazine",
+      "Periciazina",
+      "Periciazinum",
+      "pericyazine",
+      "Piperocyanomazine",
+      "RP-8909",
+      "哌氰嗪"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 365.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 12,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0578,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_perospirone",
+    "name": "Perospirone",
+    "zh_name": "哌罗匹隆",
+    "aliases": [
+      "Lullan® (Japan)",
+      "SM-9018",
+      "哌罗匹隆",
+      "哌羅匹隆"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 426.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2.2,
+      "volume_of_distribution": 10,
+      "k_clear": 0.3151,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_perphenazine",
+    "name": "Perphenazine",
+    "zh_name": "奮乃静",
+    "aliases": [
+      "Decentan®",
+      "Fentazin®",
+      "Trilafon®",
+      "Αιθαπεραζίνη",
+      "Εταπεραζίνη",
+      "Περφαιναζίνη",
+      "奋乃静",
+      "奮乃靜"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 404,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 10,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0693,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_perphenazine_enantate",
+    "name": "Perphenazine enantate",
+    "aliases": [
+      "perphenazine enanthate",
+      "Trilafon Enantat"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 516.1,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "庚酸奋乃静"
+  },
+  {
+    "drug_id": "journal_phenelzine",
+    "name": "Phenelzine",
+    "zh_name": "苯乙肼",
+    "aliases": [
+      "Nardil",
+      "Nardil®",
+      "phenethyl-hydrazine",
+      "phenethylhydrazine"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 136.19,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 11.6,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0598,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "maoi",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_phensuximide",
+    "name": "Phensuximide",
+    "zh_name": "苯琥胺",
+    "aliases": [
+      "Fensuccimide",
+      "Fensuximida",
+      "Lifene®",
+      "Milontin®",
+      "Phensuximidum"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 189.21,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_phenytoin",
+    "name": "Phenytoin",
+    "zh_name": "苯妥英",
+    "aliases": [
+      "5-diphenylimidazolidine-2",
+      "4-dione",
+      "5-diphenyl-imidazolidine-2",
+      "diphenylhydantoin",
+      "狄兰汀",
+      "狄蘭汀"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 252.27,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 16,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0433,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_pimavanserin",
+    "name": "Pimavanserin",
+    "zh_name": "匹莫范色林",
+    "aliases": [
+      "ACP 103",
+      "ACP-103"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 427.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 55.5,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0125,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_pimozide",
+    "name": "Pimozide",
+    "zh_name": "匹莫齐特",
+    "aliases": [
+      "haldol decanoate",
+      "Orap®",
+      "Pimozida",
+      "Pimozidum",
+      "R-6238",
+      "匹莫齐特",
+      "匹莫齊特"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 461.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 55,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0126,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_pipamperone",
+    "name": "Pipamperone",
+    "zh_name": "酰胺哌啶酮",
+    "aliases": [
+      "Carpiperone",
+      "dipiperone",
+      "floropipamide",
+      "Fluoropipamide",
+      "R 3345",
+      "R-3345",
+      "酰胺哌啶酮",
+      "醯胺哌啶酮"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 375.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 19.5,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0355,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_pipofezine",
+    "name": "Pipofezine",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 297.35,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "哌波非嗪"
+  },
+  {
+    "drug_id": "journal_pipotiazine",
+    "name": "Pipotiazine",
+    "aliases": [
+      "pipothiazine"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 475.7,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "哌泊噻嗪"
+  },
+  {
+    "drug_id": "journal_pirlindole",
+    "name": "Pirlindole",
+    "aliases": [
+      "Pyrazidol ®"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 226.32,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 192,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0036,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "吡吲哚"
+  },
+  {
+    "drug_id": "journal_pitolisant",
+    "name": "Pitolisant",
+    "zh_name": "替洛利生",
+    "aliases": [
+      "BF2.649",
+      "tiprolisant"
+    ],
+    "category": "Nootropic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 295.8,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 11,
+      "volume_of_distribution": 1,
+      "k_clear": 0.063,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_primidone",
+    "name": "Primidone",
+    "zh_name": "撲米酮",
+    "aliases": [
+      "2-deoxyphenobarbital",
+      "Desoxyphenobarbital",
+      "Mysoline®",
+      "Primaclone",
+      "Primidon",
+      "Primidona",
+      "扑米酮"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 218.25,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 11.5,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0603,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_promazine",
+    "name": "Promazine",
+    "zh_name": "丙嗪",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 284.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 30,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0231,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_propizepine",
+    "name": "Propizepine",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 296.37,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "丙吡西平"
+  },
+  {
+    "drug_id": "journal_prothipendyl",
+    "name": "Prothipendyl",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 285.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "丙硫喷地"
+  },
+  {
+    "drug_id": "journal_protriptyline",
+    "name": "Protriptyline",
+    "zh_name": "普罗替林",
+    "aliases": [
+      "MK-240",
+      "amimetilina",
+      "普罗替林",
+      "普羅替林"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 263.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 73,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0095,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_quinupramine",
+    "name": "Quinupramine",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 304.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 33,
+      "volume_of_distribution": 12,
+      "k_clear": 0.021,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "奎努帕明"
+  },
+  {
+    "drug_id": "journal_ramelteon",
+    "name": "Ramelteon",
+    "zh_name": "雷美替胺",
+    "aliases": [
+      "Rozerem®",
+      "TAK-375",
+      "TAK375",
+      "柔速瑞"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 259.34,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 1.8,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.3851,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_rasagiline",
+    "name": "Rasagiline",
+    "zh_name": "雷沙吉兰",
+    "aliases": [
+      "RAS",
+      "(1R)-N-propargylindan-1-amine",
+      "(R)-indan-1-yl-prop-2-ynyl-amine",
+      "(R)-N-2-Propynyl-1-indanamine",
+      "Azilect®",
+      "TVP-1012",
+      "雷沙吉兰",
+      "雷沙吉蘭"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 171.24,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 3,
+      "volume_of_distribution": 12,
+      "k_clear": 0.231,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "maoi",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_remoxipride",
+    "name": "Remoxipride",
+    "aliases": [
+      "a-33547",
+      "FLA-731",
+      "romoxipride",
+      "SID11112836",
+      "SID11113786",
+      "SID26751966"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 371.27,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 5.5,
+      "volume_of_distribution": 10,
+      "k_clear": 0.126,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "瑞莫必利"
+  },
+  {
+    "drug_id": "journal_rufinamide",
+    "name": "Rufinamide",
+    "aliases": [
+      "Banzel®",
+      "CGP-33101",
+      "Inovelon®",
+      "RUF-331",
+      "RUF331",
+      "Xilep"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 238.19,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 8,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0866,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription",
+    "zh_name": "卢非酰胺"
+  },
+  {
+    "drug_id": "journal_safinamide",
+    "name": "Safinamide",
+    "zh_name": "沙芬酰胺",
+    "aliases": [
+      "EMD 1195686",
+      "EMD-1195686",
+      "Xadago",
+      "Xadago®",
+      "沙芬酰胺",
+      "沙芬醯胺"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 302.34,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 25,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0277,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_sertindole",
+    "name": "Sertindole",
+    "aliases": [
+      "sertindol"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 440.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 72,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0096,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "舍吲哚"
+  },
+  {
+    "drug_id": "journal_setiptiline",
+    "name": "Setiptiline",
+    "zh_name": "司普替林",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 261.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_solriamfetol",
+    "name": "Solriamfetol",
+    "zh_name": "索安非托",
+    "aliases": [
+      "(R)-2-amino-3-phenylpropyl carbamate",
+      "ADX-N05",
+      "ARL-N05",
+      "JZP-110",
+      "SKL-N05"
+    ],
+    "category": "Stimulant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 194.23,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 7.1,
+      "volume_of_distribution": 3.2,
+      "k_clear": 0.0976,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "stimulant",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_stiripentol",
+    "name": "Stiripentol",
+    "zh_name": "司替戊醇",
+    "aliases": [
+      "BCX 2600",
+      "BRN 1313047",
+      "Diacomit ®",
+      "Estiripentol",
+      "Stiripentolum"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 234.29,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_sulthiame",
+    "name": "Sulthiame",
+    "aliases": [
+      "Sultiame"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 290.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription",
+    "zh_name": "舒噻嗪"
+  },
+  {
+    "drug_id": "journal_sultopride",
+    "name": "Sultopride",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 354.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 4,
+      "volume_of_distribution": 10,
+      "k_clear": 0.1733,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "舒托必利"
+  },
+  {
+    "drug_id": "journal_suvorexant",
+    "name": "Suvorexant",
+    "zh_name": "苏沃雷生",
+    "aliases": [
+      "Belsomra",
+      "Belsomra®",
+      "DORA-analogue",
+      "MK 4305",
+      "MK-4305",
+      "MK4305",
+      "苏沃雷生",
+      "蘇沃雷生"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 450.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_tandospirone",
+    "name": "Tandospirone",
+    "zh_name": "坦度螺酮",
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 383.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2.5,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.2773,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_tasimelteon",
+    "name": "Tasimelteon",
+    "zh_name": "他司美琼",
+    "aliases": [
+      "BMS 214778",
+      "BMS-214778",
+      "Hetlioz®",
+      "tasimeltéon",
+      "VEC 162",
+      "VEC-162",
+      "他司美琼",
+      "他司美瓊"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 245.32,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 1.3,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.5332,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_teniloxazine",
+    "name": "Teniloxazine",
+    "aliases": [
+      "Lucelan",
+      "sulfoxazine"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 289.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "替尼洛嗪"
+  },
+  {
+    "drug_id": "journal_thiazesim",
+    "name": "Thiazesim",
+    "aliases": [
+      "tiazesim"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 326.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "噻泽西姆"
+  },
+  {
+    "drug_id": "journal_thiopropazate",
+    "name": "Thiopropazate",
+    "aliases": [
+      "Thiopropazat"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 446,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "硫丙拉嗪"
+  },
+  {
+    "drug_id": "journal_thioproperazine",
+    "name": "Thioproperazine",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 446.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "硫丙哌嗪"
+  },
+  {
+    "drug_id": "journal_thioridazine",
+    "name": "Thioridazine",
+    "aliases": [
+      "MEL269",
+      "thioridazin",
+      "TP-21"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 370.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 22.5,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0308,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "硫利达嗪"
+  },
+  {
+    "drug_id": "journal_tiagabine",
+    "name": "Tiagabine",
+    "aliases": [
+      "ABBOTT-70569",
+      "ABT-569",
+      "Gabitril®",
+      "Tiagabina",
+      "Tiagabinum"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 375.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6.75,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1027,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription",
+    "zh_name": "噻加宾"
+  },
+  {
+    "drug_id": "journal_tiapride",
+    "name": "Tiapride",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 328.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 3.25,
+      "volume_of_distribution": 10,
+      "k_clear": 0.2133,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "舒必利/硫必利"
+  },
+  {
+    "drug_id": "journal_tofisopam",
+    "name": "Tofisopam",
+    "zh_name": "托非索泮",
+    "aliases": [
+      "Emandaxin",
+      "Tofizopam"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 382.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 3,
+      "volume_of_distribution": 12,
+      "k_clear": 0.231,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_toloxatone",
+    "name": "Toloxatone",
+    "zh_name": "托洛沙酮",
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 207.23,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 24,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0289,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_trifluoperazine",
+    "name": "Trifluoperazine",
+    "zh_name": "三氟拉嗪",
+    "aliases": [
+      "Eskazinyl®",
+      "Stelazine®",
+      "Trifluoperazina",
+      "Trifluoperazinum",
+      "Trifluoroperazine",
+      "Trifluperazine"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 407.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 15,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0462,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_trifluperidol",
+    "name": "Trifluperidol",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 409.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "三氟哌多"
+  },
+  {
+    "drug_id": "journal_triflupromazine",
+    "name": "Triflupromazine",
+    "aliases": [
+      "2-(Trifluoromethyl)promazine",
+      "Fluopromazine",
+      "trifluopromazine",
+      "Triflupromazin",
+      "Triflupromazina",
+      "Triflupromazinum"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 352.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "三氟丙嗪"
+  },
+  {
+    "drug_id": "journal_trimethadione",
+    "name": "Trimethadione",
+    "zh_name": "三甲双酮",
+    "aliases": [
+      "Tridione®",
+      "Trimethadion",
+      "Triméthadione",
+      "Trimethadionum",
+      "Trimethinum",
+      "Troxidone",
+      "三甲双酮",
+      "三甲雙酮"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 143.14,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 18,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0385,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_valproic_acid",
+    "name": "Valproic acid",
+    "zh_name": "丙戊酸",
+    "aliases": [
+      "valproate semisodium",
+      "2-propylvaleric acid",
+      "VPA",
+      "DPA",
+      "2-n-propyl-4-pentenoic acid",
+      "2-n-propyl-n-valeric acid"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 144.21,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 12.5,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.0555,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_valpromide",
+    "name": "Valpromide",
+    "zh_name": "丙戊酰胺",
+    "aliases": [
+      "VPD",
+      "VPM",
+      "2-ethylvaleramide",
+      "Depamide",
+      "丙戊酰胺",
+      "丙戊醯胺"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 143.23,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1155,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_veralipride",
+    "name": "Veralipride",
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 383.5,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 20,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0347,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "维拉必利"
+  },
+  {
+    "drug_id": "journal_vigabatrin",
+    "name": "Vigabatrin",
+    "zh_name": "4-氨基-5-己烯酸",
+    "aliases": [
+      "GVG",
+      "4-Amino-5-hexenoic acid",
+      "CPP-109",
+      "Gamma vinyl GABA",
+      "gamma-vinyl GABA",
+      "gamma-vinyl-gamma-aminobutyric acid"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 129.16,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 6.5,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.1066,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_zimelidine",
+    "name": "Zimelidine",
+    "zh_name": "齐美利定",
+    "aliases": [
+      "zimeldine",
+      "(z)-zimelidine",
+      "cis-zimelidine",
+      "齐美定",
+      "齊美定",
+      "齐美利定",
+      "齊美利定"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 317.22,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 2,
+      "volume_of_distribution": 12,
+      "k_clear": 0.3466,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_ziprasidone",
+    "name": "Ziprasidone",
+    "zh_name": "齐拉西酮",
+    "aliases": [
+      "CP-88059",
+      "CP-88059-27",
+      "CP-880591",
+      "CP-8805927",
+      "Geodon",
+      "Geodon®",
+      "齐拉西酮",
+      "齊拉西酮"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 412.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 8.5,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0815,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_zonisamide",
+    "name": "Zonisamide",
+    "zh_name": "唑尼沙胺",
+    "aliases": [
+      "2-Benzisoxazole-3-methanesulfonamide",
+      "3-(Sulfamoylmethyl)-1",
+      "2-benzisoxazole",
+      "AD-810",
+      "CI-912",
+      "PD-110843"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 212.23,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 63,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.011,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "prescription"
+  },
+  {
+    "drug_id": "journal_zotepine",
+    "name": "Zotepine",
+    "aliases": [
+      "Zoleptil®"
+    ],
+    "category": "Antipsychotic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 331.9,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 14.8,
+      "volume_of_distribution": 10,
+      "k_clear": 0.0468,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "佐替平"
+  },
+  {
+    "drug_id": "journal_zuranolone",
+    "name": "Zuranolone",
+    "aliases": [
+      "S 812217",
+      "SAGE 217",
+      "SAGE-217",
+      "SAGE217"
+    ],
+    "category": "Antidepressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 409.6,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 19.5,
+      "volume_of_distribution": 12,
+      "k_clear": 0.0355,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "prescription",
+    "zh_name": "祖拉诺酮"
+  }
+]

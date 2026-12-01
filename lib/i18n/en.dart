@@ -341,14 +341,16 @@ final TvpMessages kTvpEn = TvpMessages(
       planSummaryMore: (summary, count) => '$summary + $count total',
       reminderNotifTitle: (name) => 'Dose Reminder · $name',
       defaultPlanName: 'Regimen Plan',
-      notifUnsupported: 'Notifications are unavailable here (add to Home Screen on iOS first)',
-      notifGranted: 'PWA medication alerts enabled',
-      notifDenied: 'Notification permission denied — allow in browser settings',
-      notifTestTitle: 'Valence Test Notification',
-      notifTestBody: 'Notifications are active and will remind you on scheduled plan times.',
+      notifUnsupported: 'System notifications are not supported on this device',
+      notifGranted: 'Medication reminder notifications enabled',
+      notifDenied: 'Notification permission denied — allow in system settings',
+      notifTestTitle: 'Valence Medication Reminder Test',
+      notifTestBody:
+          'Notifications are active and will remind you on scheduled plan times.',
       notifTestSent: 'Test notification dispatched',
-      notifTestFailed: 'Could not send notification — verify HTTPS / PWA mode',
-      installAccepted: 'Valence PWA install started',
+      notifTestFailed:
+          'Could not send notification — check system notification permissions',
+      installAccepted: 'App installation started',
     ),
   ),
   curve: CurveMessages(

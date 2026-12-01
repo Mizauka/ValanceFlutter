@@ -1,1 +1,830 @@
-[{"drug_id":"journal_alcohol","name":"Alcohol","zh_name":"酒精","aliases":["etoh","beer","ethanol","booze","hooch","乙醇"],"category":"Depressant","model_type":"widmark_bac","depot_model":false,"dose_unit":"g","display_unit":"mg/dL","molecular_weight":46.07,"routes":[{"route":"oral","unit":"g"}],"parameters":{"widmark_r":0.615,"widmark_vmax_mg_dl_h":15,"widmark_km_mg_dl":5,"ka":2.5,"half_life":3,"volume_of_distribution":0.615,"bioavailability":1},"duration_phases":{"oral":{"onset_h":0.058,"comeup_h":0.5,"peak_h":1,"offset_h":1.375,"after_h":27,"total_h":3.25}},"ddi_class":"alcohol_ghb","journal_group":"common"},{"drug_id":"journal_caffeine","name":"Caffeine","zh_name":"咖啡因","aliases":["coffee","咖啡鹼","咖啡碱","茶色素"],"category":"Stimulant","model_type":"one_compartment","depot_model":false,"molecular_weight":194.19,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"},{"route":"insufflated","unit":"mg"},{"route":"smoked","unit":"mg"}],"parameters":{"half_life":5,"volume_of_distribution":1,"k_clear":0.1386,"ka":1.953,"bioavailability":0.75},"route_params":{"oral":{"half_life":5,"ka":1.953,"bioavailability":0.75,"k_clear":0.1386},"insufflated":{"half_life":5,"ka":10.5206,"bioavailability":0.7,"k_clear":0.1386},"smoked":{"half_life":5,"ka":29.4142,"bioavailability":0.6,"k_clear":0.1386}},"duration_phases":{"oral":{"onset_h":0.125,"comeup_h":0.583,"peak_h":1.5,"offset_h":8,"after_h":3,"total_h":3.5},"insufflated":{"onset_h":0.021,"comeup_h":0.021,"peak_h":0.75,"offset_h":8,"after_h":15,"total_h":1.75},"smoked":{"onset_h":0.058,"peak_h":0.25,"offset_h":0.625,"after_h":3,"total_h":0.958}},"ddi_class":"caffeine","journal_group":"common"},{"drug_id":"journal_nicotine","name":"Nicotine","zh_name":"尼古丁","aliases":["菸鹼","烟碱","煙鹼"],"category":"Depressant","model_type":"one_compartment","depot_model":false,"molecular_weight":162.23,"dose_unit":"mg","routes":[{"route":"oral","unit":"mg"},{"route":"buccal","unit":"mg"},{"route":"smoked","unit":"mg"}],"parameters":{"half_life":1.5,"volume_of_distribution":1,"k_clear":0.4621,"ka":0.3825,"bioavailability":0.75},"route_params":{"oral":{"half_life":1.5,"ka":0.3825,"bioavailability":0.75,"k_clear":0.4621},"buccal":{"half_life":1.5,"ka":7.29,"bioavailability":0.85,"k_clear":0.4621},"smoked":{"half_life":1.5,"ka":61.6252,"bioavailability":0.6,"k_clear":0.4621}},"duration_phases":{"oral":{"onset_h":0.5,"comeup_h":1.25,"peak_h":1.25,"offset_h":3,"after_h":3,"total_h":6},"buccal":{"onset_h":0.15,"comeup_h":0.15,"peak_h":0.208,"offset_h":1.5,"after_h":4,"total_h":1.125},"smoked":{"onset_h":0.003,"comeup_h":0.002,"peak_h":0.058,"offset_h":1.5,"after_h":2,"total_h":2}},"ddi_class":"alcohol_ghb","journal_group":"common"}]
+[
+  {
+    "drug_id": "journal_alcohol",
+    "name": "Alcohol",
+    "zh_name": "酒精",
+    "aliases": [
+      "etoh",
+      "beer",
+      "ethanol",
+      "booze",
+      "hooch",
+      "乙醇"
+    ],
+    "category": "Depressant",
+    "model_type": "widmark_bac",
+    "depot_model": false,
+    "dose_unit": "g",
+    "display_unit": "mg/dL",
+    "molecular_weight": 46.07,
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "g"
+      }
+    ],
+    "parameters": {
+      "widmark_r": 0.615,
+      "widmark_vmax_mg_dl_h": 15,
+      "widmark_km_mg_dl": 5,
+      "ka": 2.5,
+      "half_life": 3,
+      "volume_of_distribution": 0.615,
+      "bioavailability": 1
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.058,
+        "comeup_h": 0.5,
+        "peak_h": 1,
+        "offset_h": 1.375,
+        "after_h": 27,
+        "total_h": 3.25
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_caffeine",
+    "name": "Caffeine",
+    "zh_name": "咖啡因",
+    "aliases": [
+      "coffee",
+      "咖啡鹼",
+      "咖啡碱",
+      "茶色素"
+    ],
+    "category": "Stimulant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 194.19,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "insufflated",
+        "unit": "mg"
+      },
+      {
+        "route": "smoked",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 5,
+      "volume_of_distribution": 1,
+      "k_clear": 0.1386,
+      "ka": 1.953,
+      "bioavailability": 0.75
+    },
+    "route_params": {
+      "oral": {
+        "half_life": 5,
+        "ka": 1.953,
+        "bioavailability": 0.75,
+        "k_clear": 0.1386
+      },
+      "insufflated": {
+        "half_life": 5,
+        "ka": 10.5206,
+        "bioavailability": 0.7,
+        "k_clear": 0.1386
+      },
+      "smoked": {
+        "half_life": 5,
+        "ka": 29.4142,
+        "bioavailability": 0.6,
+        "k_clear": 0.1386
+      }
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.125,
+        "comeup_h": 0.583,
+        "peak_h": 1.5,
+        "offset_h": 8,
+        "after_h": 3,
+        "total_h": 3.5
+      },
+      "insufflated": {
+        "onset_h": 0.021,
+        "comeup_h": 0.021,
+        "peak_h": 0.75,
+        "offset_h": 8,
+        "after_h": 15,
+        "total_h": 1.75
+      },
+      "smoked": {
+        "onset_h": 0.058,
+        "peak_h": 0.25,
+        "offset_h": 0.625,
+        "after_h": 3,
+        "total_h": 0.958
+      }
+    },
+    "ddi_class": "caffeine",
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_nicotine",
+    "name": "Nicotine",
+    "zh_name": "尼古丁",
+    "aliases": [
+      "菸鹼",
+      "烟碱",
+      "煙鹼"
+    ],
+    "category": "Stimulant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 162.23,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "buccal",
+        "unit": "mg"
+      },
+      {
+        "route": "smoked",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 1.5,
+      "volume_of_distribution": 1,
+      "k_clear": 0.4621,
+      "ka": 0.3825,
+      "bioavailability": 0.75
+    },
+    "route_params": {
+      "oral": {
+        "half_life": 1.5,
+        "ka": 0.3825,
+        "bioavailability": 0.75,
+        "k_clear": 0.4621
+      },
+      "buccal": {
+        "half_life": 1.5,
+        "ka": 7.29,
+        "bioavailability": 0.85,
+        "k_clear": 0.4621
+      },
+      "smoked": {
+        "half_life": 1.5,
+        "ka": 61.6252,
+        "bioavailability": 0.6,
+        "k_clear": 0.4621
+      }
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.5,
+        "comeup_h": 1.25,
+        "peak_h": 1.25,
+        "offset_h": 3,
+        "after_h": 3,
+        "total_h": 6
+      },
+      "buccal": {
+        "onset_h": 0.15,
+        "comeup_h": 0.15,
+        "peak_h": 0.208,
+        "offset_h": 1.5,
+        "after_h": 4,
+        "total_h": 1.125
+      },
+      "smoked": {
+        "onset_h": 0.003,
+        "comeup_h": 0.002,
+        "peak_h": 0.058,
+        "offset_h": 1.5,
+        "after_h": 2,
+        "total_h": 2
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_piracetam",
+    "name": "Piracetam",
+    "zh_name": "吡拉西坦",
+    "aliases": [
+      "nootropil",
+      "lucetam",
+      "noostan",
+      "breinox",
+      "oikamid",
+      "geratam"
+    ],
+    "category": "Nootropic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 142.16,
+    "dose_unit": "g",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "g"
+      }
+    ],
+    "parameters": {
+      "half_life": 4.5,
+      "volume_of_distribution": 1,
+      "k_clear": 0.154,
+      "ka": 3.1822,
+      "bioavailability": 1
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 1,
+        "total_h": 6
+      }
+    },
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_aniracetam",
+    "name": "Aniracetam",
+    "zh_name": "茴拉西坦",
+    "category": "Nootropic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 219.24,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 0.5,
+      "volume_of_distribution": 1,
+      "k_clear": 1.3863,
+      "ka": 0.5276,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 1.125,
+        "total_h": 4
+      }
+    },
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_kava",
+    "name": "Kava",
+    "zh_name": "卡瓦醉椒",
+    "aliases": [
+      "卡瓦胡椒",
+      "酒胡椒"
+    ],
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 0.92,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.753,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "general": {
+        "onset_h": 0.417,
+        "after_h": 13.5,
+        "total_h": 4.5
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_blue_lotus",
+    "name": "Blue Lotus",
+    "zh_name": "蓝睡蓮",
+    "aliases": [
+      "埃及藍睡蓮",
+      "埃及蓝睡莲",
+      "蓝睡莲",
+      "藍睡蓮"
+    ],
+    "category": "Other",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "dose_unit": "g",
+    "routes": [
+      {
+        "route": "smoked",
+        "unit": "g"
+      }
+    ],
+    "parameters": {
+      "half_life": 1.705,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.4066,
+      "ka": 15,
+      "bioavailability": 0.6
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.01,
+        "comeup_h": 0.125,
+        "peak_h": 1.5,
+        "offset_h": 2.25,
+        "after_h": 7,
+        "total_h": 7
+      }
+    },
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_omberacetam",
+    "name": "Omberacetam",
+    "zh_name": "昂贝西坦",
+    "aliases": [
+      "N-苯乙酰基-L-脯氨酰甘氨酸乙酯",
+      "N-苯乙醯基-L-脯氨醯甘氨酸乙酯",
+      "昂贝西坦",
+      "奥贝拉西坦",
+      "奧貝拉西坦",
+      "昂貝西坦"
+    ],
+    "category": "Nootropic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 318.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "insufflated",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 0.818,
+      "volume_of_distribution": 1,
+      "k_clear": 0.8472,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "route_params": {
+      "oral": {
+        "half_life": 0.818,
+        "ka": 1.4,
+        "bioavailability": 0.75,
+        "k_clear": 0.8472
+      },
+      "insufflated": {
+        "half_life": 2.273,
+        "ka": 2.2023,
+        "bioavailability": 0.7,
+        "k_clear": 0.305
+      }
+    },
+    "duration_phases": {
+      "oral": {
+        "total_h": 4
+      },
+      "insufflated": {
+        "onset_h": 0.042,
+        "peak_h": 2,
+        "offset_h": 3,
+        "total_h": 3.5
+      }
+    },
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_oxiracetam",
+    "name": "Oxiracetam",
+    "zh_name": "奥拉西坦",
+    "aliases": [
+      "neuractiv",
+      "neuromet",
+      "hydroxypiracetam",
+      "奥拉西坦",
+      "奧拉西坦"
+    ],
+    "category": "Nootropic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 158.16,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 8,
+      "volume_of_distribution": 1,
+      "k_clear": 0.0866,
+      "ka": 3.8914,
+      "bioavailability": 0.69
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 1,
+        "total_h": 9
+      }
+    },
+    "ddi_class": "stimulant",
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_phenylpiracetam",
+    "name": "Phenylpiracetam",
+    "aliases": [
+      "phenotropil"
+    ],
+    "category": "Nootropic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 218.25,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 4,
+      "volume_of_distribution": 1,
+      "k_clear": 0.1733,
+      "ka": 4.5224,
+      "bioavailability": 1
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.75,
+        "total_h": 2.5
+      }
+    },
+    "ddi_class": "stimulant",
+    "journal_group": "common",
+    "zh_name": "苯吡拉西坦"
+  },
+  {
+    "drug_id": "journal_pramiracetam",
+    "name": "Pramiracetam",
+    "category": "Nootropic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 269.38,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 1.125,
+      "volume_of_distribution": 1,
+      "k_clear": 0.6161,
+      "ka": 1.5175,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 1,
+        "total_h": 5.5
+      }
+    },
+    "journal_group": "common",
+    "zh_name": "普拉西坦"
+  },
+  {
+    "drug_id": "journal_theacrine",
+    "name": "Theacrine",
+    "zh_name": "四甲尿酸",
+    "aliases": [
+      "苦茶碱",
+      "苦茶鹼"
+    ],
+    "category": "Stimulant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 224.22,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "insufflated",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 1.636,
+      "volume_of_distribution": 1,
+      "k_clear": 0.4236,
+      "ka": 3.0602,
+      "bioavailability": 0.75
+    },
+    "route_params": {
+      "oral": {
+        "half_life": 1.636,
+        "ka": 3.0602,
+        "bioavailability": 0.75,
+        "k_clear": 0.4236
+      },
+      "insufflated": {
+        "half_life": 0.409,
+        "ka": 6.0571,
+        "bioavailability": 0.7,
+        "k_clear": 1.6944
+      }
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.75,
+        "total_h": 8
+      },
+      "insufflated": {
+        "onset_h": 0.292,
+        "total_h": 2
+      }
+    },
+    "ddi_class": "stimulant",
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_noopept",
+    "name": "Noopept",
+    "zh_name": "昂贝西坦",
+    "aliases": [
+      "N-苯乙酰基-L-脯氨酰甘氨酸乙酯",
+      "N-苯乙醯基-L-脯氨醯甘氨酸乙酯",
+      "昂贝西坦",
+      "奥贝拉西坦",
+      "奧貝拉西坦",
+      "昂貝西坦"
+    ],
+    "category": "Nootropic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 318.4,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "sublingual",
+        "unit": "mg"
+      },
+      {
+        "route": "insufflated",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 0.92,
+      "volume_of_distribution": 1,
+      "k_clear": 0.753,
+      "ka": 6.5015,
+      "bioavailability": 0.75
+    },
+    "route_params": {
+      "oral": {
+        "half_life": 0.92,
+        "ka": 6.5015,
+        "bioavailability": 0.75,
+        "k_clear": 0.753
+      },
+      "sublingual": {
+        "half_life": 0.92,
+        "ka": 30.3153,
+        "bioavailability": 0.85,
+        "k_clear": 0.753
+      },
+      "insufflated": {
+        "half_life": 0.92,
+        "ka": 54.2089,
+        "bioavailability": 0.7,
+        "k_clear": 0.753
+      }
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 0.375,
+        "after_h": 4.5,
+        "total_h": 4.5
+      },
+      "sublingual": {
+        "onset_h": 0.125,
+        "after_h": 4.5,
+        "total_h": 4.5
+      },
+      "insufflated": {
+        "onset_h": 0.042,
+        "after_h": 4.5,
+        "total_h": 4.5
+      },
+      "general": {
+        "after_h": 4.5,
+        "total_h": 4.5
+      }
+    },
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_theobromine",
+    "name": "Theobromine",
+    "zh_name": "可可碱",
+    "aliases": [
+      "可可碱",
+      "可可鹼"
+    ],
+    "category": "Stimulant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 180.16,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 7,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.099,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "general": {
+        "onset_h": 2.5,
+        "total_h": 35
+      }
+    },
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_kanna",
+    "name": "Kanna",
+    "category": "Depressant",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      },
+      {
+        "route": "insufflated",
+        "unit": "mg"
+      },
+      {
+        "route": "vaporized",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 0.92,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.753,
+      "ka": 1.2958,
+      "bioavailability": 0.75
+    },
+    "route_params": {
+      "oral": {
+        "half_life": 0.92,
+        "ka": 1.2958,
+        "bioavailability": 0.75,
+        "k_clear": 0.753
+      },
+      "insufflated": {
+        "half_life": 0.358,
+        "ka": 21.0095,
+        "bioavailability": 0.7,
+        "k_clear": 1.9364
+      },
+      "vaporized": {
+        "half_life": 0.409,
+        "ka": 15,
+        "bioavailability": 0.65,
+        "k_clear": 1.6944
+      }
+    },
+    "duration_phases": {
+      "oral": {
+        "onset_h": 1,
+        "after_h": 4.5,
+        "total_h": 4.5
+      },
+      "insufflated": {
+        "onset_h": 0.125,
+        "after_h": 4.5,
+        "total_h": 1.75
+      },
+      "smoked": {
+        "onset_h": 0.025,
+        "after_h": 4.5
+      },
+      "vaporized": {
+        "after_h": 4.5,
+        "total_h": 2
+      }
+    },
+    "ddi_class": "alcohol_ghb",
+    "journal_group": "common",
+    "zh_name": "松叶菊 (Kanna)"
+  },
+  {
+    "drug_id": "journal_phenethylamine",
+    "name": "Phenethylamine",
+    "zh_name": "苯乙胺",
+    "aliases": [
+      "pea"
+    ],
+    "category": "Nootropic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "molecular_weight": 121.18,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 0.125,
+      "volume_of_distribution": 1,
+      "k_clear": 5.5452,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "duration_phases": {
+      "general": {
+        "onset_h": 0.375,
+        "after_h": 0.583,
+        "total_h": 2.5
+      }
+    },
+    "journal_group": "common"
+  },
+  {
+    "drug_id": "journal_methylliberine",
+    "name": "Methylliberine",
+    "zh_name": "甲基大果咖啡碱",
+    "aliases": [
+      "Dynamine",
+      "N-methylliberine",
+      "甲基大果咖啡碱",
+      "甲基大果咖啡鹼"
+    ],
+    "category": "Nootropic",
+    "model_type": "one_compartment",
+    "depot_model": false,
+    "estimated_pk": true,
+    "molecular_weight": 224.22,
+    "dose_unit": "mg",
+    "routes": [
+      {
+        "route": "oral",
+        "unit": "mg"
+      }
+    ],
+    "parameters": {
+      "half_life": 5,
+      "volume_of_distribution": 1,
+      "k_clear": 0.1386,
+      "ka": 1.4,
+      "bioavailability": 0.75
+    },
+    "journal_group": "common"
+  }
+]

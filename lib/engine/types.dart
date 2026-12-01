@@ -195,6 +195,7 @@ class DrugRecord {
     this.category,
     this.ddiClass,
     this.journalGroup,
+    this.generalGroup,
     required this.modelType,
     required this.groupId,
     required this.doseUnit,
@@ -219,6 +220,7 @@ class DrugRecord {
   final String? category;
   final String? ddiClass;
   final JournalGroup? journalGroup;
+  final String? generalGroup;
   final ModelType modelType;
   final String groupId;
   final String doseUnit;
@@ -300,6 +302,9 @@ class DrugRecord {
       category: raw['category']?.toString(),
       ddiClass: raw['ddi_class']?.toString(),
       journalGroup: JournalGroup.fromId(raw['journal_group']?.toString()),
+      generalGroup:
+          raw['general_group']?.toString() ??
+          (drugId.startsWith('hrt_') ? 'hrt' : null),
       modelType: modelType,
       groupId: raw['group_id']?.toString() ?? '',
       doseUnit: doseUnit,
@@ -314,7 +319,12 @@ class DrugRecord {
       parameters: params,
       routeParams: routeParams,
       durationPhases: durationPhases,
-      source: inferSource(drugId),
+      source:
+          (raw['source'] == 'general' ||
+              raw['source'] == 'hrt' ||
+              raw['general_group'] != null)
+          ? DrugSource.hrt
+          : inferSource(drugId),
     );
   }
 
@@ -327,6 +337,7 @@ class DrugRecord {
     if (category != null) 'category': category,
     if (ddiClass != null && ddiClass!.isNotEmpty) 'ddi_class': ddiClass,
     if (journalGroup != null) 'journal_group': journalGroup!.id,
+    if (generalGroup != null) 'general_group': generalGroup,
     'model_type': modelType.id,
     'group_id': groupId,
     'dose_unit': doseUnit,
