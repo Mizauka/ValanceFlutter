@@ -40,6 +40,7 @@ double oneCompartmentAmount(
     return math.max(0.0, doseMg * f * ka * tau * math.exp(-ke * tau));
   }
   final val =
-      ((doseMg * f * ka) / (ka - ke)) * (math.exp(-ke * tau) - math.exp(-ka * tau));
+      ((doseMg * f * ka) / (ka - ke)) *
+      (math.exp(-ke * tau) - math.exp(-ka * tau));
   return val > 0 ? val : 0;
 }

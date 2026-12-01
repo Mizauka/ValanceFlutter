@@ -307,6 +307,11 @@ class _ValenceShellState extends State<ValenceShell>
                         onMobileDrawerChanged: (open) {
                           if (!open) _dismissKeyboard();
                           wb.setMobileDrawerOpen(open);
+                          if (open &&
+                              wb.mobileDrawerSection ==
+                                  MobileDrawerSection.library) {
+                            unawaited(ctrl.preloadDeferredJournalData());
+                          }
                         },
                         dualMode: isDual,
                         leftVisible: leftShown,
@@ -551,8 +556,8 @@ class _ValenceShellState extends State<ValenceShell>
                         '${msg.errors.engineInitPrefix}${ctrl.engine.error}',
                         style: TextStyle(
                           color: t.danger.text,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -805,8 +810,8 @@ class _ValenceShellState extends State<ValenceShell>
                       '${msg.errors.engineInitPrefix}${ctrl.engine.error}',
                       style: TextStyle(
                         color: t.danger.text,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -844,7 +849,6 @@ class _ValenceShellState extends State<ValenceShell>
             wb.setMobileDockDetent(next);
           },
           title: msg.doseForm.dockSheetTitle,
-          badge: 'DOSE',
           actionIcon: 'plus',
           expandPillText: expandText,
           fullPillText: fullText,
@@ -892,7 +896,7 @@ class _ValenceShellState extends State<ValenceShell>
             },
           ),
           child: const VlScrollArea(
-            padding: EdgeInsets.fromLTRB(12, 12, 12, 18),
+            padding: EdgeInsets.fromLTRB(18, 18, 18, 20),
             child: _DockEntrySheetContent(),
           ),
         );
@@ -1106,7 +1110,7 @@ class _DockEntrySheetContentState extends State<_DockEntrySheetContent> {
                             style: TextStyle(
                               color: t.textPrimary,
                               fontSize: scale.fontLg,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -1526,8 +1530,8 @@ class _MobileWindowBar extends StatelessWidget {
             'VALENCE',
             style: TextStyle(
               color: t.textSecondary,
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
               letterSpacing: 1.4,
             ),
           ),
@@ -1624,6 +1628,9 @@ class _ShellActivityBar extends StatelessWidget {
               for (final v in MobileDrawerSection.values) {
                 if (v.name == item.id) {
                   wb.setMobileDrawerSection(v);
+                  if (v == MobileDrawerSection.library) {
+                    unawaited(ctrl.preloadDeferredJournalData());
+                  }
                   break;
                 }
               }
@@ -1631,6 +1638,9 @@ class _ShellActivityBar extends StatelessWidget {
               for (final v in ActivitySection.values) {
                 if (v.name == item.id) {
                   wb.setActivitySection(v);
+                  if (v == ActivitySection.library) {
+                    unawaited(ctrl.preloadDeferredJournalData());
+                  }
                   break;
                 }
               }
@@ -1697,7 +1707,7 @@ class _ShellStatusBar extends StatelessWidget {
                     style: TextStyle(
                       color: t.secondary.text,
                       fontSize: 10,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -1731,7 +1741,7 @@ class _ShellStatusBar extends StatelessWidget {
                     style: TextStyle(
                       color: t.primary.text,
                       fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -1779,9 +1789,7 @@ String _localizedTabTitle(WorkspaceTab tab, ValenceAppController ctrl) {
     case WorkspaceTabKind.help:
       return msg.tabs.helpTitle;
     case WorkspaceTabKind.ddiLookup:
-      final count = ctrl.engine.ddiConfig
-          .visibleInteractions(includeJournal: ctrl.prefs.showJournalDrugs)
-          .length;
+      final count = ctrl.visibleDdiInteractions.length;
       return msg.help.interactionsTitle(count);
     case WorkspaceTabKind.drugDetail:
       return resolveDisplayDrugName(

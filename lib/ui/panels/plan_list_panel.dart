@@ -60,10 +60,11 @@ class _PlanListPanelState extends State<PlanListPanel> {
               );
 
         return Container(
-          color: (widget.hideHeader || widget.embedded) ? t.bgBase : t.bgSurface,
+          color: (widget.hideHeader || widget.embedded)
+              ? t.bgBase
+              : t.bgSurface,
           child: Column(
-            mainAxisSize:
-                widget.embedded ? MainAxisSize.min : MainAxisSize.max,
+            mainAxisSize: widget.embedded ? MainAxisSize.min : MainAxisSize.max,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.embedded)
@@ -267,7 +268,7 @@ class _PlanRowState extends State<_PlanRow> {
                                 style: TextStyle(
                                   color: t.textPrimary,
                                   fontSize: scale.fontMd,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
@@ -331,11 +332,7 @@ class _PlanRowState extends State<_PlanRow> {
   }
 }
 
-String _planSummary(
-  Plan plan,
-  ValenceAppController ctrl,
-  TvpMessages msg,
-) {
+String _planSummary(Plan plan, ValenceAppController ctrl, TvpMessages msg) {
   final loc = ctrl.locale.locale;
   final parts = <String>[];
   if (plan.drugId.isNotEmpty) {

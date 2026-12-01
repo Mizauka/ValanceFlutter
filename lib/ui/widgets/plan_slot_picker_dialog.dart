@@ -18,12 +18,11 @@ Future<PlanScheduleSlot?> showPlanSlotPickerDialog({
   final todaySlots = plan.slotsForWeekday(now.weekday);
   final displaySlots = todaySlots.isNotEmpty
       ? todaySlots
-      : ([...plan.slots]
-          ..sort((a, b) {
-            final d = a.weekday.compareTo(b.weekday);
-            if (d != 0) return d;
-            return a.minutesFromMidnight.compareTo(b.minutesFromMidnight);
-          }));
+      : ([...plan.slots]..sort((a, b) {
+          final d = a.weekday.compareTo(b.weekday);
+          if (d != 0) return d;
+          return a.minutesFromMidnight.compareTo(b.minutesFromMidnight);
+        }));
 
   if (displaySlots.isEmpty) return null;
 
@@ -77,10 +76,8 @@ Future<PlanScheduleSlot?> showPlanSlotPickerDialog({
                           style: TextStyle(
                             color: isNearest ? t.primary.text : t.textPrimary,
                             fontSize: scale.fontMd,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                         if (todaySlots.isEmpty && dayLabel.isNotEmpty) ...[
@@ -100,10 +97,8 @@ Future<PlanScheduleSlot?> showPlanSlotPickerDialog({
                           style: TextStyle(
                             color: t.textPrimary,
                             fontSize: scale.fontSm,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                         if (isNearest) ...[
@@ -118,8 +113,8 @@ Future<PlanScheduleSlot?> showPlanSlotPickerDialog({
                               df.nearestSlotBadge,
                               style: TextStyle(
                                 color: t.primary.ink,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),

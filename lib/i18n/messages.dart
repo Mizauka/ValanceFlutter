@@ -33,10 +33,7 @@ class NavMobileDockMessages {
 }
 
 class NavMobileSubTabsMessages {
-  const NavMobileSubTabsMessages({
-    required this.history,
-    required this.plans,
-  });
+  const NavMobileSubTabsMessages({required this.history, required this.plans});
 
   final String history;
   final String plans;
@@ -147,10 +144,7 @@ class TitleBarMessages {
 }
 
 class TabBarMessages {
-  const TabBarMessages({
-    required this.cleanTabs,
-    required this.cleanTabsTitle,
-  });
+  const TabBarMessages({required this.cleanTabs, required this.cleanTabsTitle});
 
   final String cleanTabs;
   final String cleanTabsTitle;
@@ -493,6 +487,8 @@ class SettingsMessages {
     required this.title,
     required this.languageLabel,
     required this.languageSub,
+    required this.fontScaleLabel,
+    required this.fontScaleSystem,
     required this.themeModeLabel,
     required this.themeSystem,
     required this.themeLight,
@@ -563,6 +559,8 @@ class SettingsMessages {
   final String title;
   final String languageLabel;
   final String languageSub;
+  final String fontScaleLabel;
+  final String fontScaleSystem;
   final String themeModeLabel;
   final String themeSystem;
   final String themeLight;
@@ -648,7 +646,7 @@ class CurveMessages {
   final String calibratedBadge;
   final String Function(String peak, String time) peakText;
   final String Function(int peakPct, String peakTime, String overTime)
-      effectPeakText;
+  effectPeakText;
   final String recentTitle;
   final String Function(int count) recentCount;
   final String tierLight;
@@ -719,7 +717,8 @@ class ValenceChartMessages {
     String peak,
     String peakTime,
     String? calVal,
-  ) txtLine;
+  )
+  txtLine;
 }
 
 class EffectDurationMessages {
@@ -889,8 +888,13 @@ class DoseFormMessages {
   final String selectSlotDialogTitle;
   final String selectSlotDialogDesc;
   final String nearestSlotBadge;
-  final String Function(String planName, String time, double amount, String unit)
-      autoMatchedSlotToast;
+  final String Function(
+    String planName,
+    String time,
+    double amount,
+    String unit,
+  )
+  autoMatchedSlotToast;
 }
 
 class DoseEditMessages {

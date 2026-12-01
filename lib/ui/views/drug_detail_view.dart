@@ -82,8 +82,8 @@ class _DrugDetailViewState extends State<DrugDetailView> {
                                     text: getDrugPrimaryName(drug, loc),
                                     style: TextStyle(
                                       color: t.textPrimary,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w800,
+                                      fontSize: scale.isPhone ? 18 : 14,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                   if (secondary.isNotEmpty)
@@ -91,7 +91,7 @@ class _DrugDetailViewState extends State<DrugDetailView> {
                                       text: ' · $secondary',
                                       style: TextStyle(
                                         color: t.textMuted,
-                                        fontSize: 14,
+                                        fontSize: scale.isPhone ? 18 : 12,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -324,7 +324,7 @@ class _DrugDetailViewState extends State<DrugDetailView> {
                           style: TextStyle(
                             color: t.textPrimary,
                             fontSize: scale.fontXs,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -373,6 +373,7 @@ class _PillBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scale = context.vlScale;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
@@ -383,8 +384,8 @@ class _PillBadge extends StatelessWidget {
         text,
         style: TextStyle(
           color: fg,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
+          fontSize: scale.isPhone ? 16 : 10.5,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -418,7 +419,7 @@ class _InfoSectionCard extends StatelessWidget {
               style: TextStyle(
                 color: t.textPrimary,
                 fontSize: scale.fontSm,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -447,7 +448,7 @@ class _InfoSectionCard extends StatelessWidget {
                       style: TextStyle(
                         color: t.textPrimary,
                         fontSize: scale.fontSm,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -488,7 +489,7 @@ class _RouteGridSection extends StatelessWidget {
               style: TextStyle(
                 color: t.textPrimary,
                 fontSize: scale.fontSm,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -512,7 +513,7 @@ class _RouteGridSection extends StatelessWidget {
                           style: TextStyle(
                             color: t.secondary.text,
                             fontSize: scale.fontSm,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -534,7 +535,7 @@ class _RouteGridSection extends StatelessWidget {
                                   style: TextStyle(
                                     color: t.textPrimary,
                                     fontSize: scale.fontXs,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w600,
                                     fontFeatures: const [
                                       FontFeature.tabularFigures(),
                                     ],

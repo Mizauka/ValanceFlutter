@@ -113,7 +113,7 @@ class _LabFormViewState extends State<LabFormView> {
           style: TextStyle(
             color: t.textSecondary,
             fontSize: scale.fontSm,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
         const SizedBox(height: 5),
@@ -316,7 +316,7 @@ class _DialogGroupRow extends StatelessWidget {
                 style: TextStyle(
                   color: t.textPrimary,
                   fontSize: scale.fontMd,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

@@ -12,15 +12,12 @@ final TvpMessages kTvpJa = TvpMessages(
       calibration: 'インサイト',
       help: '計画',
     ),
-    mobileSubTabs: NavMobileSubTabsMessages(
-      history: '記録',
-      plans: 'プラン',
-    ),
+    mobileSubTabs: NavMobileSubTabsMessages(history: '記録', plans: 'プラン'),
     activity: NavActivityMessages(
       library: '物質ライブラリ',
       history: '投与履歴',
       plans: '周期投与プラン',
-      colors: '物質カラー',
+      colors: '物質管理',
       help: '安全・相互作用',
       credits: '謝辞とオープンソース',
       settings: '外観とデータ設定',
@@ -255,6 +252,8 @@ final TvpMessages kTvpJa = TvpMessages(
     title: '設定とデータ',
     languageLabel: '表示言語',
     languageSub: 'システム追従 · 4言語対応',
+    fontScaleLabel: '文字サイズ',
+    fontScaleSystem: 'システムに従う',
     themeModeLabel: '外観モード',
     themeSystem: 'システム',
     themeLight: 'ライト',
@@ -350,7 +349,8 @@ final TvpMessages kTvpJa = TvpMessages(
   curve: CurveMessages(
     calibratedBadge: '校正済',
     peakText: (peak, time) => 'ピーク $peak · $time',
-    effectPeakText: (pct, peakTime, overTime) => 'ピーク $pct% ($peakTime) · 消失 $overTime',
+    effectPeakText: (pct, peakTime, overTime) =>
+        'ピーク $pct% ($peakTime) · 消失 $overTime',
     recentTitle: '本日の投与',
     recentCount: (count) => '$count 件',
     tierLight: '軽',
@@ -461,7 +461,8 @@ final TvpMessages kTvpJa = TvpMessages(
     moodPlaceholderTitle: '体感・気分ログ（近日公開）',
     moodPlaceholderDesc: '今後のアップデートで、服薬タイムラインや濃度曲線と連動した主観的な体感・気分の記録に対応予定です。',
     highRiskDialogTitle: '高リスク併用相互作用の警告',
-    highRiskDialogDesc: '現在作用時間内の物質との間で危険性の高い相互作用が検出されました。リスクを確認した上で記録するか判断してください。',
+    highRiskDialogDesc:
+        '現在作用時間内の物質との間で危険性の高い相互作用が検出されました。リスクを確認した上で記録するか判断してください。',
     highRiskCancelBtn: 'キャンセル',
     highRiskConfirmBtn: 'リスクを理解して記録する',
     selectSlotDialogTitle: '服用時間帯を選択',
@@ -668,7 +669,7 @@ final TvpMessages kTvpJa = TvpMessages(
     needDrugAndSlotHint: '薬剤を選択し、少なくとも1つの服用時刻を追加してください',
   ),
   colorsPanel: const ColorsPanelMessages(
-    title: '物質カラー',
+    title: '物質管理',
     shuffleAll: 'ランダム配分',
     emptyTitle: '使用中の物質がありません',
     logDoseBtn: '投与を記録',
@@ -752,7 +753,8 @@ final TvpMessages kTvpJa = TvpMessages(
         title: 'Valance UI (valance_ui)',
         subtitle: 'Mizauka/ValanceUI · フラット幾何デザインシステム',
         url: 'https://github.com/Mizauka/ValanceUI',
-        description: '厳格な 0px / 正円 / カプセル形状、M3E 変形輪郭、ゼロシャドウ配色トークン、プッシュドロワー＆ボトムシートを提供。',
+        description:
+            '厳格な 0px / 正円 / カプセル形状、M3E 変形輪郭、ゼロシャドウ配色トークン、プッシュドロワー＆ボトムシートを提供。',
         tags: ['UI ライブラリ', 'ジェスチャー物理', '配色システム'],
       ),
       CreditEntryText(

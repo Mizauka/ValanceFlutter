@@ -129,7 +129,7 @@ class CreditsView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PanelHeader(title: c.title, badge: 'CREDITS'),
+              PanelHeader(title: c.title),
               Expanded(
                 child: VlScrollArea(
                   padding: EdgeInsets.only(
@@ -169,7 +169,7 @@ class _CreditsSectionTitle extends StatelessWidget {
             style: TextStyle(
               color: t.textPrimary,
               fontSize: scale.fontMd,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
@@ -214,7 +214,7 @@ class _CreditCard extends StatelessWidget {
                       style: TextStyle(
                         color: t.textPrimary,
                         fontSize: scale.fontMd,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     Text(
@@ -237,7 +237,10 @@ class _CreditCard extends StatelessWidget {
                   onPressed: () async {
                     final uri = Uri.tryParse(entry.url!);
                     if (uri != null) {
-                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                      await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      );
                     }
                   },
                   child: Text(visitLabel),
@@ -273,8 +276,8 @@ class _CreditCard extends StatelessWidget {
                     tag,
                     style: TextStyle(
                       color: secondary ? t.secondary.text : t.primary.text,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),

@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
@@ -142,7 +144,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                 style: TextStyle(
                   color: t.primary.text,
                   fontSize: scale.fontSm,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: 10),
@@ -151,7 +153,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                 style: TextStyle(
                   color: t.textSecondary,
                   fontSize: scale.fontXs,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: 6),
@@ -239,6 +241,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
   }) async {
     final pe = ctrl.messages.planEditor;
     final loc = ctrl.locale.locale;
+    unawaited(ctrl.preloadDeferredJournalData());
 
     final picked = await showVlDialog<DrugRecord>(
       context: context,
@@ -293,14 +296,15 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     if (name.isEmpty || _drugId.isEmpty || _slots.isEmpty) return;
 
     final sortedDays = _weekdays.toList()..sort();
-    final validSlots = _slots
-        .where((s) => _weekdays.contains(s.weekday) && s.doseAmount > 0)
-        .toList()
-      ..sort((a, b) {
-        final d = a.weekday.compareTo(b.weekday);
-        if (d != 0) return d;
-        return a.minutesFromMidnight.compareTo(b.minutesFromMidnight);
-      });
+    final validSlots =
+        _slots
+            .where((s) => _weekdays.contains(s.weekday) && s.doseAmount > 0)
+            .toList()
+          ..sort((a, b) {
+            final d = a.weekday.compareTo(b.weekday);
+            if (d != 0) return d;
+            return a.minutesFromMidnight.compareTo(b.minutesFromMidnight);
+          });
 
     final nowIso = DateTime.now().toIso8601String();
     final saved = Plan(
@@ -357,8 +361,9 @@ class _PlanEditorViewState extends State<PlanEditorView> {
         final loc = ctrl.locale.locale;
         final isMobile = ctrl.workbench.isMobile || widget.inSheet;
 
-        final selectedDrug =
-            _drugId.isNotEmpty ? ctrl.engine.getDrug(_drugId) : null;
+        final selectedDrug = _drugId.isNotEmpty
+            ? ctrl.engine.getDrug(_drugId)
+            : null;
         final displayDrugName = _drugId.isNotEmpty
             ? resolveDisplayDrugName(
                 _drugId,
@@ -370,13 +375,13 @@ class _PlanEditorViewState extends State<PlanEditorView> {
 
         final routeOptions = (selectedDrug?.routes.isNotEmpty == true)
             ? selectedDrug!.routes
-                .map(
-                  (r) => VlSelectOption(
-                    value: r.route,
-                    label: getLocalizedRouteLabel(r.route, loc),
-                  ),
-                )
-                .toList()
+                  .map(
+                    (r) => VlSelectOption(
+                      value: r.route,
+                      label: getLocalizedRouteLabel(r.route, loc),
+                    ),
+                  )
+                  .toList()
             : [
                 VlSelectOption(
                   value: _route,
@@ -384,7 +389,8 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                 ),
               ];
 
-        final canSave = _nameCtrl.text.trim().isNotEmpty &&
+        final canSave =
+            _nameCtrl.text.trim().isNotEmpty &&
             _drugId.isNotEmpty &&
             _slots.isNotEmpty;
 
@@ -415,15 +421,13 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     VlButton(
-                      size: VlButtonSize.sm,
                       variant: VlButtonVariant.neutral,
                       shape: VlButtonShape.morph,
                       onPressed: () => _finish(ctrl),
                       child: Text(pe.cancel),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     VlButton(
-                      size: VlButtonSize.sm,
                       variant: VlButtonVariant.primary,
                       shape: VlButtonShape.morph,
                       disabled: !canSave,
@@ -443,10 +447,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                 const SizedBox(height: 8),
                 Text(
                   pe.needDrugAndSlotHint,
-                  style: TextStyle(
-                    color: t.textMuted,
-                    fontSize: scale.fontXs,
-                  ),
+                  style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
                 ),
               ],
             ] else
@@ -529,7 +530,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
             style: TextStyle(
               color: t.textPrimary,
               fontSize: scale.fontSm,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 8),
@@ -540,10 +541,8 @@ class _PlanEditorViewState extends State<PlanEditorView> {
               block: true,
               icon: 'flask',
               iconRight: 'chevron-right',
-              onPressed: () => _openMobileDrugPicker(
-                context: context,
-                ctrl: ctrl,
-              ),
+              onPressed: () =>
+                  _openMobileDrugPicker(context: context, ctrl: ctrl),
               child: Text(
                 displayDrugName.isNotEmpty
                     ? displayDrugName
@@ -570,7 +569,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                         style: TextStyle(
                           color: t.primary.text,
                           fontSize: scale.fontSm,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -636,7 +635,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
               style: TextStyle(
                 color: t.textPrimary,
                 fontSize: scale.fontSm,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -672,7 +671,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                               style: TextStyle(
                                 color: selected ? t.primary.ink : t.textPrimary,
                                 fontSize: scale.fontSm,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -720,7 +719,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                           style: TextStyle(
                             color: t.textPrimary,
                             fontSize: scale.fontSm,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -773,22 +772,19 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                 style: TextStyle(
                   color: t.textPrimary,
                   fontSize: scale.fontSm,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(width: 6),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 color: t.primary.soft,
                 child: Text(
                   pe.slotCountBadge(daySlots.length),
                   style: TextStyle(
                     color: t.primary.text,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -821,58 +817,55 @@ class _PlanEditorViewState extends State<PlanEditorView> {
           for (var i = 0; i < daySlots.length; i++)
             Container(
               margin: EdgeInsets.zero,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 7,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               color: i.isOdd ? t.bgActivity : t.bgSurface,
-                child: Row(
-                  children: [
-                    VlIcon('clock', size: 12, color: t.primary.text),
-                    const SizedBox(width: 6),
-                    Text(
-                      daySlots[i].time,
+              child: Row(
+                children: [
+                  VlIcon('clock', size: 12, color: t.primary.text),
+                  const SizedBox(width: 6),
+                  Text(
+                    daySlots[i].time,
+                    style: TextStyle(
+                      color: t.textPrimary,
+                      fontSize: scale.fontSm,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '${formatDoseAmount(daySlots[i].doseAmount)} $_doseUnit',
                       style: TextStyle(
-                        color: t.textPrimary,
+                        color: t.textSecondary,
                         fontSize: scale.fontSm,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        '${formatDoseAmount(daySlots[i].doseAmount)} $_doseUnit',
-                        style: TextStyle(
-                          color: t.textSecondary,
-                          fontSize: scale.fontSm,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
+                  ),
+                  VlIconButton(
+                    size: VlIconButtonSize.xs,
+                    icon: 'edit',
+                    onPressed: () => _openSlotDialog(
+                      context: context,
+                      ctrl: ctrl,
+                      weekday: weekday,
+                      existing: daySlots[i],
                     ),
-                    VlIconButton(
-                      size: VlIconButtonSize.xs,
-                      icon: 'edit',
-                      onPressed: () => _openSlotDialog(
-                        context: context,
-                        ctrl: ctrl,
-                        weekday: weekday,
-                        existing: daySlots[i],
-                      ),
+                  ),
+                  const SizedBox(width: 4),
+                  VlIconButton(
+                    size: VlIconButtonSize.xs,
+                    tone: VlIconButtonTone.danger,
+                    icon: 'close',
+                    onPressed: () => setState(
+                      () => _slots.removeWhere((s) => s.id == daySlots[i].id),
                     ),
-                    const SizedBox(width: 4),
-                    VlIconButton(
-                      size: VlIconButtonSize.xs,
-                      tone: VlIconButtonTone.danger,
-                      icon: 'close',
-                      onPressed: () => setState(
-                        () => _slots.removeWhere((s) => s.id == daySlots[i].id),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+            ),
       ],
     );
   }

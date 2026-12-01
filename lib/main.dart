@@ -3,10 +3,26 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
+import 'state/app_preferences_store.dart' show VlFontScalePreference;
 import 'state/app_scope.dart';
 import 'state/reminder_service.dart';
 import 'ui/valence_shell.dart';
 import 'ui/widgets/window_resize_frame.dart';
+
+const List<String> _deviceFontFallback = [
+  'SF Pro Text',
+  'SF Pro',
+  'PingFang SC',
+  'MiSans',
+  'OPPO Sans',
+  'HarmonyOS Sans SC',
+  'HarmonyOS Sans',
+  'Noto Sans SC',
+  'Noto Sans CJK SC',
+  'Microsoft YaHei UI',
+  'Segoe UI',
+  'sans-serif',
+];
 
 void main() {
   final binding = WidgetsFlutterBinding.ensureInitialized();
@@ -51,6 +67,16 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
     _reminders = ReminderService(_controller)..start();
     setState(() => _ready = true);
     WidgetsBinding.instance.allowFirstFrame();
+    if (bootError == null) {
+      unawaited(_controller.initializePlatformServices());
+      if (_controller.engine.hasUnresolvedDoseDrugs) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          unawaited(_controller.preloadDeferredJournalData());
+        });
+      }
+    }
+
     if (bootError != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -110,7 +136,11 @@ class ValenceRootApp extends StatelessWidget {
     return ValenceScope(
       controller: controller,
       child: ListenableBuilder(
-        listenable: Listenable.merge([controller.theme, controller.locale]),
+        listenable: Listenable.merge([
+          controller.theme,
+          controller.locale,
+          controller.prefs,
+        ]),
         builder: (context, _) {
           return MaterialApp(
             debugShowCheckedModeBanner: false,
@@ -118,11 +148,34 @@ class ValenceRootApp extends StatelessWidget {
             theme: controller.theme.materialTheme,
             themeAnimationDuration: Duration.zero,
             scrollBehavior: const VlScrollBehavior(),
-            builder: (context, child) => VlThemeRippleHost(
-              key: const ValueKey('vl-root-theme-ripple'),
-              controller: controller.theme,
-              child: child ?? const SizedBox.shrink(),
-            ),
+            builder: (context, child) {
+              final media = MediaQuery.of(context);
+              final preference = controller.prefs.fontScalePreference;
+              final isPhone =
+                  VlScaleMetrics.fromWidth(media.size.width).tier ==
+                  ViewportTier.phone;
+              final tierBoost = isPhone ? 1.0 : 1.25;
+              final rawScale = preference == VlFontScalePreference.system
+                  ? media.textScaler.scale(1.0) / 1.25
+                  : (preference.percent ?? 1.0) / 1.25;
+              final scaler = TextScaler.linear(
+                (rawScale * tierBoost).clamp(0.5, 2.0),
+              );
+              const fontStyle = TextStyle(
+                fontFamilyFallback: _deviceFontFallback,
+              );
+              return MediaQuery(
+                data: media.copyWith(textScaler: scaler),
+                child: DefaultTextStyle.merge(
+                  style: fontStyle,
+                  child: VlThemeRippleHost(
+                    key: const ValueKey('vl-root-theme-ripple'),
+                    controller: controller.theme,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                ),
+              );
+            },
             home: const Scaffold(
               resizeToAvoidBottomInset: false,
               body: WindowResizeFrame(child: ValenceShell()),

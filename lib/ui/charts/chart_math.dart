@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+
 import 'package:valance_ui/valance_ui.dart';
+
 import '../../i18n/i18n.dart';
 
 class TimeTick {
@@ -78,14 +80,7 @@ List<TimeTick> buildTimeAxisTicks(
     } else {
       label = '${dt.month}/${dt.day}';
     }
-    ticks.add(
-      TimeTick(
-        timeH: t,
-        x: x,
-        label: label,
-        isMajor: dt.day == 1,
-      ),
-    );
+    ticks.add(TimeTick(timeH: t, x: x, label: label, isMajor: dt.day == 1));
   }
   return ticks;
 }
@@ -114,8 +109,7 @@ List<int> decimateVisibleIndices(
   final count = end - start;
   if (count <= 0) return const [];
 
-  final maxBuckets =
-      math.max(180, math.min(420, (plotW * 0.85).ceil()));
+  final maxBuckets = math.max(180, math.min(420, (plotW * 0.85).ceil()));
   if (count <= maxBuckets * 2) {
     return List<int>.generate(count, (k) => start + k);
   }
@@ -175,24 +169,24 @@ double niceCeil(double val) {
   final step = norm <= 1.0
       ? 1.0
       : norm <= 1.2
-          ? 1.2
-          : norm <= 1.5
-              ? 1.5
-              : norm <= 2.0
-                  ? 2.0
-                  : norm <= 2.5
-                      ? 2.5
-                      : norm <= 3.0
-                          ? 3.0
-                          : norm <= 4.0
-                              ? 4.0
-                              : norm <= 5.0
-                                  ? 5.0
-                                  : norm <= 6.0
-                                      ? 6.0
-                                      : norm <= 8.0
-                                          ? 8.0
-                                          : 10.0;
+      ? 1.2
+      : norm <= 1.5
+      ? 1.5
+      : norm <= 2.0
+      ? 2.0
+      : norm <= 2.5
+      ? 2.5
+      : norm <= 3.0
+      ? 3.0
+      : norm <= 4.0
+      ? 4.0
+      : norm <= 5.0
+      ? 5.0
+      : norm <= 6.0
+      ? 6.0
+      : norm <= 8.0
+      ? 8.0
+      : 10.0;
   return step * mag;
 }
 

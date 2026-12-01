@@ -1,10 +1,26 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../engine/index.dart';
 import '../services/platform_bridge.dart';
+
+List<DrugRecord> _parseDrugTexts(List<String> texts) {
+  final records = <DrugRecord>[];
+  for (final text in texts) {
+    final decoded = jsonDecode(text);
+    if (decoded is! List) continue;
+    for (final raw in decoded) {
+      if (raw is Map) {
+        records.add(DrugRecord.fromRawJson(Map<String, dynamic>.from(raw)));
+      }
+    }
+  }
+  return records;
+}
 
 class DisplayDose {
   const DisplayDose({
@@ -26,7 +42,7 @@ class DisplayDose {
   final double displayAmount;
   final String displayUnit;
   final double timestamp; // epoch seconds
-  final double timeH;     // epoch hours
+  final double timeH; // epoch hours
   final String routeOfAdministration;
   final String drugName;
   final DoseExtras? extras;
@@ -89,12 +105,34 @@ class EffectSummary {
 class EngineStore extends ChangeNotifier {
   static const String userStorageKey = 'valence_user_json';
   static const String customDrugsStorageKey = 'valence_custom_drugs_json';
+  static const String customDrugSetsStorageKey =
+      'valence_custom_drug_sets_json';
   static const String dosesStorageKey = 'valence_doses_json';
   static const String plansStorageKey = 'valence_plans_json';
   static const String weightCacheKey = 'valence-weight-kg';
 
+  static const Map<JournalGroup, String> journalAssetPaths = {
+    JournalGroup.common: 'assets/data/journal/common_psychoactive.json',
+    JournalGroup.prescription:
+        'assets/data/journal/prescription_psychiatric.json',
+    JournalGroup.chinaClass2: 'assets/data/journal/china_class2.json',
+    JournalGroup.chinaClass1: 'assets/data/journal/china_class1.json',
+    JournalGroup.blackZone: 'assets/data/journal/black_zone.json',
+  };
+
+  static const List<String> ddiAssetPaths = [
+    'assets/data/ddi/base.json',
+    'assets/data/ddi/journal.json',
+  ];
+
   final ValenceEngine _engine = ValenceEngine();
   final Expando<String> _searchIndexCache = Expando<String>();
+  final Map<String, List<Map<String, dynamic>>> _customDrugSets = {};
+  final Set<JournalGroup> _loadedJournalGroups = {};
+  final Map<JournalGroup, Future<bool>> _journalLoads = {};
+  bool _bundledAssetsEnabled = false;
+
+  List<String> get customDrugSetNames => _customDrugSets.keys.toList()..sort();
 
   SharedPreferences? _prefs;
   bool _ready = false;
@@ -123,6 +161,9 @@ class EngineStore extends ChangeNotifier {
 
   double get weight => _engine.getWeight();
   List<DrugRecord> get allDrugs => _allDrugs;
+  bool get hasUnresolvedDoseDrugs =>
+      _engine.getAllDoses().any((dose) => _engine.getDrug(dose.drugId) == null);
+
   List<DisplayDose> get doses => _doses;
   List<LabResult> get labResults => _labResults;
   CalibrationModelType get calibrationModel => _calibModel;
@@ -165,53 +206,39 @@ class EngineStore extends ChangeNotifier {
     List<dynamic>? presetDrugs,
     Map<String, dynamic>? ddiConfigJson,
     bool loadBundledAssets = true,
+    Set<JournalGroup>? journalGroups,
   }) async {
     if (_ready || _loading) return;
     _loading = true;
     _error = null;
     try {
       _prefs = prefs ?? await SharedPreferences.getInstance();
+      _bundledAssetsEnabled = loadBundledAssets;
       final loadDdi = ddiConfigJson == null && loadBundledAssets;
       final loadDrugs = presetDrugs == null && loadBundledAssets;
 
       if (loadDdi || loadDrugs) {
-        final assetFutures = <Future<String?>>[
-          loadDdi
-              ? rootBundle
-                  .loadString('assets/data/ddiConfig.json')
-                  .then<String?>((v) => v)
-                  .catchError((_) => null)
-              : Future.value(null),
+        final assetFutures = <Future<dynamic>>[
+          loadDdi ? _loadDdiConfig() : Future.value(null),
           loadDrugs
               ? rootBundle.loadString('assets/data/hrtDrugs.json')
               : Future.value(null),
           loadDrugs
-              ? rootBundle.loadString('assets/data/journalDrugs.json')
-              : Future.value(null),
+              ? _loadJournalAssets(journalGroups ?? JournalGroup.values.toSet())
+              : Future.value(const <String>[]),
         ];
-        final loaded = await Future.wait(assetFutures);
+        final loaded = await Future.wait<dynamic>(assetFutures);
 
         if (loadDdi) {
-          final ddiRaw = loaded[0];
-          if (ddiRaw != null) {
-            try {
-              final decoded = jsonDecode(ddiRaw);
-              if (decoded is Map) {
-                _ddiConfig = DdiConfig.fromJson(
-                  Map<String, dynamic>.from(decoded),
-                );
-              }
-            } catch (_) {
-              _ddiConfig = DdiConfig.defaultConfig;
-            }
-          } else {
-            _ddiConfig = DdiConfig.defaultConfig;
-          }
+          _ddiConfig = loaded[0] as DdiConfig? ?? DdiConfig.defaultConfig;
         }
         if (loadDrugs) {
-          final hrtList = jsonDecode(loaded[1]!) as List<dynamic>;
-          final journalList = jsonDecode(loaded[2]!) as List<dynamic>;
-          _engine.registerDrugs([...hrtList, ...journalList]);
+          final texts = <String>[
+            loaded[1]! as String,
+            ...loaded[2]! as List<String>,
+          ];
+          final records = _parseDrugTexts(texts);
+          _engine.registerDrugRecords(records);
         }
       }
 
@@ -242,6 +269,27 @@ class EngineStore extends ChangeNotifier {
           final parsed = jsonDecode(customRaw);
           if (parsed is List) {
             _engine.registerDrugs(parsed);
+          }
+        } catch (_) {}
+      }
+
+      final customSetsRaw = _prefs?.getString(customDrugSetsStorageKey);
+      if (customSetsRaw != null && customSetsRaw.isNotEmpty) {
+        try {
+          final parsed = jsonDecode(customSetsRaw);
+          if (parsed is Map) {
+            _customDrugSets.clear();
+            parsed.forEach((key, value) {
+              if (value is List) {
+                _customDrugSets[key.toString()] = value
+                    .whereType<Map>()
+                    .map((raw) => Map<String, dynamic>.from(raw))
+                    .toList();
+              }
+            });
+            for (final drugs in _customDrugSets.values) {
+              _engine.registerDrugs(drugs);
+            }
           }
         } catch (_) {}
       }
@@ -278,8 +326,9 @@ class EngineStore extends ChangeNotifier {
   static DoseExtras? _extractDoseExtras(dynamic raw) {
     if (raw is! Map) return null;
     final m = Map<String, dynamic>.from(raw);
-    SublingualTier? slTier =
-        SublingualTier.fromId(m['sublingual_tier']?.toString());
+    SublingualTier? slTier = SublingualTier.fromId(
+      m['sublingual_tier']?.toString(),
+    );
     if (slTier == null && m['sublingualTier'] != null) {
       final v = m['sublingualTier'];
       if (v is num) {
@@ -302,13 +351,12 @@ class EngineStore extends ChangeNotifier {
     }
 
     final holdMin = (m['sublingual_hold_min'] as num?)?.toDouble();
-    final theta =
-        ((m['sublingual_theta'] ?? m['sublingualTheta']) as num?)?.toDouble();
+    final theta = ((m['sublingual_theta'] ?? m['sublingualTheta']) as num?)
+        ?.toDouble();
     final rate =
         ((m['release_rate_ug_day'] ?? m['releaseRateUGPerDay']) as num?)
             ?.toDouble();
-    final wear =
-        ((m['patch_wear_h'] ?? m['patchWearH']) as num?)?.toDouble();
+    final wear = ((m['patch_wear_h'] ?? m['patchWearH']) as num?)?.toDouble();
 
     if (slTier == null &&
         holdMin == null &&
@@ -396,8 +444,12 @@ class EngineStore extends ChangeNotifier {
       final displayUnit =
           d.inputUnit ?? matchedRoute?.unit ?? drug?.doseUnit ?? 'mg';
       final density = drug?.parameters['density_g_per_ml'] ?? 1.0;
-      var displayAmount =
-          mgToDoseUnit(d.doseAmount, displayUnit, densityGPerMl: density, weightKg: weightKg);
+      var displayAmount = mgToDoseUnit(
+        d.doseAmount,
+        displayUnit,
+        densityGPerMl: density,
+        weightKg: weightKg,
+      );
       if (d.route.toLowerCase() == 'patchapply' &&
           (d.extras?.releaseRateUgDay ?? 0) > 0 &&
           d.doseAmount <= 0) {
@@ -461,8 +513,11 @@ class EngineStore extends ChangeNotifier {
           if (v > cPeak) cPeak = v;
         }
         calibratedPeak = cPeak;
-        calibratedCurrent =
-            interpolateConcentration(r.timeH, band.calibrated, nowH);
+        calibratedCurrent = interpolateConcentration(
+          r.timeH,
+          band.calibrated,
+          nowH,
+        );
       }
 
       return SubstanceSummary(
@@ -479,8 +534,10 @@ class EngineStore extends ChangeNotifier {
       );
     }).toList();
 
-    final effList =
-        simulateEffectSeries(_engine.getAllDoses(), (id) => _engine.getDrug(id));
+    final effList = simulateEffectSeries(
+      _engine.getAllDoses(),
+      (id) => _engine.getDrug(id),
+    );
     _effectSeries = effList;
     _effectSummaries = effList.map((s) {
       final first = s.doses.isNotEmpty ? s.doses.first : null;
@@ -504,8 +561,7 @@ class EngineStore extends ChangeNotifier {
           peakTimeH = s.timeH[i];
         }
       }
-      var overTimeH =
-          first != null ? first.timeH + first.course.overH : nowH;
+      var overTimeH = first != null ? first.timeH + first.course.overH : nowH;
       for (final d in s.doses) {
         final end = d.timeH + d.course.overH;
         if (end > overTimeH) overTimeH = end;
@@ -642,6 +698,140 @@ class EngineStore extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<DdiConfig?> _loadDdiConfig() async {
+    try {
+      final raw = await Future.wait(ddiAssetPaths.map(rootBundle.loadString));
+      final journalOnly = <String>{};
+      final classes = <dynamic>[];
+      final interactions = <dynamic>[];
+      for (final text in raw) {
+        final decoded = jsonDecode(text);
+        if (decoded is! Map) continue;
+        journalOnly.addAll(
+          (decoded['journal_only_classes'] as List? ?? const []).map(
+            (value) => value.toString(),
+          ),
+        );
+        classes.addAll(decoded['classes'] as List? ?? const []);
+        interactions.addAll(decoded['interactions'] as List? ?? const []);
+      }
+      return DdiConfig.fromJson({
+        'journal_only_classes': journalOnly.toList(),
+        'classes': classes,
+        'interactions': interactions,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<String>> _loadJournalAssets(Set<JournalGroup> groups) async {
+    final selected = [
+      for (final entry in journalAssetPaths.entries)
+        if (groups.contains(entry.key)) entry,
+    ];
+    if (selected.isEmpty) return const [];
+    final raw = await Future.wait(
+      selected.map((entry) => rootBundle.loadString(entry.value)),
+    );
+    for (final entry in selected) {
+      _loadedJournalGroups.add(entry.key);
+    }
+    return raw;
+  }
+
+  /// Loads one Journal category on demand. The default startup only loads the
+  /// enabled categories, so enabling a new category keeps the initial frame
+  /// fast without reloading the already-loaded ones.
+  Future<bool> ensureJournalGroupLoaded(JournalGroup group) {
+    if (_loadedJournalGroups.contains(group)) return Future.value(true);
+    final existing = _journalLoads[group];
+    if (existing != null) return existing;
+    final future = _loadJournalGroup(group);
+    _journalLoads[group] = future;
+    return future.whenComplete(() => _journalLoads.remove(group));
+  }
+
+  Future<bool> _loadJournalGroup(JournalGroup group) async {
+    if (!_bundledAssetsEnabled) return true;
+    final path = journalAssetPaths[group];
+    if (path == null) return false;
+    try {
+      final records = _parseDrugTexts([await rootBundle.loadString(path)]);
+      _engine.registerDrugRecords(records);
+      _loadedJournalGroups.add(group);
+      _allDrugs = _engine.getAllDrugs();
+      refreshActiveDdiWarnings();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Rebuilds derived PK/effect data after the background Journal preload
+  /// finishes. Individual category loads only need to refresh the drug list.
+  void finishDeferredJournalPreload() {
+    _recompute();
+    notifyListeners();
+  }
+
+  Future<int> importCustomDrugSet(String name, String text) async {
+    final decoded = jsonDecode(text);
+    final rawList = decoded is Map && decoded['drugs'] is List
+        ? decoded['drugs'] as List
+        : decoded is List
+        ? decoded
+        : null;
+    if (rawList == null) {
+      throw const FormatException('Expected a JSON array of drugs');
+    }
+    final drugs = rawList
+        .whereType<Map>()
+        .map((raw) => Map<String, dynamic>.from(raw))
+        .where((raw) => raw['drug_id'] != null && raw['name'] != null)
+        .toList();
+    if (drugs.isEmpty) {
+      throw const FormatException('No valid drugs found');
+    }
+    final setKey = name.trim().isEmpty ? 'Custom set' : name.trim();
+    await deleteCustomDrugSet(setKey, notify: false);
+    final slug = setKey
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final prepared = <Map<String, dynamic>>[];
+    for (final raw in drugs) {
+      final copy = Map<String, dynamic>.from(raw);
+      final rawId = copy['drug_id'].toString();
+      copy['drug_id'] =
+          'custom_set_${slug.isEmpty ? 'import' : slug}_${rawId.replaceFirst(RegExp(r'^(journal|custom)_'), '')}';
+      prepared.add(copy);
+    }
+    _customDrugSets[setKey] = prepared;
+    for (final raw in prepared) {
+      _engine.registerDrug(raw);
+    }
+    _recompute();
+    notifyListeners();
+    await _persistAll();
+    return prepared.length;
+  }
+
+  Future<void> deleteCustomDrugSet(String name, {bool notify = true}) async {
+    final drugs = _customDrugSets.remove(name);
+    if (drugs != null) {
+      for (final raw in drugs) {
+        _engine.removeDrug(raw['drug_id'].toString());
+      }
+    }
+    if (notify) {
+      _recompute();
+      notifyListeners();
+      await _persistAll();
+    }
+  }
+
   Future<void> _persistAll() async {
     try {
       final prefs = _prefs ?? await SharedPreferences.getInstance();
@@ -655,6 +845,7 @@ class EngineStore extends ChangeNotifier {
         prefs.setDouble(weightCacheKey, _engine.getWeight()),
         prefs.setString(userStorageKey, _engine.serializeUserData()),
         prefs.setString(customDrugsStorageKey, jsonEncode(customDrugs)),
+        prefs.setString(customDrugSetsStorageKey, jsonEncode(_customDrugSets)),
         prefs.setString(
           dosesStorageKey,
           jsonEncode(_buildExportPayload(includeExtras: false)),
@@ -803,7 +994,7 @@ class EngineStore extends ChangeNotifier {
 
     final startH =
         (startTimeMs ?? DateTime.now().millisecondsSinceEpoch.toDouble()) /
-            3600000.0;
+        3600000.0;
     final weightKg = _engine.getWeight();
     final drug = _engine.getDrug(plan.drugId);
     final density = drug?.parameters['density_g_per_ml'] ?? 1.0;
@@ -828,8 +1019,9 @@ class EngineStore extends ChangeNotifier {
     return 1;
   }
 
-  String exportAllDataJson() => const JsonEncoder.withIndent('  ')
-      .convert(_buildExportPayload(includeExtras: true));
+  String exportAllDataJson() =>
+      const JsonEncoder.withIndent('  ')
+          .convert(_buildExportPayload(includeExtras: true));
 
   Future<({int doses, int drugs, int labs})> importAllDataJson(
     String jsonStr,
@@ -843,9 +1035,7 @@ class EngineStore extends ChangeNotifier {
     var drugsImported = 0;
     if (data['customDrugs'] is List) {
       for (final raw in data['customDrugs'] as List) {
-        if (raw is Map &&
-            raw['drug_id'] != null &&
-            raw['name'] != null) {
+        if (raw is Map && raw['drug_id'] != null && raw['name'] != null) {
           _engine.registerDrug(Map<String, dynamic>.from(raw));
           drugsImported++;
         }

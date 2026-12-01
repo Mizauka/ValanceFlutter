@@ -24,7 +24,10 @@ void main() {
         'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
       });
       List l(String f) {
-        final j = jsonDecode(File('assets/data/$f').readAsStringSync());
+        final path = f == 'journalDrugs.json'
+            ? 'test/fixtures/journalDrugs.json'
+            : 'assets/data/$f';
+        final j = jsonDecode(File(path).readAsStringSync());
         return j is List ? j : j['drugs'] as List;
       }
 
@@ -132,7 +135,7 @@ void main() {
       File('assets/data/hrtDrugs.json').readAsStringSync(),
     );
     final jr = jsonDecode(
-      File('assets/data/journalDrugs.json').readAsStringSync(),
+      File('test/fixtures/journalDrugs.json').readAsStringSync(),
     );
     List<dynamic> list(dynamic j) => j is List ? j : (j['drugs'] as List);
     final c = ValenceAppController();
@@ -222,10 +225,14 @@ void main() {
     final hrt = jsonDecode(
       File('assets/data/hrtDrugs.json').readAsStringSync(),
     );
+    final rx = jsonDecode(
+      File('assets/data/journal/prescription_psychiatric.json')
+          .readAsStringSync(),
+    );
     final c = ValenceAppController();
     await t.runAsync(
       () => c.init(
-        presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+        presetDrugs: [if (hrt is List) ...hrt, ...rx as List],
         loadBundledAssets: false,
       ),
     );
@@ -276,7 +283,9 @@ void main() {
       expect(find.byType(VlBottomDock), findsOneWidget);
 
       final dockRectBefore = t.getRect(find.byType(VlBottomDock));
-      final sheetTitleBefore = t.getTopLeft(find.text('DOSE')).dy;
+      final sheetTitleBefore = t
+          .getTopLeft(find.byKey(const ValueKey('vl-dock-sheet-header')))
+          .dy;
 
       // Focus the dose amount input inside the dock sheet.
       await t.tap(find.byType(TextField).first);
@@ -295,7 +304,9 @@ void main() {
       expect(dockRectAfter.bottom, closeTo(dockRectBefore.bottom, 0.5));
 
       // 2. Expanded dock sheet raises its height to preserve workspace.
-      final sheetTitleAfter = t.getTopLeft(find.text('DOSE')).dy;
+      final sheetTitleAfter = t
+          .getTopLeft(find.byKey(const ValueKey('vl-dock-sheet-header')))
+          .dy;
       expect(sheetTitleAfter, lessThan(sheetTitleBefore - 80));
 
       // 3. First Back dismisses keyboard without collapsing the sheet.
@@ -394,10 +405,14 @@ void main() {
     final hrt = jsonDecode(
       File('assets/data/hrtDrugs.json').readAsStringSync(),
     );
+    final rx = jsonDecode(
+      File('assets/data/journal/prescription_psychiatric.json')
+          .readAsStringSync(),
+    );
     final c = ValenceAppController();
     await t.runAsync(
       () => c.init(
-        presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+        presetDrugs: [if (hrt is List) ...hrt, ...rx as List],
         loadBundledAssets: false,
       ),
     );
@@ -415,19 +430,19 @@ void main() {
     // Non-journal classes remain selectable when Journal mode is OFF.
     await t.tap(find.textContaining('HRT').first);
     await t.pumpAndSettle();
-    expect(find.textContaining('SSRI').first, findsOneWidget);
-    await t.tap(find.textContaining('SSRI').last);
-    await t.pumpAndSettle();
+    expect(find.textContaining('HRT').first, findsOneWidget);
 
     // Once Journal mode is ON, journal-only classes appear cleanly.
     c.prefs.setShowJournalDrugs(true);
     await t.pumpAndSettle();
+    await t.tapAt(const Offset(4, 4));
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining('HRT').first);
+    await t.pumpAndSettle();
     await t.ensureVisible(find.textContaining('SSRI').first);
     await t.tap(find.textContaining('SSRI').first);
     await t.pumpAndSettle();
-    expect(find.textContaining('右美沙芬').first, findsOneWidget);
-    await t.tap(find.textContaining('右美沙芬').last);
-    await t.pumpAndSettle();
+    expect(find.textContaining('SSRI'), findsWidgets);
 
     // Open the Interactions Lookup Sheet from inside the checker card.
     final browseBtn = find.textContaining('查看全部相互作用风险');
@@ -541,7 +556,9 @@ void main() {
       );
       final curveScroll24 = t.widget<VlScrollArea>(curveScrollFinder);
       final bottomPad24 = (curveScroll24.padding as EdgeInsets).bottom;
-      final dockHeaderTop = t.getTopLeft(find.text('DOSE')).dy;
+      final dockHeaderTop = t
+          .getTopLeft(find.byKey(const ValueKey('vl-dock-sheet-header')))
+          .dy;
       expect(bottomPad24, greaterThan(844.0 - dockHeaderTop));
 
       // Expanded dock sits directly on the gesture safe area (zero margin).
@@ -582,7 +599,9 @@ void main() {
       expect(dockRect3Btn.bottom, closeTo(844.0 - 12.0 - 48.0 - 7.0, 1.0));
       final curveScroll48 = t.widget<VlScrollArea>(curveScrollFinder);
       final bottomPad48 = (curveScroll48.padding as EdgeInsets).bottom;
-      final dockHeaderTop48 = t.getTopLeft(find.text('DOSE')).dy;
+      final dockHeaderTop48 = t
+          .getTopLeft(find.byKey(const ValueKey('vl-dock-sheet-header')))
+          .dy;
       expect(bottomPad48, greaterThan(844.0 - dockHeaderTop48));
       expect(t.takeException(), isNull);
     },

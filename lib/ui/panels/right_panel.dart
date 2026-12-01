@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
+
 import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_preferences_store.dart';
@@ -185,7 +186,8 @@ class _RightPanelState extends State<RightPanel> {
       builder: (context, _) {
         final msg = ctrl.messages;
         final rp = msg.rightPanel;
-        final showCal = widget.calibrationOnly ||
+        final showCal =
+            widget.calibrationOnly ||
             ctrl.workbench.rightTab == RightPanelTab.calibration;
 
         if (widget.embedded && widget.calibrationOnly) {
@@ -193,9 +195,7 @@ class _RightPanelState extends State<RightPanel> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              FlatSectionHeader(
-                title: rp.tabCalibration,
-              ),
+              FlatSectionHeader(title: rp.tabCalibration),
               const SizedBox(height: 12),
               _buildCalibrationTab(context, ctrl),
             ],
@@ -278,10 +278,7 @@ class _RightPanelState extends State<RightPanel> {
     );
   }
 
-  Widget _buildCalibrationTab(
-    BuildContext context,
-    ValenceAppController ctrl,
-  ) {
+  Widget _buildCalibrationTab(BuildContext context, ValenceAppController ctrl) {
     final t = context.vl;
     final scale = context.vlScale;
     final rp = ctrl.messages.rightPanel;
@@ -295,14 +292,14 @@ class _RightPanelState extends State<RightPanel> {
     final filteredGroups = q.isEmpty
         ? groupOpts.take(30).toList()
         : groupOpts
-            .where(
-              (g) =>
-                  g.id.toLowerCase().contains(q) ||
-                  g.label.toLowerCase().contains(q) ||
-                  g.sub.toLowerCase().contains(q),
-            )
-            .take(40)
-            .toList();
+              .where(
+                (g) =>
+                    g.id.toLowerCase().contains(q) ||
+                    g.label.toLowerCase().contains(q) ||
+                    g.sub.toLowerCase().contains(q),
+              )
+              .take(40)
+              .toList();
 
     final labs = ctrl.engine.labResults;
 
@@ -325,7 +322,7 @@ class _RightPanelState extends State<RightPanel> {
                   style: TextStyle(
                     color: t.secondary.text,
                     fontSize: scale.fontSm,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -369,7 +366,7 @@ class _RightPanelState extends State<RightPanel> {
                   style: TextStyle(
                     color: t.textSecondary,
                     fontSize: scale.fontSm,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 5),
@@ -397,8 +394,8 @@ class _RightPanelState extends State<RightPanel> {
                         _DesktopGroupRow(
                           label: opt.label,
                           sub: opt.sub,
-                          active: _labGroupId.toLowerCase() ==
-                              opt.id.toLowerCase(),
+                          active:
+                              _labGroupId.toLowerCase() == opt.id.toLowerCase(),
                           onTap: () => setState(() {
                             _labGroupId = opt.id;
                             if (kLabUnits.contains(opt.defaultUnit)) {
@@ -435,10 +432,7 @@ class _RightPanelState extends State<RightPanel> {
           surface: VlSegmentSurface.activity,
           fullWidth: true,
           options: [
-            VlSegmentOption(
-              value: HrtTargetMode.none,
-              label: rp.hrtModeNone,
-            ),
+            VlSegmentOption(value: HrtTargetMode.none, label: rp.hrtModeNone),
             VlSegmentOption(
               value: HrtTargetMode.feminizing,
               label: rp.hrtModeFeminizing,
@@ -475,14 +469,10 @@ class _RightPanelState extends State<RightPanel> {
                     unit: target.unit,
                     minCtrl: _lowMinCtrl,
                     maxCtrl: _lowMaxCtrl,
-                    onMinChanged: (v) => ctrl.prefs.updateHrtTargetBands(
-                      target.mode,
-                      lowMin: v,
-                    ),
-                    onMaxChanged: (v) => ctrl.prefs.updateHrtTargetBands(
-                      target.mode,
-                      lowMax: v,
-                    ),
+                    onMinChanged: (v) =>
+                        ctrl.prefs.updateHrtTargetBands(target.mode, lowMin: v),
+                    onMaxChanged: (v) =>
+                        ctrl.prefs.updateHrtTargetBands(target.mode, lowMax: v),
                   ),
                   const SizedBox(height: 8),
                   _HrtBandRow(
@@ -491,14 +481,10 @@ class _RightPanelState extends State<RightPanel> {
                     unit: target.unit,
                     minCtrl: _midMinCtrl,
                     maxCtrl: _midMaxCtrl,
-                    onMinChanged: (v) => ctrl.prefs.updateHrtTargetBands(
-                      target.mode,
-                      midMin: v,
-                    ),
-                    onMaxChanged: (v) => ctrl.prefs.updateHrtTargetBands(
-                      target.mode,
-                      midMax: v,
-                    ),
+                    onMinChanged: (v) =>
+                        ctrl.prefs.updateHrtTargetBands(target.mode, midMin: v),
+                    onMaxChanged: (v) =>
+                        ctrl.prefs.updateHrtTargetBands(target.mode, midMax: v),
                   ),
                   const SizedBox(height: 8),
                   _HrtBandRow(
@@ -591,8 +577,7 @@ class _RightPanelState extends State<RightPanel> {
                   count: labGroups[gi].labs.length,
                   isFirst: gi == 0,
                   isLast:
-                      gi == labGroups.length - 1 &&
-                      labGroups[gi].labs.isEmpty,
+                      gi == labGroups.length - 1 && labGroups[gi].labs.isEmpty,
                   accentColor: t.secondary.base,
                 ),
                 for (var li = 0; li < labGroups[gi].labs.length; li++)
@@ -659,7 +644,9 @@ class _RightPanelState extends State<RightPanel> {
                                       shape: VlButtonShape.morph,
                                       onPressed: () =>
                                           Navigator.of(dlgCtx).pop(false),
-                                      child: Text(ctrl.messages.planEditor.cancel),
+                                      child: Text(
+                                        ctrl.messages.planEditor.cancel,
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     VlButton(
@@ -713,10 +700,7 @@ class _RightPanelState extends State<RightPanel> {
     );
   }
 
-  Widget _buildInspectorTab(
-    BuildContext context,
-    ValenceAppController ctrl,
-  ) {
+  Widget _buildInspectorTab(BuildContext context, ValenceAppController ctrl) {
     final t = context.vl;
     final scale = context.vlScale;
     final rp = ctrl.messages.rightPanel;
@@ -748,8 +732,8 @@ class _RightPanelState extends State<RightPanel> {
     if (_syncedDoseId != d.doseId) {
       _syncedDoseId = d.doseId;
       _confirmDeleteDose = false;
-      _editAmountCtrl.text =
-          double.parse(d.displayAmount.toStringAsFixed(4)).toString();
+      _editAmountCtrl.text = double.parse(d.displayAmount.toStringAsFixed(4))
+          .toString();
       _editRoute = d.routeOfAdministration.isNotEmpty
           ? d.routeOfAdministration
           : 'oral';
@@ -773,7 +757,8 @@ class _RightPanelState extends State<RightPanel> {
     final isPatchRemove = _editRoute.toLowerCase() == 'patchremove';
     final rawAmt = double.tryParse(_editAmountCtrl.text.trim());
     final rLow = _editRoute.toLowerCase();
-    final canSaveDose = isPatchRemove ||
+    final canSaveDose =
+        isPatchRemove ||
         (rawAmt != null && rawAmt > 0) ||
         ((rLow == 'patchapply' || rLow == 'pellet') &&
             (_editExtras.releaseRateUgDay ?? 0) > 0);
@@ -800,7 +785,7 @@ class _RightPanelState extends State<RightPanel> {
                 style: TextStyle(
                   color: t.textPrimary,
                   fontSize: scale.fontLg,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
               Text(
@@ -819,8 +804,9 @@ class _RightPanelState extends State<RightPanel> {
                 child: VlInput(
                   controller: _editAmountCtrl,
                   label: rp.doseAmountLabel(activeUnit),
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   onChanged: (_) => setState(() {}),
                 ),
               ),
@@ -871,7 +857,12 @@ class _RightPanelState extends State<RightPanel> {
                   final amt = isPatchRemove || rawAmt == null ? 0.0 : rawAmt;
                   final amountMg = isPatchRemove
                       ? 0.0
-                      : doseToMg(amt, activeUnit, densityGPerMl: density, weightKg: ctrl.engine.weight);
+                      : doseToMg(
+                          amt,
+                          activeUnit,
+                          densityGPerMl: density,
+                          weightKg: ctrl.engine.weight,
+                        );
                   await ctrl.engine.updateDose(
                     DoseRecord(
                       doseId: d.doseId,
@@ -996,12 +987,15 @@ class _HrtBandRow extends StatelessWidget {
               style: TextStyle(
                 color: t.textSecondary,
                 fontSize: scale.fontSm,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
           Expanded(
-            child: _CompactNumField(controller: minCtrl, onCommit: onMinChanged),
+            child: _CompactNumField(
+              controller: minCtrl,
+              onCommit: onMinChanged,
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -1011,7 +1005,10 @@ class _HrtBandRow extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: _CompactNumField(controller: maxCtrl, onCommit: onMaxChanged),
+            child: _CompactNumField(
+              controller: maxCtrl,
+              onCommit: onMaxChanged,
+            ),
           ),
           const SizedBox(width: 8),
           Text(
@@ -1025,10 +1022,7 @@ class _HrtBandRow extends StatelessWidget {
 }
 
 class _CompactNumField extends StatelessWidget {
-  const _CompactNumField({
-    required this.controller,
-    required this.onCommit,
-  });
+  const _CompactNumField({required this.controller, required this.onCommit});
 
   final TextEditingController controller;
   final ValueChanged<double> onCommit;
@@ -1051,7 +1045,7 @@ class _CompactNumField extends StatelessWidget {
         style: TextStyle(
           color: t.textPrimary,
           fontSize: scale.fontMd,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
         decoration: const InputDecoration(
@@ -1107,7 +1101,7 @@ class _DesktopGroupRow extends StatelessWidget {
                 style: TextStyle(
                   color: t.textPrimary,
                   fontSize: scale.fontSm,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -1115,10 +1109,7 @@ class _DesktopGroupRow extends StatelessWidget {
               const SizedBox(width: 6),
               Text(
                 sub!,
-                style: TextStyle(
-                  color: t.textMuted,
-                  fontSize: scale.fontXs,
-                ),
+                style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
               ),
             ],
           ],

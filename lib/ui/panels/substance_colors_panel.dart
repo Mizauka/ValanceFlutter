@@ -4,6 +4,7 @@ import 'package:valance_ui/valance_ui.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/substance_colors_store.dart';
+import '../widgets/custom_drug_sets_panel.dart';
 import '../widgets/flat_ui.dart';
 
 class _UsedSubstanceItem {
@@ -97,6 +98,7 @@ class SubstanceColorsPanel extends StatelessWidget {
                       : null,
                 ),
               Expanded(
+                flex: 6,
                 child: used.isEmpty
                     ? Center(
                         child: VlEmptyState(
@@ -159,7 +161,7 @@ class SubstanceColorsPanel extends StatelessWidget {
                                                         color: t.textPrimary,
                                                         fontSize: scale.fontMd,
                                                         fontWeight:
-                                                            FontWeight.w800,
+                                                            FontWeight.w600,
                                                       ),
                                                     ),
                                                     if (item
@@ -211,11 +213,13 @@ class SubstanceColorsPanel extends StatelessWidget {
                                                     const SizedBox(width: 5),
                                                     Text(
                                                       item.hexColor,
-                                                      style: const TextStyle(
-                                                        fontSize: 10.5,
+                                                      style: TextStyle(
+                                                        fontSize: scale.isPhone
+                                                            ? 16
+                                                            : 11,
                                                         fontWeight:
-                                                            FontWeight.w700,
-                                                        fontFeatures: [
+                                                            FontWeight.w600,
+                                                        fontFeatures: const [
                                                           FontFeature.tabularFigures(),
                                                         ],
                                                       ),
@@ -243,6 +247,23 @@ class SubstanceColorsPanel extends StatelessWidget {
                           ],
                         ),
                       ),
+              ),
+              Container(height: 1, color: t.dividerHairline),
+              Expanded(
+                flex: 4,
+                child: VlScrollArea(
+                  padding: EdgeInsets.fromLTRB(
+                    scale.panePad,
+                    10,
+                    scale.panePad,
+                    scale.isPhone
+                        ? scale.panePad +
+                              MediaQuery.paddingOf(context).bottom +
+                              16
+                        : scale.panePad,
+                  ),
+                  child: CustomDrugSetsPanel(ctrl: ctrl),
+                ),
               ),
             ],
           ),
@@ -323,7 +344,7 @@ Future<void> openSubstanceColorDialog({
                   ? Center(
                       child: Text(
                         msg.noMatches,
-                        style: TextStyle(color: t.textMuted, fontSize: 12),
+                        style: TextStyle(color: t.textMuted, fontSize: 18),
                       ),
                     )
                   : SingleChildScrollView(
@@ -342,8 +363,8 @@ Future<void> openSubstanceColorDialog({
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: t.textSecondary,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ),

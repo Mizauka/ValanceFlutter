@@ -152,7 +152,8 @@ double convertConcentration(
       final ratio = scaled / targetMax;
       final inRange = ratio >= 0.05 && ratio <= 1.2;
       final dist =
-          (math.log(math.max(ratio, 1e-9)) / math.ln10 - math.log(0.45) / math.ln10)
+          (math.log(math.max(ratio, 1e-9)) / math.ln10 -
+                  math.log(0.45) / math.ln10)
               .abs();
       final score = (inRange ? 0.0 : 10.0) + dist;
       if (best == null || score < best.score) {
@@ -179,16 +180,18 @@ double convertConcentration(
 }
 
 String formatConcentration(double value, String nativeUnit) {
-  if (!value.isFinite || value <= 0) return '0 ${nativeUnit.isNotEmpty ? nativeUnit : 'mg/L'}';
+  if (!value.isFinite || value <= 0) {
+    return '0 ${nativeUnit.isNotEmpty ? nativeUnit : 'mg/L'}';
+  }
   final picked = autoPickConcentrationUnit(value, nativeUnit);
   final scaled = value * picked.factor;
   final formatted = scaled >= 100
       ? scaled.toStringAsFixed(1)
       : scaled >= 10
-          ? scaled.toStringAsFixed(1)
-          : scaled >= 1
-              ? scaled.toStringAsFixed(2)
-              : scaled.toStringAsFixed(3);
+      ? scaled.toStringAsFixed(1)
+      : scaled >= 1
+      ? scaled.toStringAsFixed(2)
+      : scaled.toStringAsFixed(3);
   return '$formatted ${picked.unit}';
 }
 
@@ -197,6 +200,8 @@ String formatDoseAmount(double amount) {
   if ((amount - amount.roundToDouble()).abs() < 1e-6) {
     return '${amount.round()}';
   }
-  final s = amount >= 10 ? amount.toStringAsFixed(2) : amount.toStringAsFixed(3);
+  final s = amount >= 10
+      ? amount.toStringAsFixed(2)
+      : amount.toStringAsFixed(3);
   return s.replaceFirst(RegExp(r'\.?0+$'), '');
 }

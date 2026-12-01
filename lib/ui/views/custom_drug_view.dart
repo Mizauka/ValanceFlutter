@@ -490,7 +490,7 @@ class _CustomDrugViewState extends State<CustomDrugView> {
                                 style: TextStyle(
                                   color: t.textPrimary,
                                   fontSize: scale.fontMd,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                               const SizedBox(height: 2),

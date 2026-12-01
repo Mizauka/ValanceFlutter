@@ -12,15 +12,12 @@ final TvpMessages kTvpZhCn = TvpMessages(
       calibration: '洞察',
       help: '规划',
     ),
-    mobileSubTabs: NavMobileSubTabsMessages(
-      history: '记录',
-      plans: '方案',
-    ),
+    mobileSubTabs: NavMobileSubTabsMessages(history: '记录', plans: '方案'),
     activity: NavActivityMessages(
       library: '物质参数库',
       history: '用药记录',
       plans: '周期用药方案',
-      colors: '物质配色',
+      colors: '物质管理',
       help: '帮助与相互作用',
       credits: '鸣谢与开源引用',
       settings: '外观与数据设置',
@@ -54,10 +51,7 @@ final TvpMessages kTvpZhCn = TvpMessages(
     leftTitleDesktop: '显示/隐藏左侧面板 (Ctrl+B)',
     rightTitleDesktop: '显示/隐藏右侧血检与检查器 (Ctrl+Shift+B)',
   ),
-  tabBar: const TabBarMessages(
-    cleanTabs: '清理标签',
-    cleanTabsTitle: '关闭其他标签页',
-  ),
+  tabBar: const TabBarMessages(cleanTabs: '清理标签', cleanTabsTitle: '关闭其他标签页'),
   tabs: TabsMessages(
     curve: '浓度曲线',
     addDose: '记录',
@@ -232,7 +226,8 @@ final TvpMessages kTvpZhCn = TvpMessages(
     saveLabBtn: '保存血检值',
     labRecordsCount: (count) => '实测血检记录 ($count)',
     clearLabsBtn: '清空',
-    labsEmptyHint: '尚未添加血检实测值。点击右上角「添加」录入化验单数据，支持按对应物质的分子量自动换算 pmol/L、nmol/L 等摩尔浓度。',
+    labsEmptyHint:
+        '尚未添加血检实测值。点击右上角「添加」录入化验单数据，支持按对应物质的分子量自动换算 pmol/L、nmol/L 等摩尔浓度。',
     deleteRecordTitle: '删除记录',
     unselectedDoseTitle: '未选中用药记录',
     unselectedDoseDesc: '在左侧时间线点击任意用药记录即可在此原地编辑剂量、途径与时刻，曲线会即时重算。',
@@ -255,6 +250,8 @@ final TvpMessages kTvpZhCn = TvpMessages(
     title: '设置与数据',
     languageLabel: '界面语言',
     languageSub: '跟随系统 · 四语切换',
+    fontScaleLabel: '字体缩放',
+    fontScaleSystem: '跟随系统',
     themeModeLabel: '外观模式',
     themeSystem: '系统',
     themeLight: '亮色',
@@ -269,7 +266,7 @@ final TvpMessages kTvpZhCn = TvpMessages(
     weightSave: '保存',
     journalLibraryLabel: 'Journal 物质库',
     showJournalLabel: '显示 Journal 类物质',
-    notifTitle: '系统通知与后台常驻',
+    notifTitle: '通知与后台',
     notifGranted: '已允许',
     notifDenied: '已拒绝',
     notifOff: '未开启',
@@ -279,7 +276,8 @@ final TvpMessages kTvpZhCn = TvpMessages(
     windowsTrayLabel: '关闭窗口时最小化到系统托盘',
     windowsTrayHint: '保持托盘常驻以确保定时用药提醒按时触发，右键托盘图标可退出程序。',
     androidKeepAliveTitle: 'Android 后台保活提示',
-    androidKeepAliveDesc: '开启用药提醒后，请在系统设置中将 Valence 的电池使用设为「无限制」并允许后台运行，以免系统休眠导致提醒延迟或失效。',
+    androidKeepAliveDesc:
+        '开启用药提醒后，请在系统设置中将 Valence 的电池使用设为「无限制」并允许后台运行，以免系统休眠导致提醒延迟或失效。',
     androidBatterySettingsBtn: '前往电池优化设置',
     androidKeepAliveDismissBtn: '我知道了',
     dirSyncLabel: '本地目录同步',
@@ -350,7 +348,8 @@ final TvpMessages kTvpZhCn = TvpMessages(
   curve: CurveMessages(
     calibratedBadge: '已校准',
     peakText: (peak, time) => '峰值 $peak · $time',
-    effectPeakText: (pct, peakTime, overTime) => '峰值 $pct% ($peakTime) · 消退 $overTime',
+    effectPeakText: (pct, peakTime, overTime) =>
+        '峰值 $pct% ($peakTime) · 消退 $overTime',
     recentTitle: '当日用药',
     recentCount: (count) => '$count 条',
     tierLight: '轻',
@@ -622,7 +621,8 @@ final TvpMessages kTvpZhCn = TvpMessages(
     sourceTitle: '数据来源与模型参考：',
     sourceHrt: '参考 hrt.mahiro.uk 与 Transfeminine Science 药代动力学公开模型参数。',
     sourceJournal: '参考 Oyama Journal (journal.mahiro.uk) 收录条目及 PsychonautWiki / TripSit / Wikipedia / Wikidata 上游公开药理数据；服用后将同时展示血药浓度代谢 (PK) 曲线与主观药效感知曲线。',
-    sourceCustomWithEffect: '用户自定义物质参数；已标注 journal 标签，服用后将同时展示血药浓度代谢曲线与主观药效感知曲线。',
+    sourceCustomWithEffect:
+        '用户自定义物质参数；已标注 journal 标签，服用后将同时展示血药浓度代谢曲线与主观药效感知曲线。',
     sourceCustomPkOnly: '用户自定义物质参数；服用后绘制药代血药浓度曲线。',
     creditsBtn: '鸣谢与引用',
     missing: '未找到该物质记录',
@@ -668,7 +668,7 @@ final TvpMessages kTvpZhCn = TvpMessages(
     needDrugAndSlotHint: '请选择药物并至少添加一个服药时间点',
   ),
   colorsPanel: const ColorsPanelMessages(
-    title: '物质配色',
+    title: '物质管理',
     shuffleAll: '全部随机',
     emptyTitle: '暂无已使用物质',
     logDoseBtn: '记录用药',
@@ -734,7 +734,8 @@ final TvpMessages kTvpZhCn = TvpMessages(
         id: 'upstream',
         title: 'PsychonautWiki · TripSit · Wikipedia · Wikidata',
         subtitle: '公开药理学与化学信息上游来源',
-        description: '为 Oyama Journal 物质条目提供上游公开剂量区间、作用时间轴、受体现有作用机制与化学分子量等基础参考信息。',
+        description:
+            '为 Oyama Journal 物质条目提供上游公开剂量区间、作用时间轴、受体现有作用机制与化学分子量等基础参考信息。',
         tags: ['药效时间轴', '生物利用度', '分子量'],
       ),
     ],
@@ -752,7 +753,8 @@ final TvpMessages kTvpZhCn = TvpMessages(
         title: 'Valance UI (valance_ui)',
         subtitle: 'Mizauka/ValanceUI · 扁平几何设计系统',
         url: 'https://github.com/Mizauka/ValanceUI',
-        description: '提供纯直角/纯正圆/纯胶囊几何原语、M3 Expressive 轮廓演变、零阴影令牌体系、莫奈配色、推进式手势抽屉及选择器组件。',
+        description:
+            '提供纯直角/纯正圆/纯胶囊几何原语、M3 Expressive 轮廓演变、零阴影令牌体系、莫奈配色、推进式手势抽屉及选择器组件。',
         tags: ['UI 组件库', '手势物理', '配色系统'],
       ),
       CreditEntryText(
@@ -768,7 +770,8 @@ final TvpMessages kTvpZhCn = TvpMessages(
     promptTitle: '如有不适，建议立即就医',
     promptSub: '点击查看各地区急救与精神心理援助电话',
     sheetTitle: '紧急医疗与心理援助热线',
-    sheetBanner: '若出现呼吸抑制、持续高热、胸痛剧烈心悸、抽搐、严重意识模糊或急性危机，请立即拨打当地急救电话或前往急诊。点击任意号码可快速拨打或复制。',
+    sheetBanner:
+        '若出现呼吸抑制、持续高热、胸痛剧烈心悸、抽搐、严重意识模糊或急性危机，请立即拨打当地急救电话或前往急诊。点击任意号码可快速拨打或复制。',
     dialAction: '拨打',
     copiedToast: (phone) => '已复制电话号码：$phone',
     emergencySectionLabel: '紧急医疗与报警',

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import 'one_comp.dart';
 
 class TwoCompartmentParams {
@@ -120,7 +121,8 @@ double twoCompartmentAmount(
 
   if (eqKaAlpha && eqAlphaBeta) {
     final r = ka;
-    final val = scale * math.exp(-r * tau) * (tau + 0.5 * (k21 - r) * tau * tau);
+    final val =
+        scale * math.exp(-r * tau) * (tau + 0.5 * (k21 - r) * tau * tau);
     return val > 0 ? val : 0;
   }
 
@@ -132,7 +134,8 @@ double twoCompartmentAmount(
   final b = (k21 - alpha) / ((ka - alpha) * (beta - alpha));
   final c = (k21 - beta) / ((ka - beta) * (alpha - beta));
 
-  final val = scale *
+  final val =
+      scale *
       (a * math.exp(-ka * tau) +
           b * math.exp(-alpha * tau) +
           c * math.exp(-beta * tau));
@@ -150,7 +153,8 @@ double _twoCompDoublePole(
   final cDouble = (k21 - r) / diff;
   final cSingleQ = (k21 - q) / (diff * diff);
   final cSingleR = -cSingleQ;
-  final val = scale *
+  final val =
+      scale *
       ((cDouble * tau + cSingleR) * math.exp(-r * tau) +
           cSingleQ * math.exp(-q * tau));
   return val > 0 ? val : 0;

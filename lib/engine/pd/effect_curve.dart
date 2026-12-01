@@ -1,17 +1,10 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+
 import '../pk/one_comp.dart';
 import '../types.dart';
 
-enum EffectPhase {
-  upcoming,
-  onset,
-  comeup,
-  peak,
-  offset,
-  after,
-  over,
-}
+enum EffectPhase { upcoming, onset, comeup, peak, offset, after, over }
 
 const Map<EffectPhase, String> kEffectPhaseLabels = {
   EffectPhase.upcoming: '尚未开始',
@@ -112,7 +105,7 @@ DurationPhase? _findMatchingPhase(DrugRecord drug, String route) {
 }
 
 ({double firstEffectsH, double peakStartH, double peakEndH, double overH})
-    _synthesizeCourseFromPk(DrugRecord drug, String route) {
+_synthesizeCourseFromPk(DrugRecord drug, String route) {
   final rLow = (route.isEmpty ? 'oral' : route).toLowerCase();
   final rp = drug.routeParams?[rLow];
   final merged = rp != null ? {...drug.parameters, ...rp} : drug.parameters;
@@ -147,12 +140,7 @@ DurationPhase? _findMatchingPhase(DrugRecord drug, String route) {
   }
 
   if (peak <= 0) {
-    return (
-      firstEffectsH: 0.25,
-      peakStartH: 0.75,
-      peakEndH: 2.0,
-      overH: 5.0,
-    );
+    return (firstEffectsH: 0.25, peakStartH: 0.75, peakEndH: 2.0, overH: 5.0);
   }
 
   var firstEffectsH = isIv ? 0.01 : 0.1;
@@ -210,8 +198,8 @@ EffectCourse resolveEffectCourse(
 
   final strength = (refMg != null && refMg > 0 && dose.doseAmount > 0)
       ? (commonMg != null
-          ? dose.doseAmount / refMg
-          : 0.78 * (dose.doseAmount / refMg))
+            ? dose.doseAmount / refMg
+            : 0.78 * (dose.doseAmount / refMg))
       : 0.78;
 
   final ceiling = math.min(1.15, math.max(0.35, strength)) / 1.15;
@@ -219,8 +207,9 @@ EffectCourse resolveEffectCourse(
   final phase = _findMatchingPhase(drug, dose.route);
   if (phase != null) {
     final firstEffectsH = math.max(0.0, phase.onsetH ?? 0.0);
-    final fallbackTotal =
-        (phase.totalH != null && phase.totalH! > 0) ? phase.totalH! : 4.0;
+    final fallbackTotal = (phase.totalH != null && phase.totalH! > 0)
+        ? phase.totalH!
+        : 4.0;
     final comeupH = (phase.comeupH != null && phase.comeupH! > 0)
         ? phase.comeupH!
         : math.max(
@@ -444,11 +433,8 @@ List<EffectSeries> simulateEffectSeries(
     final drug = entry.drug;
     final sorted = [...entry.doses]
       ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-    final positiveAmts = sorted
-        .map((d) => d.doseAmount)
-        .where((v) => v > 0)
-        .toList()
-      ..sort();
+    final positiveAmts =
+        sorted.map((d) => d.doseAmount).where((v) => v > 0).toList()..sort();
     final medianMg = positiveAmts.isNotEmpty
         ? positiveAmts[positiveAmts.length ~/ 2]
         : null;
@@ -465,8 +451,7 @@ List<EffectSeries> simulateEffectSeries(
       if (d.timestamp < minT) minT = d.timestamp;
       if (endT > maxT) maxT = endT;
 
-      final routeLower =
-          (d.route.isEmpty ? 'oral' : d.route).toLowerCase();
+      final routeLower = (d.route.isEmpty ? 'oral' : d.route).toLowerCase();
       String? matchedUnit;
       for (final r in drug.routes) {
         if (r.route.toLowerCase() == routeLower) {
@@ -474,7 +459,8 @@ List<EffectSeries> simulateEffectSeries(
           break;
         }
       }
-      final unit = d.inputUnit ??
+      final unit =
+          d.inputUnit ??
           matchedUnit ??
           (drug.doseUnit.isNotEmpty ? drug.doseUnit : 'mg');
 

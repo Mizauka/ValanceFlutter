@@ -181,7 +181,11 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (var gi = 0; gi < visibleGroups.length; gi++) ...[
+                            for (
+                              var gi = 0;
+                              gi < visibleGroups.length;
+                              gi++
+                            ) ...[
                               FlatTimelineDateRow(
                                 date: visibleGroups[gi].date,
                                 count: visibleGroups[gi].doses.length,
@@ -191,9 +195,11 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                                     visibleGroups[gi].doses.isEmpty &&
                                     remainingCount == 0,
                               ),
-                              for (var di = 0;
-                                  di < visibleGroups[gi].doses.length;
-                                  di++)
+                              for (
+                                var di = 0;
+                                di < visibleGroups[gi].doses.length;
+                                di++
+                              )
                                 () {
                                   final d = visibleGroups[gi].doses[di];
                                   final matched = ctrl.engine.getDrug(d.drugId);
@@ -223,7 +229,8 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                                     ),
                                     subtitle:
                                         '${formatDoseAmount(d.displayAmount)} ${d.displayUnit} · $routeLabel',
-                                    active: (!ctrl.workbench.isMobile ||
+                                    active:
+                                        (!ctrl.workbench.isMobile ||
                                             ctrl.workbench.mobileSheet?.kind ==
                                                 MobileSheetKind.editDose) &&
                                         editingDoseId == d.doseId,

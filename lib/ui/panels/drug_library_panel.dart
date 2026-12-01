@@ -7,6 +7,7 @@ import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/workbench_store.dart';
 import '../widgets/flat_ui.dart';
+import '../widgets/journal_library_settings.dart' show JournalCategoryCopy;
 
 class DrugLibraryPanel extends StatefulWidget {
   const DrugLibraryPanel({super.key, this.hideHeader = false});
@@ -21,9 +22,10 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
   static const int _pageSize = 80;
   String _search = '';
   String _activeSource = 'all';
+  int _sourceDirection = 1;
   String? _selectedId;
-  final Set<DrugSource> _expanded = {DrugSource.hrt, DrugSource.custom};
-  final Map<DrugSource, int> _limits = {};
+  final Set<String> _expanded = {'hrt', 'custom'};
+  final Map<String, int> _limits = {};
 
   @override
   Widget build(BuildContext context) {
@@ -41,60 +43,128 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
       builder: (context, _) {
         final msg = ctrl.messages;
         final loc = ctrl.locale.locale;
-        final allowJournal = ctrl.prefs.showJournalDrugs;
+        final visibleJournalGroups = ctrl.prefs.enabledJournalGroups;
+        final allowJournal = visibleJournalGroups.isNotEmpty;
         if (!allowJournal && _activeSource == 'journal') {
           _activeSource = 'all';
         }
 
+        String sourceLabel(String id) {
+          final zh = loc == VlLocale.zhCN || loc == VlLocale.zhTW;
+          if (id == 'hrt') {
+            return zh
+                ? '一般'
+                : loc == VlLocale.ja
+                ? '一般'
+                : 'General';
+          }
+          if (id == 'journal') {
+            return zh
+                ? '精神类'
+                : loc == VlLocale.ja
+                ? '精神'
+                : 'Psychoactive';
+          }
+          return msg.drugSources[id] ?? id;
+        }
+
+        String journalLabel(JournalGroup group) {
+          final zh = loc == VlLocale.zhCN || loc == VlLocale.zhTW;
+          return switch (group) {
+            JournalGroup.common => zh ? '一般' : 'General',
+            JournalGroup.prescription => zh ? '一般处方' : 'Prescription',
+            JournalGroup.chinaClass2 => zh ? '二类' : 'Class II',
+            JournalGroup.chinaClass1 => zh ? '一类' : 'Class I',
+            JournalGroup.blackZone => JournalCategoryCopy.forLocale(
+              loc,
+              group,
+            ).label,
+          };
+        }
+
         final sourceOptions = <VlSegmentOption<String>>[
-          VlSegmentOption(value: 'all', label: msg.drugSources['all']!),
-          VlSegmentOption(value: 'hrt', label: msg.drugSources['hrt']!),
-          VlSegmentOption(value: 'custom', label: msg.drugSources['custom']!),
+          VlSegmentOption(value: 'all', label: sourceLabel('all')),
+          VlSegmentOption(value: 'hrt', label: sourceLabel('hrt')),
           if (allowJournal)
-            VlSegmentOption(
-              value: 'journal',
-              label: msg.drugSources['journal']!,
-            ),
+            VlSegmentOption(value: 'journal', label: sourceLabel('journal')),
+          VlSegmentOption(value: 'custom', label: sourceLabel('custom')),
         ];
 
         final q = _search.trim().toLowerCase();
         final filtered = ctrl.engine.allDrugs.where((d) {
-          if (!allowJournal && d.source == DrugSource.journal) return false;
-          if (_activeSource != 'all' && d.source.name != _activeSource) {
+          if (d.source == DrugSource.journal &&
+              (d.journalGroup == null ||
+                  !visibleJournalGroups.contains(d.journalGroup))) {
+            return false;
+          }
+          if (_activeSource == 'hrt' && d.source != DrugSource.hrt) {
+            return false;
+          }
+          if (_activeSource == 'journal' && d.source != DrugSource.journal) {
+            return false;
+          }
+          if (_activeSource == 'custom' && d.source != DrugSource.custom) {
             return false;
           }
           return ctrl.engine.matchesDrugQuery(d, q);
         }).toList();
 
+        final categories =
+            <({String id, String label, List<DrugRecord> drugs})>[];
         final hrt = filtered.where((d) => d.source == DrugSource.hrt).toList();
         final custom = filtered
             .where((d) => d.source == DrugSource.custom)
             .toList();
-        final journal = filtered
-            .where((d) => d.source == DrugSource.journal)
-            .toList();
-
-        final categories =
-            <({DrugSource source, String label, List<DrugRecord> drugs})>[
-              if (hrt.isNotEmpty)
-                (
-                  source: DrugSource.hrt,
-                  label: msg.drugSources['hrt']!,
-                  drugs: hrt,
-                ),
-              if (custom.isNotEmpty)
-                (
-                  source: DrugSource.custom,
-                  label: msg.drugSources['custom']!,
-                  drugs: custom,
-                ),
-              if (journal.isNotEmpty)
-                (
-                  source: DrugSource.journal,
-                  label: msg.drugSources['journal']!,
-                  drugs: journal,
-                ),
-            ];
+        if (hrt.isNotEmpty &&
+            (_activeSource == 'all' || _activeSource == 'hrt')) {
+          categories.add((id: 'hrt', label: 'HRT', drugs: hrt));
+        }
+        if (_activeSource == 'all' || _activeSource == 'journal') {
+          for (final group in const [
+            JournalGroup.common,
+            JournalGroup.prescription,
+            JournalGroup.chinaClass2,
+            JournalGroup.chinaClass1,
+          ]) {
+            if (!visibleJournalGroups.contains(group)) continue;
+            final drugs = filtered
+                .where(
+                  (d) =>
+                      d.source == DrugSource.journal && d.journalGroup == group,
+                )
+                .toList();
+            if (drugs.isEmpty) continue;
+            categories.add((
+              id: 'journal:${group.id}',
+              label: journalLabel(group),
+              drugs: drugs,
+            ));
+          }
+          if (visibleJournalGroups.contains(JournalGroup.blackZone)) {
+            final drugs = filtered
+                .where(
+                  (d) =>
+                      d.source == DrugSource.journal &&
+                      d.journalGroup == JournalGroup.blackZone,
+                )
+                .toList();
+            if (drugs.isNotEmpty) {
+              categories.add((
+                id: 'journal:${JournalGroup.blackZone.id}',
+                label: journalLabel(JournalGroup.blackZone),
+                drugs: drugs,
+              ));
+            }
+          }
+        }
+        if (custom.isNotEmpty &&
+            (_activeSource == 'all' || _activeSource == 'custom')) {
+          categories.add((
+            id: 'custom',
+            label: sourceLabel('custom'),
+            drugs: custom,
+          ));
+        }
 
         return Container(
           color: t.bgSurface,
@@ -144,46 +214,57 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                   surface: VlSegmentSurface.activity,
                   fullWidth: true,
                   options: sourceOptions,
-                  onChanged: (src) => setState(() {
-                    _activeSource = src;
-                    _limits.clear();
-                  }),
+                  onChanged: (src) {
+                    final order = ['all', 'hrt', 'journal', 'custom'];
+                    final from = order.indexOf(_activeSource);
+                    final to = order.indexOf(src);
+                    setState(() {
+                      _sourceDirection = to >= from ? 1 : -1;
+                      _activeSource = src;
+                      _limits.clear();
+                    });
+                  },
                 ),
               ),
               Expanded(
-                child: categories.isEmpty
-                    ? Center(
-                        child: Text(
-                          msg.library.emptyTitle,
-                          style: TextStyle(
-                            color: t.textMuted,
-                            fontSize: scale.fontBase,
-                            fontWeight: FontWeight.w700,
+                child: VlTransitionSwitcher(
+                  activeKey: _activeSource,
+                  direction: _sourceDirection,
+                  preset: VlTransitionPreset.slideFadeH,
+                  child: categories.isEmpty
+                      ? Center(
+                          child: Text(
+                            msg.library.emptyTitle,
+                            style: TextStyle(
+                              color: t.textMuted,
+                              fontSize: scale.fontBase,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        )
+                      : VlScrollArea(
+                          padding: EdgeInsets.fromLTRB(
+                            scale.panePad,
+                            scale.panePad,
+                            scale.panePad,
+                            scale.isPhone ? 120 : scale.panePad,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < categories.length; i++) ...[
+                                if (i > 0) const SizedBox(height: 2),
+                                _buildCategory(
+                                  ctrl: ctrl,
+                                  cat: categories[i],
+                                  loc: loc,
+                                  msg: msg,
+                                ),
+                              ],
+                            ],
                           ),
                         ),
-                      )
-                    : VlScrollArea(
-                        padding: EdgeInsets.fromLTRB(
-                          scale.panePad,
-                          scale.panePad,
-                          scale.panePad,
-                          scale.isPhone ? 120 : scale.panePad,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (var i = 0; i < categories.length; i++) ...[
-                              if (i > 0) const SizedBox(height: 2),
-                              _buildCategory(
-                                ctrl: ctrl,
-                                cat: categories[i],
-                                loc: loc,
-                                msg: msg,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
+                ),
               ),
             ],
           ),
@@ -194,21 +275,18 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
 
   Widget _buildCategory({
     required ValenceAppController ctrl,
-    required ({DrugSource source, String label, List<DrugRecord> drugs}) cat,
+    required ({String id, String label, List<DrugRecord> drugs}) cat,
     required VlLocale loc,
     required TvpMessages msg,
   }) {
-    final expanded =
-        _search.trim().isNotEmpty ||
-        _activeSource != 'all' ||
-        _expanded.contains(cat.source);
-    final limit = _limits[cat.source] ?? _pageSize;
+    final expanded = _search.trim().isNotEmpty || _expanded.contains(cat.id);
+    final limit = _limits[cat.id] ?? _pageSize;
     final visible = cat.drugs.length > limit
         ? cat.drugs.sublist(0, limit)
         : cat.drugs;
 
     return Column(
-      key: ValueKey('drug-cat-${cat.source.name}'),
+      key: ValueKey('drug-cat-${cat.id}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _DrugFolderRow(
@@ -216,10 +294,10 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
           count: cat.drugs.length,
           expanded: expanded,
           onTap: () => setState(() {
-            if (_expanded.contains(cat.source)) {
-              _expanded.remove(cat.source);
+            if (_expanded.contains(cat.id)) {
+              _expanded.remove(cat.id);
             } else {
-              _expanded.add(cat.source);
+              _expanded.add(cat.id);
             }
           }),
         ),
@@ -255,9 +333,8 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                       variant: VlButtonVariant.secondary,
                       shape: VlButtonShape.morph,
                       block: true,
-                      onPressed: () => setState(
-                        () => _limits[cat.source] = limit + _pageSize,
-                      ),
+                      onPressed: () =>
+                          setState(() => _limits[cat.id] = limit + _pageSize),
                       child: Text(
                         msg.library.loadMore(cat.drugs.length - limit),
                       ),
@@ -355,8 +432,8 @@ class _DrugFolderRowState extends State<_DrugFolderRow> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: t.textPrimary,
-                        fontSize: scale.fontBase,
-                        fontWeight: FontWeight.w700,
+                        fontSize: scale.isPhone ? scale.fontBase : 14,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -373,8 +450,8 @@ class _DrugFolderRowState extends State<_DrugFolderRow> {
                       '${widget.count}',
                       style: TextStyle(
                         color: t.secondary.text,
-                        fontSize: scale.fontXs,
-                        fontWeight: FontWeight.w800,
+                        fontSize: scale.isPhone ? scale.fontXs : 11,
+                        fontWeight: FontWeight.w600,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -477,10 +554,8 @@ class _DrugFileRowState extends State<_DrugFileRow> {
                                   color: widget.active || _hover
                                       ? t.textPrimary
                                       : t.textSecondary,
-                                  fontSize: scale.fontBase,
-                                  fontWeight: widget.active
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
+                                  fontSize: scale.isPhone ? scale.fontBase : 14,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                               if (widget.secondaryName.isNotEmpty)
@@ -488,7 +563,7 @@ class _DrugFileRowState extends State<_DrugFileRow> {
                                   text: ' · ${widget.secondaryName}',
                                   style: TextStyle(
                                     color: t.textMuted,
-                                    fontSize: scale.fontXs,
+                                    fontSize: scale.isPhone ? scale.fontXs : 11,
                                   ),
                                 ),
                             ],
@@ -512,8 +587,8 @@ class _DrugFileRowState extends State<_DrugFileRow> {
                             widget.drug.tags.first,
                             style: TextStyle(
                               color: t.primary.text,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
+                              fontSize: scale.isPhone ? 16 : 10.5,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -536,8 +611,8 @@ class _DrugFileRowState extends State<_DrugFileRow> {
                                 : widget.drug.category!,
                             style: TextStyle(
                               color: t.textSecondary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
+                              fontSize: scale.isPhone ? 16 : 10.5,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -547,7 +622,7 @@ class _DrugFileRowState extends State<_DrugFileRow> {
                         widget.drug.doseUnit,
                         style: TextStyle(
                           color: t.textMuted,
-                          fontSize: scale.fontXs,
+                          fontSize: scale.isPhone ? scale.fontXs : 11,
                         ),
                       ),
                     ],

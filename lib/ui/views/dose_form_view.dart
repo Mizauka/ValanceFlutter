@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -211,7 +212,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                             style: TextStyle(
                               color: t.textPrimary,
                               fontSize: scale.fontLg,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -255,7 +256,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                                           style: TextStyle(
                                             color: t.textPrimary,
                                             fontSize: scale.fontSm,
-                                            fontWeight: FontWeight.w800,
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
                                       ],
@@ -306,7 +307,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                                                       ? t.primary.ink
                                                       : t.textPrimary,
                                                   fontSize: scale.fontXs,
-                                                  fontWeight: FontWeight.w700,
+                                                  fontWeight: FontWeight.w600,
                                                 ),
                                               ),
                                               const SizedBox(width: 5),
@@ -321,7 +322,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                                                               alpha: 0.85,
                                                             )
                                                       : t.textMuted,
-                                                  fontSize: 10,
+                                                  fontSize: 16,
                                                 ),
                                               ),
                                             ],
@@ -473,26 +474,28 @@ class _DoseFormViewState extends State<DoseFormView> {
             weightKg: ctrl.engine.weight,
           )
         : 1.0;
-    final alerts = evaluateCandidateInteractions(
-      candidateDrug: drug,
-      candidateTimeH: dateTimeToEpochHours(_dateTime),
-      candidateRoute: _selectedRoute,
-      candidateDoseMg: candMg,
-      candidateExtras: _doseExtras,
-      existingDoses: [
-        for (final d in ctrl.engine.doses)
-          DoseRecord(
-            doseId: d.doseId,
-            drugId: d.drugId,
-            doseAmount: d.doseAmount,
-            timestamp: d.timeH,
-            route: d.routeOfAdministration,
-            inputUnit: d.displayUnit,
-            extras: d.extras,
-          ),
-      ],
-      getDrug: ctrl.engine.getDrug,
-      config: ctrl.engine.ddiConfig,
+    final alerts = ctrl.filterVisibleDdiWarnings(
+      evaluateCandidateInteractions(
+        candidateDrug: drug,
+        candidateTimeH: dateTimeToEpochHours(_dateTime),
+        candidateRoute: _selectedRoute,
+        candidateDoseMg: candMg,
+        candidateExtras: _doseExtras,
+        existingDoses: [
+          for (final d in ctrl.engine.doses)
+            DoseRecord(
+              doseId: d.doseId,
+              drugId: d.drugId,
+              doseAmount: d.doseAmount,
+              timestamp: d.timeH,
+              route: d.routeOfAdministration,
+              inputUnit: d.displayUnit,
+              extras: d.extras,
+            ),
+        ],
+        getDrug: ctrl.engine.getDrug,
+        config: ctrl.engine.ddiConfig,
+      ),
     );
 
     final primary = getDrugPrimaryName(drug, loc);
@@ -518,7 +521,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                             style: TextStyle(
                               color: t.textPrimary,
                               fontSize: scale.fontLg,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                           if (secondary.isNotEmpty)
@@ -693,7 +696,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                   style: TextStyle(
                     color: t.textPrimary,
                     fontSize: scale.fontXs,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -738,7 +741,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                             ? t.primary.ink
                             : t.textPrimary,
                         fontSize: scale.fontXs,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -826,26 +829,28 @@ class _DoseFormViewState extends State<DoseFormView> {
       extrasPayload = extrasPayload.copyWith(releaseRateUgDay: amount);
     }
 
-    final candidateAlerts = evaluateCandidateInteractions(
-      candidateDrug: drug,
-      candidateTimeH: dateTimeToEpochHours(_dateTime),
-      candidateRoute: _selectedRoute,
-      candidateDoseMg: amountMg > 0 ? amountMg : 1.0,
-      candidateExtras: extrasPayload,
-      existingDoses: [
-        for (final d in ctrl.engine.doses)
-          DoseRecord(
-            doseId: d.doseId,
-            drugId: d.drugId,
-            doseAmount: d.doseAmount,
-            timestamp: d.timeH,
-            route: d.routeOfAdministration,
-            inputUnit: d.displayUnit,
-            extras: d.extras,
-          ),
-      ],
-      getDrug: ctrl.engine.getDrug,
-      config: ctrl.engine.ddiConfig,
+    final candidateAlerts = ctrl.filterVisibleDdiWarnings(
+      evaluateCandidateInteractions(
+        candidateDrug: drug,
+        candidateTimeH: dateTimeToEpochHours(_dateTime),
+        candidateRoute: _selectedRoute,
+        candidateDoseMg: amountMg > 0 ? amountMg : 1.0,
+        candidateExtras: extrasPayload,
+        existingDoses: [
+          for (final d in ctrl.engine.doses)
+            DoseRecord(
+              doseId: d.doseId,
+              drugId: d.drugId,
+              doseAmount: d.doseAmount,
+              timestamp: d.timeH,
+              route: d.routeOfAdministration,
+              inputUnit: d.displayUnit,
+              extras: d.extras,
+            ),
+        ],
+        getDrug: ctrl.engine.getDrug,
+        config: ctrl.engine.ddiConfig,
+      ),
     );
     final proceed = await _confirmHighRiskDdiIfNeeded(
       context,
@@ -895,6 +900,7 @@ class _DoseFormViewState extends State<DoseFormView> {
     required ValenceAppController ctrl,
   }) async {
     final df = ctrl.messages.doseForm;
+    unawaited(ctrl.preloadDeferredJournalData());
 
     await showVlDialog<void>(
       context: context,
@@ -951,7 +957,7 @@ class _DosageTiersBox extends StatelessWidget {
                 style: TextStyle(
                   color: t.textPrimary,
                   fontSize: scale.fontSm,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               if (liveEval != null)
@@ -984,7 +990,7 @@ class _DosageTiersBox extends StatelessWidget {
                         style: TextStyle(
                           color: hexToColor(liveEval!.color),
                           fontSize: scale.fontXs,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
@@ -1069,8 +1075,8 @@ class _TierCell extends StatelessWidget {
             name,
             style: TextStyle(
               color: accent,
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 1),
@@ -1080,8 +1086,8 @@ class _TierCell extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: t.textPrimary,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -1115,7 +1121,7 @@ class _QuickTimeChips extends StatelessWidget {
           style: TextStyle(
             color: t.textSecondary,
             fontSize: scale.fontXs,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
@@ -1178,7 +1184,7 @@ class _DdiAlertsBlock extends StatelessWidget {
                         style: TextStyle(
                           color: t.textPrimary,
                           fontSize: scale.fontSm,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -1197,8 +1203,8 @@ class _DdiAlertsBlock extends StatelessWidget {
                         ddiSeverityLabel(alerts[i].severity, msg),
                         style: TextStyle(
                           color: ddiSeverityColor(alerts[i].severity),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),

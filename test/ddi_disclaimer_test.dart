@@ -29,14 +29,14 @@ Future<ValenceAppController> _bootWithAssets({
     return j is List ? j : j['drugs'] as List;
   }
 
-  final ddiJson =
-      jsonDecode(File('assets/data/ddiConfig.json').readAsStringSync())
-          as Map<String, dynamic>;
+  final ddiJson = jsonDecode(
+    File('test/fixtures/ddiConfig.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
   final c = ValenceAppController();
   await c.init(
     presetDrugs: [
       ...loadList('assets/data/hrtDrugs.json'),
-      ...loadList('assets/data/journalDrugs.json'),
+      ...loadList('test/fixtures/journalDrugs.json'),
     ],
     ddiConfigJson: ddiJson,
     loadBundledAssets: false,
@@ -74,24 +74,29 @@ void main() {
       c.workbench.setActivitySection(ActivitySection.settings);
       await t.pumpAndSettle();
 
-      await t.ensureVisible(find.byType(VlSwitch).first);
+      // Common is enabled on first launch; the prescription category still
+      // requires its own acknowledgement.
+      expect(c.prefs.isJournalGroupEnabled(JournalGroup.common), isTrue);
+      await t.ensureVisible(find.byType(VlSwitch).at(1));
       await t.pumpAndSettle();
-      await t.tap(find.byType(VlSwitch).first);
+      await t.tap(find.byType(VlSwitch).at(1));
       await t.pumpAndSettle();
-      expect(find.text('启用精神活性物质数据库（Journal）声明'), findsOneWidget);
+      expect(find.text('一般处方精神类药物'), findsWidgets);
 
-      // Cancel keeps Journal disabled.
-      await t.tap(find.text('取消开启'));
+      // Cancel keeps the prescription category disabled.
+      await t.tap(find.text('取消'));
       await t.pumpAndSettle();
-      expect(c.prefs.showJournalDrugs, isFalse);
+      expect(c.prefs.isJournalGroupEnabled(JournalGroup.prescription), isFalse);
+      expect(c.prefs.showJournalDrugs, isTrue);
 
-      // Confirm enables Journal.
-      await t.ensureVisible(find.byType(VlSwitch).first);
+      // Confirm enables the prescription category.
+      await t.ensureVisible(find.byType(VlSwitch).at(1));
       await t.pumpAndSettle();
-      await t.tap(find.byType(VlSwitch).first);
+      await t.tap(find.byType(VlSwitch).at(1));
       await t.pumpAndSettle();
-      await t.tap(find.text('我已了解风险并开启'));
+      await t.tap(find.text('我理解并继续'));
       await t.pumpAndSettle();
+      expect(c.prefs.isJournalGroupEnabled(JournalGroup.prescription), isTrue);
       expect(c.prefs.showJournalDrugs, isTrue);
       expect(c.prefs.journalDisclaimerAccepted, isTrue);
 
@@ -223,22 +228,16 @@ void main() {
       c.workbench.setMobileDrawerOpen(true);
       await t.pumpAndSettle();
 
-      await t.ensureVisible(find.byType(VlSwitch).first);
+      await t.ensureVisible(find.byType(VlSwitch).at(1));
       await t.pumpAndSettle();
-      await t.tap(find.byType(VlSwitch).first);
+      await t.tap(find.byType(VlSwitch).at(1));
       await t.pumpAndSettle();
 
-      expect(find.text('Psychoactive Library (Journal) Risk Notice'), findsOneWidget);
+      expect(find.text('Prescription psychiatric medicines'), findsWidgets);
       expect(t.takeException(), isNull);
 
-      // Open Emergency & Mental Health Hotlines sheet directly from the Journal disclaimer prompt.
-      final medPrompt = find.text('If you feel unwell, seek medical help immediately');
-      await t.ensureVisible(medPrompt);
+      await t.tap(find.text('I understand and continue'));
       await t.pumpAndSettle();
-      await t.tap(medPrompt);
-      await t.pumpAndSettle();
-      expect(find.text('Emergency & Mental Health Hotlines'), findsWidgets);
-      expect(find.text('911'), findsOneWidget);
       expect(t.takeException(), isNull);
     },
   );

@@ -3,8 +3,10 @@ import 'dart:math' as math;
 double _sinh(double x) => (math.exp(x) - math.exp(-x)) / 2.0;
 
 double allometricClearanceFactor(double weightKg, [double refWeightKg = 70.0]) {
-  final safeWeight =
-      math.max(1.0, weightKg.isFinite && weightKg > 0 ? weightKg : refWeightKg);
+  final safeWeight = math.max(
+    1.0,
+    weightKg.isFinite && weightKg > 0 ? weightKg : refWeightKg,
+  );
   return math.pow(safeWeight / refWeightKg, -0.25).toDouble();
 }
 

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+
 import 'types.dart';
 import 'units.dart';
 
@@ -65,10 +66,7 @@ List<(double, double)> buildRatioInterpolator(
   return points;
 }
 
-double evalRatioInterpolator(
-  List<(double, double)> points,
-  double timeH,
-) {
+double evalRatioInterpolator(List<(double, double)> points, double timeH) {
   final len = points.length;
   if (len == 0) return 1.0;
   if (len == 1) return points[0].$2;
@@ -222,7 +220,8 @@ OUKalmanResult buildOUKalman(
     mPred[i] = m;
     pPred[i] = p;
 
-    while (labPtr < labObs.length && (labObs[labPtr].$1 - grid[i]).abs() < 1e-9) {
+    while (labPtr < labObs.length &&
+        (labObs[labPtr].$1 - grid[i]).abs() < 1e-9) {
       final s = p + tau2;
       final k = p / s;
       m += k * (labObs[labPtr].$2 - m);
@@ -273,7 +272,13 @@ CalibrationBand? generateCalibrationBand(
   if (n == 0 || labs.isEmpty) return null;
 
   if (model == CalibrationModelType.ouKalman) {
-    final res = buildOUKalman(simTimeH, simConc, labs, simUnit, molecularWeight);
+    final res = buildOUKalman(
+      simTimeH,
+      simConc,
+      labs,
+      simUnit,
+      molecularWeight,
+    );
     if (res.usedObsCount == 0) return null;
 
     final calibrated = List<double>.filled(n, 0.0);

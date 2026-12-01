@@ -2,9 +2,11 @@ name: iOS Unsigned IPA
 
 on:
   workflow_dispatch:
+  push:
+    tags: ['v*']
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   FLUTTER_VERSION: 3.50.1
@@ -67,3 +69,10 @@ jobs:
           path: build/unsigned-ipa/Valence-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload IPA to GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/unsigned-ipa/Valence-unsigned.ipa
+          overwrite_files: true

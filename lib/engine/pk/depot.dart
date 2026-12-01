@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import '../types.dart';
 import 'math.dart';
 import 'one_comp.dart';
@@ -10,8 +11,7 @@ double analytic3CompartmentCascade(
   double k1,
   double k2,
   double k3,
-) =>
-    stable3StepAmount(tau, doseMg, f, k1, k2, k3);
+) => stable3StepAmount(tau, doseMg, f, k1, k2, k3);
 
 double depotInjectionAmount(
   double tau,
@@ -26,7 +26,8 @@ double depotInjectionAmount(
   final k1Slow = (parameters['k1_slow'] ?? 0.01) * k1Scale;
   final k2 = parameters['hydrolysis_k2'] ?? 0.0;
   final formationFrac = parameters['formation_frac'] ?? 1.0;
-  final k3 = k3Override ??
+  final k3 =
+      k3Override ??
       parameters['depot_clearance'] ??
       parameters['k_clear'] ??
       0.041;
@@ -48,9 +49,12 @@ double depotOralAmount(
 }) {
   final ka = parameters['oral_ka'] ?? parameters['ka'] ?? 0.32;
   final k2 = parameters['oral_k2'] ?? 0.0;
-  final k3 = k3Override ?? parameters['oral_ke'] ?? parameters['k_clear'] ?? 0.41;
+  final k3 =
+      k3Override ?? parameters['oral_ke'] ?? parameters['k_clear'] ?? 0.41;
   final oralBio =
-      parameters['oral_bioavailability'] ?? parameters['bioavailability'] ?? 0.03;
+      parameters['oral_bioavailability'] ??
+      parameters['bioavailability'] ??
+      0.03;
   final f = oralBio * molarFactor;
   if (k2 > 0) {
     return stable3StepAmount(tau, doseMg, f, ka, k2, k3);
@@ -58,7 +62,8 @@ double depotOralAmount(
   return stable2StepAmount(tau, doseMg, f, ka, k3);
 }
 
-const List<({SublingualTier key, double hold, double theta})> _sublingualAnchors = [
+const List<({SublingualTier key, double hold, double theta})>
+_sublingualAnchors = [
   (key: SublingualTier.quick, hold: 2, theta: 0.01),
   (key: SublingualTier.casual, hold: 5, theta: 0.04),
   (key: SublingualTier.standard, hold: 10, theta: 0.11),
@@ -80,8 +85,10 @@ double sublingualHoldToTheta(double holdMin) {
   final h = math.max(1.0, holdMin);
   final last = _sublingualAnchors.last;
   if (h >= last.hold) {
-    final scaled = last.theta *
-        (_sublingualDissolveIntegral(h) / _sublingualDissolveIntegral(last.hold));
+    final scaled =
+        last.theta *
+        (_sublingualDissolveIntegral(h) /
+            _sublingualDissolveIntegral(last.hold));
     return scaled.clamp(0.0, 1.0);
   }
   for (var i = 0; i < _sublingualAnchors.length - 1; i++) {
@@ -107,7 +114,8 @@ double resolveSublingualTheta(
   if (extras?.sublingualTheta != null && extras!.sublingualTheta!.isFinite) {
     return extras.sublingualTheta!.clamp(0.0, 1.0);
   }
-  if (extras?.sublingualHoldMin != null && extras!.sublingualHoldMin!.isFinite) {
+  if (extras?.sublingualHoldMin != null &&
+      extras!.sublingualHoldMin!.isFinite) {
     return sublingualHoldToTheta(extras.sublingualHoldMin!);
   }
   if (extras?.sublingualTier != null) {
@@ -137,8 +145,9 @@ double sublingualDualAmount(
   final k2Mucosal = parameters['hydrolysis_k2'] ?? 0.0;
   final kClearBase = parameters['k_clear'] ?? 0.41;
   final kElimSL = parameters['sl_k_elim'] ?? 1.2;
-  final k3Fast =
-      k2Mucosal == 0 ? k3 * (kElimSL / math.max(1e-6, kClearBase)) : k3;
+  final k3Fast = k2Mucosal == 0
+      ? k3 * (kElimSL / math.max(1e-6, kClearBase))
+      : k3;
 
   final k1Slow = parameters['oral_ka'] ?? 0.32;
   final k2Slow = parameters['oral_k2'] ?? 0.0;
@@ -148,7 +157,14 @@ double sublingualDualAmount(
   final doseSwallowed = doseMg * (1.0 - theta);
 
   final mucosal = theta > 0
-      ? stable3StepAmount(tau, doseMucosal, molarFactor, k1Fast, k2Mucosal, k3Fast)
+      ? stable3StepAmount(
+          tau,
+          doseMucosal,
+          molarFactor,
+          k1Fast,
+          k2Mucosal,
+          k3Fast,
+        )
       : 0.0;
   final swallowed = (1.0 - theta) > 0
       ? stable3StepAmount(
@@ -207,8 +223,9 @@ Map<String, double> pairPatchRemovals(
           if (cmp != 0) return cmp;
           cmp = a.doseAmount.compareTo(b.doseAmount);
           if (cmp != 0) return cmp;
-          cmp = (a.extras?.releaseRateUgDay ?? 0)
-              .compareTo(b.extras?.releaseRateUgDay ?? 0);
+          cmp = (a.extras?.releaseRateUgDay ?? 0).compareTo(
+            b.extras?.releaseRateUgDay ?? 0,
+          );
           if (cmp != 0) return cmp;
           cmp = a.drugId.compareTo(b.drugId);
           if (cmp != 0) return cmp;
@@ -232,11 +249,13 @@ Map<String, double> pairPatchRemovals(
 
     activeQueue = activeQueue.where((app) {
       final wear = getWearOverride(app);
-      return wear == null || app.timestamp + wear + _patchGraceH >= rem.timestamp;
+      return wear == null ||
+          app.timestamp + wear + _patchGraceH >= rem.timestamp;
     }).toList();
 
-    final matchIdx = activeQueue
-        .indexWhere((app) => remGroup.isEmpty || getGroupKey(app) == remGroup);
+    final matchIdx = activeQueue.indexWhere(
+      (app) => remGroup.isEmpty || getGroupKey(app) == remGroup,
+    );
     if (matchIdx >= 0) {
       final app = activeQueue[matchIdx];
       final wearH = rem.timestamp - app.timestamp;
@@ -247,7 +266,9 @@ Map<String, double> pairPatchRemovals(
     }
 
     var k = nextIdx - 1;
-    while (k >= 0 && remGroup.isNotEmpty && getGroupKey(applies[k]) != remGroup) {
+    while (k >= 0 &&
+        remGroup.isNotEmpty &&
+        getGroupKey(applies[k]) != remGroup) {
       k--;
     }
     if (k < 0) continue;

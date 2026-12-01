@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
+
 import 'calibration.dart';
 import 'pd/effect_curve.dart';
 import 'pk/depot.dart';
@@ -61,6 +62,12 @@ class ValenceEngine {
     _drugs[rec.drugId] = rec;
   }
 
+  void registerDrugRecords(Iterable<DrugRecord> records) {
+    for (final rec in records) {
+      _drugs[rec.drugId] = rec;
+    }
+  }
+
   void registerDrugs(List<dynamic> list) {
     for (final raw in list) {
       if (raw is Map) {
@@ -79,7 +86,8 @@ class ValenceEngine {
     if (drugIdOrName.isEmpty) return null;
     if (_drugs.containsKey(drugIdOrName)) return drugIdOrName;
 
-    final shortCodeId = _kHrtShortCodeAliases[drugIdOrName.trim().toUpperCase()];
+    final shortCodeId =
+        _kHrtShortCodeAliases[drugIdOrName.trim().toUpperCase()];
     if (shortCodeId != null && _drugs.containsKey(shortCodeId)) {
       return shortCodeId;
     }
@@ -154,10 +162,10 @@ class ValenceEngine {
       [..._labResults]..sort((a, b) => b.timeH.compareTo(a.timeH));
 
   String serializeUserData() => const JsonEncoder.withIndent('  ').convert({
-        'weight_kg': _weightKg,
-        'calib_model': _calibModel.id,
-        'lab_results': _labResults.map((l) => l.toJson()).toList(),
-      });
+    'weight_kg': _weightKg,
+    'calib_model': _calibModel.id,
+    'lab_results': _labResults.map((l) => l.toJson()).toList(),
+  });
 
   void loadUserData(String jsonStr) {
     final decoded = jsonDecode(jsonStr);
@@ -169,7 +177,9 @@ class ValenceEngine {
 
     if (parsed['calib_model'] == 'ou-kalman' ||
         parsed['calib_model'] == 'ratio') {
-      _calibModel = CalibrationModelType.fromId(parsed['calib_model']?.toString());
+      _calibModel = CalibrationModelType.fromId(
+        parsed['calib_model']?.toString(),
+      );
     }
 
     if (parsed['lab_results'] is List) {
@@ -196,8 +206,9 @@ class ValenceEngine {
     if (parsed['calibration'] is String &&
         (parsed['calibration'] as String).isNotEmpty) {
       try {
-        final calib =
-            Map<String, dynamic>.from(jsonDecode(parsed['calibration'] as String) as Map);
+        final calib = Map<String, dynamic>.from(
+          jsonDecode(parsed['calibration'] as String) as Map,
+        );
         if (calib['model'] == 'ou-kalman' || calib['model'] == 'ratio') {
           _calibModel = CalibrationModelType.fromId(calib['model']?.toString());
         }
@@ -326,8 +337,8 @@ class ValenceEngine {
     final displayUnit = parent.displayUnit.isNotEmpty
         ? parent.displayUnit
         : (activeItems.first.drug.displayUnit.isNotEmpty
-            ? activeItems.first.drug.displayUnit
-            : 'mg/L');
+              ? activeItems.first.drug.displayUnit
+              : 'mg/L');
     final molecularWeight = parent.molecularWeight > 0
         ? parent.molecularWeight
         : activeItems.first.drug.molecularWeight;
@@ -348,8 +359,10 @@ class ValenceEngine {
       final span = math.max(1.0, endTime - startTime);
       final steps = math.min(3000, math.max(400, (span / 0.25).ceil()));
       final stepSize = span / (steps - 1);
-      final timeH =
-          List<double>.generate(steps, (i) => startTime + i * stepSize);
+      final timeH = List<double>.generate(
+        steps,
+        (i) => startTime + i * stepSize,
+      );
       final concentrations = simulateWidmarkAlcohol(
         timeH,
         widmarkDoses,
@@ -367,7 +380,8 @@ class ValenceEngine {
       );
     }
 
-    final vdPerKg = parent.parameters['volume_of_distribution'] ??
+    final vdPerKg =
+        parent.parameters['volume_of_distribution'] ??
         activeItems.first.drug.parameters['volume_of_distribution'] ??
         1.0;
     final vdMl = vdPerKg * _weightKg * 1000.0;
@@ -388,8 +402,8 @@ class ValenceEngine {
     var minT = double.infinity;
     var maxT = double.negativeInfinity;
     for (final item in activeItems) {
-      final route =
-          (item.dose.route.isEmpty ? 'oral' : item.dose.route).toLowerCase();
+      final route = (item.dose.route.isEmpty ? 'oral' : item.dose.route)
+          .toLowerCase();
       if ((item.drug.depotModel && (route == 'injection' || route == 'sc')) ||
           route == 'patchapply' ||
           route == 'pellet') {
@@ -423,12 +437,18 @@ class ValenceEngine {
     final unitFactor = mgPerMlToUnitFactor(displayUnit, molecularWeight);
     final scale = unitFactor / vdMl;
 
-    final kernelCache = <String,
-        ({double Function(double tau, double doseMg) evalAmount, double maxTau})>{};
+    final kernelCache =
+        <
+          String,
+          ({
+            double Function(double tau, double doseMg) evalAmount,
+            double maxTau,
+          })
+        >{};
     final molarCache = <String, double>{};
 
     ({double Function(double tau, double doseMg) evalAmount, double maxTau})
-        getKernel(DrugRecord drug, DoseRecord dose, double wearH) {
+    getKernel(DrugRecord drug, DoseRecord dose, double wearH) {
       final route = (dose.route.isEmpty ? 'oral' : dose.route).toLowerCase();
       final ex = dose.extras;
       final exKey = ex != null
@@ -442,8 +462,9 @@ class ValenceEngine {
         drug.drugId,
         () => _computeMolarFactor(drug),
       );
-      final alloFactor =
-          drug.allometricWeight ? allometricClearanceFactor(_weightKg) : 1.0;
+      final alloFactor = drug.allometricWeight
+          ? allometricClearanceFactor(_weightKg)
+          : 1.0;
 
       final built = _buildDoseKernel(
         drug,
@@ -460,31 +481,37 @@ class ValenceEngine {
     final totalMg = Float64List(steps);
 
     for (final item in activeItems) {
-      final route =
-          (item.dose.route.isEmpty ? 'oral' : item.dose.route).toLowerCase();
+      final route = (item.dose.route.isEmpty ? 'oral' : item.dose.route)
+          .toLowerCase();
       if (route == 'patchremove') continue;
 
       final doseAmt = item.dose.doseAmount;
       final inUnitLower = item.dose.inputUnit?.toLowerCase() ?? '';
-      final releaseRate = item.dose.extras?.releaseRateUgDay ??
+      final releaseRate =
+          item.dose.extras?.releaseRateUgDay ??
           (inUnitLower.contains('/d') ? doseAmt * 1000.0 : 0.0);
 
       final hasPatchRate =
           (route == 'patchapply' || route == 'pellet') && releaseRate > 0;
-      final hasPelletDefault = route == 'pellet' &&
+      final hasPelletDefault =
+          route == 'pellet' &&
           (item.drug.parameters['default_rate_mg_h'] ?? 0) > 0;
       if (doseAmt <= 0 && !hasPatchRate && !hasPelletDefault) continue;
 
       final rp = item.drug.routeParams?[route];
       final defaultRateMgH =
-          rp?['default_rate_mg_h'] ?? item.drug.parameters['default_rate_mg_h'] ?? 0.0;
-      final exhaustionWearH = route == 'pellet' &&
+          rp?['default_rate_mg_h'] ??
+          item.drug.parameters['default_rate_mg_h'] ??
+          0.0;
+      final exhaustionWearH =
+          route == 'pellet' &&
               releaseRate <= 0 &&
               defaultRateMgH > 0 &&
               doseAmt > 0
           ? doseAmt / defaultRateMgH
           : 0.0;
-      final wearH = patchWearMap[item.dose.doseId] ??
+      final wearH =
+          patchWearMap[item.dose.doseId] ??
           item.dose.extras?.patchWearH ??
           (exhaustionWearH > 0 ? exhaustionWearH : null) ??
           rp?['default_wear_h'] ??
@@ -498,8 +525,9 @@ class ValenceEngine {
               timestamp: item.dose.timestamp,
               route: item.dose.route,
               inputUnit: item.dose.inputUnit,
-              extras: (item.dose.extras ?? const DoseExtras())
-                  .copyWith(releaseRateUgDay: releaseRate),
+              extras: (item.dose.extras ?? const DoseExtras()).copyWith(
+                releaseRateUgDay: releaseRate,
+              ),
             )
           : item.dose;
 
@@ -522,8 +550,10 @@ class ValenceEngine {
     }
 
     final timeH = List<double>.generate(steps, (i) => startTime + i * stepSize);
-    final concentrations =
-        List<double>.generate(steps, (i) => totalMg[i] * scale);
+    final concentrations = List<double>.generate(
+      steps,
+      (i) => totalMg[i] * scale,
+    );
 
     return SimulationOutput(
       timeH: timeH,
@@ -537,7 +567,7 @@ class ValenceEngine {
   }
 
   ({double Function(double tau, double doseMg) evalAmount, double maxTau})
-      _buildDoseKernel(
+  _buildDoseKernel(
     DrugRecord drug,
     String route,
     double molarFactor,
@@ -552,8 +582,9 @@ class ValenceEngine {
     }
 
     final routeOverride = drug.routeParams?[route];
-    final mergedParams =
-        routeOverride != null ? {...drug.parameters, ...routeOverride} : drug.parameters;
+    final mergedParams = routeOverride != null
+        ? {...drug.parameters, ...routeOverride}
+        : drug.parameters;
 
     double horizonFromRate(double minRate, [double floorH = 168.0]) {
       if (!minRate.isFinite || minRate <= 0) return 24.0 * 60.0;
@@ -567,30 +598,29 @@ class ValenceEngine {
       final baseK3 = mergedParams['k_clear'] ?? 0.41;
       final k3 = baseK3 * alloFactor;
       final rateUgDay = extras?.releaseRateUgDay ?? 0.0;
-      final safeWear =
-          wearH > 0 ? wearH : (mergedParams['default_wear_h'] ?? 84.0);
+      final safeWear = wearH > 0
+          ? wearH
+          : (mergedParams['default_wear_h'] ?? 84.0);
       return (
         evalAmount: (tau, doseMg) => patchOrPelletAmount(
-              tau,
-              doseMg,
-              mergedParams,
-              molarFactor,
-              safeWear,
-              rateUgDay,
-              k3,
-            ),
-        maxTau: safeWear +
-            horizonFromRate(
-              math.min(k3, mergedParams['patch_k1'] ?? k3),
-              72.0,
-            ),
+          tau,
+          doseMg,
+          mergedParams,
+          molarFactor,
+          safeWear,
+          rateUgDay,
+          k3,
+        ),
+        maxTau:
+            safeWear +
+            horizonFromRate(math.min(k3, mergedParams['patch_k1'] ?? k3), 72.0),
       );
     }
 
     if (route == 'sublingual' && routeOverride?['sublingual_dual'] == 1) {
       final k3 =
           (mergedParams['k_clear'] ?? drug.parameters['k_clear'] ?? 0.41) *
-              alloFactor;
+          alloFactor;
       final oralK2 = mergedParams['oral_k2'];
       final slowRates = [
         mergedParams['oral_ka'] ?? 0.32,
@@ -599,13 +629,13 @@ class ValenceEngine {
       ];
       return (
         evalAmount: (tau, doseMg) => sublingualDualAmount(
-              tau,
-              doseMg,
-              mergedParams,
-              molarFactor,
-              extras,
-              k3,
-            ),
+          tau,
+          doseMg,
+          mergedParams,
+          molarFactor,
+          extras,
+          k3,
+        ),
         maxTau: horizonFromRate(slowRates.reduce(math.min), 24.0 * 7),
       );
     }
@@ -622,7 +652,8 @@ class ValenceEngine {
 
     if (route == 'intravenous' || mergedParams['iv_bolus'] == 1) {
       final hl = mergedParams['half_life'] ?? 0.0;
-      final ke = (hl > 0 ? math.ln2 / hl : (mergedParams['k_clear'] ?? 0.41)) *
+      final ke =
+          (hl > 0 ? math.ln2 / hl : (mergedParams['k_clear'] ?? 0.41)) *
           alloFactor;
       final f = (mergedParams['bioavailability'] ?? 1.0) * molarFactor;
       return (
@@ -633,9 +664,11 @@ class ValenceEngine {
 
     if (drug.depotModel) {
       if (route == 'injection' || route == 'sc') {
-        final k1Scale =
-            route == 'sc' ? (routeOverride?['sc_k1_scale'] ?? 0.5) : 1.0;
-        final k3 = (mergedParams['depot_clearance'] ??
+        final k1Scale = route == 'sc'
+            ? (routeOverride?['sc_k1_scale'] ?? 0.5)
+            : 1.0;
+        final k3 =
+            (mergedParams['depot_clearance'] ??
                 mergedParams['k_clear'] ??
                 0.041) *
             alloFactor;
@@ -649,17 +682,18 @@ class ValenceEngine {
             mergedParams['hydrolysis_k2']!,
           if (k3 > 0) k3,
         ];
-        final minRate =
-            candidates.isNotEmpty ? candidates.reduce(math.min) : 0.005;
+        final minRate = candidates.isNotEmpty
+            ? candidates.reduce(math.min)
+            : 0.005;
         return (
           evalAmount: (tau, doseMg) => depotInjectionAmount(
-                tau,
-                doseMg,
-                mergedParams,
-                molarFactor,
-                k3Override: k3,
-                k1Scale: k1Scale,
-              ),
+            tau,
+            doseMg,
+            mergedParams,
+            molarFactor,
+            k3Override: k3,
+            k1Scale: k1Scale,
+          ),
           maxTau: horizonFromRate(minRate, 24.0 * 21),
         );
       }
@@ -667,7 +701,7 @@ class ValenceEngine {
       if (route == 'oral') {
         final k3 =
             (mergedParams['oral_ke'] ?? mergedParams['k_clear'] ?? 0.41) *
-                alloFactor;
+            alloFactor;
         final oralK2 = mergedParams['oral_k2'];
         final rates = [
           mergedParams['oral_ka'] ?? mergedParams['ka'] ?? 0.32,
@@ -676,12 +710,12 @@ class ValenceEngine {
         ];
         return (
           evalAmount: (tau, doseMg) => depotOralAmount(
-                tau,
-                doseMg,
-                mergedParams,
-                molarFactor,
-                k3Override: k3,
-              ),
+            tau,
+            doseMg,
+            mergedParams,
+            molarFactor,
+            k3Override: k3,
+          ),
           maxTau: horizonFromRate(rates.reduce(math.min), 24.0 * 7),
         );
       }
@@ -702,32 +736,34 @@ class ValenceEngine {
 
       final k3 =
           (mergedParams['oral_ke'] ?? mergedParams['k_clear'] ?? 0.41) *
-              alloFactor;
+          alloFactor;
       return (
         evalAmount: (tau, doseMg) => depotOralAmount(
-              tau,
-              doseMg,
-              mergedParams,
-              molarFactor,
-              k3Override: k3,
-            ),
-        maxTau:
-            horizonFromRate(math.min(mergedParams['oral_ka'] ?? 0.32, k3), 24.0 * 7),
+          tau,
+          doseMg,
+          mergedParams,
+          molarFactor,
+          k3Override: k3,
+        ),
+        maxTau: horizonFromRate(
+          math.min(mergedParams['oral_ka'] ?? 0.32, k3),
+          24.0 * 7,
+        ),
       );
     }
 
     if (route == 'oral' && (mergedParams['oral_k2'] ?? 0) > 0) {
       final k3 =
           (mergedParams['oral_ke'] ?? mergedParams['k_clear'] ?? 0.41) *
-              alloFactor;
+          alloFactor;
       return (
         evalAmount: (tau, doseMg) => depotOralAmount(
-              tau,
-              doseMg,
-              mergedParams,
-              molarFactor,
-              k3Override: k3,
-            ),
+          tau,
+          doseMg,
+          mergedParams,
+          molarFactor,
+          k3Override: k3,
+        ),
         maxTau: horizonFromRate(
           math.min(
             math.min(mergedParams['oral_ka'] ?? 0.32, mergedParams['oral_k2']!),
@@ -740,8 +776,8 @@ class ValenceEngine {
 
     if (drug.modelType == ModelType.biExponential) {
       final hl = mergedParams['half_life'] ?? 0.0;
-      final beta = mergedParams['beta'] ??
-          (hl > 0 ? math.ln2 / hl : math.ln2 / 43.9);
+      final beta =
+          mergedParams['beta'] ?? (hl > 0 ? math.ln2 / hl : math.ln2 / 43.9);
       final minRate = math.min(
         math.min(mergedParams['ka'] ?? 0.5, mergedParams['alpha'] ?? 0.25),
         beta,
@@ -754,7 +790,9 @@ class ValenceEngine {
     }
 
     if (drug.modelType == ModelType.twoCompartment) {
-      final model = createTwoCompartment(_withAllometricKe(mergedParams, alloFactor));
+      final model = createTwoCompartment(
+        _withAllometricKe(mergedParams, alloFactor),
+      );
       final minRate = math.min(
         math.min(
           model.ka > 0 ? model.ka : double.infinity,
@@ -769,8 +807,9 @@ class ValenceEngine {
       );
     }
 
-    final model =
-        createOneCompartment(_withAllometricKe(mergedParams, alloFactor));
+    final model = createOneCompartment(
+      _withAllometricKe(mergedParams, alloFactor),
+    );
     final minRate = math.min(
       model.ka > 0 ? model.ka : double.infinity,
       model.ke > 0 ? model.ke : double.infinity,

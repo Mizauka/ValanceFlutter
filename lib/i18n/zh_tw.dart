@@ -12,15 +12,12 @@ final TvpMessages kTvpZhTw = TvpMessages(
       calibration: '洞察',
       help: '規劃',
     ),
-    mobileSubTabs: NavMobileSubTabsMessages(
-      history: '記錄',
-      plans: '方案',
-    ),
+    mobileSubTabs: NavMobileSubTabsMessages(history: '記錄', plans: '方案'),
     activity: NavActivityMessages(
       library: '物質參數庫',
       history: '用藥記錄',
       plans: '週期用藥方案',
-      colors: '物質配色',
+      colors: '物質管理',
       help: '幫助與交互作用',
       credits: '鳴謝與開源引用',
       settings: '外觀與資料設定',
@@ -54,10 +51,7 @@ final TvpMessages kTvpZhTw = TvpMessages(
     leftTitleDesktop: '顯示/隱藏左側面板 (Ctrl+B)',
     rightTitleDesktop: '顯示/隱藏右側血檢與檢查器 (Ctrl+Shift+B)',
   ),
-  tabBar: const TabBarMessages(
-    cleanTabs: '清理分頁',
-    cleanTabsTitle: '關閉其他分頁',
-  ),
+  tabBar: const TabBarMessages(cleanTabs: '清理分頁', cleanTabsTitle: '關閉其他分頁'),
   tabs: TabsMessages(
     curve: '濃度曲線',
     addDose: '記錄',
@@ -232,7 +226,8 @@ final TvpMessages kTvpZhTw = TvpMessages(
     saveLabBtn: '儲存血檢值',
     labRecordsCount: (count) => '實測血檢記錄 ($count)',
     clearLabsBtn: '清空',
-    labsEmptyHint: '尚未新增血檢實測值。點擊右上角「新增」登錄檢驗報告數值，支援依對應物質的分子量自動換算 pmol/L、nmol/L 等莫耳濃度。',
+    labsEmptyHint:
+        '尚未新增血檢實測值。點擊右上角「新增」登錄檢驗報告數值，支援依對應物質的分子量自動換算 pmol/L、nmol/L 等莫耳濃度。',
     deleteRecordTitle: '刪除記錄',
     unselectedDoseTitle: '未選中用藥記錄',
     unselectedDoseDesc: '在左側時間線點擊任意用藥記錄即可在此原地編輯劑量、途徑與時刻，曲線會即時重算。',
@@ -255,6 +250,8 @@ final TvpMessages kTvpZhTw = TvpMessages(
     title: '設定與資料',
     languageLabel: '介面語言',
     languageSub: '跟隨系統 · 四語切換',
+    fontScaleLabel: '字體縮放',
+    fontScaleSystem: '跟隨系統',
     themeModeLabel: '外觀模式',
     themeSystem: '系統',
     themeLight: '亮色',
@@ -279,7 +276,8 @@ final TvpMessages kTvpZhTw = TvpMessages(
     windowsTrayLabel: '關閉視窗時最小化到系統匣',
     windowsTrayHint: '保持系統匣常駐以確保定時用藥提醒準時觸發，右鍵系統匣圖示可結束程式。',
     androidKeepAliveTitle: 'Android 背景保活提示',
-    androidKeepAliveDesc: '開啟用藥提醒後，請在系統設定中將 Valence 的電池使用設為「無限制」並允許背景執行，以免系統休眠導致提醒延遲或失效。',
+    androidKeepAliveDesc:
+        '開啟用藥提醒後，請在系統設定中將 Valence 的電池使用設為「無限制」並允許背景執行，以免系統休眠導致提醒延遲或失效。',
     androidBatterySettingsBtn: '前往電池最佳化設定',
     androidKeepAliveDismissBtn: '我知道了',
     dirSyncLabel: '本機資料夾同步',
@@ -350,7 +348,8 @@ final TvpMessages kTvpZhTw = TvpMessages(
   curve: CurveMessages(
     calibratedBadge: '已校準',
     peakText: (peak, time) => '峰值 $peak · $time',
-    effectPeakText: (pct, peakTime, overTime) => '峰值 $pct% ($peakTime) · 消退 $overTime',
+    effectPeakText: (pct, peakTime, overTime) =>
+        '峰值 $pct% ($peakTime) · 消退 $overTime',
     recentTitle: '當日用藥',
     recentCount: (count) => '$count 筆',
     tierLight: '輕',
@@ -622,7 +621,8 @@ final TvpMessages kTvpZhTw = TvpMessages(
     sourceTitle: '資料來源與模型參考：',
     sourceHrt: '參考 hrt.mahiro.uk 與 Transfeminine Science 藥代動力學公開模型參數。',
     sourceJournal: '參考 Oyama Journal (journal.mahiro.uk) 收錄條目及 PsychonautWiki / TripSit / Wikipedia / Wikidata 上游公開藥理資料；服用後將同時展示血藥濃度代謝 (PK) 曲線與主觀藥效感知曲線。',
-    sourceCustomWithEffect: '使用者自訂物質參數；已標註 journal 標籤，服用後將同時展示血藥濃度代謝曲線與主觀藥效感知曲線。',
+    sourceCustomWithEffect:
+        '使用者自訂物質參數；已標註 journal 標籤，服用後將同時展示血藥濃度代謝曲線與主觀藥效感知曲線。',
     sourceCustomPkOnly: '使用者自訂物質參數；服用後繪製藥代血藥濃度曲線。',
     creditsBtn: '鳴謝與引用',
     missing: '找不到該物質記錄',
@@ -668,7 +668,7 @@ final TvpMessages kTvpZhTw = TvpMessages(
     needDrugAndSlotHint: '請選擇藥物並至少新增一個服藥時間點',
   ),
   colorsPanel: const ColorsPanelMessages(
-    title: '物質配色',
+    title: '物質管理',
     shuffleAll: '全部隨機',
     emptyTitle: '尚無已使用物質',
     logDoseBtn: '記錄用藥',
@@ -719,7 +719,8 @@ final TvpMessages kTvpZhTw = TvpMessages(
         title: 'Oyama Journal (journal.mahiro.uk)',
         subtitle: '精神活性與內分泌物質索引、時間軸與藥效曲線參考',
         url: 'https://journal.mahiro.uk/',
-        description: '參考其 3,041 種物質的索引、翻譯名與主觀效應時間軸，重現分段三次 Bézier「主觀藥效感知曲線」及 Widmark 模型。',
+        description:
+            '參考其 3,041 種物質的索引、翻譯名與主觀效應時間軸，重現分段三次 Bézier「主觀藥效感知曲線」及 Widmark 模型。',
         tags: ['3,041 物質', '主觀藥效曲線', 'Widmark'],
       ),
       CreditEntryText(
@@ -768,7 +769,8 @@ final TvpMessages kTvpZhTw = TvpMessages(
     promptTitle: '如有不適，建議立即就醫',
     promptSub: '點擊檢視各地區急救與精神心理援助電話',
     sheetTitle: '緊急醫療與心理援助熱線',
-    sheetBanner: '若出現呼吸抑制、持續高熱、胸痛劇烈心悸、抽搐、嚴重意識模糊或急性危機，請立即撥打當地急救電話或前往急診。點擊任一號碼可快速撥號或複製。',
+    sheetBanner:
+        '若出現呼吸抑制、持續高熱、胸痛劇烈心悸、抽搐、嚴重意識模糊或急性危機，請立即撥打當地急救電話或前往急診。點擊任一號碼可快速撥號或複製。',
     dialAction: '撥打',
     copiedToast: (phone) => '已複製電話號碼：$phone',
     emergencySectionLabel: '緊急醫療與報警',

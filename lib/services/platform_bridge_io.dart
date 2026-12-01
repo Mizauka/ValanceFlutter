@@ -13,8 +13,9 @@ class PlatformBridge {
   static final PlatformBridge instance = PlatformBridge._();
 
   static const String _dirKey = 'valence-sync-folder';
-  static const MethodChannel _notifChannel =
-      MethodChannel('valence/notifications');
+  static const MethodChannel _notifChannel = MethodChannel(
+    'valence/notifications',
+  );
 
   static XTypeGroup _typeGroupFor(String filename) {
     final ext = filename.contains('.') ? filename.split('.').last : 'txt';
@@ -80,7 +81,11 @@ class PlatformBridge {
       _folderPath = path;
       _folderName = _baseName(path);
     }
-    await refreshNotificationPermission();
+    _notificationState = !supportsNotifications
+        ? NotificationPermissionState.unsupported
+        : Platform.isWindows
+        ? NotificationPermissionState.granted
+        : NotificationPermissionState.prompt;
   }
 
   Future<NotificationPermissionState> refreshNotificationPermission() async {
@@ -89,7 +94,9 @@ class PlatformBridge {
       return _notificationState;
     }
     try {
-      final raw = await _notifChannel.invokeMethod<String>('getPermissionState');
+      final raw = await _notifChannel.invokeMethod<String>(
+        'getPermissionState',
+      );
       _notificationState = _parsePermission(raw);
     } catch (_) {
       _notificationState = Platform.isWindows
@@ -195,11 +202,7 @@ class PlatformBridge {
     try {
       final ok = await _notifChannel.invokeMethod<bool>(
         'showNotification',
-        <String, dynamic>{
-          'title': title,
-          'body': body,
-          'tag': tag ?? '',
-        },
+        <String, dynamic>{'title': title, 'body': body, 'tag': tag ?? ''},
       );
       return ok == true;
     } catch (_) {

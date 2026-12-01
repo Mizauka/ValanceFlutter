@@ -67,11 +67,7 @@ class ReminderService {
     } catch (_) {}
   }
 
-  String _slotBody(
-    Plan plan,
-    PlanScheduleSlot slot,
-    VlLocale locale,
-  ) {
+  String _slotBody(Plan plan, PlanScheduleSlot slot, VlLocale locale) {
     final drugLabel = resolveDisplayDrugName(
       plan.drugId,
       plan.drugName,
@@ -119,10 +115,7 @@ class ReminderService {
             tag: 'valence-plan-${plan.id}-${slot.id}',
           );
           if (!sent) {
-            controller.toast.show(
-              '$title: $body',
-              tone: VlToastTone.info,
-            );
+            controller.toast.show('$title: $body', tone: VlToastTone.info);
           }
         }
       }

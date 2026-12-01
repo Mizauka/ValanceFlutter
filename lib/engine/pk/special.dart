@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import '../types.dart';
 import 'math.dart';
 
@@ -15,22 +16,20 @@ double biExponentialAmount(
   final hl = parameters['half_life'] ?? 0;
   final beta = parameters['beta'] ?? (hl > 0 ? math.ln2 / hl : math.ln2 / 43.9);
   final wFast = parameters['w_fast'] ?? 5.2786;
-  final wSlow = parameters['w_slow'] ?? (14.0 / (0.0035 * 60.0) - wFast / alpha) * beta;
+  final wSlow =
+      parameters['w_slow'] ?? (14.0 / (0.0035 * 60.0) - wFast / alpha) * beta;
 
-  final fast =
-      wFast > 0 ? stable2StepAmount(tau, doseMg, f * wFast, ka, alpha) : 0.0;
-  final slow =
-      wSlow > 0 ? stable2StepAmount(tau, doseMg, f * wSlow, ka, beta) : 0.0;
+  final fast = wFast > 0
+      ? stable2StepAmount(tau, doseMg, f * wFast, ka, alpha)
+      : 0.0;
+  final slow = wSlow > 0
+      ? stable2StepAmount(tau, doseMg, f * wSlow, ka, beta)
+      : 0.0;
   final total = fast + slow;
   return total > 0 ? total : 0;
 }
 
-double ivBolusAmount(
-  double tau,
-  double doseMg,
-  double ke, [
-  double f = 1.0,
-]) {
+double ivBolusAmount(double tau, double doseMg, double ke, [double f = 1.0]) {
   if (tau < 0 || doseMg <= 0 || f <= 0) return 0;
   final safeKe = math.max(0.0, ke);
   final val = doseMg * f * math.exp(-safeKe * tau);
@@ -82,18 +81,19 @@ List<double> simulateWidmarkAlcohol(
   void integrateSegment(double tFrom, double tTo) {
     var t = tFrom;
     while (t < tTo - 1e-12) {
-      final nextDose =
-          doseIdx < sortedDoses.length ? sortedDoses[doseIdx] : null;
-      final segTarget =
-          (nextDose != null && nextDose.timestamp <= tTo)
-              ? nextDose.timestamp
-              : tTo;
+      final nextDose = doseIdx < sortedDoses.length
+          ? sortedDoses[doseIdx]
+          : null;
+      final segTarget = (nextDose != null && nextDose.timestamp <= tTo)
+          ? nextDose.timestamp
+          : tTo;
 
       while (t < segTarget - 1e-12) {
         final dt = math.min(maxSubStepH, segTarget - t);
         final dGut1 = -ka * gutConcEq;
-        final elim1 =
-            centralConc > 0 ? (vmax * centralConc) / (km + centralConc) : 0.0;
+        final elim1 = centralConc > 0
+            ? (vmax * centralConc) / (km + centralConc)
+            : 0.0;
         final dCent1 = ka * gutConcEq - elim1;
 
         final gutMid = math.max(0.0, gutConcEq + 0.5 * dt * dGut1);

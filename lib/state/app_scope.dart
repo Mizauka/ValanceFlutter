@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
+
+import '../engine/index.dart';
 import '../i18n/i18n.dart';
 import '../services/platform_bridge.dart';
 import '../services/system_accent_bridge.dart';
@@ -20,13 +23,13 @@ class ValenceAppController {
     SubstanceColorsStore? colors,
     EngineStore? engine,
     WorkbenchStore? workbench,
-  })  : theme = theme ?? VlThemeController(),
-        locale = locale ?? VlLocaleController(),
-        toast = toast ?? VlToastController(),
-        prefs = prefs ?? AppPreferencesStore(),
-        colors = colors ?? SubstanceColorsStore(),
-        engine = engine ?? EngineStore(),
-        workbench = workbench ?? WorkbenchStore();
+  }) : theme = theme ?? VlThemeController(),
+       locale = locale ?? VlLocaleController(),
+       toast = toast ?? VlToastController(),
+       prefs = prefs ?? AppPreferencesStore(),
+       colors = colors ?? SubstanceColorsStore(),
+       engine = engine ?? EngineStore(),
+       workbench = workbench ?? WorkbenchStore();
 
   static const String themeStorageKey = 'valence-theme-v1';
   static const String localeStorageKey = 'valence-locale-v1';
@@ -41,8 +44,50 @@ class ValenceAppController {
 
   SharedPreferences? _sharedPrefs;
   bool _listenersAttached = false;
+  Set<JournalGroup> _deferredJournalGroups = const {};
 
   TvpMessages get messages => getTvpMessages(locale.locale);
+
+  bool isDrugVisible(DrugRecord drug) {
+    if (drug.source != DrugSource.journal) return true;
+    final group = drug.journalGroup;
+    return group != null && prefs.isJournalGroupEnabled(group);
+  }
+
+  Set<String> get visibleDdiClassIds => {
+    for (final drug in engine.allDrugs)
+      if (isDrugVisible(drug) &&
+          drug.ddiClass != null &&
+          drug.ddiClass!.isNotEmpty)
+        drug.ddiClass!,
+  };
+
+  List<DdiClassInfo> get visibleDdiClasses {
+    final ids = visibleDdiClassIds;
+    return [
+      for (final info in engine.ddiConfig.classes)
+        if (ids.contains(info.id)) info,
+    ];
+  }
+
+  List<DdiInteraction> get visibleDdiInteractions {
+    final ids = visibleDdiClassIds;
+    return [
+      for (final item in engine.ddiConfig.interactions)
+        if (ids.contains(item.a) && ids.contains(item.b)) item,
+    ];
+  }
+
+  List<ActiveDdiWarning> filterVisibleDdiWarnings(
+    Iterable<ActiveDdiWarning> warnings,
+  ) {
+    final ids = visibleDdiClassIds;
+    return [
+      for (final warning in warnings)
+        if (ids.contains(warning.classA) && ids.contains(warning.classB))
+          warning,
+    ];
+  }
 
   Future<void> init({
     SharedPreferences? sharedPrefs,
@@ -56,22 +101,46 @@ class ValenceAppController {
     _restoreLocale();
     _attachPersistenceListeners();
 
+    await prefs.init(_sharedPrefs);
+    final enabledJournalGroups = prefs.enabledJournalGroups;
+    final immediateJournalGroups = <JournalGroup>{
+      if (enabledJournalGroups.contains(JournalGroup.common))
+        JournalGroup.common,
+    };
+    _deferredJournalGroups = enabledJournalGroups.difference(
+      immediateJournalGroups,
+    );
     await Future.wait([
-      prefs.init(_sharedPrefs),
       colors.init(_sharedPrefs),
       workbench.init(_sharedPrefs),
-      PlatformBridge.instance.init(),
-      refreshSystemAccentColor(),
       engine.init(
         prefs: _sharedPrefs,
         presetDrugs: presetDrugs,
         ddiConfigJson: ddiConfigJson,
         loadBundledAssets: loadBundledAssets,
+        journalGroups: immediateJournalGroups,
       ),
     ]);
+  }
+
+  /// Platform channels and system accent are not required for the first frame;
+  /// run them after the shell is visible so their latency cannot hold startup.
+  Future<void> initializePlatformServices() async {
+    await PlatformBridge.instance.init();
     if (PlatformBridge.instance.supportsTrayResidency) {
-      unawaited(PlatformBridge.instance.setMinimizeToTray(prefs.minimizeToTray));
+      await PlatformBridge.instance.setMinimizeToTray(prefs.minimizeToTray);
     }
+  }
+
+  Future<void> preloadDeferredJournalData() async {
+    final groups = _deferredJournalGroups;
+    if (groups.isEmpty) return;
+    _deferredJournalGroups = const {};
+    var loadedAny = false;
+    for (final group in groups) {
+      if (await engine.ensureJournalGroupLoaded(group)) loadedAny = true;
+    }
+    if (loadedAny) engine.finishDeferredJournalPreload();
   }
 
   Future<void> refreshSystemAccentColor() async {

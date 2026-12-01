@@ -26,7 +26,7 @@ Future<ValenceAppController> _seed(
     'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
   });
   final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
-  final jr = jsonDecode(File('assets/data/journalDrugs.json').readAsStringSync());
+  final jr = jsonDecode(File('test/fixtures/journalDrugs.json').readAsStringSync());
   List<dynamic> list(dynamic j) => j is List ? j : (j['drugs'] as List);
   final c = ValenceAppController();
   await c.init(presetDrugs: [...list(hrt), ...list(jr)], loadBundledAssets: false);

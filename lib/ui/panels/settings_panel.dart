@@ -1,14 +1,18 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:valance_ui/valance_ui.dart';
 
+import '../../engine/index.dart' show JournalGroup;
 import '../../i18n/i18n.dart';
 import '../../services/platform_bridge.dart';
+import '../../state/app_preferences_store.dart' show VlFontScalePreference;
 import '../../state/app_scope.dart';
 import '../widgets/android_keep_alive_dialog.dart';
 import '../widgets/disclaimer_dialogs.dart';
 import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
+import '../widgets/journal_library_settings.dart';
 
 class SettingsPanel extends StatefulWidget {
   const SettingsPanel({super.key, this.hideHeader = false});
@@ -29,6 +33,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
   bool _exporting = false;
   bool _importing = false;
   String _syncMessage = '';
+  int _aboutTapCount = 0;
+  DateTime? _lastAboutTap;
 
   @override
   void initState() {
@@ -101,89 +107,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Language
-                      _SettingSection(
-                        first: true,
-                        label: sMsg.languageLabel,
-                        child: VlSegmentedControl<VlLocalePreference>(
-                          value: ctrl.locale.preference,
-                          variant: VlSegmentVariant.morphGrid,
-                          columns: 2,
-                          options: [
-                            for (final o in ctrl.locale.localeOptions)
-                              VlSegmentOption(value: o.value, label: o.label),
-                          ],
-                          onSelectWithOrigin: (pref, origin) =>
-                              ctrl.theme.runRipple(
-                                origin,
-                                () => ctrl.locale.setLocale(pref),
-                              ),
-                          onChanged: (pref) => ctrl.locale.setLocale(pref),
-                        ),
-                      ),
-
-                      // Theme Mode
-                      _SettingSection(
-                        label: sMsg.themeModeLabel,
-                        child: VlSegmentedControl<VlThemePreference>(
-                          value: ctrl.theme.themePreference,
-                          variant: VlSegmentVariant.morphGrid,
-                          columns: 3,
-                          options: [
-                            VlSegmentOption(
-                              value: VlThemePreference.system,
-                              label: sMsg.themeSystem,
-                            ),
-                            VlSegmentOption(
-                              value: VlThemePreference.light,
-                              label: sMsg.themeLight,
-                            ),
-                            VlSegmentOption(
-                              value: VlThemePreference.dark,
-                              label: sMsg.themeDark,
-                            ),
-                          ],
-                          onSelectWithOrigin: (pref, origin) => ctrl.theme
-                              .setThemePreference(pref, origin: origin),
-                          onChanged: (_) {},
-                        ),
-                      ),
-
-                      // Accent Swap
-                      _SettingSection(
-                        label: sMsg.accentSwapLabel,
-                        child: VlSegmentedControl<VlAccentScheme>(
-                          value: ctrl.theme.accentScheme,
-                          variant: VlSegmentVariant.morphGrid,
-                          columns: 2,
-                          options: [
-                            VlSegmentOption(
-                              value: VlAccentScheme.standard,
-                              label: sMsg.accentDefault,
-                            ),
-                            VlSegmentOption(
-                              value: VlAccentScheme.swapped,
-                              label: sMsg.accentSwapped,
-                            ),
-                          ],
-                          onSelectWithOrigin: (acc, origin) =>
-                              ctrl.theme.setAccentScheme(acc, origin: origin),
-                          onChanged: (_) {},
-                        ),
-                      ),
-
-                      // Palette Picker (Monet & Pride)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: VlPalettePicker(
-                          themeController: ctrl.theme,
-                          locale: loc,
-                          compact: true,
-                        ),
-                      ),
-
                       // Weight (kg)
                       _SettingSection(
+                        first: true,
+                        defaultOpen: true,
                         label: sMsg.weightLabel,
                         child: Row(
                           children: [
@@ -208,27 +135,135 @@ class _SettingsPanelState extends State<SettingsPanel> {
                         ),
                       ),
 
-                      // Journal Library Visibility Toggle
+                      // Appearance: language, mode, accent pairing and presets
+                      _SettingSection(
+                        defaultOpen: true,
+                        label: '外观 / Appearance',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _SettingsFieldLabel(sMsg.languageLabel),
+                            VlSelect<VlLocalePreference>(
+                              value: ctrl.locale.preference,
+                              options: [
+                                for (final o in ctrl.locale.localeOptions)
+                                  VlSelectOption(
+                                    value: o.value,
+                                    label: o.label,
+                                  ),
+                              ],
+                              onChanged: (pref) => ctrl.locale.setLocale(pref),
+                            ),
+                            const SizedBox(height: 12),
+                            _SettingsFieldLabel(sMsg.fontScaleLabel),
+                            VlSelect<VlFontScalePreference>(
+                              value: ctrl.prefs.fontScalePreference,
+                              options: [
+                                const VlSelectOption(
+                                  value: VlFontScalePreference.percent75,
+                                  label: '75%',
+                                ),
+                                const VlSelectOption(
+                                  value: VlFontScalePreference.percent100,
+                                  label: '100%',
+                                ),
+                                const VlSelectOption(
+                                  value: VlFontScalePreference.percent125,
+                                  label: '125%',
+                                ),
+                                const VlSelectOption(
+                                  value: VlFontScalePreference.percent150,
+                                  label: '150%',
+                                ),
+                                VlSelectOption(
+                                  value: VlFontScalePreference.system,
+                                  label: sMsg.fontScaleSystem,
+                                ),
+                              ],
+                              onChanged: (value) =>
+                                  ctrl.prefs.setFontScalePreference(value),
+                            ),
+                            const SizedBox(height: 12),
+                            const SizedBox(height: 12),
+                            _SettingsFieldLabel(sMsg.themeModeLabel),
+                            VlSegmentedControl<VlThemePreference>(
+                              value: ctrl.theme.themePreference,
+                              variant: VlSegmentVariant.morphGrid,
+                              columns: 3,
+                              options: [
+                                VlSegmentOption(
+                                  value: VlThemePreference.system,
+                                  label: sMsg.themeSystem,
+                                ),
+                                VlSegmentOption(
+                                  value: VlThemePreference.light,
+                                  label: sMsg.themeLight,
+                                ),
+                                VlSegmentOption(
+                                  value: VlThemePreference.dark,
+                                  label: sMsg.themeDark,
+                                ),
+                              ],
+                              onSelectWithOrigin: (pref, origin) => ctrl.theme
+                                  .setThemePreference(pref, origin: origin),
+                              onChanged: (_) {},
+                            ),
+                            const SizedBox(height: 12),
+                            _SettingsFieldLabel(sMsg.accentSwapLabel),
+                            VlSegmentedControl<VlAccentScheme>(
+                              value: ctrl.theme.accentScheme,
+                              variant: VlSegmentVariant.morphGrid,
+                              columns: 2,
+                              options: [
+                                VlSegmentOption(
+                                  value: VlAccentScheme.standard,
+                                  label: sMsg.accentDefault,
+                                ),
+                                VlSegmentOption(
+                                  value: VlAccentScheme.swapped,
+                                  label: sMsg.accentSwapped,
+                                ),
+                              ],
+                              onSelectWithOrigin: (acc, origin) => ctrl.theme
+                                  .setAccentScheme(acc, origin: origin),
+                              onChanged: (_) {},
+                            ),
+                            const SizedBox(height: 12),
+                            VlPalettePicker(
+                              themeController: ctrl.theme,
+                              locale: loc,
+                              compact: true,
+                            ),
+                            if (!ctrl.workbench.isMobile) ...[
+                              const SizedBox(height: 12),
+                              _SettingsFieldLabel(
+                                ctrl.workbench.isDual
+                                    ? sMsg.splitDualLabel
+                                    : sMsg.splitDesktopLabel,
+                              ),
+                              VlButton(
+                                variant: VlButtonVariant.secondary,
+                                shape: VlButtonShape.morph,
+                                block: true,
+                                size: VlButtonSize.md,
+                                icon: 'reset',
+                                onPressed: ctrl.workbench.resetSplitLayout,
+                                child: Text(
+                                  ctrl.workbench.isDual
+                                      ? sMsg.resetDualBtn
+                                      : sMsg.resetDesktopBtn,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+
+                      // Journal Library categories, disclaimers and custom sets
                       _SettingSection(
                         label: sMsg.journalLibraryLabel,
-                        child: VlSwitch(
-                          value: ctrl.prefs.showJournalDrugs,
-                          label: sMsg.showJournalLabel,
-                          onChanged: (next) async {
-                            if (!next) {
-                              ctrl.prefs.setShowJournalDrugs(false);
-                              return;
-                            }
-                            final ok = await showJournalDisclaimerDialog(
-                              context,
-                              ctrl,
-                              requireAcceptance: true,
-                            );
-                            if (ok) {
-                              ctrl.prefs.setShowJournalDrugs(true);
-                            }
-                          },
-                        ),
+                        defaultOpen: true,
+                        child: JournalLibrarySettings(ctrl: ctrl),
                       ),
 
                       // Native Notifications & Background Residency
@@ -243,6 +278,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                 children: [
                                   Expanded(
                                     child: VlButton(
+                                      size: VlButtonSize.md,
                                       variant:
                                           _bridge.notificationState ==
                                               NotificationPermissionState
@@ -266,6 +302,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                   VlButton(
                                     variant: VlButtonVariant.neutral,
                                     shape: VlButtonShape.morph,
+                                    size: VlButtonSize.md,
                                     onPressed: () => _testNotification(ctrl),
                                     child: Text(sMsg.notifTestBtn),
                                   ),
@@ -273,20 +310,39 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               ),
                               if (_bridge.supportsTrayResidency) ...[
                                 const SizedBox(height: 10),
-                                VlSwitch(
-                                  value: ctrl.prefs.minimizeToTray,
-                                  label: sMsg.windowsTrayLabel,
-                                  onChanged: (next) {
-                                    ctrl.prefs.setMinimizeToTray(next);
-                                    _bridge.setMinimizeToTray(next);
-                                  },
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        sMsg.windowsTrayLabel,
+                                        style: TextStyle(
+                                          color: t.textPrimary,
+                                          fontSize: scale.isPhone
+                                              ? scale.fontBase
+                                              : scale.fontSm,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    VlSwitch(
+                                      value: ctrl.prefs.minimizeToTray,
+                                      size: scale.isPhone
+                                          ? VlSwitchSize.md
+                                          : VlSwitchSize.sm,
+                                      onChanged: (next) {
+                                        ctrl.prefs.setMinimizeToTray(next);
+                                        _bridge.setMinimizeToTray(next);
+                                      },
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   sMsg.windowsTrayHint,
                                   style: TextStyle(
                                     color: t.textMuted,
-                                    fontSize: scale.fontXs,
+                                    fontSize: scale.isPhone ? scale.fontSm : 12,
                                     height: 1.4,
                                   ),
                                 ),
@@ -297,7 +353,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                   sMsg.androidKeepAliveDesc,
                                   style: TextStyle(
                                     color: t.textMuted,
-                                    fontSize: scale.fontXs,
+                                    fontSize: scale.fontSm,
                                     height: 1.4,
                                   ),
                                 ),
@@ -315,21 +371,24 @@ class _SettingsPanelState extends State<SettingsPanel> {
                           ),
                         ),
 
-                      // Local Directory Sync (native desktop)
-                      if (_bridge.supportsFolderSync)
-                        _SettingSection(
-                          label: sMsg.dirSyncLabel,
-                          meta: _folderName != null
-                              ? (_folderGranted
-                                    ? sMsg.dirGranted
-                                    : sMsg.dirPending)
-                              : 'Native',
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
+                      // Data management
+                      _SettingSection(
+                        label: switch (loc) {
+                          VlLocale.zhCN || VlLocale.zhTW => '数据管理',
+                          VlLocale.ja => 'データ管理',
+                          _ => 'Data management',
+                        },
+                        meta: sMsg.clearAllCount(ctrl.engine.doses.length),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_bridge.supportsFolderSync) ...[
+                              _SettingsFieldLabel(sMsg.dirSyncLabel),
+                              const SizedBox(height: 6),
                               VlButton(
                                 variant: VlButtonVariant.secondary,
                                 shape: VlButtonShape.morph,
+                                size: VlButtonSize.md,
                                 icon: 'folder-open',
                                 onPressed: () => _pickFolder(ctrl),
                                 child: Text(sMsg.dirPickBtn),
@@ -339,6 +398,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                 VlButton(
                                   variant: VlButtonVariant.neutral,
                                   shape: VlButtonShape.morph,
+                                  size: VlButtonSize.md,
                                   onPressed: () =>
                                       _pickFolder(ctrl, reauth: true),
                                   child: Text(sMsg.dirReauthBtn),
@@ -347,71 +407,64 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               if (_folderName != null) ...[
                                 const SizedBox(height: 6),
                                 Text(
-                                  sMsg.dirPathPrefix(_folderName!),
+                                  '${_folderGranted ? sMsg.dirGranted : sMsg.dirPending} · '
+                                  '${sMsg.dirPathPrefix(_folderName!)}',
                                   style: TextStyle(
                                     color: t.textMuted,
-                                    fontSize: scale.fontXs,
+                                    fontSize: scale.fontSm,
                                   ),
                                 ),
                               ],
+                              const SizedBox(height: 12),
                             ],
-                          ),
-                        ),
-
-                      // JSON Data Backup
-                      _SettingSection(
-                        label: sMsg.backupLabel,
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: VlButton(
-                                variant: VlButtonVariant.primary,
-                                shape: VlButtonShape.morph,
-                                icon: 'download',
-                                disabled: _exporting,
-                                onPressed: () => _doExport(context, ctrl),
-                                child: Text(
-                                  _exporting ? sMsg.exporting : sMsg.exportBtn,
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: VlButton(
+                                    variant: VlButtonVariant.primary,
+                                    shape: VlButtonShape.morph,
+                                    size: VlButtonSize.md,
+                                    icon: 'download',
+                                    disabled: _exporting,
+                                    onPressed: () => _doExport(context, ctrl),
+                                    child: Text(
+                                      _exporting
+                                          ? sMsg.exporting
+                                          : sMsg.exportBtn,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: VlButton(
+                                    variant: VlButtonVariant.neutral,
+                                    shape: VlButtonShape.morph,
+                                    size: VlButtonSize.md,
+                                    icon: 'upload',
+                                    disabled: _importing,
+                                    onPressed: () =>
+                                        _openImportDialog(context, ctrl),
+                                    child: Text(
+                                      _importing
+                                          ? sMsg.importing
+                                          : sMsg.importBtn,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (_syncMessage.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                _syncMessage,
+                                style: TextStyle(
+                                  color: t.primary.text,
+                                  fontSize: scale.fontSm,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: VlButton(
-                                variant: VlButtonVariant.neutral,
-                                shape: VlButtonShape.morph,
-                                icon: 'upload',
-                                disabled: _importing,
-                                onPressed: () =>
-                                    _openImportDialog(context, ctrl),
-                                child: Text(
-                                  _importing ? sMsg.importing : sMsg.importBtn,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (_syncMessage.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            _syncMessage,
-                            style: TextStyle(
-                              color: t.primary.text,
-                              fontSize: scale.fontXs,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-
-                      // Clear All Doses
-                      _SettingSection(
-                        label: sMsg.clearAllLabel,
-                        meta: sMsg.clearAllCount(ctrl.engine.doses.length),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
+                            ],
+                            const SizedBox(height: 12),
                             if (_confirmClearAll)
                               Row(
                                 children: [
@@ -419,6 +472,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                     child: VlButton(
                                       variant: VlButtonVariant.neutral,
                                       shape: VlButtonShape.morph,
+                                      size: VlButtonSize.md,
                                       onPressed: () => setState(
                                         () => _confirmClearAll = false,
                                       ),
@@ -430,6 +484,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                     child: VlButton(
                                       variant: VlButtonVariant.danger,
                                       shape: VlButtonShape.morph,
+                                      size: VlButtonSize.md,
                                       icon: 'trash',
                                       disabled: ctrl.engine.doses.isEmpty,
                                       onPressed: () => _handleClearAll(ctrl),
@@ -442,6 +497,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               VlButton(
                                 variant: VlButtonVariant.danger,
                                 shape: VlButtonShape.morph,
+                                size: VlButtonSize.md,
                                 block: true,
                                 icon: 'trash',
                                 disabled: ctrl.engine.doses.isEmpty,
@@ -454,99 +510,16 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               sMsg.clearAllWarn,
                               style: TextStyle(
                                 color: t.textMuted,
-                                fontSize: scale.fontXs,
+                                fontSize: scale.fontSm,
                                 height: 1.45,
                               ),
                             ),
                           ],
                         ),
                       ),
-
-                      // Reset Split Layout (Desktop & Dual)
-                      if (!ctrl.workbench.isMobile)
-                        _SettingSection(
-                          label: ctrl.workbench.isDual
-                              ? sMsg.splitDualLabel
-                              : sMsg.splitDesktopLabel,
-                          child: VlButton(
-                            variant: VlButtonVariant.secondary,
-                            shape: VlButtonShape.morph,
-                            block: true,
-                            icon: 'reset',
-                            onPressed: ctrl.workbench.resetSplitLayout,
-                            child: Text(
-                              ctrl.workbench.isDual
-                                  ? sMsg.resetDualBtn
-                                  : sMsg.resetDesktopBtn,
-                            ),
-                          ),
-                        ),
-
-                      // Credits Summary
-                      _SettingSection(
-                        label: sMsg.creditsLabel,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              color: t.bgActivity,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    sMsg.creditsDataRow,
-                                    style: TextStyle(
-                                      color: t.textPrimary,
-                                      fontSize: scale.fontXs,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Text(
-                                    sMsg.creditsDataVal,
-                                    style: TextStyle(
-                                      color: t.textMuted,
-                                      fontSize: scale.fontXs,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    sMsg.creditsStackRow,
-                                    style: TextStyle(
-                                      color: t.textPrimary,
-                                      fontSize: scale.fontXs,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Text(
-                                    sMsg.creditsStackVal,
-                                    style: TextStyle(
-                                      color: t.textMuted,
-                                      fontSize: scale.fontXs,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            VlButton(
-                              variant: VlButtonVariant.secondary,
-                              shape: VlButtonShape.morph,
-                              block: true,
-                              icon: 'book',
-                              onPressed: () =>
-                                  ctrl.workbench.openCreditsTab(loc),
-                              child: Text(sMsg.viewCreditsBtn),
-                            ),
-                          ],
-                        ),
-                      ),
-
                       // Disclaimers & Emergency Safety
                       _SettingSection(
+                        defaultOpen: true,
                         label: sMsg.disclaimersLabel,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -588,6 +561,13 @@ class _SettingsPanelState extends State<SettingsPanel> {
                           ],
                         ),
                       ),
+
+                      // About, licensing and the hidden advanced unlock
+                      _SettingSection(
+                        label: '关于与许可 / About',
+                        defaultOpen: true,
+                        child: _buildAbout(context, ctrl),
+                      ),
                     ],
                   ),
                 ),
@@ -596,6 +576,149 @@ class _SettingsPanelState extends State<SettingsPanel> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildAbout(BuildContext context, ValenceAppController ctrl) {
+    final t = context.vl;
+    final scale = context.vlScale;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _onAboutTap(context, ctrl),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 58,
+                height: 58,
+                child: Image.asset(
+                  'assets/branding/app_icon.png',
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'The Valence Project',
+                      style: TextStyle(
+                        color: t.textPrimary,
+                        fontSize: scale.fontMd,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '开源客户端 · Open-source client',
+                      style: TextStyle(
+                        color: t.textMuted,
+                        fontSize: scale.fontSm,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '客户端许可：GNU General Public License v3.0（GPL-3.0）。\n'
+          '药物数据许可：Creative Commons Attribution-ShareAlike 4.0（CC BY-SA 4.0）。',
+          style: TextStyle(
+            color: t.textSecondary,
+            fontSize: scale.fontSm,
+            height: 1.55,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            VlButton(
+              variant: VlButtonVariant.ghost,
+              icon: 'code',
+              onPressed: () => _showLicense(context),
+              child: const Text('GPL-3.0'),
+            ),
+          ],
+        ),
+        if (ctrl.prefs.blackZoneUnlocked)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '未定义。',
+              style: TextStyle(
+                color: t.danger.text,
+                fontSize: scale.fontSm,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _onAboutTap(
+    BuildContext context,
+    ValenceAppController ctrl,
+  ) async {
+    final now = DateTime.now();
+    if (_lastAboutTap == null ||
+        now.difference(_lastAboutTap!) > const Duration(seconds: 2)) {
+      _aboutTapCount = 0;
+    }
+    _lastAboutTap = now;
+    _aboutTapCount++;
+    if (_aboutTapCount < 10) return;
+    _aboutTapCount = 0;
+    _lastAboutTap = null;
+    ctrl.prefs.unlockAdvancedSettings();
+    if (!ctrl.prefs.isJournalGroupEnabled(JournalGroup.blackZone)) {
+      await confirmJournalGroupDisclaimer(
+        context,
+        ctrl,
+        JournalGroup.blackZone,
+      );
+    }
+  }
+
+  Future<void> _showLicense(BuildContext context) {
+    return showVlDialog<void>(
+      context: context,
+      title: 'GNU General Public License v3.0',
+      description: '本客户端以 GPL-3.0 开源；药物数据集以 CC BY-SA 4.0 授权。',
+      maxWidth: 620,
+      builder: (_) => const SingleChildScrollView(
+        child: Text(
+          'This program is free software: you can redistribute it and/or modify '
+          'it under the terms of the GNU General Public License as published by '
+          'the Free Software Foundation, either version 3 of the License, or '
+          '(at your option) any later version.\n\n'
+          'This program is distributed in the hope that it will be useful, but '
+          'WITHOUT ANY WARRANTY; without even the implied warranty of '
+          'MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU '
+          'General Public License for more details.\n\n'
+          'Drug data is licensed under CC BY-SA 4.0. Attribution and upstream '
+          'sources are listed in the Credits view.',
+          style: TextStyle(height: 1.55, fontSize: 18),
+        ),
+      ),
+      footerBuilder: (dlgCtx) => Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          VlButton(
+            variant: VlButtonVariant.primary,
+            onPressed: () => Navigator.of(dlgCtx).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -815,62 +938,184 @@ class _SettingsPanelState extends State<SettingsPanel> {
   }
 }
 
-class _SettingSection extends StatelessWidget {
+class _SettingsFieldLabel extends StatelessWidget {
+  const _SettingsFieldLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final scale = context.vlScale;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: t.textSecondary,
+          fontSize: scale.isPhone ? scale.fontBase : scale.fontMd,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingSection extends StatefulWidget {
   const _SettingSection({
     this.first = false,
+    this.defaultOpen = false,
     required this.label,
     this.meta,
     required this.child,
   });
 
   final bool first;
+  final bool defaultOpen;
   final String label;
   final String? meta;
   final Widget child;
 
   @override
+  State<_SettingSection> createState() => _SettingSectionState();
+}
+
+class _SettingSectionState extends State<_SettingSection> {
+  late bool _open;
+
+  @override
+  void initState() {
+    super.initState();
+    _open = widget.first || widget.defaultOpen;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(top: widget.first ? 4 : 0),
+          child: _SettingsFolderRow(
+            label: widget.label,
+            meta: widget.meta,
+            expanded: _open,
+            onTap: () => setState(() => _open = !_open),
+          ),
+        ),
+        VlCollapse(
+          open: _open,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 16, 14),
+            child: widget.child,
+          ),
+        ),
+        Container(height: 1, color: t.dividerHairline),
+      ],
+    );
+  }
+}
+
+class _SettingsFolderRow extends StatefulWidget {
+  const _SettingsFolderRow({
+    required this.label,
+    required this.meta,
+    required this.expanded,
+    required this.onTap,
+  });
+
+  final String label;
+  final String? meta;
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  State<_SettingsFolderRow> createState() => _SettingsFolderRowState();
+}
+
+class _SettingsFolderRowState extends State<_SettingsFolderRow> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
     final t = context.vl;
     final scale = context.vlScale;
-
-    return Container(
-      padding: EdgeInsets.only(top: first ? 6 : 12, bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: t.textPrimary,
-                    fontSize: scale.fontMd,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (meta != null)
-                Flexible(
-                  child: Text(
-                    meta!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: t.textMuted,
-                      fontSize: scale.fontSm,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (e) {
+        if (e.kind == PointerDeviceKind.mouse) setState(() => _hover = true);
+      },
+      onExit: (_) {
+        if (_hover) setState(() => _hover = false);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: VlMotion.decel,
+        height: scale.isPhone ? 50.0 : 46.0,
+        decoration: BoxDecoration(
+          color: _hover
+              ? t.bgHover.withValues(alpha: 0.42)
+              : t.bgHover.withValues(alpha: 0),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            splashFactory: InkRipple.splashFactory,
+            splashColor: t.primary.base.withValues(alpha: 0.18),
+            highlightColor: t.primary.base.withValues(alpha: 0.08),
+            hoverColor: Colors.transparent,
+            focusColor: Colors.transparent,
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  AnimatedRotation(
+                    turns: widget.expanded ? 0.25 : 0,
+                    duration: const Duration(milliseconds: 280),
+                    curve: VlMotion.decel,
+                    child: VlIcon(
+                      'chevron-right',
+                      size: 13,
+                      color: widget.expanded ? t.primary.text : t.textMuted,
                     ),
                   ),
-                ),
-            ],
+                  const SizedBox(width: 7),
+                  VlIcon(
+                    widget.expanded ? 'folder-open' : 'folder',
+                    size: 14,
+                    color: t.primary.base,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.textPrimary,
+                        fontSize: scale.isPhone ? scale.fontLg : scale.fontMd,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  if (widget.meta != null)
+                    Text(
+                      widget.meta!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.textMuted,
+                        fontSize: scale.isPhone ? scale.fontMd : scale.fontSm,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
-          const SizedBox(height: 8),
-          child,
-        ],
+        ),
       ),
     );
   }

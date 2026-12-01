@@ -21,11 +21,7 @@ class CurveWorkspace extends StatelessWidget {
     final scale = context.vlScale;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([
-        ctrl.engine,
-        ctrl.colors,
-        ctrl.locale,
-      ]),
+      listenable: Listenable.merge([ctrl.engine, ctrl.colors, ctrl.locale]),
       builder: (context, _) {
         final msg = ctrl.messages;
         final loc = ctrl.locale.locale;
@@ -111,8 +107,7 @@ class CurveWorkspace extends StatelessWidget {
           return dt.year == now.year &&
               dt.month == now.month &&
               dt.day == now.day;
-        }).toList()
-          ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+        }).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
         final topRecent = todayDoses;
         final activeDdi = ctrl.engine.activeDdiWarnings;
 
@@ -229,10 +224,8 @@ class CurveWorkspace extends StatelessWidget {
                           subtitle:
                               '${formatDoseAmount(d.displayAmount)} ${d.displayUnit} · ${getLocalizedRouteLabel(d.routeOfAdministration, loc)}',
                           isLast: isVeryLast,
-                          onTap: () => ctrl.workbench.openDoseInspector(
-                            d.doseId,
-                            loc,
-                          ),
+                          onTap: () =>
+                              ctrl.workbench.openDoseInspector(d.doseId, loc),
                         );
                       }(),
                   ],
@@ -343,7 +336,7 @@ class _KpiTileCard extends StatelessWidget {
                                   style: TextStyle(
                                     color: t.textSecondary,
                                     fontSize: scale.fontMd,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ),
@@ -367,7 +360,7 @@ class _KpiTileCard extends StatelessWidget {
                                           ? t.primary.text
                                           : t.secondary.text,
                                       fontSize: scale.fontXs,
-                                      fontWeight: FontWeight.w700,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ),
@@ -404,7 +397,7 @@ class _KpiTileCard extends StatelessWidget {
                             style: TextStyle(
                               color: t.textPrimary,
                               fontSize: scale.fontLg,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w500,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],
@@ -466,7 +459,7 @@ class ActiveDdiAlertPanel extends StatelessWidget {
                     style: TextStyle(
                       color: t.textPrimary,
                       fontSize: scale.fontSm,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -481,10 +474,7 @@ class ActiveDdiAlertPanel extends StatelessWidget {
               msg: msg,
             ),
           if (hasHighRisk) ...[
-            Container(
-              height: 1,
-              color: topColor.withValues(alpha: 0.16),
-            ),
+            Container(height: 1, color: topColor.withValues(alpha: 0.16)),
             const HighRiskMedicalPromptBar(compact: true),
           ],
         ],
@@ -538,16 +528,13 @@ class _ActiveDdiHomeRow extends StatelessWidget {
                   style: TextStyle(
                     color: t.textPrimary,
                     fontSize: scale.fontMd,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: sevColor.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(12),
@@ -557,7 +544,7 @@ class _ActiveDdiHomeRow extends StatelessWidget {
                   style: TextStyle(
                     color: sevColor,
                     fontSize: scale.fontXs,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),

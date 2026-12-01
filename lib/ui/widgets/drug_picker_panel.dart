@@ -55,25 +55,34 @@ class _DrugPickerPanelState extends State<DrugPickerPanel> {
         final msg = ctrl.messages;
         final df = msg.doseForm;
         final loc = ctrl.locale.locale;
-        final allowJournal = ctrl.prefs.showJournalDrugs;
+        final visibleJournalGroups = ctrl.prefs.enabledJournalGroups;
+        final allowJournal = visibleJournalGroups.isNotEmpty;
         if (!allowJournal && _activeSource == 'journal') {
           _activeSource = 'all';
         }
 
+        String sourceLabel(String id) {
+          final zh = loc == VlLocale.zhCN || loc == VlLocale.zhTW;
+          if (id == 'hrt') return zh ? '一般' : 'General';
+          if (id == 'journal') return zh ? '精神类' : 'Psychoactive';
+          return msg.drugSources[id] ?? id;
+        }
+
         final sourceOptions = <VlSegmentOption<String>>[
-          VlSegmentOption(value: 'all', label: msg.drugSources['all']!),
-          VlSegmentOption(value: 'hrt', label: msg.drugSources['hrt']!),
-          VlSegmentOption(value: 'custom', label: msg.drugSources['custom']!),
+          VlSegmentOption(value: 'all', label: sourceLabel('all')),
+          VlSegmentOption(value: 'hrt', label: sourceLabel('hrt')),
           if (allowJournal)
-            VlSegmentOption(
-              value: 'journal',
-              label: msg.drugSources['journal']!,
-            ),
+            VlSegmentOption(value: 'journal', label: sourceLabel('journal')),
+          VlSegmentOption(value: 'custom', label: sourceLabel('custom')),
         ];
 
         final q = _search.trim().toLowerCase();
         final filtered = ctrl.engine.allDrugs.where((d) {
-          if (!allowJournal && d.source == DrugSource.journal) return false;
+          if (d.source == DrugSource.journal &&
+              (d.journalGroup == null ||
+                  !visibleJournalGroups.contains(d.journalGroup))) {
+            return false;
+          }
           if (_activeSource != 'all' && d.source.name != _activeSource) {
             return false;
           }
@@ -97,7 +106,8 @@ class _DrugPickerPanelState extends State<DrugPickerPanel> {
                     shape: VlInputShape.pill,
                     prefixIcon: 'search',
                     clearable: true,
-                    placeholder: widget.searchPlaceholder ?? df.searchPlaceholder,
+                    placeholder:
+                        widget.searchPlaceholder ?? df.searchPlaceholder,
                     onChanged: (v) => setState(() {
                       _search = v;
                       _displayedCount = 60;
@@ -106,6 +116,7 @@ class _DrugPickerPanelState extends State<DrugPickerPanel> {
                   const SizedBox(height: 8),
                   VlSegmentedControl<String>(
                     value: _activeSource,
+                    size: VlSegmentSize.md,
                     surface: VlSegmentSurface.activity,
                     fullWidth: true,
                     options: sourceOptions,
@@ -219,7 +230,7 @@ class DrugPickRow extends StatelessWidget {
                       style: TextStyle(
                         color: t.textPrimary,
                         fontSize: scale.fontSm,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     if (secondary.isNotEmpty)
@@ -249,8 +260,8 @@ class DrugPickRow extends StatelessWidget {
                   drug.groupId.isNotEmpty ? drug.groupId : drug.category!,
                   style: TextStyle(
                     color: t.textSecondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),

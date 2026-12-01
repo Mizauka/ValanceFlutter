@@ -124,8 +124,8 @@ class DoseDotsRow extends StatelessWidget {
                     '+${info.overflowDots}',
                     style: TextStyle(
                       color: info.color,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -137,7 +137,7 @@ class DoseDotsRow extends StatelessWidget {
                   style: TextStyle(
                     color: info.color,
                     fontSize: scale.fontXs,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],

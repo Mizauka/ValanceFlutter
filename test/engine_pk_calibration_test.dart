@@ -13,7 +13,7 @@ void main() {
       File('assets/data/hrtDrugs.json').readAsStringSync(),
     ) as List<dynamic>;
     journalDrugs = jsonDecode(
-      File('assets/data/journalDrugs.json').readAsStringSync(),
+      File('test/fixtures/journalDrugs.json').readAsStringSync(),
     ) as List<dynamic>;
   });
 
@@ -575,7 +575,7 @@ void main() {
       expect(classifyDrugDdiGroup(alp), 'benzodiazepine');
 
       final ddiJson = jsonDecode(
-        File('assets/data/ddiConfig.json').readAsStringSync(),
+        File('test/fixtures/ddiConfig.json').readAsStringSync(),
       ) as Map<String, dynamic>;
       final ddiConfig = DdiConfig.fromJson(ddiJson);
       expect(ddiConfig.lookupInteraction('dxm', 'mdma_empathogen')?.severity, DdiSeverity.danger);

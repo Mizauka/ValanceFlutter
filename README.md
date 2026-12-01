@@ -6,6 +6,19 @@ implementation keeps the Vue original's flat-geometric design language: square /
 true-circle / pill geometry, M3 Expressive 35-shape morphs, zero shadows,
 rice-white light and cool-slate dark surfaces, and the orange / teal accent pair.
 
+## Journal data and licensing
+
+The extended Journal database is split under `assets/data/journal/` into
+general psychoactive substances, prescription psychiatric medicines, Class
+II/Class I reference groups, and a hidden black-zone group.
+Category visibility is opt-in and each category has its own risk notice.
+DDI rules are split into `assets/data/ddi/base.json` and
+`assets/data/ddi/journal.json`; the checker only exposes drug classes that are
+present in an enabled category.
+
+The client is licensed under GPL-3.0 (`LICENSE`); bundled drug data is
+CC BY-SA 4.0 (`LICENSE-DATA`).
+
 ## Run
 
 ```bash

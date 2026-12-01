@@ -1,6 +1,29 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../engine/types.dart' show JournalGroup;
+
+enum VlFontScalePreference {
+  percent75('75', 0.75),
+  percent100('100', 1.0),
+  percent125('125', 1.25),
+  percent150('150', 1.5),
+  system('system', null);
+
+  const VlFontScalePreference(this.id, this.percent);
+
+  final String id;
+  final double? percent;
+
+  static VlFontScalePreference fromId(String? raw) {
+    for (final value in VlFontScalePreference.values) {
+      if (value.id == raw) return value;
+    }
+    return VlFontScalePreference.percent100;
+  }
+}
 
 enum HrtTargetMode {
   none('none'),
@@ -44,15 +67,14 @@ class HrtTargetBands {
     double? midMax,
     double? highMin,
     double? highMax,
-  }) =>
-      HrtTargetBands(
-        lowMin: lowMin ?? this.lowMin,
-        lowMax: lowMax ?? this.lowMax,
-        midMin: midMin ?? this.midMin,
-        midMax: midMax ?? this.midMax,
-        highMin: highMin ?? this.highMin,
-        highMax: highMax ?? this.highMax,
-      );
+  }) => HrtTargetBands(
+    lowMin: lowMin ?? this.lowMin,
+    lowMax: lowMax ?? this.lowMax,
+    midMin: midMin ?? this.midMin,
+    midMax: midMax ?? this.midMax,
+    highMin: highMin ?? this.highMin,
+    highMax: highMax ?? this.highMax,
+  );
 
   factory HrtTargetBands.fromJson(
     Map<String, dynamic>? raw,
@@ -75,13 +97,13 @@ class HrtTargetBands {
   }
 
   Map<String, dynamic> toJson() => {
-        'lowMin': lowMin,
-        'lowMax': lowMax,
-        'midMin': midMin,
-        'midMax': midMax,
-        'highMin': highMin,
-        'highMax': highMax,
-      };
+    'lowMin': lowMin,
+    'lowMax': lowMax,
+    'midMin': midMin,
+    'midMax': midMax,
+    'highMin': highMin,
+    'highMax': highMax,
+  };
 }
 
 class ActiveHrtTarget {
@@ -116,7 +138,10 @@ const HrtTargetBands kDefaultMasculinizingBands = HrtTargetBands(
   highMax: 1000,
 );
 
-HrtTargetZone evaluateHrtTargetZone(double valueInTargetUnit, HrtTargetBands b) {
+HrtTargetZone evaluateHrtTargetZone(
+  double valueInTargetUnit,
+  HrtTargetBands b,
+) {
   if (valueInTargetUnit < b.lowMin) return HrtTargetZone.below;
   if (valueInTargetUnit < b.lowMax) return HrtTargetZone.low;
   if (valueInTargetUnit < b.midMax) return HrtTargetZone.mid;
@@ -130,7 +155,11 @@ class AppPreferencesStore extends ChangeNotifier {
   bool _disclaimerAccepted = false;
   bool _journalDisclaimerAccepted = false;
   bool _showJournalDrugs = false;
+  final Set<JournalGroup> _enabledJournalGroups = {};
+  final Set<JournalGroup> _acceptedJournalGroups = {};
+  bool _blackZoneUnlocked = false;
   bool _minimizeToTray = true;
+  VlFontScalePreference _fontScale = VlFontScalePreference.percent100;
   HrtTargetMode _mode = HrtTargetMode.none;
   HrtTargetBands _feminizing = kDefaultFeminizingBands;
   HrtTargetBands _masculinizing = kDefaultMasculinizingBands;
@@ -140,6 +169,19 @@ class AppPreferencesStore extends ChangeNotifier {
   bool get journalDisclaimerAccepted => _journalDisclaimerAccepted;
   bool get showJournalDrugs => _showJournalDrugs;
   bool get minimizeToTray => _minimizeToTray;
+  VlFontScalePreference get fontScalePreference => _fontScale;
+  bool get blackZoneUnlocked => _blackZoneUnlocked;
+
+  Set<JournalGroup> get enabledJournalGroups =>
+      Set<JournalGroup>.unmodifiable(_enabledJournalGroups);
+
+  bool get anyJournalGroupEnabled => _enabledJournalGroups.isNotEmpty;
+
+  bool isJournalGroupEnabled(JournalGroup group) =>
+      _enabledJournalGroups.contains(group);
+
+  bool isJournalGroupAccepted(JournalGroup group) =>
+      _acceptedJournalGroups.contains(group);
   HrtTargetMode get hrtTargetMode => _mode;
   HrtTargetBands get feminizingBands => _feminizing;
   HrtTargetBands get masculinizingBands => _masculinizing;
@@ -167,12 +209,51 @@ class AppPreferencesStore extends ChangeNotifier {
   Future<void> init([SharedPreferences? prefs]) async {
     _prefs = prefs ?? await SharedPreferences.getInstance();
     final raw = _prefs?.getString(storageKey);
-    if (raw == null || raw.isEmpty) return;
+    if (raw == null || raw.isEmpty) {
+      // First launch: make the everyday psychoactive category available.
+      _enabledJournalGroups.add(JournalGroup.common);
+      _acceptedJournalGroups.add(JournalGroup.common);
+      _showJournalDrugs = true;
+      return;
+    }
     try {
       final parsed = Map<String, dynamic>.from(jsonDecode(raw) as Map);
       _disclaimerAccepted = parsed['disclaimerAccepted'] == true;
       _journalDisclaimerAccepted = parsed['journalDisclaimerAccepted'] == true;
       _showJournalDrugs = parsed['showJournalDrugs'] == true;
+      _blackZoneUnlocked = parsed['blackZoneUnlocked'] == true;
+      _fontScale = VlFontScalePreference.fromId(
+        parsed['fontScale']?.toString(),
+      );
+      _enabledJournalGroups
+        ..clear()
+        ..addAll(
+          (parsed['journalGroups'] as List? ?? const [])
+              .map((raw) => JournalGroup.fromId(raw?.toString()))
+              .whereType<JournalGroup>(),
+        );
+      _acceptedJournalGroups
+        ..clear()
+        ..addAll(
+          (parsed['acceptedJournalGroups'] as List? ?? const [])
+              .map((raw) => JournalGroup.fromId(raw?.toString()))
+              .whereType<JournalGroup>(),
+        );
+      if (_showJournalDrugs && _enabledJournalGroups.isEmpty) {
+        _enabledJournalGroups.addAll([
+          JournalGroup.common,
+          JournalGroup.prescription,
+          JournalGroup.chinaClass2,
+          JournalGroup.chinaClass1,
+        ]);
+      }
+      // The black-zone switch is session-gated unless the category itself was
+      // left enabled. On the next launch an unused unlock disappears again.
+      if (_enabledJournalGroups.contains(JournalGroup.blackZone)) {
+        _blackZoneUnlocked = true;
+      } else {
+        _blackZoneUnlocked = false;
+      }
       if (parsed.containsKey('minimizeToTray')) {
         _minimizeToTray = parsed['minimizeToTray'] == true;
       }
@@ -209,7 +290,15 @@ class AppPreferencesStore extends ChangeNotifier {
           'disclaimerAccepted': _disclaimerAccepted,
           'journalDisclaimerAccepted': _journalDisclaimerAccepted,
           'showJournalDrugs': _showJournalDrugs,
+          'journalGroups': _enabledJournalGroups
+              .map((group) => group.id)
+              .toList(),
+          'acceptedJournalGroups': _acceptedJournalGroups
+              .map((group) => group.id)
+              .toList(),
+          'blackZoneUnlocked': _blackZoneUnlocked,
           'minimizeToTray': _minimizeToTray,
+          'fontScale': _fontScale.id,
           'hrtTarget': {
             'mode': _mode.id,
             'feminizing': _feminizing.toJson(),
@@ -218,6 +307,13 @@ class AppPreferencesStore extends ChangeNotifier {
         }),
       );
     } catch (_) {}
+  }
+
+  void setFontScalePreference(VlFontScalePreference value) {
+    if (_fontScale == value) return;
+    _fontScale = value;
+    notifyListeners();
+    _persist();
   }
 
   void acceptDisclaimer() {
@@ -235,8 +331,50 @@ class AppPreferencesStore extends ChangeNotifier {
   }
 
   void setShowJournalDrugs(bool enabled) {
-    if (_showJournalDrugs == enabled) return;
+    if (_showJournalDrugs == enabled &&
+        (enabled ? anyJournalGroupEnabled : _enabledJournalGroups.isEmpty)) {
+      return;
+    }
     _showJournalDrugs = enabled;
+    if (enabled) {
+      // Legacy callers enabled the whole Journal library; keep that behavior
+      // for migration, but never expose the black-zone group implicitly.
+      _enabledJournalGroups.addAll([
+        JournalGroup.common,
+        JournalGroup.prescription,
+        JournalGroup.chinaClass2,
+        JournalGroup.chinaClass1,
+      ]);
+    } else {
+      _enabledJournalGroups.clear();
+    }
+    notifyListeners();
+    _persist();
+  }
+
+  void setJournalGroupEnabled(JournalGroup group, bool enabled) {
+    final changed = enabled
+        ? _enabledJournalGroups.add(group)
+        : _enabledJournalGroups.remove(group);
+    if (!changed) return;
+    if (enabled) {
+      _acceptedJournalGroups.add(group);
+      _journalDisclaimerAccepted = true;
+    }
+    _showJournalDrugs = _enabledJournalGroups.isNotEmpty;
+    notifyListeners();
+    _persist();
+  }
+
+  void acceptJournalGroupDisclaimer(JournalGroup group) {
+    if (!_acceptedJournalGroups.add(group)) return;
+    notifyListeners();
+    _persist();
+  }
+
+  void unlockAdvancedSettings() {
+    if (_blackZoneUnlocked) return;
+    _blackZoneUnlocked = true;
     notifyListeners();
     _persist();
   }

@@ -138,7 +138,7 @@ class _DoseRouteExtrasFieldsState extends State<DoseRouteExtrasFields> {
               style: TextStyle(
                 color: t.textSecondary,
                 fontSize: scale.fontSm,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 5),
@@ -204,7 +204,7 @@ class _DoseRouteExtrasFieldsState extends State<DoseRouteExtrasFields> {
               style: TextStyle(
                 color: t.textSecondary,
                 fontSize: scale.fontSm,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 5),

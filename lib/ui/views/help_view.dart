@@ -34,14 +34,9 @@ class _HelpViewState extends State<HelpView> {
         final hMsg = msg.help;
         final loc = ctrl.locale.locale;
         final locName = loc.name;
-        final includeJournal = ctrl.prefs.showJournalDrugs;
         final cfg = ctrl.engine.ddiConfig;
-        final visibleClasses = cfg.visibleClasses(
-          includeJournal: includeJournal,
-        );
-        final visibleInteractions = cfg.visibleInteractions(
-          includeJournal: includeJournal,
-        );
+        final visibleClasses = ctrl.visibleDdiClasses;
+        final visibleInteractions = ctrl.visibleDdiInteractions;
         final classMap = {for (final c in cfg.classes) c.id: c};
 
         if (visibleClasses.isNotEmpty) {
@@ -61,7 +56,9 @@ class _HelpViewState extends State<HelpView> {
           return info.labelForCode(locName);
         }
 
-        final activeWarnings = ctrl.engine.activeDdiWarnings;
+        final activeWarnings = ctrl.filterVisibleDdiWarnings(
+          ctrl.engine.activeDdiWarnings,
+        );
 
         final pairInteraction = _checkA == _checkB
             ? null
@@ -127,7 +124,7 @@ class _HelpViewState extends State<HelpView> {
                           '+',
                           style: TextStyle(
                             color: t.textMuted,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -166,7 +163,7 @@ class _HelpViewState extends State<HelpView> {
                 ),
               const SizedBox(height: 12),
               VlButton(
-                size: VlButtonSize.md,
+                size: scale.isPhone ? VlButtonSize.md : VlButtonSize.sm,
                 variant: VlButtonVariant.secondary,
                 shape: VlButtonShape.morph,
                 block: true,
@@ -210,9 +207,7 @@ class _HelpViewState extends State<HelpView> {
       ctrl.workbench.openDdiLookupTab(ctrl.locale.locale);
       return;
     }
-    final total = ctrl.engine.ddiConfig
-        .visibleInteractions(includeJournal: ctrl.prefs.showJournalDrugs)
-        .length;
+    final total = ctrl.visibleDdiInteractions.length;
     ctrl.workbench.openInteractionsSheet(
       ctrl.messages.help.interactionsTitle(total),
     );
@@ -227,9 +222,7 @@ class InteractionsLookupView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final totalCount = ctrl.engine.ddiConfig
-        .visibleInteractions(includeJournal: ctrl.prefs.showJournalDrugs)
-        .length;
+    final totalCount = ctrl.visibleDdiInteractions.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -269,12 +262,11 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
     String classId,
     DdiClassInfo? info,
     VlLocale loc,
-    bool includeJournal,
   ) {
     final names = <String>[];
     final seen = <String>{};
     for (final d in widget.ctrl.engine.allDrugs) {
-      if (!includeJournal && d.source == DrugSource.journal) continue;
+      if (!widget.ctrl.isDrugVisible(d)) continue;
       if (d.ddiClass == classId) {
         final label = getDrugPrimaryName(d, loc);
         if (seen.add(label)) names.add(label);
@@ -295,11 +287,8 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
     final hMsg = msg.help;
     final loc = widget.ctrl.locale.locale;
     final locName = loc.name;
-    final includeJournal = widget.ctrl.prefs.showJournalDrugs;
     final cfg = widget.ctrl.engine.ddiConfig;
-    final visibleInteractions = cfg.visibleInteractions(
-      includeJournal: includeJournal,
-    );
+    final visibleInteractions = widget.ctrl.visibleDdiInteractions;
     final classMap = {for (final c in cfg.classes) c.id: c};
 
     String classLabel(String id) {
@@ -312,7 +301,7 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
     final matchedDrugClasses = <String>{};
     if (q.isNotEmpty) {
       for (final d in widget.ctrl.engine.allDrugs) {
-        if (!includeJournal && d.source == DrugSource.journal) continue;
+        if (!widget.ctrl.isDrugVisible(d)) continue;
         if (d.ddiClass == null || d.ddiClass!.isEmpty) continue;
         if (widget.ctrl.engine.matchesDrugQuery(d, q)) {
           matchedDrugClasses.add(d.ddiClass!);
@@ -356,18 +345,8 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
       final item = filtered[i];
       final key = '${item.a}|${item.b}';
       final expanded = _expandedKeys.contains(key);
-      final drugsA = _drugsForClass(
-        item.a,
-        classMap[item.a],
-        loc,
-        includeJournal,
-      );
-      final drugsB = _drugsForClass(
-        item.b,
-        classMap[item.b],
-        loc,
-        includeJournal,
-      );
+      final drugsA = _drugsForClass(item.a, classMap[item.a], loc);
+      final drugsB = _drugsForClass(item.b, classMap[item.b], loc);
       return _AccordionDdiCard(
         pair: '${classLabel(item.a)} + ${classLabel(item.b)}',
         severityLabel: ddiSeverityLabel(item.severity, msg),
@@ -522,8 +501,8 @@ class _AccordionDdiCard extends StatelessWidget {
                               pair,
                               style: TextStyle(
                                 color: t.textPrimary,
-                                fontSize: scale.fontMd,
-                                fontWeight: FontWeight.w800,
+                                fontSize: scale.isPhone ? scale.fontMd : 13,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -541,8 +520,8 @@ class _AccordionDdiCard extends StatelessWidget {
                               severityLabel,
                               style: TextStyle(
                                 color: severityColor,
-                                fontSize: scale.fontXs,
-                                fontWeight: FontWeight.w800,
+                                fontSize: scale.isPhone ? scale.fontXs : 11,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -560,7 +539,7 @@ class _AccordionDdiCard extends StatelessWidget {
                           description,
                           style: TextStyle(
                             color: t.textSecondary,
-                            fontSize: scale.fontXs,
+                            fontSize: scale.isPhone ? scale.fontXs : 11,
                             height: 1.5,
                           ),
                         ),
@@ -625,7 +604,7 @@ class _ExampleDrugGroup extends StatelessWidget {
           style: TextStyle(
             color: t.textMuted,
             fontSize: scale.fontXs,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
         const SizedBox(height: 4),
@@ -699,8 +678,8 @@ class _DdiCard extends StatelessWidget {
                             pair,
                             style: TextStyle(
                               color: t.textPrimary,
-                              fontSize: scale.fontMd,
-                              fontWeight: FontWeight.w800,
+                              fontSize: scale.isPhone ? scale.fontMd : 13,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -718,8 +697,8 @@ class _DdiCard extends StatelessWidget {
                             severityLabel,
                             style: TextStyle(
                               color: severityColor,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
+                              fontSize: scale.isPhone ? 16 : 10.5,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -731,7 +710,7 @@ class _DdiCard extends StatelessWidget {
                         description!,
                         style: TextStyle(
                           color: t.textSecondary,
-                          fontSize: scale.fontXs,
+                          fontSize: scale.isPhone ? scale.fontXs : 11,
                           height: 1.5,
                         ),
                       ),

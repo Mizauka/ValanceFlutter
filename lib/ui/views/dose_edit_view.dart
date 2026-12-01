@@ -118,7 +118,7 @@ class _DoseEditViewState extends State<DoseEditView> {
                                   style: TextStyle(
                                     color: t.textPrimary,
                                     fontSize: scale.fontLg,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                                 Text(

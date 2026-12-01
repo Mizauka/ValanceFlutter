@@ -12,22 +12,20 @@ final TvpMessages kTvpEn = TvpMessages(
       calibration: 'Insights',
       help: 'Plans',
     ),
-    mobileSubTabs: NavMobileSubTabsMessages(
-      history: 'Logs',
-      plans: 'Plans',
-    ),
+    mobileSubTabs: NavMobileSubTabsMessages(history: 'Logs', plans: 'Plans'),
     activity: NavActivityMessages(
       library: 'Substance Library',
       history: 'Dose History',
       plans: 'Regimen Plans',
-      colors: 'Substance Colors',
+      colors: 'Substance Manager',
       help: 'Help & DDI',
       credits: 'Credits & Citations',
       settings: 'Appearance & Data',
     ),
   ),
   app: const AppSashMessages(
-    sashDual: 'Drag to adjust 1-2 / 2-3 split ratio · Double-click to reset 40/60',
+    sashDual:
+        'Drag to adjust 1-2 / 2-3 split ratio · Double-click to reset 40/60',
     sashLeft: 'Drag to resize left panel · Double-click to reset',
     sashRight: 'Drag to resize right panel · Double-click to reset',
   ),
@@ -43,7 +41,8 @@ final TvpMessages kTvpEn = TvpMessages(
     ),
     desktop: TitleBarDesktopMessages(
       recordsSuffix: (count) => '$count ${count == 1 ? 'dose' : 'doses'}',
-      fallbackRecords: (count) => 'Valence · $count ${count == 1 ? 'dose' : 'doses'}',
+      fallbackRecords: (count) =>
+          'Valence · $count ${count == 1 ? 'dose' : 'doses'}',
     ),
     quickActions: const TitleBarQuickActionsMessages(
       newPlan: 'New Plan',
@@ -165,7 +164,8 @@ final TvpMessages kTvpEn = TvpMessages(
     countText: (count) => '$count ${count == 1 ? 'entry' : 'entries'}',
     emptyFiltered: 'No matching entries',
     emptyDefault: 'No doses logged yet',
-    emptyDesc: 'Tap "Log" above to add your first dose and plot real-time curves.',
+    emptyDesc:
+        'Tap "Log" above to add your first dose and plot real-time curves.',
     loadMore: (remaining) => 'Load more history ($remaining left)',
     uncategorized: 'Uncategorized',
   ),
@@ -187,7 +187,8 @@ final TvpMessages kTvpEn = TvpMessages(
     emptyTitle: 'No regimen plans yet',
     emptyDesc: 'Create a recurring schedule template to log multi-dose cycles in one tap.',
     unnamed: 'Untitled Plan',
-    dosesCountDesc: (count) => '$count ${count == 1 ? 'dose entry' : 'dose entries'}',
+    dosesCountDesc: (count) =>
+        '$count ${count == 1 ? 'dose entry' : 'dose entries'}',
     applyTitle: 'Apply plan to timeline',
     deleteTitle: 'Delete plan',
     appliedToast: (name, count) => 'Applied "$name" ($count doses logged)',
@@ -255,6 +256,8 @@ final TvpMessages kTvpEn = TvpMessages(
     title: 'Settings & Data',
     languageLabel: 'Interface Language',
     languageSub: 'System · EN/简/繁/日',
+    fontScaleLabel: 'Font scale',
+    fontScaleSystem: 'Follow system',
     themeModeLabel: 'Appearance',
     themeSystem: 'System',
     themeLight: 'Light',
@@ -324,7 +327,8 @@ final TvpMessages kTvpEn = TvpMessages(
       weightInvalid: 'Please enter a valid weight between 10 and 400 kg',
       exported: 'Exported JSON backup',
       exportFailed: 'Export failed',
-      importedStats: (d, dr, l) => 'Imported $d doses, $dr custom drugs, $l labs',
+      importedStats: (d, dr, l) =>
+          'Imported $d doses, $dr custom drugs, $l labs',
       importFailed: (msg) => 'Import failed: $msg',
       clearedCount: (c) => 'Cleared all $c dose records',
       noDosesToClear: 'No dose records to clear',
@@ -350,7 +354,8 @@ final TvpMessages kTvpEn = TvpMessages(
   curve: CurveMessages(
     calibratedBadge: 'Calibrated',
     peakText: (peak, time) => 'Peak $peak · $time',
-    effectPeakText: (pct, peakTime, overTime) => 'Peak $pct% ($peakTime) · Ends $overTime',
+    effectPeakText: (pct, peakTime, overTime) =>
+        'Peak $pct% ($peakTime) · Ends $overTime',
     recentTitle: "Today's Doses",
     recentCount: (count) => '$count',
     tierLight: 'Light',
@@ -370,7 +375,8 @@ final TvpMessages kTvpEn = TvpMessages(
     resetViewTitle: 'Restore default time window (double-click chart to reset)',
     refreshTitle: 'Recalculate curves',
     exportTitle: 'Export curve data',
-    scrubberTitle: 'Drag to pan the time range; drag the orange handles to zoom',
+    scrubberTitle:
+        'Drag to pan the time range; drag the orange handles to zoom',
     exportCsv: 'Export CSV Table',
     exportJson: 'Export JSON Data',
     exportTxt: 'Export TXT Summary',
@@ -382,8 +388,18 @@ final TvpMessages kTvpEn = TvpMessages(
     emptyCta: 'Log First Dose',
     monthTick: (m) {
       const names = [
-        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
       ];
       return names[(m - 1).clamp(0, 11)];
     },
@@ -649,7 +665,8 @@ final TvpMessages kTvpEn = TvpMessages(
     reminderTitle: 'Scheduled Reminders',
     reminderOn: 'Enabled',
     reminderOff: 'Disabled',
-    reminderNativeHint: 'Delivers native system notifications at each scheduled time slot',
+    reminderNativeHint:
+        'Delivers native system notifications at each scheduled time slot',
     drugSectionTitle: 'Substance (Single-Drug Plan)',
     selectDrugPlaceholder: 'Tap to select substance',
     selectDrugDialogTitle: 'Select Plan Substance',
@@ -662,7 +679,15 @@ final TvpMessages kTvpEn = TvpMessages(
     weekdaysLabel: 'Weekly Schedule Days',
     weekdaysShort: const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     weekdaysSunToSat: const ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
-    weekdaysFull: const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+    weekdaysFull: const [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ],
     addSlotBtn: 'Add Time',
     addSlotTitle: 'Add Dose Time',
     editSlotTitle: 'Edit Dose Time',
@@ -674,7 +699,7 @@ final TvpMessages kTvpEn = TvpMessages(
     needDrugAndSlotHint: 'Select a substance and add at least one time slot',
   ),
   colorsPanel: const ColorsPanelMessages(
-    title: 'Substance Colors',
+    title: 'Substance Manager',
     shuffleAll: 'Shuffle',
     emptyTitle: 'No substances yet',
     logDoseBtn: 'Log Dose',

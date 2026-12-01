@@ -1,6 +1,1 @@
-enum NotificationPermissionState {
-  unsupported,
-  prompt,
-  granted,
-  denied,
-}
+enum NotificationPermissionState { unsupported, prompt, granted, denied }

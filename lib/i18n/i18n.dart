@@ -1,4 +1,5 @@
 import 'package:valance_ui/valance_ui.dart';
+
 import '../engine/index.dart';
 import 'en.dart';
 import 'ja.dart';
@@ -15,8 +16,7 @@ final Map<VlLocale, TvpMessages> kTvpMessages = {
   VlLocale.ja: kTvpJa,
 };
 
-TvpMessages getTvpMessages(VlLocale locale) =>
-    kTvpMessages[locale] ?? kTvpZhCn;
+TvpMessages getTvpMessages(VlLocale locale) => kTvpMessages[locale] ?? kTvpZhCn;
 
 String getLocalizedRouteLabel(String route, VlLocale locale) {
   final key = route.toLowerCase();
