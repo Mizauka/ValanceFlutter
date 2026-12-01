@@ -544,35 +544,27 @@ class _AccordionDdiCard extends StatelessWidget {
                           ),
                         ),
                       ],
-                      AnimatedSize(
-                        duration: VlMotion.fast,
-                        curve: VlMotion.standard,
-                        alignment: Alignment.topLeft,
-                        child: expanded
-                            ? Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if (drugsA.isNotEmpty)
-                                      _ExampleDrugGroup(
-                                        title:
-                                            '$classALabel ($exampleDrugsLabel)',
-                                        drugs: drugsA,
-                                      ),
-                                    if (drugsA.isNotEmpty && drugsB.isNotEmpty)
-                                      const SizedBox(height: 6),
-                                    if (drugsB.isNotEmpty)
-                                      _ExampleDrugGroup(
-                                        title:
-                                            '$classBLabel ($exampleDrugsLabel)',
-                                        drugs: drugsB,
-                                      ),
-                                  ],
+                      if (expanded)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (drugsA.isNotEmpty)
+                                _ExampleDrugGroup(
+                                  title: '$classALabel ($exampleDrugsLabel)',
+                                  drugs: drugsA,
                                 ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
+                              if (drugsA.isNotEmpty && drugsB.isNotEmpty)
+                                const SizedBox(height: 6),
+                              if (drugsB.isNotEmpty)
+                                _ExampleDrugGroup(
+                                  title: '$classBLabel ($exampleDrugsLabel)',
+                                  drugs: drugsB,
+                                ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 ),

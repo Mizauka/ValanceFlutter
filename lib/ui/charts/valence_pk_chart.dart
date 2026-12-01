@@ -32,6 +32,7 @@ class _PreparedSeries {
   const _PreparedSeries({
     required this.key,
     required this.name,
+    required this.displayName,
     this.zhName,
     required this.groupId,
     required this.color,
@@ -52,6 +53,7 @@ class _PreparedSeries {
 
   final String key;
   final String name;
+  final String displayName;
   final String? zhName;
   final String groupId;
   final Color color;
@@ -125,6 +127,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
   Map<String, CalibrationBand>? _cachedBandsMap;
   List<LabResult>? _cachedLabs;
   List<Color>? _cachedColors;
+  VlLocale? _cachedLocale;
   ({List<_PreparedSeries> series, double yMax, String anchorUnit})?
   _cachedPrepared;
 
@@ -407,30 +410,10 @@ class _ValencePkChartState extends State<ValencePkChart> {
                                               )
                                             : null;
                                         final disp = calVal ?? rawVal;
-                                        final matched = ctrl.engine.allDrugs
-                                            .where(
-                                              (d) =>
-                                                  d.name == s.name ||
-                                                  (s.zhName != null &&
-                                                      d.zhName == s.zhName) ||
-                                                  d.groupId == s.groupId,
-                                            );
-                                        final dRec = matched.isNotEmpty
-                                            ? matched.first
-                                            : null;
                                         telemetry.add(
                                           _TelemetryItem(
                                             key: s.key,
-                                            name: dRec != null
-                                                ? getDrugPrimaryName(
-                                                    dRec,
-                                                    ctrl.locale.locale,
-                                                  )
-                                                : getDrugPrimaryNameFromParts(
-                                                    name: s.name,
-                                                    zhName: s.zhName,
-                                                    locale: ctrl.locale.locale,
-                                                  ),
+                                            name: s.displayName,
                                             color: s.color,
                                             unit: s.unit,
                                             displayVal: disp,
@@ -676,6 +659,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
     }
 
     final labs = ctrl.engine.labResults;
+    final locale = ctrl.locale.locale;
     final nextColors = <Color>[
       for (final r in results)
         ctrl.colors.getSubstanceFlutterColor(
@@ -686,6 +670,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
         identical(results, _cachedRawResults) &&
         identical(bands, _cachedBandsMap) &&
         identical(labs, _cachedLabs) &&
+        _cachedLocale == locale &&
         _colorsEqual(_cachedColors, nextColors)) {
       return _cachedPrepared!;
     }
@@ -776,10 +761,28 @@ class _ValencePkChartState extends State<ValencePkChart> {
         );
       }
 
+      DrugRecord? matchedDrug;
+      for (final d in ctrl.engine.allDrugs) {
+        if (d.name == r.drugName ||
+            (r.zhName != null && d.zhName == r.zhName) ||
+            d.groupId == r.groupId) {
+          matchedDrug = d;
+          break;
+        }
+      }
+      final displayName = matchedDrug != null
+          ? getDrugPrimaryName(matchedDrug, locale)
+          : getDrugPrimaryNameFromParts(
+              name: r.drugName,
+              zhName: r.zhName,
+              locale: locale,
+            );
+
       list.add(
         _PreparedSeries(
           key: r.drugName,
           name: r.drugName,
+          displayName: displayName,
           zhName: r.zhName,
           groupId: r.groupId,
           color: color,
@@ -814,6 +817,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
     _cachedBandsMap = bands;
     _cachedLabs = labs;
     _cachedColors = nextColors;
+    _cachedLocale = locale;
     _cachedPrepared = out;
     return out;
   }

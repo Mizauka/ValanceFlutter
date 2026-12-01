@@ -4,6 +4,7 @@ import 'package:valance_ui/valance_ui.dart';
 import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
+import 'drug_library_categories.dart';
 
 /// Shared substance picker used by both DoseFormView and PlanEditorView.
 class DrugPickerPanel extends StatefulWidget {
@@ -33,9 +34,12 @@ class DrugPickerPanel extends StatefulWidget {
 }
 
 class _DrugPickerPanelState extends State<DrugPickerPanel> {
+  static const int _pageSize = 60;
   String _search = '';
   late String _activeSource;
-  int _displayedCount = 60;
+  int _sourceDirection = 1;
+  final Set<String> _expanded = {'hrt', 'custom'};
+  final Map<String, int> _limits = {};
 
   @override
   void initState() {
@@ -61,12 +65,7 @@ class _DrugPickerPanelState extends State<DrugPickerPanel> {
           _activeSource = 'all';
         }
 
-        String sourceLabel(String id) {
-          final zh = loc == VlLocale.zhCN || loc == VlLocale.zhTW;
-          if (id == 'hrt') return zh ? '一般' : 'General';
-          if (id == 'journal') return zh ? '精神类' : 'Psychoactive';
-          return msg.drugSources[id] ?? id;
-        }
+        String sourceLabel(String id) => resolveDrugSourceLabel(id, loc, msg);
 
         final sourceOptions = <VlSegmentOption<String>>[
           VlSegmentOption(value: 'all', label: sourceLabel('all')),
@@ -77,22 +76,15 @@ class _DrugPickerPanelState extends State<DrugPickerPanel> {
         ];
 
         final q = _search.trim().toLowerCase();
-        final filtered = ctrl.engine.allDrugs.where((d) {
-          if (d.source == DrugSource.journal &&
-              (d.journalGroup == null ||
-                  !visibleJournalGroups.contains(d.journalGroup))) {
-            return false;
-          }
-          if (_activeSource != 'all' && d.source.name != _activeSource) {
-            return false;
-          }
-          return ctrl.engine.matchesDrugQuery(d, q);
-        }).toList();
-
-        final displayDrugs = filtered.length > _displayedCount
-            ? filtered.sublist(0, _displayedCount)
-            : filtered;
-        final hasMore = _displayedCount < filtered.length;
+        final resolvedPad = widget.padding.resolve(Directionality.of(context));
+        final categories = resolveDrugCategories(
+          ctrl: ctrl,
+          visibleJournalGroups: visibleJournalGroups,
+          activeSource: _activeSource,
+          queryLower: q,
+          loc: loc,
+          msg: msg,
+        );
 
         final content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -110,7 +102,7 @@ class _DrugPickerPanelState extends State<DrugPickerPanel> {
                         widget.searchPlaceholder ?? df.searchPlaceholder,
                     onChanged: (v) => setState(() {
                       _search = v;
-                      _displayedCount = 60;
+                      _limits.clear();
                     }),
                   ),
                   const SizedBox(height: 8),
@@ -120,58 +112,60 @@ class _DrugPickerPanelState extends State<DrugPickerPanel> {
                     surface: VlSegmentSurface.activity,
                     fullWidth: true,
                     options: sourceOptions,
-                    onChanged: (s) => setState(() {
-                      _activeSource = s;
-                      _displayedCount = 60;
-                    }),
+                    onChanged: (s) {
+                      final order = ['all', 'hrt', 'journal', 'custom'];
+                      final from = order.indexOf(_activeSource);
+                      final to = order.indexOf(s);
+                      setState(() {
+                        _sourceDirection = to >= from ? 1 : -1;
+                        _activeSource = s;
+                        _limits.clear();
+                      });
+                    },
                   ),
                 ],
               ),
             ),
             Expanded(
-              child: filtered.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          widget.emptyText ?? msg.library.emptyTitle,
-                          style: TextStyle(
-                            color: t.textMuted,
-                            fontSize: scale.fontSm,
+              child: VlTransitionSwitcher(
+                activeKey: _activeSource,
+                direction: _sourceDirection,
+                preset: VlTransitionPreset.slideFadeH,
+                child: categories.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            widget.emptyText ?? msg.library.emptyTitle,
+                            style: TextStyle(
+                              color: t.textMuted,
+                              fontSize: scale.fontSm,
+                            ),
                           ),
                         ),
-                      ),
-                    )
-                  : VlScrollArea(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final d in displayDrugs)
-                            DrugPickRow(
-                              drug: d,
-                              loc: loc,
-                              active: widget.selectedDrugId == d.drugId,
-                              onTap: () => widget.onSelect(d),
-                            ),
-                          if (hasMore)
-                            Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: VlButton(
-                                variant: VlButtonVariant.secondary,
-                                shape: VlButtonShape.morph,
-                                block: true,
-                                onPressed: () =>
-                                    setState(() => _displayedCount += 60),
-                                child: Text(
-                                  df.loadMore(
-                                    filtered.length - _displayedCount,
-                                  ),
-                                ),
+                      )
+                    : VlScrollArea(
+                        padding: EdgeInsets.fromLTRB(
+                          resolvedPad.left,
+                          6,
+                          resolvedPad.right,
+                          resolvedPad.bottom,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < categories.length; i++) ...[
+                              if (i > 0) const SizedBox(height: 2),
+                              _buildCategory(
+                                cat: categories[i],
+                                loc: loc,
+                                df: df,
                               ),
-                            ),
-                        ],
+                            ],
+                          ],
+                        ),
                       ),
-                    ),
+              ),
             ),
           ],
         );
@@ -182,6 +176,57 @@ class _DrugPickerPanelState extends State<DrugPickerPanel> {
           child: content,
         );
       },
+    );
+  }
+
+  Widget _buildCategory({
+    required DrugCategoryBucket cat,
+    required VlLocale loc,
+    required DoseFormMessages df,
+  }) {
+    final expanded = _search.trim().isNotEmpty || _expanded.contains(cat.id);
+    final limit = _limits[cat.id] ?? _pageSize;
+    final visible = cat.drugs.length > limit
+        ? cat.drugs.sublist(0, limit)
+        : cat.drugs;
+
+    return VlFolderSection(
+      key: ValueKey('picker-cat-${cat.id}'),
+      label: cat.label,
+      count: cat.drugs.length,
+      expanded: expanded,
+      onExpandedChanged: (next) => setState(() {
+        if (next) {
+          _expanded.add(cat.id);
+        } else {
+          _expanded.remove(cat.id);
+        }
+      }),
+      bodyPadding: const EdgeInsets.only(top: 2, bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final d in visible)
+            DrugPickRow(
+              drug: d,
+              loc: loc,
+              active: widget.selectedDrugId == d.drugId,
+              onTap: () => widget.onSelect(d),
+            ),
+          if (limit < cat.drugs.length)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+              child: VlButton(
+                variant: VlButtonVariant.secondary,
+                shape: VlButtonShape.morph,
+                block: true,
+                onPressed: () =>
+                    setState(() => _limits[cat.id] = limit + _pageSize),
+                child: Text(df.loadMore(cat.drugs.length - limit)),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

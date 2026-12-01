@@ -96,64 +96,14 @@ class DoseDotsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.vl;
-    final scale = context.vlScale;
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 3),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (var i = 0; i < info.dots; i++)
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: info.color,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                if (info.overflowDots > 0)
-                  Text(
-                    '+${info.overflowDots}',
-                    style: TextStyle(
-                      color: info.color,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                const SizedBox(width: 2),
-                Text(
-                  info.dangerMultiple.isNotEmpty
-                      ? '${info.tierLabel} ${info.dangerMultiple}'
-                      : info.tierLabel,
-                  style: TextStyle(
-                    color: info.color,
-                    fontSize: scale.fontXs,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            info.amountText,
-            style: TextStyle(
-              color: t.textMuted,
-              fontSize: scale.fontXs,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
+    return VlSeverityDots(
+      dots: info.dots,
+      overflowDots: info.overflowDots,
+      color: info.color,
+      label: info.dangerMultiple.isNotEmpty
+          ? '${info.tierLabel} ${info.dangerMultiple}'
+          : info.tierLabel,
+      trailingText: info.amountText,
     );
   }
 }

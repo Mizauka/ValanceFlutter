@@ -1,7 +1,7 @@
-import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
+import '../../services/platform_bridge.dart';
 import '../../state/app_scope.dart';
 
 class CustomDrugSetsPanel extends StatefulWidget {
@@ -21,11 +21,10 @@ class _CustomDrugSetsPanelState extends State<CustomDrugSetsPanel> {
     if (_importing) return;
     setState(() => _importing = true);
     try {
-      const typeGroup = XTypeGroup(label: 'JSON', extensions: ['json']);
-      final file = await openFile(acceptedTypeGroups: [typeGroup]);
-      if (file == null) return;
-      final text = await file.readAsString();
-      final name = file.name.replaceFirst(
+      final picked = await PlatformBridge.instance.pickJsonFile();
+      if (picked == null) return;
+      final text = picked.content;
+      final name = picked.name.replaceFirst(
         RegExp(r'\.json$', caseSensitive: false),
         '',
       );

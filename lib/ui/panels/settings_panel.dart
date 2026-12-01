@@ -1,4 +1,5 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'dart:async' show unawaited;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:valance_ui/valance_ui.dart';
@@ -229,13 +230,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               onChanged: (_) {},
                             ),
                             const SizedBox(height: 12),
-                            VlPalettePicker(
-                              themeController: ctrl.theme,
-                              locale: loc,
-                              compact: true,
-                            ),
                             if (!ctrl.workbench.isMobile) ...[
-                              const SizedBox(height: 12),
                               _SettingsFieldLabel(
                                 ctrl.workbench.isDual
                                     ? sMsg.splitDualLabel
@@ -256,6 +251,21 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               ),
                             ],
                           ],
+                        ),
+                      ),
+
+                      // Color Palette (independent collapsible section, collapsed by default)
+                      _SettingSection(
+                        label: loc == VlLocale.zhCN || loc == VlLocale.zhTW
+                            ? '配色'
+                            : loc == VlLocale.ja
+                            ? 'カラーパレット'
+                            : 'Color Palette',
+                        defaultOpen: false,
+                        child: VlPalettePicker(
+                          themeController: ctrl.theme,
+                          locale: loc,
+                          compact: true,
                         ),
                       ),
 
@@ -743,6 +753,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
     if (!mounted) return;
     setState(() {});
     if (state == NotificationPermissionState.granted) {
+      unawaited(ctrl.syncScheduledReminders());
       ctrl.toast.show(tr.notifGranted, tone: VlToastTone.success);
       if (_bridge.needsAndroidKeepAliveNotice && context.mounted) {
         await showAndroidKeepAliveDialog(context, ctrl);
@@ -938,30 +949,11 @@ class _SettingsPanelState extends State<SettingsPanel> {
   }
 }
 
-class _SettingsFieldLabel extends StatelessWidget {
-  const _SettingsFieldLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.vl;
-    final scale = context.vlScale;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: t.textSecondary,
-          fontSize: scale.isPhone ? scale.fontBase : scale.fontMd,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
+class _SettingsFieldLabel extends VlFieldLabel {
+  const _SettingsFieldLabel(super.label);
 }
 
-class _SettingSection extends StatefulWidget {
+class _SettingSection extends StatelessWidget {
   const _SettingSection({
     this.first = false,
     this.defaultOpen = false,
@@ -977,146 +969,18 @@ class _SettingSection extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_SettingSection> createState() => _SettingSectionState();
-}
-
-class _SettingSectionState extends State<_SettingSection> {
-  late bool _open;
-
-  @override
-  void initState() {
-    super.initState();
-    _open = widget.first || widget.defaultOpen;
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final t = context.vl;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(top: widget.first ? 4 : 0),
-          child: _SettingsFolderRow(
-            label: widget.label,
-            meta: widget.meta,
-            expanded: _open,
-            onTap: () => setState(() => _open = !_open),
-          ),
-        ),
-        VlCollapse(
-          open: _open,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 16, 14),
-            child: widget.child,
-          ),
-        ),
-        Container(height: 1, color: t.dividerHairline),
-      ],
-    );
-  }
-}
-
-class _SettingsFolderRow extends StatefulWidget {
-  const _SettingsFolderRow({
-    required this.label,
-    required this.meta,
-    required this.expanded,
-    required this.onTap,
-  });
-
-  final String label;
-  final String? meta;
-  final bool expanded;
-  final VoidCallback onTap;
-
-  @override
-  State<_SettingsFolderRow> createState() => _SettingsFolderRowState();
-}
-
-class _SettingsFolderRowState extends State<_SettingsFolderRow> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.vl;
     final scale = context.vlScale;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (e) {
-        if (e.kind == PointerDeviceKind.mouse) setState(() => _hover = true);
-      },
-      onExit: (_) {
-        if (_hover) setState(() => _hover = false);
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        curve: VlMotion.decel,
-        height: scale.isPhone ? 50.0 : 46.0,
-        decoration: BoxDecoration(
-          color: _hover
-              ? t.bgHover.withValues(alpha: 0.42)
-              : t.bgHover.withValues(alpha: 0),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            splashFactory: InkRipple.splashFactory,
-            splashColor: t.primary.base.withValues(alpha: 0.18),
-            highlightColor: t.primary.base.withValues(alpha: 0.08),
-            hoverColor: Colors.transparent,
-            focusColor: Colors.transparent,
-            onTap: widget.onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  AnimatedRotation(
-                    turns: widget.expanded ? 0.25 : 0,
-                    duration: const Duration(milliseconds: 280),
-                    curve: VlMotion.decel,
-                    child: VlIcon(
-                      'chevron-right',
-                      size: 13,
-                      color: widget.expanded ? t.primary.text : t.textMuted,
-                    ),
-                  ),
-                  const SizedBox(width: 7),
-                  VlIcon(
-                    widget.expanded ? 'folder-open' : 'folder',
-                    size: 14,
-                    color: t.primary.base,
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.textPrimary,
-                        fontSize: scale.isPhone ? scale.fontLg : scale.fontMd,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  if (widget.meta != null)
-                    Text(
-                      widget.meta!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.textMuted,
-                        fontSize: scale.isPhone ? scale.fontMd : scale.fontSm,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    return VlFolderSection(
+      label: label,
+      meta: meta,
+      defaultOpen: first || defaultOpen,
+      topPadding: first ? 4.0 : 0.0,
+      headerHeight: scale.isPhone ? 50.0 : 46.0,
+      headerHorizontalPadding: 12.0,
+      bodyPadding: const EdgeInsets.fromLTRB(20, 12, 16, 14),
+      showDivider: true,
+      child: child,
     );
   }
 }

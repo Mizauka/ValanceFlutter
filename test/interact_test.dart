@@ -561,30 +561,37 @@ void main() {
           .dy;
       expect(bottomPad24, greaterThan(844.0 - dockHeaderTop));
 
-      // Expanded dock sits directly on the gesture safe area (zero margin).
+      // Expanded dock keeps its reserved slot on the gesture safe area while fading out.
       c.workbench.setMobileDockDetent(VlDockDetent.half);
       await t.pumpAndSettle();
-      final dockRectExpanded = t.getRect(find.byType(VlBottomDock));
-      expect(dockRectExpanded.bottom, closeTo(844.0 - 24.0, 1.0));
+      final dockOpacity = t.widget<Opacity>(
+        find
+            .ancestor(
+              of: find.byType(VlBottomDock),
+              matching: find.byType(Opacity),
+            )
+            .first,
+      );
+      expect(dockOpacity.opacity, equals(0.0));
+      final dockPadFinder = find
+          .ancestor(
+            of: find.byType(VlBottomDock),
+            matching: find.byType(Padding),
+          )
+          .first;
+      expect(t.getRect(dockPadFinder).bottom, closeTo(844.0 - 24.0, 1.0));
 
-      // Three-button navigation has a tall opaque inset: use equal fixed
-      // margins instead of the gesture-specific flush rhythm.
+      // Three-button navigation has a tall opaque inset: keep equal fixed margins.
       t.view.padding = const FakeViewPadding(bottom: 48);
       t.view.viewPadding = const FakeViewPadding(bottom: 48);
       await t.pumpAndSettle();
-      expect(
-        t.getRect(find.byType(VlBottomDock)).bottom,
-        closeTo(844.0 - 48.0 - 12.0, 1.0),
-      );
+      expect(t.getRect(dockPadFinder).bottom, closeTo(844.0 - 48.0, 1.0));
 
-      // Windows / desktop has no bottom safe area; keep the same fixed margin.
+      // Windows / desktop has no bottom safe area: keep the same fixed margin.
       t.view.padding = const FakeViewPadding();
       t.view.viewPadding = const FakeViewPadding();
       await t.pumpAndSettle();
-      expect(
-        t.getRect(find.byType(VlBottomDock)).bottom,
-        closeTo(844.0 - 12.0, 1.0),
-      );
+      expect(t.getRect(dockPadFinder).bottom, closeTo(844.0, 1.0));
 
       t.view.padding = const FakeViewPadding(bottom: 24);
       t.view.viewPadding = const FakeViewPadding(bottom: 24);

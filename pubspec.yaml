@@ -2,7 +2,7 @@ name: valence_app
 description: "The Valence Project - Pharmacokinetic & Pharmacodynamic Monitor."
 publish_to: 'none'
 repository: https://github.com/Mizauka/ValanceFlutter
-version: 2.0.0-alpha.2+7
+version: 2.0.0-alpha.3+8
 
 environment:
   sdk: ^3.14.0
@@ -15,7 +15,7 @@ dependencies:
   valance_ui:
     git:
       url: git@github.com:Mizauka/ValanceUIFlutter.git
-      ref: 0c35311643a5b03e3d162ade4a19cefe2f70aa28
+      ref: 722c1df0af0a5494194a136ec59799b733f1478f
   shared_preferences: ^2.3.5
   path_provider: ^2.1.5
   cupertino_icons: ^1.0.8
@@ -31,6 +31,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/data/hrtDrugs.json
+    - assets/data/general/
     - assets/data/journal/
     - assets/branding/
     - assets/data/ddi/

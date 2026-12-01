@@ -1037,7 +1037,7 @@ class _MobilePlanningPage extends StatelessWidget {
               onStartNewPlan: onStartNewPlan,
               onEditPlan: onEditPlan,
             ),
-            const SizedBox(height: 18),
+            const VlSectionDivider(),
             const RightPanel(
               hideHeader: true,
               calibrationOnly: true,

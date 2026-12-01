@@ -40,6 +40,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
   late Set<int> _weekdays;
   late List<PlanScheduleSlot> _slots;
   late bool _reminderEnabled;
+  bool _confirmDelete = false;
 
   String _lastSlotDose = '1';
 
@@ -485,6 +486,35 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                   ),
                 ],
               ),
+              if (widget.isEditingExisting) ...[
+                const SizedBox(height: 8),
+                VlButton(
+                  variant: VlButtonVariant.danger,
+                  shape: VlButtonShape.morph,
+                  block: true,
+                  icon: 'trash',
+                  onPressed: () async {
+                    if (!_confirmDelete) {
+                      setState(() => _confirmDelete = true);
+                      return;
+                    }
+                    final pName = widget.initialPlan.name.isNotEmpty
+                        ? widget.initialPlan.name
+                        : msg.plans.unnamed;
+                    await ctrl.engine.deletePlan(widget.initialPlan.id);
+                    ctrl.toast.show(
+                      msg.plans.deletedToast(pName),
+                      tone: VlToastTone.info,
+                    );
+                    _finish(ctrl);
+                  },
+                  child: Text(
+                    _confirmDelete
+                        ? msg.doseEdit.confirmDelete
+                        : msg.doseEdit.deleteBtn,
+                  ),
+                ),
+              ],
             ],
           ],
         );
@@ -505,39 +535,35 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     final t = context.vl;
     final scale = context.vlScale;
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      color: t.bgSurface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          VlInput(
-            controller: _nameCtrl,
-            label: pe.nameLabel,
-            placeholder: pe.namePlaceholder,
-            onChanged: (_) => setState(() {}),
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        VlInput(
+          controller: _nameCtrl,
+          label: pe.nameLabel,
+          placeholder: pe.namePlaceholder,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 10),
+        VlInput(
+          controller: _descCtrl,
+          label: pe.descLabel,
+          placeholder: pe.descPlaceholder,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          pe.drugSectionTitle,
+          style: TextStyle(
+            color: t.textPrimary,
+            fontSize: scale.fontSm,
+            fontWeight: FontWeight.w600,
           ),
-          const SizedBox(height: 10),
-          VlInput(
-            controller: _descCtrl,
-            label: pe.descLabel,
-            placeholder: pe.descPlaceholder,
-          ),
-          const SizedBox(height: 12),
-          // Single-drug selector
-          Text(
-            pe.drugSectionTitle,
-            style: TextStyle(
-              color: t.textPrimary,
-              fontSize: scale.fontSm,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (isMobile) ...[
-            VlButton(
-              variant: VlButtonVariant.outline,
-              shape: VlButtonShape.morph,
+        ),
+        const SizedBox(height: 8),
+        if (isMobile) ...[
+          VlButton(
+            variant: VlButtonVariant.outline,
+            shape: VlButtonShape.morph,
               block: true,
               icon: 'flask',
               iconRight: 'chevron-right',
@@ -604,7 +630,15 @@ class _PlanEditorViewState extends State<PlanEditorView> {
             ),
           ],
         ],
-      ),
+      );
+
+    if (isMobile) {
+      return content;
+    }
+    return Container(
+      padding: const EdgeInsets.all(12),
+      color: t.bgSurface,
+      child: content,
     );
   }
 
@@ -621,130 +655,129 @@ class _PlanEditorViewState extends State<PlanEditorView> {
         if (_weekdays.contains(wd)) wd,
     ];
 
-    return Container(
-      padding: EdgeInsets.zero,
-      color: t.bgSurface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-            child: Text(
-              pe.weekdaysLabel,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: t.textPrimary,
-                fontSize: scale.fontSm,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          pe.weekdaysLabel,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: t.textSecondary,
+            fontSize: scale.fontSm,
+            fontWeight: FontWeight.w700,
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Center(
-              child: Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final wd in sunToSat)
-                    () {
-                      final selected = _weekdays.contains(wd);
-                      return MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: GestureDetector(
-                          onTap: () => _toggleWeekday(wd),
-                          child: AnimatedContainer(
-                            duration: VlMotion.morph,
-                            curve: VlMotion.standard,
-                            width: 36,
-                            height: 36,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: selected ? t.primary.base : t.bgActivity,
-                              borderRadius: BorderRadius.circular(
-                                selected ? 18 : 0,
-                              ),
-                            ),
-                            child: Text(
-                              pe.weekdaysSunToSat[wd % 7],
-                              style: TextStyle(
-                                color: selected ? t.primary.ink : t.textPrimary,
-                                fontSize: scale.fontSm,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final wd in sunToSat)
+                () {
+                  final selected = _weekdays.contains(wd);
+                  return MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: () => _toggleWeekday(wd),
+                      child: AnimatedContainer(
+                        duration: VlMotion.morph,
+                        curve: VlMotion.standard,
+                        width: 38,
+                        height: 38,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: selected ? t.primary.base : t.bgElevated,
+                          borderRadius: BorderRadius.circular(
+                            selected ? 19 : 0,
                           ),
+                          border: selected
+                              ? null
+                              : Border.all(color: t.dividerHairline),
                         ),
-                      );
-                    }(),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (sortedDays.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
-              child: Text(
-                pe.noDaysSelectedHint,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: t.textMuted, fontSize: scale.fontSm),
-              ),
-            )
-          else
-            for (final wd in sortedDays)
-              _buildDayScheduleSection(
-                context: context,
-                ctrl: ctrl,
-                pe: pe,
-                weekday: wd,
-              ),
-          // Native reminder toggle (alongside weekday & time schedule)
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              color: t.bgActivity,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      VlIcon('bell', size: 13, color: t.primary.text),
-                      const SizedBox(width: 6),
-                      Expanded(
                         child: Text(
-                          pe.reminderTitle,
+                          pe.weekdaysSunToSat[wd % 7],
                           style: TextStyle(
-                            color: t.textPrimary,
+                            color: selected ? t.primary.ink : t.textPrimary,
                             fontSize: scale.fontSm,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      VlSwitch(
-                        value: _reminderEnabled,
-                        onChanged: (next) =>
-                            _toggleReminder(context, ctrl, next),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    pe.reminderNativeHint,
-                    style: TextStyle(
-                      color: t.textMuted,
-                      fontSize: scale.fontXs,
-                      height: 1.4,
                     ),
+                  );
+                }(),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        if (sortedDays.isEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            decoration: BoxDecoration(
+              color: t.bgElevated,
+              border: Border.all(color: t.dividerHairline),
+            ),
+            child: Text(
+              pe.noDaysSelectedHint,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: t.textMuted, fontSize: scale.fontSm),
+            ),
+          )
+        else
+          for (var i = 0; i < sortedDays.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _buildDayScheduleSection(
+              context: context,
+              ctrl: ctrl,
+              pe: pe,
+              weekday: sortedDays[i],
+            ),
+          ],
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: t.bgElevated,
+            border: Border.all(color: t.dividerHairline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  VlIcon('bell', size: 14, color: t.primary.text),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      pe.reminderTitle,
+                      style: TextStyle(
+                        color: t.textPrimary,
+                        fontSize: scale.fontSm,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  VlSwitch(
+                    value: _reminderEnabled,
+                    onChanged: (next) => _toggleReminder(context, ctrl, next),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: 6),
+              Text(
+                pe.reminderNativeHint,
+                style: TextStyle(
+                  color: t.textMuted,
+                  fontSize: scale.fontXs,
+                  height: 1.4,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -756,58 +789,58 @@ class _PlanEditorViewState extends State<PlanEditorView> {
   }) {
     final t = context.vl;
     final scale = context.vlScale;
+    final loc = ctrl.locale.locale;
     final daySlots = _slots.where((s) => s.weekday == weekday).toList()
       ..sort((a, b) => a.minutesFromMidnight.compareTo(b.minutesFromMidnight));
+    final dotColor = _drugId.isNotEmpty
+        ? ctrl.colors.getSubstanceFlutterColor(_drugId)
+        : t.primary.base;
+    final routeLabel = _route.isNotEmpty
+        ? getLocalizedRouteLabel(_route, loc)
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
-          color: t.bgActivity,
-          child: Row(
-            children: [
-              Text(
-                pe.weekdaysFull[weekday - 1],
-                style: TextStyle(
-                  color: t.textPrimary,
-                  fontSize: scale.fontSm,
-                  fontWeight: FontWeight.w600,
-                ),
+        Row(
+          children: [
+            Expanded(
+              child: VlTimelineDateRow(
+                date: pe.weekdaysFull[weekday - 1],
+                count: daySlots.length,
+                isFirst: true,
+                isLast: daySlots.isEmpty,
               ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                color: t.primary.soft,
-                child: Text(
-                  pe.slotCountBadge(daySlots.length),
-                  style: TextStyle(
-                    color: t.primary.text,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+            ),
+            const SizedBox(width: 8),
+            VlButton(
+              size: VlButtonSize.md,
+              variant: VlButtonVariant.outline,
+              shape: VlButtonShape.pill,
+              icon: 'plus',
+              onPressed: () => _openSlotDialog(
+                context: context,
+                ctrl: ctrl,
+                weekday: weekday,
               ),
-              const Spacer(),
-              VlButton(
-                size: VlButtonSize.md,
-                variant: VlButtonVariant.secondary,
-                shape: VlButtonShape.morph,
-                icon: 'plus',
-                onPressed: () => _openSlotDialog(
-                  context: context,
-                  ctrl: ctrl,
-                  weekday: weekday,
-                ),
-                child: Text(pe.addSlotBtn),
-              ),
-            ],
-          ),
+              child: Text(pe.addSlotBtn),
+            ),
+          ],
         ),
+        if (daySlots.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: 16,
+              height: 8,
+              child: Center(
+                child: Container(width: 2, height: 8, color: t.dividerStrong),
+              ),
+            ),
+          ),
         if (daySlots.isEmpty)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            color: t.bgSurface,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(26, 4, 0, 8),
             child: Text(
               pe.dayEmptySlotsHint,
               style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
@@ -815,37 +848,23 @@ class _PlanEditorViewState extends State<PlanEditorView> {
           )
         else
           for (var i = 0; i < daySlots.length; i++)
-            Container(
-              margin: EdgeInsets.zero,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              color: i.isOdd ? t.bgActivity : t.bgSurface,
-              child: Row(
+            VlTimelineEntryRow(
+              timeText: daySlots[i].time,
+              dotColor: dotColor,
+              title: '${formatDoseAmount(daySlots[i].doseAmount)} $_doseUnit',
+              subtitle: routeLabel,
+              isLast: i == daySlots.length - 1,
+              onTap: () => _openSlotDialog(
+                context: context,
+                ctrl: ctrl,
+                weekday: weekday,
+                existing: daySlots[i],
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  VlIcon('clock', size: 12, color: t.primary.text),
-                  const SizedBox(width: 6),
-                  Text(
-                    daySlots[i].time,
-                    style: TextStyle(
-                      color: t.textPrimary,
-                      fontSize: scale.fontSm,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '${formatDoseAmount(daySlots[i].doseAmount)} $_doseUnit',
-                      style: TextStyle(
-                        color: t.textSecondary,
-                        fontSize: scale.fontSm,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
                   VlIconButton(
-                    size: VlIconButtonSize.xs,
+                    size: VlIconButtonSize.md,
                     icon: 'edit',
                     onPressed: () => _openSlotDialog(
                       context: context,
@@ -856,7 +875,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                   ),
                   const SizedBox(width: 4),
                   VlIconButton(
-                    size: VlIconButtonSize.xs,
+                    size: VlIconButtonSize.md,
                     tone: VlIconButtonTone.danger,
                     icon: 'close',
                     onPressed: () => setState(

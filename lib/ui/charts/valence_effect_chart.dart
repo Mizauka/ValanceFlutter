@@ -60,6 +60,44 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
   double _pinchStartSpan = 1;
   (double, double) _pinchStartRange = (0, 1);
   int _lastSeriesCount = 0;
+  List<EffectSeries>? _cachedRawList;
+  List<Color>? _cachedColors;
+  List<_ColoredEffectSeries> _cachedColored = const [];
+
+  List<_ColoredEffectSeries> _resolveColored(
+    ValenceAppController ctrl,
+    List<EffectSeries> rawList,
+  ) {
+    final nextColors = <Color>[
+      for (final s in rawList)
+        ctrl.colors.getSubstanceFlutterColor(
+          resolveSubstanceColorKey(
+            groupId: ctrl.engine.getDrug(s.drugId)?.groupId,
+            drugId: s.drugId,
+            name: s.name,
+          ),
+        ),
+    ];
+    if (identical(rawList, _cachedRawList) &&
+        _colorsEqual(_cachedColors, nextColors)) {
+      return _cachedColored;
+    }
+    _cachedRawList = rawList;
+    _cachedColors = nextColors;
+    _cachedColored = [
+      for (var i = 0; i < rawList.length; i++)
+        _ColoredEffectSeries(series: rawList[i], color: nextColors[i]),
+    ];
+    return _cachedColored;
+  }
+
+  bool _colorsEqual(List<Color>? a, List<Color> b) {
+    if (a == null || a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   @override
   void dispose() {
@@ -80,20 +118,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
         final isMobile = scale.isPhone;
         final stageH = isMobile ? 168.0 : 210.0;
         final rawList = ctrl.engine.effectSeries;
-
-        final colored = <_ColoredEffectSeries>[
-          for (final s in rawList)
-            _ColoredEffectSeries(
-              series: s,
-              color: ctrl.colors.getSubstanceFlutterColor(
-                resolveSubstanceColorKey(
-                  groupId: ctrl.engine.getDrug(s.drugId)?.groupId,
-                  drugId: s.drugId,
-                  name: s.name,
-                ),
-              ),
-            ),
-        ];
+        final colored = _resolveColored(ctrl, rawList);
 
         final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
         final extent = _computeExtent(rawList, nowH);

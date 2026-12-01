@@ -90,7 +90,7 @@ class _PlanListPanelState extends State<PlanListPanel> {
                   meta: msg.plans.countText(plans.length),
                 ),
               if (widget.embedded && plans.isNotEmpty)
-                const SizedBox(height: 6),
+                const SizedBox(height: 10),
               wrapBody(
                 plans.isEmpty
                     ? Align(
@@ -249,79 +249,42 @@ class _PlanRowState extends State<_PlanRow> {
             focusColor: Colors.transparent,
             onTap: widget.onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               child: Row(
                 children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                widget.plan.name.isNotEmpty
-                                    ? widget.plan.name
-                                    : widget.unnamed,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: t.textPrimary,
-                                  fontSize: scale.fontMd,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            if (widget.plan.reminderEnabled) ...[
-                              const SizedBox(width: 8),
-                              VlBadge(
-                                tone: VlTone.secondary,
-                                size: VlBadgeSize.xs,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    VlIcon(
-                                      'bell',
-                                      size: 10,
-                                      color: t.secondary.text,
-                                    ),
-                                    if (widget.plan.slots.isNotEmpty) ...[
-                                      const SizedBox(width: 4),
-                                      Text(widget.plan.slots.first.time),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
+                        Text(
+                          widget.plan.name.isNotEmpty
+                              ? widget.plan.name
+                              : widget.unnamed,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: t.textPrimary,
+                            fontSize: scale.fontMd,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
                           widget.subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: t.textMuted,
-                            fontSize: scale.fontSm,
+                            fontSize: scale.fontXs,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
-                  VlIconButton(
-                    icon: 'play',
-                    size: VlIconButtonSize.sm,
-                    tone: VlIconButtonTone.primary,
-                    onPressed: widget.onApply,
-                  ),
-                  const SizedBox(width: 6),
-                  VlIconButton(
-                    icon: 'trash',
-                    size: VlIconButtonSize.sm,
-                    tone: VlIconButtonTone.danger,
-                    onPressed: widget.onDelete,
-                  ),
+                  VlIcon('chevron-right', size: 12, color: t.textMuted),
                 ],
               ),
             ),

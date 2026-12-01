@@ -5,6 +5,7 @@ import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/date_time_utils.dart';
+import '../widgets/drug_picker_panel.dart';
 import 'dose_route_extras_fields.dart';
 
 class DoseEditView extends StatefulWidget {
@@ -19,6 +20,7 @@ class DoseEditView extends StatefulWidget {
 class _DoseEditViewState extends State<DoseEditView> {
   String? _syncedId;
   final TextEditingController _amtCtrl = TextEditingController();
+  String _drugId = '';
   String _route = 'oral';
   DoseExtras _extras = const DoseExtras();
   DateTime _dateTime = DateTime.now();
@@ -30,11 +32,38 @@ class _DoseEditViewState extends State<DoseEditView> {
     super.dispose();
   }
 
+  Future<void> _openSubstancePicker({
+    required BuildContext context,
+    required ValenceAppController ctrl,
+  }) async {
+    final msg = ctrl.messages;
+    await showVlDialog<void>(
+      context: context,
+      title: msg.doseForm.selectSubstanceDialogTitle,
+      maxWidth: 460,
+      builder: (dlgCtx) => DrugPickerPanel(
+        height: 400,
+        selectedDrugId: _drugId,
+        backgroundColor: Colors.transparent,
+        padding: EdgeInsets.zero,
+        onSelect: (d) {
+          setState(() {
+            _drugId = d.drugId;
+            if (d.routes.isNotEmpty &&
+                !d.routes.any((r) => r.route == _route)) {
+              _route = d.routes.first.route;
+            }
+            _extras = const DoseExtras();
+          });
+          Navigator.of(dlgCtx).pop();
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ctrl = ValenceScope.of(context);
-    final t = context.vl;
-    final scale = context.vlScale;
 
     return ListenableBuilder(
       listenable: Listenable.merge([ctrl.engine, ctrl.workbench, ctrl.locale]),
@@ -50,6 +79,7 @@ class _DoseEditViewState extends State<DoseEditView> {
         if (_syncedId != dose.doseId) {
           _syncedId = dose.doseId;
           _confirmDelete = false;
+          _drugId = dose.drugId;
           _amtCtrl.text = double.parse(dose.displayAmount.toStringAsFixed(4))
               .toString();
           _route = dose.routeOfAdministration.isNotEmpty
@@ -61,7 +91,8 @@ class _DoseEditViewState extends State<DoseEditView> {
           );
         }
 
-        final drug = ctrl.engine.getDrug(dose.drugId);
+        final activeDrugId = _drugId.isNotEmpty ? _drugId : dose.drugId;
+        final drug = ctrl.engine.getDrug(activeDrugId);
         final routes = drug != null && drug.routes.isNotEmpty
             ? drug.routes
             : [RouteInfo(route: _route, unit: dose.displayUnit)];
@@ -80,193 +111,149 @@ class _DoseEditViewState extends State<DoseEditView> {
             (rawAmt != null && rawAmt > 0) ||
             ((rLow == 'patchapply' || rLow == 'pellet') &&
                 (_extras.releaseRateUgDay ?? 0) > 0);
+        final drugDisplayName = resolveDisplayDrugName(
+          activeDrugId,
+          drug?.name ?? dose.drugName,
+          ctrl.engine.allDrugs,
+          loc,
+        );
 
-        return Padding(
-          padding: widget.inSheet ? EdgeInsets.zero : const EdgeInsets.all(12),
-          child: Container(
-            decoration: BoxDecoration(
-              color: t.bgSurface,
-              border: Border.all(color: t.dividerHairline),
+        final formBody = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            VlButton(
+              variant: VlButtonVariant.outline,
+              shape: VlButtonShape.morph,
+              block: true,
+              icon: 'flask',
+              iconRight: 'chevron-right',
+              onPressed: () =>
+                  _openSubstancePicker(context: context, ctrl: ctrl),
+              child: Text(drugDisplayName),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  color: t.bgActivity,
-                  padding: const EdgeInsets.fromLTRB(0, 0, 12, 0),
-                  child: IntrinsicHeight(
-                    child: Row(
-                      children: [
-                        Container(width: 4, color: t.primary.base),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 10,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  resolveDisplayDrugName(
-                                    dose.drugId,
-                                    dose.drugName,
-                                    ctrl.engine.allDrugs,
-                                    loc,
-                                  ),
-                                  style: TextStyle(
-                                    color: t.textPrimary,
-                                    fontSize: scale.fontLg,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                Text(
-                                  dose.drugId,
-                                  style: TextStyle(
-                                    color: t.textMuted,
-                                    fontSize: scale.fontXs,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+                if (!isPatchRemove) ...[
+                  Expanded(
+                    child: VlInput(
+                      controller: _amtCtrl,
+                      label: msg.amountLabel(activeUnit),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      onChanged: (_) => setState(() {}),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (!isPatchRemove) ...[
-                            Expanded(
-                              child: VlInput(
-                                controller: _amtCtrl,
-                                label: msg.amountLabel(activeUnit),
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
-                                    ),
-                                onChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          Expanded(
-                            child: VlSelect<String>(
-                              label: msg.routeLabel,
-                              value: _route,
-                              options: [
-                                for (final r in routes)
-                                  VlSelectOption(
-                                    value: r.route,
-                                    label: getLocalizedRouteLabel(r.route, loc),
-                                  ),
-                              ],
-                              onChanged: (r) => setState(() => _route = r),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      DoseRouteExtrasFields(
-                        drug: drug,
-                        route: _route,
-                        unit: activeUnit,
-                        extras: _extras,
-                        onChanged: (ex) => setState(() => _extras = ex),
-                      ),
-                      const SizedBox(height: 10),
-                      VlDateTimePicker(
-                        label: msg.timeLabel,
-                        value: _dateTime,
-                        onChanged: (dt) => setState(() => _dateTime = dt),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 10,
-                            child: VlButton(
-                              variant: VlButtonVariant.danger,
-                              shape: VlButtonShape.morph,
-                              icon: 'trash',
-                              onPressed: () async {
-                                if (!_confirmDelete) {
-                                  setState(() => _confirmDelete = true);
-                                  return;
-                                }
-                                await ctrl.engine.removeDose(dose.doseId);
-                                ctrl.workbench.clearEditingDose();
-                                ctrl.toast.show(
-                                  msg.deletedToast,
-                                  tone: VlToastTone.info,
-                                );
-                                ctrl.workbench.closeMobileSheet();
-                              },
-                              child: Text(
-                                _confirmDelete
-                                    ? msg.confirmDelete
-                                    : msg.deleteBtn,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 15,
-                            child: VlButton(
-                              variant: VlButtonVariant.primary,
-                              shape: VlButtonShape.morph,
-                              icon: 'check',
-                              disabled: !canSave,
-                              onPressed: () async {
-                                final density =
-                                    drug?.parameters['density_g_per_ml'] ?? 1.0;
-                                final amt = isPatchRemove || rawAmt == null
-                                    ? 0.0
-                                    : rawAmt;
-                                final amountMg = isPatchRemove
-                                    ? 0.0
-                                    : doseToMg(
-                                        amt,
-                                        activeUnit,
-                                        densityGPerMl: density,
-                                        weightKg: ctrl.engine.weight,
-                                      );
-                                await ctrl.engine.updateDose(
-                                  DoseRecord(
-                                    doseId: dose.doseId,
-                                    drugId: dose.drugId,
-                                    doseAmount: amountMg,
-                                    timestamp: dateTimeToEpochHours(_dateTime),
-                                    route: _route,
-                                    inputUnit: activeUnit,
-                                    extras: _extras,
-                                  ),
-                                );
-                                ctrl.toast.show(
-                                  msg.updatedToast,
-                                  tone: VlToastTone.success,
-                                );
-                                ctrl.workbench.closeMobileSheet();
-                              },
-                              child: Text(msg.saveBtn),
-                            ),
-                          ),
-                        ],
-                      ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: VlSelect<String>(
+                    label: msg.routeLabel,
+                    value: _route,
+                    options: [
+                      for (final r in routes)
+                        VlSelectOption(
+                          value: r.route,
+                          label: getLocalizedRouteLabel(r.route, loc),
+                        ),
                     ],
+                    onChanged: (r) => setState(() => _route = r),
                   ),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 10),
+            DoseRouteExtrasFields(
+              drug: drug,
+              route: _route,
+              unit: activeUnit,
+              extras: _extras,
+              onChanged: (ex) => setState(() => _extras = ex),
+            ),
+            const SizedBox(height: 10),
+            VlDateTimePicker(
+              label: msg.timeLabel,
+              value: _dateTime,
+              onChanged: (dt) => setState(() => _dateTime = dt),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  flex: 10,
+                  child: VlButton(
+                    variant: VlButtonVariant.danger,
+                    shape: VlButtonShape.morph,
+                    icon: 'trash',
+                    onPressed: () async {
+                      if (!_confirmDelete) {
+                        setState(() => _confirmDelete = true);
+                        return;
+                      }
+                      await ctrl.engine.removeDose(dose.doseId);
+                      ctrl.workbench.clearEditingDose();
+                      ctrl.toast.show(
+                        msg.deletedToast,
+                        tone: VlToastTone.info,
+                      );
+                      ctrl.workbench.closeMobileSheet();
+                    },
+                    child: Text(
+                      _confirmDelete ? msg.confirmDelete : msg.deleteBtn,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 15,
+                  child: VlButton(
+                    variant: VlButtonVariant.primary,
+                    shape: VlButtonShape.morph,
+                    icon: 'check',
+                    disabled: !canSave,
+                    onPressed: () async {
+                      final density =
+                          drug?.parameters['density_g_per_ml'] ?? 1.0;
+                      final amt = isPatchRemove || rawAmt == null ? 0.0 : rawAmt;
+                      final amountMg = isPatchRemove
+                          ? 0.0
+                          : doseToMg(
+                              amt,
+                              activeUnit,
+                              densityGPerMl: density,
+                              weightKg: ctrl.engine.weight,
+                            );
+                      await ctrl.engine.updateDose(
+                        DoseRecord(
+                          doseId: dose.doseId,
+                          drugId: activeDrugId,
+                          doseAmount: amountMg,
+                          timestamp: dateTimeToEpochHours(_dateTime),
+                          route: _route,
+                          inputUnit: activeUnit,
+                          extras: _extras,
+                        ),
+                      );
+                      ctrl.toast.show(
+                        msg.updatedToast,
+                        tone: VlToastTone.success,
+                      );
+                      ctrl.workbench.closeMobileSheet();
+                    },
+                    child: Text(msg.saveBtn),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+
+        return Padding(
+          padding: widget.inSheet ? EdgeInsets.zero : const EdgeInsets.all(12),
+          child: formBody,
         );
       },
     );

@@ -224,6 +224,16 @@ class EngineStore extends ChangeNotifier {
               ? rootBundle.loadString('assets/data/hrtDrugs.json')
               : Future.value(null),
           loadDrugs
+              ? rootBundle.loadString(
+                  'assets/data/general/general_otc_supplements.json',
+                )
+              : Future.value(null),
+          loadDrugs
+              ? rootBundle.loadString(
+                  'assets/data/general/general_prescription.json',
+                )
+              : Future.value(null),
+          loadDrugs
               ? _loadJournalAssets(journalGroups ?? JournalGroup.values.toSet())
               : Future.value(const <String>[]),
         ];
@@ -235,7 +245,9 @@ class EngineStore extends ChangeNotifier {
         if (loadDrugs) {
           final texts = <String>[
             loaded[1]! as String,
-            ...loaded[2]! as List<String>,
+            loaded[2]! as String,
+            loaded[3]! as String,
+            ...loaded[4]! as List<String>,
           ];
           final records = _parseDrugTexts(texts);
           _engine.registerDrugRecords(records);
@@ -832,35 +844,71 @@ class EngineStore extends ChangeNotifier {
     }
   }
 
-  Future<void> _persistAll() async {
+  Future<void> _persistSlices({
+    bool user = false,
+    bool doses = false,
+    bool customDrugs = false,
+    bool customDrugSets = false,
+    bool plans = false,
+    bool syncFolder = false,
+  }) async {
     try {
       final prefs = _prefs ?? await SharedPreferences.getInstance();
       _prefs = prefs;
-      final customDrugs = _engine
-          .getAllDrugs()
-          .where((d) => d.source == DrugSource.custom)
-          .map((d) => d.toRawJson())
-          .toList();
-      await Future.wait([
-        prefs.setDouble(weightCacheKey, _engine.getWeight()),
-        prefs.setString(userStorageKey, _engine.serializeUserData()),
-        prefs.setString(customDrugsStorageKey, jsonEncode(customDrugs)),
-        prefs.setString(customDrugSetsStorageKey, jsonEncode(_customDrugSets)),
-        prefs.setString(
-          dosesStorageKey,
-          jsonEncode(_buildExportPayload(includeExtras: false)),
-        ),
-        prefs.setString(
-          plansStorageKey,
-          jsonEncode(_plans.map((p) => p.toJson()).toList()),
-        ),
-      ]);
-      final bridge = PlatformBridge.instance;
-      if (bridge.supportsFolderSync && bridge.folderPermissionGranted) {
-        await bridge.writeFolderFiles(exportFolderFiles());
+      final writes = <Future<bool>>[];
+      if (user) {
+        writes.add(prefs.setDouble(weightCacheKey, _engine.getWeight()));
+        writes.add(prefs.setString(userStorageKey, _engine.serializeUserData()));
+      }
+      if (customDrugs) {
+        final list = _engine
+            .getAllDrugs()
+            .where((d) => d.source == DrugSource.custom)
+            .map((d) => d.toRawJson())
+            .toList();
+        writes.add(prefs.setString(customDrugsStorageKey, jsonEncode(list)));
+      }
+      if (customDrugSets) {
+        writes.add(
+          prefs.setString(customDrugSetsStorageKey, jsonEncode(_customDrugSets)),
+        );
+      }
+      if (doses) {
+        writes.add(
+          prefs.setString(
+            dosesStorageKey,
+            jsonEncode(_buildExportPayload(includeExtras: false)),
+          ),
+        );
+      }
+      if (plans) {
+        writes.add(
+          prefs.setString(
+            plansStorageKey,
+            jsonEncode(_plans.map((p) => p.toJson()).toList()),
+          ),
+        );
+      }
+      if (writes.isNotEmpty) {
+        await Future.wait(writes);
+      }
+      if (syncFolder) {
+        final bridge = PlatformBridge.instance;
+        if (bridge.supportsFolderSync && bridge.folderPermissionGranted) {
+          await bridge.writeFolderFiles(exportFolderFiles());
+        }
       }
     } catch (_) {}
   }
+
+  Future<void> _persistAll() => _persistSlices(
+    user: true,
+    doses: true,
+    customDrugs: true,
+    customDrugSets: true,
+    plans: true,
+    syncFolder: true,
+  );
 
   Future<void> setWeight(double kg) async {
     _engine.setWeight(kg);
@@ -873,7 +921,7 @@ class EngineStore extends ChangeNotifier {
     final rec = _engine.registerDrug(rawDrug);
     _recompute();
     notifyListeners();
-    unawaited(_persistAll());
+    unawaited(_persistSlices(customDrugs: true, syncFolder: true));
     return rec;
   }
 
@@ -881,14 +929,14 @@ class EngineStore extends ChangeNotifier {
     _engine.removeDrug(drugId);
     _recompute();
     notifyListeners();
-    unawaited(_persistAll());
+    unawaited(_persistSlices(customDrugs: true, syncFolder: true));
   }
 
   Future<void> addDose(DoseRecord dose) async {
     _engine.addDose(dose);
     _recompute();
     notifyListeners();
-    unawaited(_persistAll());
+    unawaited(_persistSlices(doses: true, syncFolder: true));
   }
 
   Future<void> addDosesBatch(List<DoseRecord> list) async {
@@ -898,21 +946,21 @@ class EngineStore extends ChangeNotifier {
     }
     _recompute();
     notifyListeners();
-    unawaited(_persistAll());
+    unawaited(_persistSlices(doses: true, syncFolder: true));
   }
 
   Future<void> updateDose(DoseRecord dose) async {
     _engine.updateDose(dose);
     _recompute();
     notifyListeners();
-    unawaited(_persistAll());
+    unawaited(_persistSlices(doses: true, syncFolder: true));
   }
 
   Future<void> removeDose(String doseId) async {
     _engine.removeDose(doseId);
     _recompute();
     notifyListeners();
-    unawaited(_persistAll());
+    unawaited(_persistSlices(doses: true, syncFolder: true));
   }
 
   Future<int> clearAllDoses() async {
@@ -920,7 +968,7 @@ class EngineStore extends ChangeNotifier {
     _engine.clearDoses();
     _recompute();
     notifyListeners();
-    await _persistAll();
+    await _persistSlices(doses: true, syncFolder: true);
     return count;
   }
 
@@ -963,13 +1011,13 @@ class EngineStore extends ChangeNotifier {
       _plans = [plan, ..._plans];
     }
     notifyListeners();
-    await _persistAll();
+    await _persistSlices(plans: true);
   }
 
   Future<void> deletePlan(String planId) async {
     _plans = _plans.where((p) => p.id != planId).toList();
     notifyListeners();
-    await _persistAll();
+    await _persistSlices(plans: true);
   }
 
   Future<int> applyPlan(

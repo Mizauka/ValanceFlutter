@@ -521,32 +521,61 @@ class _RightPanelState extends State<RightPanel> {
             ),
           ),
         ],
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
 
         // Lab Results List (timeline, flat, borderless)
-        FlatSubHeader(
-          title: rp.labRecordsCount(labs.length),
-          trailing: VlButton(
-            size: VlButtonSize.md,
-            variant: VlButtonVariant.secondary,
-            shape: VlButtonShape.pill,
-            icon: _showLabForm ? 'close' : 'plus',
-            onPressed: () {
-              if (widget.calibrationOnly) {
-                ctrl.workbench.openLabSheet(locale: loc);
-                return;
-              }
-              setState(() {
-                if (_showLabForm) {
-                  _showLabForm = false;
-                } else {
-                  _resetLabForm();
-                  _showLabForm = true;
+        Row(
+          children: [
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      rp.labRecordsCount(labs.length).replaceFirst(
+                        RegExp(r'\s*\(\d+\)$'),
+                        '',
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.textPrimary,
+                        fontSize: scale.fontMd,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  VlBadge(
+                    tone: VlTone.primary,
+                    size: VlBadgeSize.xs,
+                    child: Text('${labs.length}'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            VlButton(
+              size: VlButtonSize.md,
+              variant: VlButtonVariant.secondary,
+              shape: VlButtonShape.pill,
+              icon: _showLabForm ? 'close' : 'plus',
+              onPressed: () {
+                if (widget.calibrationOnly) {
+                  ctrl.workbench.openLabSheet(locale: loc);
+                  return;
                 }
-              });
-            },
-            child: Text(_showLabForm ? rp.collapseBtn : rp.addBtn),
-          ),
+                setState(() {
+                  if (_showLabForm) {
+                    _showLabForm = false;
+                  } else {
+                    _resetLabForm();
+                    _showLabForm = true;
+                  }
+                });
+              },
+              child: Text(_showLabForm ? rp.collapseBtn : rp.addBtn),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         if (labs.isEmpty)
@@ -590,13 +619,9 @@ class _RightPanelState extends State<RightPanel> {
                       timeText: formatTimeHM(lab.timeH * 3600.0),
                       dotColor: t.secondary.base,
                       title: '${formatDoseAmount(lab.concValue)} ${lab.unit}',
-                      badge: VlBadge(
-                        tone: VlTone.secondary,
-                        size: VlBadgeSize.xs,
-                        child: Text(
-                          lab.groupId.isNotEmpty ? lab.groupId : rp.allGroups,
-                        ),
-                      ),
+                      subtitle: lab.groupId.isNotEmpty
+                          ? lab.groupId
+                          : rp.allGroups,
                       isLast: isVeryLast,
                       onTap: () {
                         if (widget.calibrationOnly) {
@@ -614,67 +639,12 @@ class _RightPanelState extends State<RightPanel> {
                           _showLabForm = true;
                         });
                       },
-                      trailing: VlIconButton(
-                        icon: 'trash',
-                        size: VlIconButtonSize.sm,
-                        tone: VlIconButtonTone.danger,
-                        surface: VlIconButtonSurface.transparent,
-                        onPressed: () async {
-                          final confirmed = await showVlDialog<bool>(
-                            context: context,
-                            title: rp.confirmDeleteBtn,
-                            maxWidth: 360,
-                            builder: (dlgCtx) => Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  '${formatDoseAmount(lab.concValue)} ${lab.unit} (${formatDateGroup(lab.timeH * 3600.0)} ${formatTimeHM(lab.timeH * 3600.0)})',
-                                  style: TextStyle(
-                                    color: dlgCtx.vl.textSecondary,
-                                    fontSize: dlgCtx.vlScale.fontSm,
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    VlButton(
-                                      variant: VlButtonVariant.neutral,
-                                      shape: VlButtonShape.morph,
-                                      onPressed: () =>
-                                          Navigator.of(dlgCtx).pop(false),
-                                      child: Text(
-                                        ctrl.messages.planEditor.cancel,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    VlButton(
-                                      variant: VlButtonVariant.danger,
-                                      shape: VlButtonShape.morph,
-                                      onPressed: () =>
-                                          Navigator.of(dlgCtx).pop(true),
-                                      child: Text(rp.confirmDeleteBtn),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          );
-                          if (confirmed != true) return;
-                          await ctrl.engine.removeLabResult(lab.id);
-                          ctrl.toast.show(
-                            rp.toasts.labDeleted,
-                            tone: VlToastTone.info,
-                          );
-                        },
-                      ),
                     );
                   }(),
               ],
             ];
           }(),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
 
         // Posterior Model
         FlatSubHeader(title: rp.posteriorModel),
