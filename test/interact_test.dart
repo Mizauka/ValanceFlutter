@@ -347,7 +347,7 @@ void main() {
       expect(c.workbench.mobileDockDetent, VlDockDetent.docked);
       expect(doseFocus2?.hasFocus, isFalse);
 
-      // 5. VlSheet: Back closes keyboard first, close button dismisses keyboard + sheet.
+      // 5. VlPushPage: Back closes keyboard first, back button dismisses keyboard + page.
       t.view.viewInsets = FakeViewPadding.zero;
       await t.pumpAndSettle();
       c.workbench.openLabSheet(locale: c.locale.locale);
@@ -356,7 +356,7 @@ void main() {
 
       final labField = find
           .descendant(
-            of: find.byType(VlSheet),
+            of: find.byType(VlPushPage),
             matching: find.byType(TextField),
           )
           .first;
@@ -372,20 +372,16 @@ void main() {
       expect(labFocus?.hasFocus, isFalse);
       expect(c.workbench.mobileSheet, isNotNull);
 
-      // Re-focus and tap the VlSheet detent/close pill button.
+      // Re-focus and tap the VlPushPage back button.
       await t.tap(labField);
       await t.pump();
       expect(labFocus?.hasFocus, isTrue);
-      final sheetPill = find.descendant(
-        of: find.byType(VlSheet),
-        matching: find.byKey(const ValueKey('vl-sheet-detent-btn')),
+      final backBtn = find.descendant(
+        of: find.byType(VlPushPage),
+        matching: find.byKey(const ValueKey('vl-push-page-back-btn')),
       );
-      await t.tap(sheetPill);
+      await t.tap(backBtn);
       await t.pumpAndSettle();
-      if (c.workbench.mobileSheet != null) {
-        await t.tap(sheetPill);
-        await t.pumpAndSettle();
-      }
       expect(labFocus?.hasFocus, isFalse);
       expect(c.workbench.mobileSheet, isNull);
       expect(t.takeException(), isNull);

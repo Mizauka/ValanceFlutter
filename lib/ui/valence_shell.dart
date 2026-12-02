@@ -41,15 +41,14 @@ class _ValenceShellState extends State<ValenceShell>
   final ValueNotifier<double> _backSheet = ValueNotifier<double>(0.0);
   final ValueNotifier<double> _backDock = ValueNotifier<double>(0.0);
   final ValueNotifier<double> _backDrawer = ValueNotifier<double>(0.0);
+  final ValueNotifier<double> _pushPageProgress = ValueNotifier<double>(0.0);
   ValueNotifier<double>? _backTarget;
   VoidCallback? _backCommit;
   late final AnimationController _backCancel;
   Timer? _backResetTimer;
   bool _backCanceling = false;
   double? _syncedViewportW;
-  bool _sheetFull = false;
   MobileSheetState? _lastMobileSheet;
-  MobileSheetKind? _lastSheetKind;
   bool _startupDisclaimerPrompted = false;
   Timer? _ddiTicker;
   final ValueNotifier<bool> _mobileScrolled = ValueNotifier<bool>(false);
@@ -110,6 +109,7 @@ class _ValenceShellState extends State<ValenceShell>
     _backSheet.dispose();
     _backDock.dispose();
     _backDrawer.dispose();
+    _pushPageProgress.dispose();
     _ddiTicker?.cancel();
     _mobileScrolled.dispose();
     super.dispose();
@@ -278,12 +278,6 @@ class _ValenceShellState extends State<ValenceShell>
                   final activeSheet = wb.mobileSheet;
                   if (activeSheet != null) {
                     _lastMobileSheet = activeSheet;
-                    if (activeSheet.kind != _lastSheetKind) {
-                      _lastSheetKind = activeSheet.kind;
-                      _sheetFull = false;
-                    }
-                  } else {
-                    _lastSheetKind = null;
                   }
 
                   final leftShown = isDual
@@ -367,6 +361,9 @@ class _ValenceShellState extends State<ValenceShell>
                             : null,
                         mobileOverlay: isMobile
                             ? _buildMobileSheet(context, ctrl)
+                            : null,
+                        mobileOverlayProgress: isMobile
+                            ? _pushPageProgress
                             : null,
                       ),
                       VlToastOverlay(
@@ -895,9 +892,14 @@ class _ValenceShellState extends State<ValenceShell>
               }
             },
           ),
-          child: const VlScrollArea(
-            padding: EdgeInsets.fromLTRB(18, 18, 18, 20),
-            child: _DockEntrySheetContent(),
+          child: VlScrollArea(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              18,
+              18,
+              20 + MediaQuery.paddingOf(context).bottom,
+            ),
+            child: const _DockEntrySheetContent(),
           ),
         );
       },
@@ -980,15 +982,12 @@ class _ValenceShellState extends State<ValenceShell>
         body = InteractionsLookupSheet(ctrl: ctrl);
     }
 
-    return VlSheet(
+    return VlPushPage(
       open: wb.mobileSheet != null,
       backProgress: _backSheet,
+      progressNotifier: _pushPageProgress,
+      cornerRadius: _deviceCornerRadius,
       title: sheetTitle,
-      halfRatio: 0.56,
-      fullRatio: 0.90,
-      expandable: true,
-      full: _sheetFull,
-      onToggleDetent: () => setState(() => _sheetFull = !_sheetFull),
       onClose: closeSheet,
       onClosed: () {
         if (mounted && wb.mobileSheet == null) {
@@ -998,7 +997,12 @@ class _ValenceShellState extends State<ValenceShell>
       child: sheet.kind == MobileSheetKind.interactions
           ? body
           : VlScrollArea(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                14,
+                16,
+                24 + MediaQuery.paddingOf(context).bottom,
+              ),
               child: body,
             ),
     );

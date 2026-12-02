@@ -629,11 +629,9 @@ packages:
   valance_ui:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "722c1df0af0a5494194a136ec59799b733f1478f"
-      resolved-ref: "722c1df0af0a5494194a136ec59799b733f1478f"
-      url: "git@github.com:Mizauka/ValanceUIFlutter.git"
-    source: git
+      path: "../ValanceUIFlutter"
+      relative: true
+    source: path
     version: "0.2.1"
   vector_math:
     dependency: transitive

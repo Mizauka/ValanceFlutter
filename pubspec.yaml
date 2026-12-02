@@ -15,7 +15,7 @@ dependencies:
   valance_ui:
     git:
       url: git@github.com:Mizauka/ValanceUIFlutter.git
-      ref: 722c1df0af0a5494194a136ec59799b733f1478f
+      ref: 6213f8cfdc6dddff5cf70c4c7140708b4dee7ee8
   shared_preferences: ^2.3.5
   path_provider: ^2.1.5
   cupertino_icons: ^1.0.8

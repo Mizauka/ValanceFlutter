@@ -429,7 +429,12 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
               builder: (_, controller) => ListView.builder(
                 controller: controller,
                 primary: false,
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  0,
+                  12,
+                  18 + MediaQuery.paddingOf(context).bottom,
+                ),
                 itemCount: filtered.length,
                 itemBuilder: (context, i) => buildCard(i),
               ),
