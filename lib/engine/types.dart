@@ -471,12 +471,16 @@ class PlanScheduleSlot {
     required this.weekday,
     required this.time,
     required this.doseAmount,
+    this.route,
+    this.doseUnit,
   });
 
   final String id;
   final int weekday; // 1 = Monday .. 7 = Sunday
   final String time; // 'HH:mm'
   final double doseAmount;
+  final String? route; // Optional per-slot route override; falls back to Plan.route
+  final String? doseUnit; // Optional per-slot unit override; falls back to Plan.doseUnit
 
   int get minutesFromMidnight {
     final parts = time.split(':');
@@ -491,11 +495,15 @@ class PlanScheduleSlot {
     int? weekday,
     String? time,
     double? doseAmount,
+    String? route,
+    String? doseUnit,
   }) => PlanScheduleSlot(
     id: id ?? this.id,
     weekday: weekday ?? this.weekday,
     time: time ?? this.time,
     doseAmount: doseAmount ?? this.doseAmount,
+    route: route ?? this.route,
+    doseUnit: doseUnit ?? this.doseUnit,
   );
 
   factory PlanScheduleSlot.fromJson(Map<String, dynamic> json) =>
@@ -507,6 +515,9 @@ class PlanScheduleSlot {
             (json['doseAmount'] as num?)?.toDouble() ??
             (json['dose_amount'] as num?)?.toDouble() ??
             0.0,
+        route: json['route']?.toString(),
+        doseUnit:
+            json['doseUnit']?.toString() ?? json['dose_unit']?.toString(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -514,6 +525,8 @@ class PlanScheduleSlot {
     'weekday': weekday,
     'time': time,
     'doseAmount': doseAmount,
+    if (route != null && route!.isNotEmpty) 'route': route,
+    if (doseUnit != null && doseUnit!.isNotEmpty) 'doseUnit': doseUnit,
   };
 }
 
@@ -548,6 +561,14 @@ class Plan {
 
   bool get isConfigured => drugId.isNotEmpty && slots.isNotEmpty;
 
+  String routeForSlot(PlanScheduleSlot slot) =>
+      (slot.route != null && slot.route!.isNotEmpty) ? slot.route! : route;
+
+  String doseUnitForSlot(PlanScheduleSlot slot) =>
+      (slot.doseUnit != null && slot.doseUnit!.isNotEmpty)
+      ? slot.doseUnit!
+      : doseUnit;
+
   List<PlanScheduleSlot> slotsForWeekday(int weekday) {
     final list = slots.where((s) => s.weekday == weekday).toList()
       ..sort((a, b) => a.minutesFromMidnight.compareTo(b.minutesFromMidnight));
@@ -564,7 +585,16 @@ class Plan {
     return seen.values.toList();
   }
 
-  bool get hasVaryingDoses => distinctDoseAmounts.length > 1;
+  bool get hasVaryingDoses {
+    final signatures = <String>{};
+    for (final s in slots) {
+      final r = routeForSlot(s).toLowerCase();
+      if (s.doseAmount > 0 || r == 'patchremove') {
+        signatures.add('${s.doseAmount.toStringAsFixed(6)}|$r');
+      }
+    }
+    return signatures.length > 1;
+  }
 
   /// Finds the nearest schedule slot within the day (preferring today's weekday
   /// slots when available, otherwise matching by time-of-day across all slots).

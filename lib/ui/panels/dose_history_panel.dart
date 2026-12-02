@@ -8,6 +8,7 @@ import '../../state/date_time_utils.dart';
 import '../../state/engine_store.dart';
 import '../../state/substance_colors_store.dart';
 import '../../state/workbench_store.dart';
+import '../widgets/dose_day_timeline_block.dart';
 import '../widgets/flat_ui.dart';
 
 class DoseHistoryPanel extends StatefulWidget {
@@ -19,42 +20,40 @@ class DoseHistoryPanel extends StatefulWidget {
   State<DoseHistoryPanel> createState() => _DoseHistoryPanelState();
 }
 
-sealed class _TimelineRow {
-  const _TimelineRow();
+sealed class _HistoryItem {
+  const _HistoryItem();
 }
 
-class _TimelineDateItem extends _TimelineRow {
-  const _TimelineDateItem({
-    required this.date,
-    required this.count,
-    required this.isFirst,
-    required this.isLast,
+class _HistoryDayGroup extends _HistoryItem {
+  const _HistoryDayGroup({
+    required this.dayDate,
+    required this.dayKey,
+    required this.dateLabel,
+    required this.entries,
   });
 
-  final String date;
-  final int count;
-  final bool isFirst;
-  final bool isLast;
+  final DateTime dayDate;
+  final String dayKey;
+  final String dateLabel;
+  final List<_HistoryDoseEntry> entries;
 }
 
-class _TimelineDoseItem extends _TimelineRow {
-  const _TimelineDoseItem({
+class _HistoryDoseEntry {
+  const _HistoryDoseEntry({
     required this.dose,
     required this.title,
     required this.subtitle,
     required this.colorKey,
-    required this.isLast,
   });
 
   final DisplayDose dose;
   final String title;
   final String subtitle;
   final String colorKey;
-  final bool isLast;
 }
 
-class _TimelineLoadMoreItem extends _TimelineRow {
-  const _TimelineLoadMoreItem(this.remainingCount);
+class _HistoryLoadMore extends _HistoryItem {
+  const _HistoryLoadMore(this.remainingCount);
 
   final int remainingCount;
 }
@@ -68,7 +67,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
   String _cachedQuery = '';
   VlLocale? _cachedLocale;
   int _cachedLimit = -1;
-  List<_TimelineRow> _cachedRows = const [];
+  List<_HistoryItem> _cachedItems = const [];
 
   String _resolveDoseDrugName(
     EngineStore engine,
@@ -84,14 +83,14 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
     return d.drugName.isNotEmpty ? d.drugName : d.drugId;
   }
 
-  List<_TimelineRow> _buildRows(ValenceAppController ctrl, VlLocale loc) {
+  List<_HistoryItem> _buildItems(ValenceAppController ctrl, VlLocale loc) {
     final rev = ctrl.engine.revision;
     final q = _searchQuery.trim().toLowerCase();
     if (_cachedRevision == rev &&
         _cachedQuery == q &&
         _cachedLocale == loc &&
         _cachedLimit == _visibleLimit) {
-      return _cachedRows;
+      return _cachedItems;
     }
 
     final allDoses = ctrl.engine.doses;
@@ -122,75 +121,76 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
     final groups = map.entries.map((e) {
       final sorted = [...e.value]
         ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
-      return (date: e.key, ts: sorted.first.timestamp, doses: sorted);
+      final firstDt = DateTime.fromMillisecondsSinceEpoch(
+        (sorted.first.timestamp * 1000.0).round(),
+      );
+      final dayDate = DateTime(firstDt.year, firstDt.month, firstDt.day);
+      return (
+        dateLabel: e.key,
+        dayDate: dayDate,
+        dayKey: formatDayKey(dayDate),
+        ts: sorted.first.timestamp,
+        doses: sorted,
+      );
     }).toList()..sort((a, b) => b.ts.compareTo(a.ts));
 
     var count = 0;
-    final visibleGroups = <({String date, List<DisplayDose> doses})>[];
+    final items = <_HistoryItem>[];
     for (final g in groups) {
       if (count >= _visibleLimit) break;
       final rem = _visibleLimit - count;
-      if (g.doses.length <= rem) {
-        visibleGroups.add((date: g.date, doses: g.doses));
-        count += g.doses.length;
-      } else {
-        visibleGroups.add((date: g.date, doses: g.doses.sublist(0, rem)));
-        count += rem;
-      }
+      final visibleDoses = g.doses.length <= rem
+          ? g.doses
+          : g.doses.sublist(0, rem);
+      count += visibleDoses.length;
+
+      final entries = <_HistoryDoseEntry>[
+        for (final d in visibleDoses)
+          () {
+            final matched = ctrl.engine.getDrug(d.drugId);
+            final colorKey = resolveSubstanceColorKey(
+              groupId: matched?.groupId,
+              drugId: d.drugId,
+              name: d.drugName,
+            );
+            final routeLabel = getLocalizedRouteLabel(
+              d.routeOfAdministration,
+              loc,
+            );
+            return _HistoryDoseEntry(
+              dose: d,
+              title: _resolveDoseDrugName(ctrl.engine, d, loc),
+              subtitle:
+                  '${formatDoseAmount(d.displayAmount)} ${d.displayUnit} · $routeLabel',
+              colorKey: colorKey,
+            );
+          }(),
+      ];
+
+      items.add(
+        _HistoryDayGroup(
+          dayDate: g.dayDate,
+          dayKey: g.dayKey,
+          dateLabel: g.dateLabel,
+          entries: entries,
+        ),
+      );
     }
+
     final remainingCount = (filtered.length - _visibleLimit).clamp(
       0,
       filtered.length,
     );
-
-    final rows = <_TimelineRow>[];
-    for (var gi = 0; gi < visibleGroups.length; gi++) {
-      final group = visibleGroups[gi];
-      rows.add(
-        _TimelineDateItem(
-          date: group.date,
-          count: group.doses.length,
-          isFirst: gi == 0,
-          isLast:
-              gi == visibleGroups.length - 1 &&
-              group.doses.isEmpty &&
-              remainingCount == 0,
-        ),
-      );
-      for (var di = 0; di < group.doses.length; di++) {
-        final d = group.doses[di];
-        final matched = ctrl.engine.getDrug(d.drugId);
-        final colorKey = resolveSubstanceColorKey(
-          groupId: matched?.groupId,
-          drugId: d.drugId,
-          name: d.drugName,
-        );
-        final routeLabel = getLocalizedRouteLabel(d.routeOfAdministration, loc);
-        rows.add(
-          _TimelineDoseItem(
-            dose: d,
-            title: _resolveDoseDrugName(ctrl.engine, d, loc),
-            subtitle:
-                '${formatDoseAmount(d.displayAmount)} ${d.displayUnit} · $routeLabel',
-            colorKey: colorKey,
-            isLast:
-                gi == visibleGroups.length - 1 &&
-                di == group.doses.length - 1 &&
-                remainingCount == 0,
-          ),
-        );
-      }
-    }
     if (remainingCount > 0) {
-      rows.add(_TimelineLoadMoreItem(remainingCount));
+      items.add(_HistoryLoadMore(remainingCount));
     }
 
     _cachedRevision = rev;
     _cachedQuery = q;
     _cachedLocale = loc;
     _cachedLimit = _visibleLimit;
-    _cachedRows = rows;
-    return rows;
+    _cachedItems = items;
+    return items;
   }
 
   @override
@@ -211,7 +211,14 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
         final loc = ctrl.locale.locale;
         final allDoses = ctrl.engine.doses;
         final editingDoseId = ctrl.workbench.editingDoseId;
-        final rows = _buildRows(ctrl, loc);
+        final activeDayKey = ctrl.workbench.isMobile
+            ? (ctrl.workbench.mobileSheet?.kind == MobileSheetKind.dayDetail
+                  ? ctrl.workbench.mobileSheet?.dayKey
+                  : null)
+            : (ctrl.workbench.activeTab.kind == WorkspaceTabKind.dayDetail
+                  ? ctrl.workbench.activeTab.dayKey
+                  : null);
+        final items = _buildItems(ctrl, loc);
 
         return Container(
           color: widget.hideHeader ? t.bgBase : t.bgSurface,
@@ -268,7 +275,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                   meta: msg.history.countText(allDoses.length),
                 ),
               Expanded(
-                child: rows.isEmpty
+                child: items.isEmpty
                     ? Align(
                         alignment: Alignment.topCenter,
                         child: Padding(
@@ -298,39 +305,52 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                                 ? VlDockSheet.dockedClearance(context)
                                 : scale.panePad,
                           ),
-                          itemCount: rows.length,
+                          itemCount: items.length,
                           itemBuilder: (context, index) {
-                            final row = rows[index];
-                            switch (row) {
-                              case _TimelineDateItem():
-                                return FlatTimelineDateRow(
-                                  date: row.date,
-                                  count: row.count,
-                                  isFirst: row.isFirst,
-                                  isLast: row.isLast,
+                            final item = items[index];
+                            switch (item) {
+                              case _HistoryDayGroup():
+                                final hasNextDay =
+                                    index + 1 < items.length &&
+                                    items[index + 1] is _HistoryDayGroup;
+                                return DoseDayTimelineBlock(
+                                  key: ValueKey('history-day-${item.dayKey}'),
+                                  dateLabel: item.dateLabel,
+                                  isFirstGroup: index == 0,
+                                  isLastGroup: !hasNextDay,
+                                  active: activeDayKey == item.dayKey,
+                                  editTooltip: msg.tabs.editDose,
+                                  onOpenDayDetail: () => ctrl.workbench
+                                      .openDayDetail(item.dayDate, loc),
+                                  onEditDose: (d) => ctrl.workbench
+                                      .openDoseInspector(d.doseId, loc),
+                                  entries: [
+                                    for (final e in item.entries)
+                                      DoseDayTimelineEntry(
+                                        dose: e.dose,
+                                        timeText: formatTimeHM(
+                                          e.dose.timestamp,
+                                        ),
+                                        dotColor: ctrl.colors
+                                            .getSubstanceFlutterColor(
+                                              e.colorKey,
+                                            ),
+                                        title: e.title,
+                                        subtitle: e.subtitle,
+                                        isEditing:
+                                            (!ctrl.workbench.isMobile ||
+                                                ctrl
+                                                        .workbench
+                                                        .mobileSheet
+                                                        ?.kind ==
+                                                    MobileSheetKind.editDose) &&
+                                            editingDoseId == e.dose.doseId,
+                                      ),
+                                  ],
                                 );
-                              case _TimelineDoseItem():
-                                final d = row.dose;
-                                return FlatTimelineEntryRow(
-                                  timeText: formatTimeHM(d.timestamp),
-                                  dotColor: ctrl.colors
-                                      .getSubstanceFlutterColor(row.colorKey),
-                                  title: row.title,
-                                  subtitle: row.subtitle,
-                                  active:
-                                      (!ctrl.workbench.isMobile ||
-                                          ctrl.workbench.mobileSheet?.kind ==
-                                              MobileSheetKind.editDose) &&
-                                      editingDoseId == d.doseId,
-                                  isLast: row.isLast,
-                                  onTap: () => ctrl.workbench.openDoseInspector(
-                                    d.doseId,
-                                    loc,
-                                  ),
-                                );
-                              case _TimelineLoadMoreItem():
+                              case _HistoryLoadMore():
                                 return Padding(
-                                  padding: const EdgeInsets.only(top: 8),
+                                  padding: const EdgeInsets.only(top: 4),
                                   child: VlButton(
                                     variant: VlButtonVariant.secondary,
                                     shape: VlButtonShape.morph,
@@ -339,7 +359,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                                       () => _visibleLimit += _pageSize,
                                     ),
                                     child: Text(
-                                      msg.history.loadMore(row.remainingCount),
+                                      msg.history.loadMore(item.remainingCount),
                                     ),
                                   ),
                                 );

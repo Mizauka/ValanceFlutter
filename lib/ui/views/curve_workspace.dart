@@ -7,10 +7,13 @@ import '../../state/app_scope.dart';
 import '../../state/date_time_utils.dart';
 import '../../state/engine_store.dart';
 import '../../state/substance_colors_store.dart';
+import '../../state/workbench_store.dart';
 import '../charts/valence_effect_chart.dart';
 import '../charts/valence_pk_chart.dart';
+import '../widgets/dose_day_timeline_block.dart';
 import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
+import '../widgets/home_stats_cards.dart';
 
 class CurveWorkspace extends StatelessWidget {
   const CurveWorkspace({super.key});
@@ -21,12 +24,20 @@ class CurveWorkspace extends StatelessWidget {
     final scale = context.vlScale;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl.engine, ctrl.colors, ctrl.locale]),
+      listenable: Listenable.merge([
+        ctrl.engine,
+        ctrl.colors,
+        ctrl.prefs,
+        ctrl.locale,
+        ctrl.workbench,
+      ]),
       builder: (context, _) {
         final msg = ctrl.messages;
         final loc = ctrl.locale.locale;
-        final hasEffects = ctrl.engine.hasEffectDoses;
-        final showPk = !hasEffects || ctrl.engine.rawResults.isNotEmpty;
+        final applyTolerance = ctrl.prefs.toleranceAttenuationEnabled;
+        final showEffects =
+            ctrl.prefs.showEffectCurve && ctrl.engine.hasEffectDoses;
+        final showPk = !showEffects || ctrl.engine.rawResults.isNotEmpty;
         final allDrugs = ctrl.engine.allDrugs;
 
         final pkTiles = [
@@ -90,8 +101,18 @@ class CurveWorkspace extends StatelessWidget {
                 ),
                 phase: s.phase,
                 phaseLabel: getLocalizedEffectPhaseLabel(s.phase, loc),
-                currentPct: (s.currentIntensity * 100).round(),
-                peakPct: (s.peakIntensity * 100).round(),
+                currentPct:
+                    ((applyTolerance
+                                ? s.currentIntensity
+                                : (s.rawCurrentIntensity ?? s.currentIntensity)) *
+                            100)
+                        .round(),
+                peakPct:
+                    ((applyTolerance
+                                ? s.peakIntensity
+                                : (s.rawPeakIntensity ?? s.peakIntensity)) *
+                            100)
+                        .round(),
                 peakTime: formatCompactDateTimeFromHours(s.peakTimeH),
                 overTime: formatCompactDateTimeFromHours(s.overTimeH),
                 severity: buildDoseSeverityBadge(drug: matched, ctrl: ctrl),
@@ -127,10 +148,10 @@ class CurveWorkspace extends StatelessWidget {
               const RepaintBoundary(child: ValencePkChart()),
               if (pkTiles.isNotEmpty) ...[
                 const SizedBox(height: 10),
-                _ResponsiveKpiGrid(
+                CurveKpiGrid(
                   children: [
                     for (final tile in pkTiles)
-                      _KpiTileCard(
+                      CurveKpiTileCard(
                         stripeColor: tile.color,
                         title: tile.name,
                         badgeLabel: tile.hasCalibration
@@ -148,15 +169,15 @@ class CurveWorkspace extends StatelessWidget {
                 ),
               ],
             ],
-            if (hasEffects) ...[
+            if (showEffects) ...[
               if (showPk) const SizedBox(height: 10),
               const RepaintBoundary(child: ValenceEffectChart()),
               if (effTiles.isNotEmpty) ...[
                 const SizedBox(height: 10),
-                _ResponsiveKpiGrid(
+                CurveKpiGrid(
                   children: [
                     for (final tile in effTiles)
-                      _KpiTileCard(
+                      CurveKpiTileCard(
                         stripeColor: tile.color,
                         title: tile.name,
                         badgeLabel: tile.phaseLabel,
@@ -186,52 +207,64 @@ class CurveWorkspace extends StatelessWidget {
                   final date = formatDateGroup(d.timestamp);
                   map.putIfAbsent(date, () => []).add(d);
                 }
-                final groups = map.entries
-                    .map((e) => (date: e.key, doses: e.value))
-                    .toList();
+                final groups = map.entries.map((e) {
+                  final firstDt = DateTime.fromMillisecondsSinceEpoch(
+                    (e.value.first.timestamp * 1000.0).round(),
+                  );
+                  return (
+                    dateLabel: e.key,
+                    dayDate: DateTime(firstDt.year, firstDt.month, firstDt.day),
+                    doses: e.value,
+                  );
+                }).toList();
+                final editingDoseId = ctrl.workbench.editingDoseId;
                 return <Widget>[
-                  for (var gi = 0; gi < groups.length; gi++) ...[
-                    FlatTimelineDateRow(
-                      date: groups[gi].date,
-                      count: groups[gi].doses.length,
-                      isFirst: gi == 0,
-                      isLast:
-                          gi == groups.length - 1 && groups[gi].doses.isEmpty,
+                  for (var gi = 0; gi < groups.length; gi++)
+                    DoseDayTimelineBlock(
+                      dateLabel: groups[gi].dateLabel,
+                      isFirstGroup: gi == 0,
+                      isLastGroup: gi == groups.length - 1,
+                      editTooltip: msg.tabs.editDose,
+                      onOpenDayDetail: () =>
+                          ctrl.workbench.openDayDetail(groups[gi].dayDate, loc),
+                      onEditDose: (d) =>
+                          ctrl.workbench.openDoseInspector(d.doseId, loc),
+                      entries: [
+                        for (final d in groups[gi].doses)
+                          () {
+                            final matched = ctrl.engine.getDrug(d.drugId);
+                            final colorKey = resolveSubstanceColorKey(
+                              groupId: matched?.groupId,
+                              drugId: d.drugId,
+                              name: d.drugName,
+                            );
+                            return DoseDayTimelineEntry(
+                              dose: d,
+                              timeText: formatTimeHM(d.timestamp),
+                              dotColor: ctrl.colors.getSubstanceFlutterColor(
+                                colorKey,
+                              ),
+                              title: resolveDisplayDrugName(
+                                d.drugId,
+                                d.drugName,
+                                allDrugs,
+                                loc,
+                              ),
+                              subtitle:
+                                  '${formatDoseAmount(d.displayAmount)} ${d.displayUnit} · ${getLocalizedRouteLabel(d.routeOfAdministration, loc)}',
+                              isEditing:
+                                  ctrl.workbench.mobileSheet?.kind ==
+                                      MobileSheetKind.editDose &&
+                                  editingDoseId == d.doseId,
+                            );
+                          }(),
+                      ],
                     ),
-                    for (var di = 0; di < groups[gi].doses.length; di++)
-                      () {
-                        final d = groups[gi].doses[di];
-                        final matched = ctrl.engine.getDrug(d.drugId);
-                        final colorKey = resolveSubstanceColorKey(
-                          groupId: matched?.groupId,
-                          drugId: d.drugId,
-                          name: d.drugName,
-                        );
-                        final isVeryLast =
-                            gi == groups.length - 1 &&
-                            di == groups[gi].doses.length - 1;
-                        return FlatTimelineEntryRow(
-                          timeText: formatTimeHM(d.timestamp),
-                          dotColor: ctrl.colors.getSubstanceFlutterColor(
-                            colorKey,
-                          ),
-                          title: resolveDisplayDrugName(
-                            d.drugId,
-                            d.drugName,
-                            allDrugs,
-                            loc,
-                          ),
-                          subtitle:
-                              '${formatDoseAmount(d.displayAmount)} ${d.displayUnit} · ${getLocalizedRouteLabel(d.routeOfAdministration, loc)}',
-                          isLast: isVeryLast,
-                          onTap: () =>
-                              ctrl.workbench.openDoseInspector(d.doseId, loc),
-                        );
-                      }(),
-                  ],
                 ];
               }(),
             ],
+            const SizedBox(height: 14),
+            const RepaintBoundary(child: HomeStatsCards()),
           ],
         );
       },
@@ -239,8 +272,8 @@ class CurveWorkspace extends StatelessWidget {
   }
 }
 
-class _ResponsiveKpiGrid extends StatelessWidget {
-  const _ResponsiveKpiGrid({required this.children});
+class CurveKpiGrid extends StatelessWidget {
+  const CurveKpiGrid({super.key, required this.children});
 
   final List<Widget> children;
 
@@ -283,8 +316,9 @@ class _ResponsiveKpiGrid extends StatelessWidget {
   }
 }
 
-class _KpiTileCard extends StatelessWidget {
-  const _KpiTileCard({
+class CurveKpiTileCard extends StatelessWidget {
+  const CurveKpiTileCard({
+    super.key,
     required this.stripeColor,
     required this.title,
     this.badgeLabel,

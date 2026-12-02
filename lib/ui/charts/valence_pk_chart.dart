@@ -14,7 +14,7 @@ import '../../state/date_time_utils.dart';
 import '../../state/substance_colors_store.dart';
 import 'chart_math.dart';
 
-enum PkTimeWindow { day, week, month, all }
+enum PkTimeWindow { day, h48, week, month, all }
 
 class _PreparedLabDot {
   const _PreparedLabDot({
@@ -105,14 +105,40 @@ class _TelemetryItem {
 }
 
 class ValencePkChart extends StatefulWidget {
-  const ValencePkChart({super.key});
+  const ValencePkChart({
+    super.key,
+    this.fixedRange,
+    this.anchorDayStartH,
+    this.windowOptions,
+    this.initialWindow,
+    this.showToolbar = true,
+    this.showScrubber = true,
+    this.compactTitle,
+    this.borderless = false,
+  });
+
+  /// Optional fixed time window `(startH, endH)` in epoch hours (e.g. a single
+  /// calendar day `[00:00, 24:00]`). When provided, series are filtered and
+  /// Y-scaled to this window.
+  final (double, double)? fixedRange;
+
+  /// Optional epoch-hour midnight anchor (`00:00`) for day-focused charts.
+  /// When set, `day` frames `[d0, d0 + 24h]`, `h48` frames `[d0, d0 + 48h]`,
+  /// and the overview scrubber spans a convenient 72h local window around the day.
+  final double? anchorDayStartH;
+  final List<PkTimeWindow>? windowOptions;
+  final PkTimeWindow? initialWindow;
+  final bool showToolbar;
+  final bool showScrubber;
+  final String? compactTitle;
+  final bool borderless;
 
   @override
   State<ValencePkChart> createState() => _ValencePkChartState();
 }
 
 class _ValencePkChartState extends State<ValencePkChart> {
-  PkTimeWindow _timeWindow = PkTimeWindow.week;
+  late PkTimeWindow _timeWindow;
   (double, double)? _customRange;
   final ValueNotifier<double?> _hoverTimeH = ValueNotifier(null);
   bool _isPanning = false;
@@ -128,8 +154,35 @@ class _ValencePkChartState extends State<ValencePkChart> {
   List<LabResult>? _cachedLabs;
   List<Color>? _cachedColors;
   VlLocale? _cachedLocale;
+  (double, double)? _cachedFixedRange;
   ({List<_PreparedSeries> series, double yMax, String anchorUnit})?
   _cachedPrepared;
+
+  @override
+  void initState() {
+    super.initState();
+    final opts =
+        widget.windowOptions ??
+        const [
+          PkTimeWindow.day,
+          PkTimeWindow.week,
+          PkTimeWindow.month,
+          PkTimeWindow.all,
+        ];
+    _timeWindow =
+        widget.initialWindow ??
+        (opts.contains(PkTimeWindow.week) ? PkTimeWindow.week : opts.first);
+  }
+
+  @override
+  void didUpdateWidget(covariant ValencePkChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.fixedRange != widget.fixedRange ||
+        oldWidget.anchorDayStartH != widget.anchorDayStartH) {
+      _customRange = null;
+      _cachedPrepared = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -158,9 +211,16 @@ class _ValencePkChartState extends State<ValencePkChart> {
         final bandsMap = ctrl.engine.calibrationBands;
 
         final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
-        final extent = _computeExtent(rawResults, nowH);
-        final preset = _computePreset(extent, nowH);
-        if (rawResults.isNotEmpty && _lastRawCount == 0) {
+        final localExtent = widget.anchorDayStartH != null
+            ? (widget.anchorDayStartH! - 12.0, widget.anchorDayStartH! + 60.0)
+            : null;
+        final extent =
+            widget.fixedRange ?? localExtent ?? _computeExtent(rawResults, nowH);
+        final preset = widget.fixedRange ?? _computePreset(extent, nowH);
+        if (widget.fixedRange == null &&
+            widget.anchorDayStartH == null &&
+            rawResults.isNotEmpty &&
+            _lastRawCount == 0) {
           if (extent.$2 < preset.$1 || extent.$1 > preset.$2) {
             _timeWindow = PkTimeWindow.all;
           }
@@ -168,12 +228,15 @@ class _ValencePkChartState extends State<ValencePkChart> {
         }
         _lastRawCount = rawResults.length;
 
-        final viewRange = _customRange ?? _computePreset(extent, nowH);
+        final viewRange =
+            _customRange ?? widget.fixedRange ?? _computePreset(extent, nowH);
         final isZoomed = _customRange != null;
         final prepared = _prepareSeries(
           ctrl: ctrl,
           results: rawResults,
           bands: bandsMap,
+          fixedRange: widget.fixedRange ??
+              (widget.anchorDayStartH != null ? preset : null),
         );
         final seriesList = prepared.series;
         final yMax = prepared.yMax;
@@ -187,19 +250,58 @@ class _ValencePkChartState extends State<ValencePkChart> {
         return Container(
           decoration: BoxDecoration(
             color: t.bgSurface,
-            border: Border.all(color: t.dividerHairline),
+            border: widget.borderless
+                ? null
+                : Border.all(color: t.dividerHairline),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildToolbar(
-                context: context,
-                ctrl: ctrl,
-                msg: msg,
-                isZoomed: isZoomed && seriesList.isNotEmpty,
-                hasSeries: seriesList.isNotEmpty,
-              ),
-              Divider(height: 1, thickness: 1, color: t.dividerHairline),
+              if (widget.showToolbar) ...[
+                _buildToolbar(
+                  context: context,
+                  ctrl: ctrl,
+                  msg: msg,
+                  isZoomed: isZoomed && seriesList.isNotEmpty,
+                  hasSeries: seriesList.isNotEmpty,
+                ),
+                Divider(height: 1, thickness: 1, color: t.dividerHairline),
+              ] else if (widget.compactTitle != null ||
+                  (isZoomed && seriesList.isNotEmpty)) ...[
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: scale.panePad,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      if (widget.compactTitle != null)
+                        Expanded(
+                          child: Text(
+                            widget.compactTitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: t.textPrimary,
+                              fontSize: scale.fontSm,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      if (isZoomed && seriesList.isNotEmpty)
+                        VlIconButton(
+                          icon: 'reset',
+                          size: VlIconButtonSize.sm,
+                          tone: VlIconButtonTone.primary,
+                          morphOnHover: true,
+                          tooltip: msg.valenceChart.resetViewTitle,
+                          onPressed: () => setState(() => _customRange = null),
+                        ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, thickness: 1, color: t.dividerHairline),
+              ],
               if (seriesList.isEmpty)
                 Container(
                   color: t.bgBase,
@@ -251,6 +353,16 @@ class _ValencePkChartState extends State<ValencePkChart> {
 
                     return VlGestureIgnoreZone(
                       child: Listener(
+                        onPointerUp: (event) {
+                          if (event.kind != PointerDeviceKind.mouse) {
+                            _hoverTimeH.value = null;
+                          }
+                        },
+                        onPointerCancel: (event) {
+                          if (event.kind != PointerDeviceKind.mouse) {
+                            _hoverTimeH.value = null;
+                          }
+                        },
                         onPointerSignal: (event) {
                           if (event is PointerScrollEvent) {
                             _onWheelZoom(
@@ -291,6 +403,16 @@ class _ValencePkChartState extends State<ValencePkChart> {
                                   plotW,
                                   viewRange,
                                 );
+                              }
+                            },
+                            onTapUp: (_) {
+                              if (isMobile) {
+                                _hoverTimeH.value = null;
+                              }
+                            },
+                            onTapCancel: () {
+                              if (isMobile) {
+                                _hoverTimeH.value = null;
                               }
                             },
                             onScaleStart: (d) {
@@ -353,6 +475,9 @@ class _ValencePkChartState extends State<ValencePkChart> {
                             onScaleEnd: (_) {
                               if (_isPanning) {
                                 setState(() => _isPanning = false);
+                              }
+                              if (isMobile) {
+                                _hoverTimeH.value = null;
                               }
                             },
                             child: Container(
@@ -443,6 +568,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
                                               chartWidth: chartW,
                                               padLeft: padLeft,
                                               padTop: padTop,
+                                              isMobile: isMobile,
                                               timeLabel:
                                                   formatCompactDateTimeFromHours(
                                                     hoverT,
@@ -472,22 +598,23 @@ class _ValencePkChartState extends State<ValencePkChart> {
                     );
                   },
                 ),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: scale.panePad),
-                  child: VlTooltip(
-                    message: msg.valenceChart.scrubberTitle,
-                    child: _OverviewScrubber(
-                      tokens: t,
-                      fullExtent: extent,
-                      viewRange: viewRange,
-                      previewValues: seriesList.first.raw,
-                      previewTimes: seriesList.first.timeH,
-                      yMax: yMax,
-                      onRangeChanged: (next) =>
-                          setState(() => _customRange = next),
+                if (widget.showScrubber)
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: scale.panePad),
+                    child: VlTooltip(
+                      message: msg.valenceChart.scrubberTitle,
+                      child: _OverviewScrubber(
+                        tokens: t,
+                        fullExtent: extent,
+                        viewRange: viewRange,
+                        previewValues: seriesList.first.raw,
+                        previewTimes: seriesList.first.timeH,
+                        yMax: yMax,
+                        onRangeChanged: (next) =>
+                            setState(() => _customRange = next),
+                      ),
                     ),
                   ),
-                ),
               ],
             ],
           ),
@@ -504,6 +631,25 @@ class _ValencePkChartState extends State<ValencePkChart> {
     required bool hasSeries,
   }) {
     final scale = context.vlScale;
+    final allowed =
+        widget.windowOptions ??
+        const [
+          PkTimeWindow.day,
+          PkTimeWindow.week,
+          PkTimeWindow.month,
+          PkTimeWindow.all,
+        ];
+    final activeWindow = allowed.contains(_timeWindow)
+        ? _timeWindow
+        : allowed.first;
+
+    String winLabel(PkTimeWindow w) => switch (w) {
+      PkTimeWindow.day => msg.valenceChart.winDay,
+      PkTimeWindow.h48 => msg.effectChart.win48h,
+      PkTimeWindow.week => msg.valenceChart.winWeek,
+      PkTimeWindow.month => msg.valenceChart.winMonth,
+      PkTimeWindow.all => msg.valenceChart.winAll,
+    };
 
     return Container(
       padding: EdgeInsets.symmetric(horizontal: scale.panePad, vertical: 5),
@@ -514,25 +660,11 @@ class _ValencePkChartState extends State<ValencePkChart> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           VlSegmentedControl<PkTimeWindow>(
-            value: _timeWindow,
+            value: activeWindow,
             surface: VlSegmentSurface.activity,
             options: [
-              VlSegmentOption(
-                value: PkTimeWindow.day,
-                label: msg.valenceChart.winDay,
-              ),
-              VlSegmentOption(
-                value: PkTimeWindow.week,
-                label: msg.valenceChart.winWeek,
-              ),
-              VlSegmentOption(
-                value: PkTimeWindow.month,
-                label: msg.valenceChart.winMonth,
-              ),
-              VlSegmentOption(
-                value: PkTimeWindow.all,
-                label: msg.valenceChart.winAll,
-              ),
+              for (final w in allowed)
+                VlSegmentOption(value: w, label: winLabel(w)),
             ],
             onChanged: (w) => setState(() {
               _timeWindow = w;
@@ -614,13 +746,25 @@ class _ValencePkChartState extends State<ValencePkChart> {
     return (minH, maxH);
   }
 
-  (double, double) _computePreset((double, double) extent, double nowH) =>
-      switch (_timeWindow) {
-        PkTimeWindow.day => (nowH - 24, nowH + 48),
-        PkTimeWindow.week => (nowH - 72, nowH + 168),
-        PkTimeWindow.month => (nowH - 240, nowH + 480),
+  (double, double) _computePreset((double, double) extent, double nowH) {
+    if (widget.anchorDayStartH != null) {
+      final d0 = widget.anchorDayStartH!;
+      return switch (_timeWindow) {
+        PkTimeWindow.day => (d0, d0 + 24.0),
+        PkTimeWindow.h48 => (d0, d0 + 48.0),
+        PkTimeWindow.week => (d0 - 72.0, d0 + 96.0),
+        PkTimeWindow.month => (d0 - 240.0, d0 + 480.0),
         PkTimeWindow.all => extent,
       };
+    }
+    return switch (_timeWindow) {
+      PkTimeWindow.day => (nowH - 24, nowH + 48),
+      PkTimeWindow.h48 => (nowH - 12, nowH + 36),
+      PkTimeWindow.week => (nowH - 72, nowH + 168),
+      PkTimeWindow.month => (nowH - 240, nowH + 480),
+      PkTimeWindow.all => extent,
+    };
+  }
 
   double _xToTimeH(
     double localX,
@@ -648,11 +792,34 @@ class _ValencePkChartState extends State<ValencePkChart> {
     setState(() => _customRange = (nextMin, nextMin + nextSpan));
   }
 
+  double _peakInRange(
+    List<double> timeH,
+    List<double> values,
+    (double, double)? range,
+  ) {
+    if (range == null) return arrayMax(values);
+    var peak = 0.0;
+    final lo = range.$1;
+    final hi = range.$2;
+    for (var i = 0; i < timeH.length && i < values.length; i++) {
+      final t = timeH[i];
+      if (t >= lo && t <= hi && values[i] > peak) {
+        peak = values[i];
+      }
+    }
+    for (final probe in [lo, (lo + hi) * 0.5, hi]) {
+      final v = interpolateConcentration(timeH, values, probe);
+      if (v != null && v > peak) peak = v;
+    }
+    return peak;
+  }
+
   ({List<_PreparedSeries> series, double yMax, String anchorUnit})
   _prepareSeries({
     required ValenceAppController ctrl,
     required List<SimulationOutput> results,
     required Map<String, CalibrationBand> bands,
+    (double, double)? fixedRange,
   }) {
     if (results.isEmpty) {
       return (series: const [], yMax: 100.0, anchorUnit: '');
@@ -671,16 +838,50 @@ class _ValencePkChartState extends State<ValencePkChart> {
         identical(bands, _cachedBandsMap) &&
         identical(labs, _cachedLabs) &&
         _cachedLocale == locale &&
+        _cachedFixedRange == fixedRange &&
         _colorsEqual(_cachedColors, nextColors)) {
       return _cachedPrepared!;
     }
+
+    final activeResults = fixedRange == null
+        ? results
+        : [
+            for (final r in results)
+              if (_peakInRange(r.timeH, r.concentrations, fixedRange) > 1e-6 ||
+                  (bands[r.drugName] != null &&
+                      _peakInRange(
+                            r.timeH,
+                            bands[r.drugName]!.calibrated,
+                            fixedRange,
+                          ) >
+                          1e-6))
+                r,
+          ];
+    if (activeResults.isEmpty) {
+      final empty = (
+        series: const <_PreparedSeries>[],
+        yMax: 100.0,
+        anchorUnit: '',
+      );
+      _cachedRawResults = results;
+      _cachedBandsMap = bands;
+      _cachedLabs = labs;
+      _cachedColors = nextColors;
+      _cachedLocale = locale;
+      _cachedFixedRange = fixedRange;
+      _cachedPrepared = empty;
+      return empty;
+    }
+
     var anchorIdx = 0;
     var anchorPeak = 0.0;
-    for (var i = 0; i < results.length; i++) {
-      final r = results[i];
+    for (var i = 0; i < activeResults.length; i++) {
+      final r = activeResults[i];
       final b = bands[r.drugName];
-      final maxRaw = arrayMax(r.concentrations);
-      final maxCi = b != null ? arrayMax(b.ci68High) : 0.0;
+      final maxRaw = _peakInRange(r.timeH, r.concentrations, fixedRange);
+      final maxCi = b != null
+          ? _peakInRange(r.timeH, b.ci68High, fixedRange)
+          : 0.0;
       final peak = math.max(maxRaw, maxCi);
       if (peak > anchorPeak) {
         anchorPeak = peak;
@@ -688,7 +889,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
       }
     }
 
-    final anchor = results[anchorIdx];
+    final anchor = activeResults[anchorIdx];
     final anchorPick = autoPickConcentrationUnit(
       anchorPeak,
       anchor.displayUnit,
@@ -697,8 +898,8 @@ class _ValencePkChartState extends State<ValencePkChart> {
 
     final list = <_PreparedSeries>[];
 
-    for (var idx = 0; idx < results.length; idx++) {
-      final r = results[idx];
+    for (var idx = 0; idx < activeResults.length; idx++) {
+      final r = activeResults[idx];
       final colorKey = resolveSubstanceColorKey(
         groupId: r.groupId,
         name: r.drugName,
@@ -706,8 +907,8 @@ class _ValencePkChartState extends State<ValencePkChart> {
       final color = ctrl.colors.getSubstanceFlutterColor(colorKey);
       final band = bands[r.drugName];
       final nativePeak = math.max(
-        arrayMax(r.concentrations),
-        band != null ? arrayMax(band.ci68High) : 0.0,
+        _peakInRange(r.timeH, r.concentrations, fixedRange),
+        band != null ? _peakInRange(r.timeH, band.ci68High, fixedRange) : 0.0,
       );
       final pick = r.drugName == anchor.drugName
           ? anchorPick
@@ -733,10 +934,12 @@ class _ValencePkChartState extends State<ValencePkChart> {
       }
 
       final seriesMax = math.max(
-        arrayMax(raw),
+        _peakInRange(r.timeH, raw, fixedRange),
         math.max(
-          calibrated != null ? arrayMax(calibrated) : 0.0,
-          hasCi && band != null ? arrayMax(band.ci68High) * f : 0.0,
+          calibrated != null ? _peakInRange(r.timeH, calibrated, fixedRange) : 0.0,
+          hasCi && band != null
+              ? _peakInRange(r.timeH, band.ci68High, fixedRange) * f
+              : 0.0,
         ),
       );
       if (seriesMax * 1.14 > yMax) {
@@ -818,6 +1021,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
     _cachedLabs = labs;
     _cachedColors = nextColors;
     _cachedLocale = locale;
+    _cachedFixedRange = fixedRange;
     _cachedPrepared = out;
     return out;
   }
@@ -1483,6 +1687,7 @@ class _FloatingTooltip extends StatelessWidget {
     required this.chartWidth,
     required this.padLeft,
     required this.padTop,
+    required this.isMobile,
     required this.timeLabel,
     required this.rows,
   });
@@ -1492,106 +1697,138 @@ class _FloatingTooltip extends StatelessWidget {
   final double chartWidth;
   final double padLeft;
   final double padTop;
+  final bool isMobile;
   final String timeLabel;
   final List<_TooltipRowData> rows;
 
   @override
   Widget build(BuildContext context) {
-    final placeLeft = hoverX > chartWidth * 0.54;
+    const edgeMargin = 8.0;
+    const cursorGap = 10.0;
+    final minLeft = padLeft + 4.0;
+    final availRight = chartWidth - (hoverX + cursorGap) - edgeMargin;
+    final availLeft = (hoverX - cursorGap) - minLeft;
+    final placeLeft = availLeft > availRight;
+    final sideAvail = placeLeft ? availLeft : availRight;
+    final totalAvail = math.max(108.0, chartWidth - minLeft - edgeMargin);
+    final maxW = math.min(
+      isMobile ? 196.0 : 224.0,
+      math.min(totalAvail, math.max(128.0, sideAvail)),
+    );
+    final double? leftPos = placeLeft
+        ? null
+        : math.min(
+            math.max(minLeft, hoverX + cursorGap),
+            math.max(minLeft, chartWidth - maxW - edgeMargin),
+          );
+    final double? rightPos = placeLeft
+        ? math.min(
+            math.max(edgeMargin, chartWidth - hoverX + cursorGap),
+            math.max(edgeMargin, chartWidth - minLeft - maxW),
+          )
+        : null;
+
     return Positioned(
-      left: placeLeft ? null : math.max(padLeft + 6, hoverX + 10),
-      right: placeLeft ? math.max(8, chartWidth - hoverX + 10) : null,
+      left: leftPos,
+      right: rightPos,
       top: padTop + 4,
       child: IgnorePointer(
         child: ClipRect(
           child: BackdropFilter(
             filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 136, maxWidth: 224),
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-              decoration: BoxDecoration(
-                color: tokens.bgBase.withValues(alpha: 0.78),
-                border: Border.all(color: tokens.dividerStrong),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.only(bottom: 3),
-                    margin: const EdgeInsets.only(bottom: 3),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(color: tokens.dividerHairline),
-                      ),
-                    ),
-                    child: Text(
-                      timeLabel,
-                      style: TextStyle(
-                        color: tokens.textPrimary,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxW),
+              child: IntrinsicWidth(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
                   ),
-                  for (final r in rows)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 1.5),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                              color: r.color,
-                              shape: BoxShape.circle,
-                            ),
+                  decoration: BoxDecoration(
+                    color: tokens.bgBase.withValues(alpha: 0.84),
+                    border: Border.all(color: tokens.dividerStrong),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        margin: const EdgeInsets.only(bottom: 4),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: tokens.dividerHairline),
                           ),
-                          const SizedBox(width: 5),
-                          Expanded(
-                            child: Text(
-                              r.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: tokens.textSecondary,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                        ),
+                        child: Text(
+                          timeLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: tokens.textPrimary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            r.valueText,
-                            style: TextStyle(
-                              color: tokens.textPrimary,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          if (r.unit.isNotEmpty) ...[
-                            const SizedBox(width: 3),
-                            Flexible(
-                              flex: 0,
-                              child: Text(
-                                r.unit,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: tokens.textMuted,
-                                  fontSize: 10,
+                        ),
+                      ),
+                      for (final r in rows)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: r.color,
+                                  shape: BoxShape.circle,
                                 ),
                               ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                ],
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  r.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: tokens.textSecondary,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                r.valueText,
+                                style: TextStyle(
+                                  color: tokens.textPrimary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              if (r.unit.isNotEmpty) ...[
+                                const SizedBox(width: 3),
+                                Text(
+                                  r.unit,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: tokens.textMuted,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -1703,43 +1940,46 @@ class _OverviewScrubberState extends State<_OverviewScrubber> {
               onHorizontalDragUpdate: (d) => handleUpdate(d.localPosition.dx),
               onHorizontalDragEnd: (_) =>
                   setState(() => _mode = _ScrubMode.none),
-              child: Stack(
-                children: [
-                  CustomPaint(
-                    size: Size(w, 20),
-                    painter: _ScrubberPreviewPainter(
-                      color: t.textMuted.withValues(alpha: 0.45),
-                      fullExtent: widget.fullExtent,
-                      times: widget.previewTimes,
-                      values: widget.previewValues,
-                      yMax: widget.yMax,
-                    ),
-                  ),
-                  Positioned(
-                    left: boxL,
-                    width: boxW,
-                    top: 0,
-                    bottom: 0,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: t.primary.soft.withValues(
-                          alpha: _mode != _ScrubMode.none ? 0.9 : 0.72,
-                        ),
-                        border: Border(
-                          top: BorderSide(color: t.primary.base, width: 2),
-                          bottom: BorderSide(color: t.primary.base, width: 2),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Container(width: 8, color: t.primary.base),
-                          Container(width: 8, color: t.primary.base),
-                        ],
+              child: ClipRect(
+                child: Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    CustomPaint(
+                      size: Size(w, 20),
+                      painter: _ScrubberPreviewPainter(
+                        color: t.textMuted.withValues(alpha: 0.45),
+                        fullExtent: widget.fullExtent,
+                        times: widget.previewTimes,
+                        values: widget.previewValues,
+                        yMax: widget.yMax,
                       ),
                     ),
-                  ),
-                ],
+                    Positioned(
+                      left: boxL,
+                      width: boxW,
+                      top: 0,
+                      bottom: 0,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: t.primary.soft.withValues(
+                            alpha: _mode != _ScrubMode.none ? 0.9 : 0.72,
+                          ),
+                          border: Border(
+                            top: BorderSide(color: t.primary.base, width: 2),
+                            bottom: BorderSide(color: t.primary.base, width: 2),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(width: 8, color: t.primary.base),
+                            Container(width: 8, color: t.primary.base),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -1766,23 +2006,52 @@ class _ScrubberPreviewPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (times.length < 2) return;
-    final span = math.max(1e-6, fullExtent.$2 - fullExtent.$1);
-    final stride = math.max(1, times.length ~/ 180);
+    final n = math.min(times.length, values.length);
+    if (n < 2) return;
+    final minH = fullExtent.$1;
+    final maxH = fullExtent.$2;
+    final span = math.max(1e-6, maxH - minH);
+
+    // Restrict sampling to the visible [minH, maxH] slice (with 1-point margin)
+    // so local scrubbers retain sharp detail and never bleed outside bounds.
+    var startIdx = 0;
+    while (startIdx < n - 1 && times[startIdx + 1] < minH) {
+      startIdx++;
+    }
+    var endIdx = n - 1;
+    while (endIdx > startIdx && times[endIdx - 1] > maxH) {
+      endIdx--;
+    }
+    if (endIdx <= startIdx) return;
+
+    final sliceCount = endIdx - startIdx + 1;
+    final stride = math.max(1, sliceCount ~/ 180);
     final p = Path();
-    for (var i = 0; i < times.length; i += stride) {
-      final x = ((times[i] - fullExtent.$1) / span) * size.width;
+    var started = false;
+    void addPoint(int idx) {
+      final x = ((times[idx] - minH) / span) * size.width;
       final y =
           size.height -
           2 -
-          (values[i] / math.max(1e-9, yMax)).clamp(0.0, 1.0) *
+          (values[idx] / math.max(1e-9, yMax)).clamp(0.0, 1.0) *
               (size.height - 4);
-      if (i == 0) {
+      if (!started) {
         p.moveTo(x, y);
+        started = true;
       } else {
         p.lineTo(x, y);
       }
     }
+
+    for (var i = startIdx; i <= endIdx; i += stride) {
+      addPoint(i);
+    }
+    if ((endIdx - startIdx) % stride != 0) {
+      addPoint(endIdx);
+    }
+
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
     canvas.drawPath(
       p,
       Paint()
@@ -1790,6 +2059,7 @@ class _ScrubberPreviewPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.25,
     );
+    canvas.restore();
   }
 
   @override

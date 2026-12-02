@@ -1,6 +1,7 @@
 import 'dart:async' show Timer, unawaited;
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:valance_ui/valance_ui.dart';
@@ -20,12 +21,15 @@ import 'panels/substance_colors_panel.dart';
 import 'views/credits_view.dart';
 import 'views/curve_workspace.dart';
 import 'views/custom_drug_view.dart';
+import 'views/day_detail_view.dart';
 import 'views/dose_edit_view.dart';
 import 'views/dose_form_view.dart';
 import 'views/drug_detail_view.dart';
 import 'views/help_view.dart';
 import 'views/lab_form_view.dart';
 import 'views/plan_editor_view.dart';
+import 'views/substance_stats_view.dart';
+import 'views/tolerance_detail_view.dart';
 import 'widgets/disclaimer_dialogs.dart';
 import 'widgets/emergency_help_sheet.dart';
 
@@ -38,28 +42,57 @@ class ValenceShell extends StatefulWidget {
 
 class _ValenceShellState extends State<ValenceShell>
     with WidgetsBindingObserver, TickerProviderStateMixin {
-  final ValueNotifier<double> _backSheet = ValueNotifier<double>(0.0);
+  final List<ValueNotifier<double>> _backPushLevels = [
+    ValueNotifier<double>(0.0),
+    ValueNotifier<double>(0.0),
+  ];
   final ValueNotifier<double> _backDock = ValueNotifier<double>(0.0);
   final ValueNotifier<double> _backDrawer = ValueNotifier<double>(0.0);
-  final ValueNotifier<double> _pushPageProgress = ValueNotifier<double>(0.0);
+  final List<ValueNotifier<double>> _pushProgressLevels = [
+    ValueNotifier<double>(0.0),
+    ValueNotifier<double>(0.0),
+    ValueNotifier<double>(0.0),
+  ];
   ValueNotifier<double>? _backTarget;
   VoidCallback? _backCommit;
   late final AnimationController _backCancel;
   Timer? _backResetTimer;
   bool _backCanceling = false;
   double? _syncedViewportW;
-  MobileSheetState? _lastMobileSheet;
+  final List<MobileSheetState> _cachedMobileSheets = [];
   bool _startupDisclaimerPrompted = false;
   Timer? _ddiTicker;
-  final ValueNotifier<bool> _mobileScrolled = ValueNotifier<bool>(false);
+  final VlExpandableHeaderController _mobileHeaderCtrl =
+      VlExpandableHeaderController();
   MobileTab? _lastMobileTab;
   MobileRecordsSubTab? _lastMobileSubTab;
   double _deviceCornerRadius = 0.0;
+  DateTime? _lastPointerBackAt;
+
+  ValueNotifier<double> _backForLevel(int level) {
+    while (_backPushLevels.length <= level) {
+      _backPushLevels.add(ValueNotifier<double>(0.0));
+    }
+    return _backPushLevels[level];
+  }
+
+  ValueNotifier<double> _progressForLevel(int level) {
+    while (_pushProgressLevels.length <= level) {
+      _pushProgressLevels.add(ValueNotifier<double>(0.0));
+    }
+    return _pushProgressLevels[level];
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.pointerRouter.addGlobalRoute(
+      _handleGlobalPointerEvent,
+    );
+    if (WindowBridge.isSupported) {
+      WindowBridge.addBackListener(_onExternalBackTrigger);
+    }
     _backCancel =
         AnimationController(
             vsync: this,
@@ -103,15 +136,25 @@ class _ValenceShellState extends State<ValenceShell>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.pointerRouter.removeGlobalRoute(
+      _handleGlobalPointerEvent,
+    );
+    if (WindowBridge.isSupported) {
+      WindowBridge.removeBackListener(_onExternalBackTrigger);
+    }
     WidgetsBinding.instance.removeObserver(this);
     _backResetTimer?.cancel();
     _backCancel.dispose();
-    _backSheet.dispose();
+    for (final n in _backPushLevels) {
+      n.dispose();
+    }
     _backDock.dispose();
     _backDrawer.dispose();
-    _pushPageProgress.dispose();
+    for (final n in _pushProgressLevels) {
+      n.dispose();
+    }
     _ddiTicker?.cancel();
-    _mobileScrolled.dispose();
+    _mobileHeaderCtrl.dispose();
     super.dispose();
   }
 
@@ -119,7 +162,9 @@ class _ValenceShellState extends State<ValenceShell>
     _backResetTimer?.cancel();
     _backCancel.stop();
     _backCanceling = false;
-    _backSheet.value = 0.0;
+    for (final n in _backPushLevels) {
+      n.value = 0.0;
+    }
     _backDock.value = 0.0;
     _backDrawer.value = 0.0;
     _backTarget = null;
@@ -165,8 +210,8 @@ class _ValenceShellState extends State<ValenceShell>
     _backResetTimer?.cancel();
     _backCancel.stop();
     _backCanceling = false;
-    if (wb.mobileSheet != null) {
-      _backTarget = _backSheet;
+    if (wb.mobileSheetStack.isNotEmpty) {
+      _backTarget = _backForLevel(wb.mobileSheetStack.length - 1);
       _backCommit = wb.closeMobileSheet;
     } else if (wb.mobileDockDetent != VlDockDetent.docked) {
       _backTarget = _backDock;
@@ -237,11 +282,65 @@ class _ValenceShellState extends State<ValenceShell>
     unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.hide'));
   }
 
+  /// Executes the shell-level back navigation shared by Android back,
+  /// Escape, and Windows mouse side-button / browser-back triggers.
+  void _performShellBack(WorkbenchStore wb, {required bool isMobile}) {
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) {
+      _dismissKeyboard();
+      return;
+    }
+    _dismissKeyboard();
+    if (!isMobile) {
+      _nonMobileBackAction(wb)?.call();
+      return;
+    }
+    if (wb.mobileSheet != null) {
+      wb.closeMobileSheet();
+    } else if (wb.mobileDockDetent != VlDockDetent.docked) {
+      wb.setMobileDockDetent(VlDockDetent.docked);
+    } else if (wb.mobileDrawerOpen) {
+      wb.setMobileDrawerOpen(false);
+    }
+  }
+
+  void _onExternalBackTrigger() {
+    if (!mounted) return;
+    final now = DateTime.now();
+    // Deduplicate drivers that emit both WM_XBUTTONDOWN and WM_APPCOMMAND.
+    if (_lastPointerBackAt != null &&
+        now.difference(_lastPointerBackAt!) <
+            const Duration(milliseconds: 80)) {
+      return;
+    }
+    _lastPointerBackAt = now;
+
+    // Close any top-level dialog / modal / pushed route first, matching Android.
+    final rootNav = Navigator.maybeOf(context, rootNavigator: true);
+    if (rootNav != null && rootNav.canPop()) {
+      unawaited(rootNav.maybePop());
+      return;
+    }
+
+    final wb = ValenceScope.of(context).workbench;
+    _performShellBack(wb, isMobile: wb.isMobile);
+  }
+
+  void _handleGlobalPointerEvent(PointerEvent event) {
+    if (event is PointerDownEvent &&
+        event.kind == PointerDeviceKind.mouse &&
+        (event.buttons & kBackMouseButton) != 0) {
+      _onExternalBackTrigger();
+    }
+  }
+
   void _syncViewport(WorkbenchStore wb, double width) {
     if (_syncedViewportW != null && (_syncedViewportW! - width).abs() <= 0.5) {
       return;
     }
     _syncedViewportW = width;
+    if (!wb.syncViewportWidthQuietly(width)) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       wb.updateViewportWidth(width);
@@ -275,9 +374,13 @@ class _ValenceShellState extends State<ValenceShell>
                 listenable: ctrl.workbench,
                 builder: (context, _) {
                   final wb = ctrl.workbench;
-                  final activeSheet = wb.mobileSheet;
-                  if (activeSheet != null) {
-                    _lastMobileSheet = activeSheet;
+                  final activeStack = wb.mobileSheetStack;
+                  for (var i = 0; i < activeStack.length; i++) {
+                    if (i < _cachedMobileSheets.length) {
+                      _cachedMobileSheets[i] = activeStack[i];
+                    } else {
+                      _cachedMobileSheets.add(activeStack[i]);
+                    }
                   }
 
                   final leftShown = isDual
@@ -317,16 +420,12 @@ class _ValenceShellState extends State<ValenceShell>
                         onRightWidthChanged: wb.setRightWidth,
                         onDualSideRatioChanged: wb.setDualSideRatio,
                         titlebar: isMobile
-                            ? ValueListenableBuilder<bool>(
-                                valueListenable: _mobileScrolled,
-                                builder: (context, scrolled, _) =>
-                                    _ShellTitleBar(
-                                      isMobile: true,
-                                      isDual: isDual,
-                                      leftShown: leftShown,
-                                      rightShown: rightShown,
-                                      transparent: !scrolled,
-                                    ),
+                            ? _ShellTitleBar(
+                                isMobile: true,
+                                isDual: isDual,
+                                leftShown: leftShown,
+                                rightShown: rightShown,
+                                headerController: _mobileHeaderCtrl,
                               )
                             : _ShellTitleBar(
                                 isMobile: false,
@@ -363,7 +462,10 @@ class _ValenceShellState extends State<ValenceShell>
                             ? _buildMobileSheet(context, ctrl)
                             : null,
                         mobileOverlayProgress: isMobile
-                            ? _pushPageProgress
+                            ? _progressForLevel(0)
+                            : null,
+                        mobileHeaderController: isMobile
+                            ? _mobileHeaderCtrl
                             : null,
                       ),
                       VlToastOverlay(
@@ -381,11 +483,22 @@ class _ValenceShellState extends State<ValenceShell>
                   );
 
                   if (WindowBridge.isSupported && isMobile) {
-                    shell = Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    shell = Stack(
+                      fit: StackFit.expand,
                       children: [
-                        const _WindowDragRegion(child: _MobileWindowBar()),
-                        Expanded(child: shell),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SizedBox(height: 42),
+                            Expanded(child: ClipRect(child: shell)),
+                          ],
+                        ),
+                        const Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: _WindowDragRegion(child: _MobileWindowBar()),
+                        ),
                       ],
                     );
                   }
@@ -410,19 +523,10 @@ class _ValenceShellState extends State<ValenceShell>
                       ): wb.toggleRightPanel,
                       const SingleActivator(LogicalKeyboardKey.escape): () {
                         if (!isMobile) return;
-                        if (MediaQuery.viewInsetsOf(context).bottom > 0) {
-                          _dismissKeyboard();
-                          return;
-                        }
-                        _dismissKeyboard();
-                        if (wb.mobileSheet != null) {
-                          wb.closeMobileSheet();
-                        } else if (wb.mobileDockDetent != VlDockDetent.docked) {
-                          wb.setMobileDockDetent(VlDockDetent.docked);
-                        } else if (wb.mobileDrawerOpen) {
-                          wb.setMobileDrawerOpen(false);
-                        }
+                        _performShellBack(wb, isMobile: true);
                       },
+                      const SingleActivator(LogicalKeyboardKey.browserBack):
+                          _onExternalBackTrigger,
                     },
                     child: shell,
                   );
@@ -431,22 +535,7 @@ class _ValenceShellState extends State<ValenceShell>
                         !(hasMobileOverlay || hasNonMobileBack || keyboardOpen),
                     onPopInvokedWithResult: (didPop, _) {
                       if (didPop) return;
-                      if (MediaQuery.viewInsetsOf(context).bottom > 0) {
-                        _dismissKeyboard();
-                        return;
-                      }
-                      _dismissKeyboard();
-                      if (!isMobile) {
-                        _nonMobileBackAction(wb)?.call();
-                        return;
-                      }
-                      if (wb.mobileSheet != null) {
-                        wb.closeMobileSheet();
-                      } else if (wb.mobileDockDetent != VlDockDetent.docked) {
-                        wb.setMobileDockDetent(VlDockDetent.docked);
-                      } else if (wb.mobileDrawerOpen) {
-                        wb.setMobileDrawerOpen(false);
-                      }
+                      _performShellBack(wb, isMobile: isMobile);
                     },
                     child: body,
                   );
@@ -511,6 +600,9 @@ class _ValenceShellState extends State<ValenceShell>
                           icon: _tabIcon(tab.kind),
                           secondaryTone:
                               tab.kind == WorkspaceTabKind.drugDetail ||
+                              tab.kind == WorkspaceTabKind.dayDetail ||
+                              tab.kind == WorkspaceTabKind.substanceStats ||
+                              tab.kind == WorkspaceTabKind.toleranceDetail ||
                               tab.kind == WorkspaceTabKind.planEditor,
                           pinned: tab.pinned,
                         ),
@@ -608,6 +700,15 @@ class _ValenceShellState extends State<ValenceShell>
           key: ValueKey(active.id),
           drugId: active.drugId ?? '',
         );
+      case WorkspaceTabKind.dayDetail:
+        return DayDetailView(
+          key: ValueKey(active.id),
+          dayKey: active.dayKey ?? '',
+        );
+      case WorkspaceTabKind.substanceStats:
+        return const SubstanceStatsView();
+      case WorkspaceTabKind.toleranceDetail:
+        return const ToleranceDetailView();
       case WorkspaceTabKind.planEditor:
         final plan = wb.editingPlan ?? _fallbackEmptyPlan();
         return PlanEditorView(
@@ -671,10 +772,6 @@ class _ValenceShellState extends State<ValenceShell>
         content = const DrugLibraryPanel();
       case MobileDrawerSection.colors:
         content = const SubstanceColorsPanel();
-      case MobileDrawerSection.credits:
-        content = const CreditsView(inSidebar: true);
-      case MobileDrawerSection.settings:
-        content = const SettingsPanel();
     }
 
     return ColoredBox(
@@ -728,23 +825,15 @@ class _ValenceShellState extends State<ValenceShell>
             _lastMobileSubTab != wb.mobileRecordsSubTab) {
           _lastMobileTab = wb.mobileTab;
           _lastMobileSubTab = wb.mobileRecordsSubTab;
-          if (_mobileScrolled.value) {
+          if (_mobileHeaderCtrl.scrolled || _mobileHeaderCtrl.expanded) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _mobileScrolled.value = false;
+              if (mounted) _mobileHeaderCtrl.reset();
             });
           }
         }
 
-        final pager = NotificationListener<ScrollNotification>(
-          onNotification: (n) {
-            if (n.metrics.axis == Axis.vertical) {
-              final next = n.metrics.pixels > 4.0;
-              if (_mobileScrolled.value != next) {
-                _mobileScrolled.value = next;
-              }
-            }
-            return false;
-          },
+        final pager = VlExpandableHeaderScrollObserver(
+          controller: _mobileHeaderCtrl,
           child: VlSnapPager(
             activeId: wb.mobileTab.name,
             fade: false,
@@ -908,8 +997,34 @@ class _ValenceShellState extends State<ValenceShell>
 
   Widget _buildMobileSheet(BuildContext context, ValenceAppController ctrl) {
     final wb = ctrl.workbench;
-    final sheet = wb.mobileSheet ?? _lastMobileSheet;
-    if (sheet == null) return const SizedBox.shrink();
+    if (_cachedMobileSheets.isEmpty) return const SizedBox.shrink();
+
+    final activeCount = wb.mobileSheetStack.length;
+    return Positioned.fill(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (var i = 0; i < _cachedMobileSheets.length; i++)
+            _buildMobilePushPageForLevel(
+              context,
+              ctrl,
+              level: i,
+              sheet: _cachedMobileSheets[i],
+              open: i < activeCount,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobilePushPageForLevel(
+    BuildContext context,
+    ValenceAppController ctrl, {
+    required int level,
+    required MobileSheetState sheet,
+    required bool open,
+  }) {
+    final wb = ctrl.workbench;
 
     void closeSheet() {
       _dismissKeyboard();
@@ -934,6 +1049,24 @@ class _ValenceShellState extends State<ValenceShell>
           ctrl.engine.allDrugs,
           loc,
         );
+      case MobileSheetKind.dayDetail:
+        sheetTitle = sheet.title;
+      case MobileSheetKind.substanceStats:
+        sheetTitle = switch (loc) {
+          VlLocale.en => 'My Statistics',
+          VlLocale.zhTW => '我的統計資料',
+          VlLocale.ja => '統計データ',
+          VlLocale.zhCN => '我的统计资料',
+        };
+      case MobileSheetKind.toleranceDetail:
+        sheetTitle = switch (loc) {
+          VlLocale.en => 'Tolerance',
+          VlLocale.zhTW => '耐受性預測',
+          VlLocale.ja => '耐性予測',
+          VlLocale.zhCN => '耐受性预测',
+        };
+      case MobileSheetKind.settings:
+        sheetTitle = msg.settings.title;
       case MobileSheetKind.credits:
         sheetTitle = msg.tabs.creditsMobileTitle;
       case MobileSheetKind.customDrug:
@@ -963,6 +1096,16 @@ class _ValenceShellState extends State<ValenceShell>
           key: ValueKey('sheet-drug-${sheet.drugId ?? ''}'),
           drugId: sheet.drugId ?? '',
         );
+      case MobileSheetKind.dayDetail:
+        body = DayDetailView(
+          key: ValueKey('sheet-day-${sheet.dayKey ?? ''}'),
+          dayKey: sheet.dayKey ?? '',
+          inSheet: true,
+        );
+      case MobileSheetKind.substanceStats:
+        body = const SubstanceStatsView(inSheet: true);
+      case MobileSheetKind.toleranceDetail:
+        body = const ToleranceDetailView(inSheet: true);
       case MobileSheetKind.planEditor:
         final plan = wb.editingPlan ?? _fallbackEmptyPlan();
         body = PlanEditorView(
@@ -972,6 +1115,8 @@ class _ValenceShellState extends State<ValenceShell>
           isEditingExisting: wb.editingPlanIsExisting,
           onDone: closeSheet,
         );
+      case MobileSheetKind.settings:
+        body = const SettingsPanel(hideHeader: true, inPushPage: true);
       case MobileSheetKind.credits:
         body = const CreditsView(inSheet: true);
       case MobileSheetKind.customDrug:
@@ -982,19 +1127,32 @@ class _ValenceShellState extends State<ValenceShell>
         body = InteractionsLookupSheet(ctrl: ctrl);
     }
 
+    final selfScrolls =
+        sheet.kind == MobileSheetKind.interactions ||
+        sheet.kind == MobileSheetKind.settings;
+
     return VlPushPage(
-      open: wb.mobileSheet != null,
-      backProgress: _backSheet,
-      progressNotifier: _pushPageProgress,
+      key: ValueKey('mobile-push-level-$level'),
+      open: open,
+      backProgress: _backForLevel(level),
+      progressNotifier: _progressForLevel(level),
+      parallaxProgress: _progressForLevel(level + 1),
       cornerRadius: _deviceCornerRadius,
       title: sheetTitle,
       onClose: closeSheet,
       onClosed: () {
-        if (mounted && wb.mobileSheet == null) {
-          setState(() => _lastMobileSheet = null);
+        if (!mounted) return;
+        final currentLen = wb.mobileSheetStack.length;
+        if (level >= currentLen && _cachedMobileSheets.length > currentLen) {
+          setState(() {
+            _cachedMobileSheets.removeRange(
+              currentLen,
+              _cachedMobileSheets.length,
+            );
+          });
         }
       },
-      child: sheet.kind == MobileSheetKind.interactions
+      child: selfScrolls
           ? body
           : VlScrollArea(
               padding: EdgeInsets.fromLTRB(
@@ -1225,14 +1383,14 @@ class _ShellTitleBar extends StatelessWidget {
     required this.isDual,
     required this.leftShown,
     required this.rightShown,
-    this.transparent = false,
+    this.headerController,
   });
 
   final bool isMobile;
   final bool isDual;
   final bool leftShown;
   final bool rightShown;
-  final bool transparent;
+  final VlExpandableHeaderController? headerController;
 
   @override
   Widget build(BuildContext context) {
@@ -1387,7 +1545,7 @@ class _ShellTitleBar extends StatelessWidget {
           centerText: centerText,
           centerActive:
               isMobile || eng.summaries.isNotEmpty || eng.hasEffectDoses,
-          transparent: transparent,
+          headerController: headerController,
           leftActive: isMobile ? wb.mobileDrawerOpen : leftShown,
           rightActive: rightShown,
           showRightToggle: !isMobile,
@@ -1453,54 +1611,19 @@ class _WindowDragRegionState extends State<_WindowDragRegion> {
   }
 }
 
-class _WindowControls extends StatefulWidget {
+class _WindowControls extends StatelessWidget {
   const _WindowControls();
 
   @override
-  State<_WindowControls> createState() => _WindowControlsState();
-}
-
-class _WindowControlsState extends State<_WindowControls>
-    with WidgetsBindingObserver {
-  bool _maximized = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _refresh();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeMetrics() {
-    _refresh();
-  }
-
-  Future<void> _refresh() async {
-    final maximized = await WindowBridge.isMaximized();
-    if (mounted && maximized != _maximized) {
-      setState(() => _maximized = maximized);
-    }
-  }
-
-  Future<void> _toggleMaximize() async {
-    await WindowBridge.toggleMaximize();
-    await _refresh();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return VlWindowControls(
-      maximized: _maximized,
-      onMinimize: WindowBridge.minimize,
-      onToggleMaximize: _toggleMaximize,
-      onClose: WindowBridge.close,
+    return ValueListenableBuilder<bool>(
+      valueListenable: WindowBridge.maximizedListenable,
+      builder: (context, maximized, _) => VlWindowControls(
+        maximized: maximized,
+        onMinimize: WindowBridge.minimize,
+        onToggleMaximize: WindowBridge.toggleMaximize,
+        onClose: WindowBridge.close,
+      ),
     );
   }
 }
@@ -1604,18 +1727,26 @@ class _ShellActivityBar extends StatelessWidget {
                 ),
               ];
 
-        final bottomItems = <VlActivityItem>[
-          VlActivityItem(
-            id: ActivitySection.credits.name,
-            icon: 'heart',
-            label: nav.credits,
-          ),
-          VlActivityItem(
-            id: ActivitySection.settings.name,
-            icon: 'settings',
-            label: nav.settings,
-          ),
-        ];
+        final bottomItems = mobile
+            ? <VlActivityItem>[
+                VlActivityItem(
+                  id: ActivitySection.settings.name,
+                  icon: 'settings',
+                  label: nav.settings,
+                ),
+              ]
+            : <VlActivityItem>[
+                VlActivityItem(
+                  id: ActivitySection.credits.name,
+                  icon: 'heart',
+                  label: nav.credits,
+                ),
+                VlActivityItem(
+                  id: ActivitySection.settings.name,
+                  icon: 'settings',
+                  label: nav.settings,
+                ),
+              ];
 
         final activeId = mobile
             ? wb.mobileDrawerSection.name
@@ -1629,6 +1760,10 @@ class _ShellActivityBar extends StatelessWidget {
           mobile: mobile,
           onSelect: (item) {
             if (mobile) {
+              if (item.id == ActivitySection.settings.name) {
+                wb.openSettingsPage(ctrl.locale.locale);
+                return;
+              }
               for (final v in MobileDrawerSection.values) {
                 if (v.name == item.id) {
                   wb.setMobileDrawerSection(v);
@@ -1802,9 +1937,24 @@ String _localizedTabTitle(WorkspaceTab tab, ValenceAppController ctrl) {
         ctrl.engine.allDrugs,
         loc,
       );
+    case WorkspaceTabKind.dayDetail:
     case WorkspaceTabKind.planEditor:
     case WorkspaceTabKind.customDrug:
       return tab.title;
+    case WorkspaceTabKind.substanceStats:
+      return switch (loc) {
+        VlLocale.en => 'My Statistics',
+        VlLocale.zhTW => '我的統計資料',
+        VlLocale.ja => '統計データ',
+        VlLocale.zhCN => '我的统计资料',
+      };
+    case WorkspaceTabKind.toleranceDetail:
+      return switch (loc) {
+        VlLocale.en => 'Tolerance',
+        VlLocale.zhTW => '耐受性預測',
+        VlLocale.ja => '耐性予測',
+        VlLocale.zhCN => '耐受性预测',
+      };
     case WorkspaceTabKind.emergencyHotlines:
       return msg.emergency.sheetTitle;
   }
@@ -1818,6 +1968,12 @@ String _tabIcon(WorkspaceTabKind kind) {
       return 'plus';
     case WorkspaceTabKind.drugDetail:
       return 'flask';
+    case WorkspaceTabKind.dayDetail:
+      return 'calendar';
+    case WorkspaceTabKind.substanceStats:
+      return 'curve';
+    case WorkspaceTabKind.toleranceDetail:
+      return 'clock';
     case WorkspaceTabKind.planEditor:
       return 'calendar';
     case WorkspaceTabKind.customDrug:

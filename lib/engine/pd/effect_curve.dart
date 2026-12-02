@@ -69,6 +69,8 @@ class EffectSeries {
     required this.doses,
     required this.timeH,
     required this.intensity,
+    this.rawIntensity = const [],
+    this.receptorR = const [],
   });
 
   final String drugId;
@@ -77,7 +79,15 @@ class EffectSeries {
   final bool hasExactDuration;
   final List<EffectDoseEvent> doses;
   final List<double> timeH;
+
+  /// Effective subjective effect intensity (modulated by receptor sensitivity R(t)).
   final List<double> intensity;
+
+  /// Baseline naive subjective effect intensity (R = 1.0, zero tolerance).
+  final List<double> rawIntensity;
+
+  /// Sampled receptor sensitivity R(t) aligned to [timeH].
+  final List<double> receptorR;
 }
 
 bool hasJournalTag(DrugRecord? drug) {
@@ -519,6 +529,8 @@ List<EffectSeries> simulateEffectSeries(
         doses: events,
         timeH: timeH,
         intensity: intensity,
+        rawIntensity: intensity,
+        receptorR: List<double>.filled(steps, 1.0),
       ),
     );
   }

@@ -29,6 +29,7 @@ class _EffectTelemetry {
     required this.name,
     required this.color,
     required this.pct,
+    required this.receptorR,
     required this.phase,
     required this.phaseLabel,
     required this.y,
@@ -38,20 +39,44 @@ class _EffectTelemetry {
   final String name;
   final Color color;
   final int pct;
+  final double receptorR;
   final EffectPhase phase;
   final String phaseLabel;
   final double y;
 }
 
 class ValenceEffectChart extends StatefulWidget {
-  const ValenceEffectChart({super.key});
+  const ValenceEffectChart({
+    super.key,
+    this.fixedRange,
+    this.anchorDayStartH,
+    this.windowOptions,
+    this.initialWindow,
+    this.showToolbar = true,
+    this.showScrubber = true,
+    this.compactTitle,
+    this.borderless = false,
+  });
+
+  final (double, double)? fixedRange;
+
+  /// Optional epoch-hour midnight anchor (`00:00`) for day-focused charts.
+  /// When set, `day` frames `[d0, d0 + 24h]`, `h48` frames `[d0, d0 + 48h]`,
+  /// and the overview scrubber spans a convenient 72h local window around the day.
+  final double? anchorDayStartH;
+  final List<EffectWindow>? windowOptions;
+  final EffectWindow? initialWindow;
+  final bool showToolbar;
+  final bool showScrubber;
+  final String? compactTitle;
+  final bool borderless;
 
   @override
   State<ValenceEffectChart> createState() => _ValenceEffectChartState();
 }
 
 class _ValenceEffectChartState extends State<ValenceEffectChart> {
-  EffectWindow _timeWindow = EffectWindow.day;
+  late EffectWindow _timeWindow;
   (double, double)? _customRange;
   final ValueNotifier<double?> _hoverTimeH = ValueNotifier(null);
   bool _isPanning = false;
@@ -62,14 +87,63 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
   int _lastSeriesCount = 0;
   List<EffectSeries>? _cachedRawList;
   List<Color>? _cachedColors;
+  (double, double)? _cachedFixedRange;
   List<_ColoredEffectSeries> _cachedColored = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    final opts =
+        widget.windowOptions ??
+        const [
+          EffectWindow.day,
+          EffectWindow.h48,
+          EffectWindow.week,
+          EffectWindow.all,
+        ];
+    _timeWindow = widget.initialWindow ?? opts.first;
+  }
+
+  @override
+  void didUpdateWidget(covariant ValenceEffectChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.fixedRange != widget.fixedRange ||
+        oldWidget.anchorDayStartH != widget.anchorDayStartH) {
+      _customRange = null;
+      _cachedRawList = null;
+    }
+  }
+
+  bool _isEffectActiveInRange(EffectSeries s, (double, double) range) {
+    final lo = range.$1;
+    final hi = range.$2;
+    for (final d in s.doses) {
+      if (d.timeH <= hi && d.timeH + d.course.overH >= lo) {
+        return true;
+      }
+    }
+    for (var i = 0; i < s.timeH.length && i < s.intensity.length; i++) {
+      final t = s.timeH[i];
+      if (t >= lo && t <= hi && s.intensity[i] > 1e-4) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   List<_ColoredEffectSeries> _resolveColored(
     ValenceAppController ctrl,
     List<EffectSeries> rawList,
+    (double, double)? fixedRange,
   ) {
+    final filtered = fixedRange == null
+        ? rawList
+        : [
+            for (final s in rawList)
+              if (_isEffectActiveInRange(s, fixedRange)) s,
+          ];
     final nextColors = <Color>[
-      for (final s in rawList)
+      for (final s in filtered)
         ctrl.colors.getSubstanceFlutterColor(
           resolveSubstanceColorKey(
             groupId: ctrl.engine.getDrug(s.drugId)?.groupId,
@@ -79,14 +153,16 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
         ),
     ];
     if (identical(rawList, _cachedRawList) &&
+        _cachedFixedRange == fixedRange &&
         _colorsEqual(_cachedColors, nextColors)) {
       return _cachedColored;
     }
     _cachedRawList = rawList;
+    _cachedFixedRange = fixedRange;
     _cachedColors = nextColors;
     _cachedColored = [
-      for (var i = 0; i < rawList.length; i++)
-        _ColoredEffectSeries(series: rawList[i], color: nextColors[i]),
+      for (var i = 0; i < filtered.length; i++)
+        _ColoredEffectSeries(series: filtered[i], color: nextColors[i]),
     ];
     return _cachedColored;
   }
@@ -112,18 +188,33 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
     final scale = context.vlScale;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl.engine, ctrl.colors, ctrl.locale]),
+      listenable: Listenable.merge([
+        ctrl.engine,
+        ctrl.colors,
+        ctrl.prefs,
+        ctrl.locale,
+      ]),
       builder: (context, _) {
         final msg = ctrl.messages;
         final isMobile = scale.isPhone;
         final stageH = isMobile ? 168.0 : 210.0;
+        final applyTolerance = ctrl.prefs.toleranceAttenuationEnabled;
         final rawList = ctrl.engine.effectSeries;
-        final colored = _resolveColored(ctrl, rawList);
 
         final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
-        final extent = _computeExtent(rawList, nowH);
-        final preset = _computePreset(extent, nowH);
-        if (rawList.isNotEmpty && _lastSeriesCount == 0) {
+        final localExtent = widget.anchorDayStartH != null
+            ? (widget.anchorDayStartH! - 12.0, widget.anchorDayStartH! + 60.0)
+            : null;
+        final filterRange = widget.fixedRange ?? localExtent;
+        final colored = _resolveColored(ctrl, rawList, filterRange);
+
+        final extent =
+            widget.fixedRange ?? localExtent ?? _computeExtent(rawList, nowH);
+        final preset = widget.fixedRange ?? _computePreset(extent, nowH);
+        if (widget.fixedRange == null &&
+            widget.anchorDayStartH == null &&
+            rawList.isNotEmpty &&
+            _lastSeriesCount == 0) {
           if (extent.$2 < preset.$1 || extent.$1 > preset.$2) {
             _timeWindow = EffectWindow.all;
           }
@@ -131,7 +222,8 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
         }
         _lastSeriesCount = rawList.length;
 
-        final viewRange = _customRange ?? _computePreset(extent, nowH);
+        final viewRange =
+            _customRange ?? widget.fixedRange ?? _computePreset(extent, nowH);
         final isZoomed = _customRange != null;
 
         final padLeft = isMobile ? 48.0 : 56.0;
@@ -142,19 +234,58 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
         return Container(
           decoration: BoxDecoration(
             color: t.bgSurface,
-            border: Border.all(color: t.dividerHairline),
+            border: widget.borderless
+                ? null
+                : Border.all(color: t.dividerHairline),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildToolbar(
-                context: context,
-                ctrl: ctrl,
-                msg: msg,
-                isZoomed: isZoomed && colored.isNotEmpty,
-                hasSeries: colored.isNotEmpty,
-              ),
-              Divider(height: 1, thickness: 1, color: t.dividerHairline),
+              if (widget.showToolbar) ...[
+                _buildToolbar(
+                  context: context,
+                  ctrl: ctrl,
+                  msg: msg,
+                  isZoomed: isZoomed && colored.isNotEmpty,
+                  hasSeries: colored.isNotEmpty,
+                ),
+                Divider(height: 1, thickness: 1, color: t.dividerHairline),
+              ] else if (widget.compactTitle != null ||
+                  (isZoomed && colored.isNotEmpty)) ...[
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: scale.panePad,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      if (widget.compactTitle != null)
+                        Expanded(
+                          child: Text(
+                            widget.compactTitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: t.textPrimary,
+                              fontSize: scale.fontSm,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      if (isZoomed && colored.isNotEmpty)
+                        VlIconButton(
+                          icon: 'reset',
+                          size: VlIconButtonSize.sm,
+                          tone: VlIconButtonTone.secondary,
+                          morphOnHover: true,
+                          tooltip: msg.effectChart.resetViewTitle,
+                          onPressed: () => setState(() => _customRange = null),
+                        ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, thickness: 1, color: t.dividerHairline),
+              ],
               if (colored.isEmpty)
                 Container(
                   color: t.bgBase,
@@ -191,6 +322,16 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
 
                     return VlGestureIgnoreZone(
                       child: Listener(
+                        onPointerUp: (event) {
+                          if (event.kind != PointerDeviceKind.mouse) {
+                            _hoverTimeH.value = null;
+                          }
+                        },
+                        onPointerCancel: (event) {
+                          if (event.kind != PointerDeviceKind.mouse) {
+                            _hoverTimeH.value = null;
+                          }
+                        },
                         onPointerSignal: (event) {
                           if (event is PointerScrollEvent) {
                             _onWheelZoom(
@@ -231,6 +372,16 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                                   plotW,
                                   viewRange,
                                 );
+                              }
+                            },
+                            onTapUp: (_) {
+                              if (isMobile) {
+                                _hoverTimeH.value = null;
+                              }
+                            },
+                            onTapCancel: () {
+                              if (isMobile) {
+                                _hoverTimeH.value = null;
                               }
                             },
                             onScaleStart: (d) {
@@ -294,6 +445,9 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                               if (_isPanning) {
                                 setState(() => _isPanning = false);
                               }
+                              if (isMobile) {
+                                _hoverTimeH.value = null;
+                              }
                             },
                             child: Container(
                               width: chartW,
@@ -317,6 +471,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                                         padTop: padTop,
                                         padBottom: padBottom,
                                         isMobile: isMobile,
+                                        applyTolerance: applyTolerance,
                                         monthTick: msg.valenceChart.monthTick,
                                       ),
                                     ),
@@ -348,8 +503,20 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                                             activeDose = d;
                                           }
                                         }
-                                        final intensity = (1.0 - survival)
-                                            .clamp(0.0, 1.0);
+                                        final rawInt = (1.0 - survival).clamp(
+                                          0.0,
+                                          1.0,
+                                        );
+                                        final tolState = ctrl.engine
+                                            .toleranceStateFor(s.drugId);
+                                        final rVal = tolState != null
+                                            ? tolState.interpolateReceptorR(
+                                                hoverT,
+                                              )
+                                            : 1.0;
+                                        final intensity = applyTolerance
+                                            ? (rawInt * rVal).clamp(0.0, 1.0)
+                                            : rawInt;
                                         final ref =
                                             activeDose ??
                                             (s.doses.isNotEmpty
@@ -372,6 +539,9 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                                             ),
                                             color: cs.color,
                                             pct: (intensity * 100).round(),
+                                            receptorR: applyTolerance
+                                                ? rVal
+                                                : 1.0,
                                             phase: phase,
                                             phaseLabel:
                                                 getLocalizedEffectPhaseLabel(
@@ -404,6 +574,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                                               chartWidth: chartW,
                                               padLeft: padLeft,
                                               padTop: padTop,
+                                              isMobile: isMobile,
                                               timeLabel:
                                                   formatCompactDateTimeFromHours(
                                                     hoverT,
@@ -423,21 +594,26 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                     );
                   },
                 ),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: scale.panePad),
-                  child: VlTooltip(
-                    message: msg.effectChart.scrubberTitle,
-                    child: _EffectScrubber(
-                      tokens: t,
-                      fullExtent: extent,
-                      viewRange: viewRange,
-                      times: colored.first.series.timeH,
-                      intensities: colored.first.series.intensity,
-                      onRangeChanged: (next) =>
-                          setState(() => _customRange = next),
+                if (widget.showScrubber)
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: scale.panePad),
+                    child: VlTooltip(
+                      message: msg.effectChart.scrubberTitle,
+                      child: _EffectScrubber(
+                        tokens: t,
+                        fullExtent: extent,
+                        viewRange: viewRange,
+                        times: colored.first.series.timeH,
+                        intensities: applyTolerance
+                            ? colored.first.series.intensity
+                            : (colored.first.series.rawIntensity.isNotEmpty
+                                  ? colored.first.series.rawIntensity
+                                  : colored.first.series.intensity),
+                        onRangeChanged: (next) =>
+                            setState(() => _customRange = next),
+                      ),
                     ),
                   ),
-                ),
               ],
             ],
           ),
@@ -454,6 +630,24 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
     required bool hasSeries,
   }) {
     final scale = context.vlScale;
+    final allowed =
+        widget.windowOptions ??
+        const [
+          EffectWindow.day,
+          EffectWindow.h48,
+          EffectWindow.week,
+          EffectWindow.all,
+        ];
+    final activeWindow = allowed.contains(_timeWindow)
+        ? _timeWindow
+        : allowed.first;
+
+    String winLabel(EffectWindow w) => switch (w) {
+      EffectWindow.day => msg.effectChart.winDay,
+      EffectWindow.h48 => msg.effectChart.win48h,
+      EffectWindow.week => msg.effectChart.winWeek,
+      EffectWindow.all => msg.effectChart.winAll,
+    };
 
     return Container(
       padding: EdgeInsets.symmetric(horizontal: scale.panePad, vertical: 5),
@@ -464,25 +658,11 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           VlSegmentedControl<EffectWindow>(
-            value: _timeWindow,
+            value: activeWindow,
             surface: VlSegmentSurface.activity,
             options: [
-              VlSegmentOption(
-                value: EffectWindow.day,
-                label: msg.effectChart.winDay,
-              ),
-              VlSegmentOption(
-                value: EffectWindow.h48,
-                label: msg.effectChart.win48h,
-              ),
-              VlSegmentOption(
-                value: EffectWindow.week,
-                label: msg.effectChart.winWeek,
-              ),
-              VlSegmentOption(
-                value: EffectWindow.all,
-                label: msg.effectChart.winAll,
-              ),
+              for (final w in allowed)
+                VlSegmentOption(value: w, label: winLabel(w)),
             ],
             onChanged: (w) => setState(() {
               _timeWindow = w;
@@ -561,13 +741,23 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
     return (minH, maxH);
   }
 
-  (double, double) _computePreset((double, double) extent, double nowH) =>
-      switch (_timeWindow) {
-        EffectWindow.day => (nowH - 6, nowH + 18),
-        EffectWindow.h48 => (nowH - 12, nowH + 36),
-        EffectWindow.week => (nowH - 72, nowH + 168),
+  (double, double) _computePreset((double, double) extent, double nowH) {
+    if (widget.anchorDayStartH != null) {
+      final d0 = widget.anchorDayStartH!;
+      return switch (_timeWindow) {
+        EffectWindow.day => (d0, d0 + 24.0),
+        EffectWindow.h48 => (d0, d0 + 48.0),
+        EffectWindow.week => (d0 - 72.0, d0 + 96.0),
         EffectWindow.all => extent,
       };
+    }
+    return switch (_timeWindow) {
+      EffectWindow.day => (nowH - 6, nowH + 18),
+      EffectWindow.h48 => (nowH - 12, nowH + 36),
+      EffectWindow.week => (nowH - 72, nowH + 168),
+      EffectWindow.all => extent,
+    };
+  }
 
   double _xToTimeH(
     double localX,
@@ -643,6 +833,7 @@ class _EffectChartPainter extends CustomPainter {
     required this.padTop,
     required this.padBottom,
     required this.isMobile,
+    required this.applyTolerance,
     required this.monthTick,
   });
 
@@ -657,6 +848,7 @@ class _EffectChartPainter extends CustomPainter {
   final double padTop;
   final double padBottom;
   final bool isMobile;
+  final bool applyTolerance;
   final String Function(int month) monthTick;
 
   @override
@@ -750,6 +942,19 @@ class _EffectChartPainter extends CustomPainter {
     final margin = (viewRange.$2 - viewRange.$1) * 0.15;
     for (final cs in series) {
       final s = cs.series;
+      final rawVals = s.rawIntensity.isNotEmpty ? s.rawIntensity : s.intensity;
+      final activeVals = applyTolerance ? s.intensity : rawVals;
+
+      var hasAttenuation = false;
+      if (applyTolerance && rawVals.length == s.intensity.length) {
+        for (var i = 0; i < rawVals.length; i++) {
+          if (rawVals[i] - s.intensity[i] > 0.025) {
+            hasAttenuation = true;
+            break;
+          }
+        }
+      }
+
       final visibleDoses = s.doses
           .where(
             (d) =>
@@ -759,25 +964,28 @@ class _EffectChartPainter extends CustomPainter {
           .toList();
       final showWaves = visibleDoses.length <= 60;
 
+      // Draw dose anchor dots on baseline
       if (showWaves) {
         for (final d in visibleDoses) {
-          final bezPath = _buildBezierPath(d, mapX, mapY);
-          final areaPath = Path.from(bezPath)..close();
-          canvas.drawPath(
-            areaPath,
-            Paint()..color = cs.color.withValues(alpha: 0.12),
-          );
-          if (s.doses.length > 1) {
-            _drawDashedPath(
-              canvas,
-              bezPath,
-              Paint()
-                ..color = cs.color.withValues(alpha: 0.48)
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 1.25,
-              dash: 3,
-              gap: 3,
+          if (!hasAttenuation) {
+            final bezPath = _buildBezierPath(d, mapX, mapY);
+            final areaPath = Path.from(bezPath)..close();
+            canvas.drawPath(
+              areaPath,
+              Paint()..color = cs.color.withValues(alpha: 0.12),
             );
+            if (s.doses.length > 1) {
+              _drawDashedPath(
+                canvas,
+                bezPath,
+                Paint()
+                  ..color = cs.color.withValues(alpha: 0.48)
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = 1.25,
+                dash: 3,
+                gap: 3,
+              );
+            }
           }
           final cx = mapX(d.timeH);
           final cy = mapY(0);
@@ -793,7 +1001,41 @@ class _EffectChartPainter extends CustomPainter {
         }
       }
 
-      if (s.doses.length == 1 && visibleDoses.length == 1) {
+      // Draw faint dashed naive baseline curve above when tolerance attenuates effect
+      if (hasAttenuation) {
+        final rawIdx = decimateVisibleIndices(
+          s.timeH,
+          rawVals,
+          viewRange.$1,
+          viewRange.$2,
+          plotW,
+        );
+        if (rawIdx.length >= 2) {
+          final ghostPath = Path();
+          for (var k = 0; k < rawIdx.length; k++) {
+            final idx = rawIdx[k];
+            final x = mapX(s.timeH[idx]);
+            final y = mapY(rawVals[idx]);
+            if (k == 0) {
+              ghostPath.moveTo(x, y);
+            } else {
+              ghostPath.lineTo(x, y);
+            }
+          }
+          _drawDashedPath(
+            canvas,
+            ghostPath,
+            Paint()
+              ..color = cs.color.withValues(alpha: 0.42)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.4,
+            dash: 4,
+            gap: 4,
+          );
+        }
+      }
+
+      if (!hasAttenuation && s.doses.length == 1 && visibleDoses.length == 1) {
         canvas.drawPath(
           _buildBezierPath(s.doses.first, mapX, mapY),
           Paint()
@@ -806,22 +1048,34 @@ class _EffectChartPainter extends CustomPainter {
       } else {
         final indices = decimateVisibleIndices(
           s.timeH,
-          s.intensity,
+          activeVals,
           viewRange.$1,
           viewRange.$2,
           plotW,
         );
         if (indices.length >= 2) {
           final combPath = Path();
+          final areaPath = Path();
           for (var k = 0; k < indices.length; k++) {
             final idx = indices[k];
             final x = mapX(s.timeH[idx]);
-            final y = mapY(s.intensity[idx]);
+            final y = mapY(activeVals[idx]);
             if (k == 0) {
               combPath.moveTo(x, y);
+              areaPath.moveTo(x, baseY);
+              areaPath.lineTo(x, y);
             } else {
               combPath.lineTo(x, y);
+              areaPath.lineTo(x, y);
             }
+          }
+          if (hasAttenuation) {
+            areaPath.lineTo(mapX(s.timeH[indices.last]), baseY);
+            areaPath.close();
+            canvas.drawPath(
+              areaPath,
+              Paint()..color = cs.color.withValues(alpha: 0.14),
+            );
           }
           canvas.drawPath(
             combPath,
@@ -910,6 +1164,7 @@ class _EffectChartPainter extends CustomPainter {
       old.nowLabel != nowLabel ||
       old.yAxisLabel != yAxisLabel ||
       old.isMobile != isMobile ||
+      old.applyTolerance != applyTolerance ||
       old.tokens != tokens;
 
   static bool _seriesColorsEqual(
@@ -984,6 +1239,7 @@ class _EffectTooltip extends StatelessWidget {
     required this.chartWidth,
     required this.padLeft,
     required this.padTop,
+    required this.isMobile,
     required this.timeLabel,
     required this.items,
   });
@@ -993,119 +1249,153 @@ class _EffectTooltip extends StatelessWidget {
   final double chartWidth;
   final double padLeft;
   final double padTop;
+  final bool isMobile;
   final String timeLabel;
   final List<_EffectTelemetry> items;
 
   @override
   Widget build(BuildContext context) {
-    final placeLeft = hoverX > chartWidth * 0.54;
+    const edgeMargin = 8.0;
+    const cursorGap = 10.0;
+    final minLeft = padLeft + 4.0;
+    final availRight = chartWidth - (hoverX + cursorGap) - edgeMargin;
+    final availLeft = (hoverX - cursorGap) - minLeft;
+    final placeLeft = availLeft > availRight;
+    final sideAvail = placeLeft ? availLeft : availRight;
+    final totalAvail = math.max(108.0, chartWidth - minLeft - edgeMargin);
+    final maxW = math.min(
+      isMobile ? 196.0 : 224.0,
+      math.min(totalAvail, math.max(128.0, sideAvail)),
+    );
+    final double? leftPos = placeLeft
+        ? null
+        : math.min(
+            math.max(minLeft, hoverX + cursorGap),
+            math.max(minLeft, chartWidth - maxW - edgeMargin),
+          );
+    final double? rightPos = placeLeft
+        ? math.min(
+            math.max(edgeMargin, chartWidth - hoverX + cursorGap),
+            math.max(edgeMargin, chartWidth - minLeft - maxW),
+          )
+        : null;
+
     return Positioned(
-      left: placeLeft ? null : math.max(padLeft + 6, hoverX + 10),
-      right: placeLeft ? math.max(8, chartWidth - hoverX + 10) : null,
+      left: leftPos,
+      right: rightPos,
       top: padTop + 4,
       child: IgnorePointer(
         child: ClipRect(
           child: BackdropFilter(
             filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 146, maxWidth: 240),
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-              decoration: BoxDecoration(
-                color: tokens.bgBase.withValues(alpha: 0.78),
-                border: Border.all(color: tokens.dividerStrong),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.only(bottom: 3),
-                    margin: const EdgeInsets.only(bottom: 3),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(color: tokens.dividerHairline),
-                      ),
-                    ),
-                    child: Text(
-                      timeLabel,
-                      style: TextStyle(
-                        color: tokens.textPrimary,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxW),
+              child: IntrinsicWidth(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
                   ),
-                  for (final it in items)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 1.5),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                              color: it.color,
-                              shape: BoxShape.circle,
-                            ),
+                  decoration: BoxDecoration(
+                    color: tokens.bgBase.withValues(alpha: 0.84),
+                    border: Border.all(color: tokens.dividerStrong),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        margin: const EdgeInsets.only(bottom: 4),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: tokens.dividerHairline),
                           ),
-                          const SizedBox(width: 5),
-                          Expanded(
-                            child: Text(
-                              it.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: tokens.textSecondary,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                        ),
+                        child: Text(
+                          timeLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: tokens.textPrimary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                          const SizedBox(width: 5),
-                          Flexible(
-                            flex: 0,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: it.phase == EffectPhase.peak
-                                    ? tokens.primary.soft
-                                    : tokens.bgChip,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                it.phaseLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: it.phase == EffectPhase.peak
-                                      ? tokens.primary.text
-                                      : tokens.textSecondary,
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      for (final it in items)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: it.color,
+                                  shape: BoxShape.circle,
                                 ),
                               ),
-                            ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  it.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: tokens.textSecondary,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: it.phase == EffectPhase.peak
+                                      ? tokens.primary.soft
+                                      : tokens.bgChip,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  it.phaseLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: it.phase == EffectPhase.peak
+                                        ? tokens.primary.text
+                                        : tokens.textSecondary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                it.receptorR < 0.98
+                                    ? '${it.pct}% · R${(it.receptorR * 100).round()}%'
+                                    : '${it.pct}%',
+                                style: TextStyle(
+                                  color: tokens.textPrimary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${it.pct}%',
-                            style: TextStyle(
-                              color: tokens.textPrimary,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -1215,42 +1505,48 @@ class _EffectScrubberState extends State<_EffectScrubber> {
               onHorizontalDragUpdate: (d) => handleUpdate(d.localPosition.dx),
               onHorizontalDragEnd: (_) =>
                   setState(() => _mode = _EffScrubMode.none),
-              child: Stack(
-                children: [
-                  CustomPaint(
-                    size: Size(w, 20),
-                    painter: _EffScrubberPainter(
-                      color: t.textMuted.withValues(alpha: 0.45),
-                      fullExtent: widget.fullExtent,
-                      times: widget.times,
-                      intensities: widget.intensities,
-                    ),
-                  ),
-                  Positioned(
-                    left: boxL,
-                    width: boxW,
-                    top: 0,
-                    bottom: 0,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: t.secondary.soft.withValues(
-                          alpha: _mode != _EffScrubMode.none ? 0.9 : 0.72,
-                        ),
-                        border: Border(
-                          top: BorderSide(color: t.secondary.base, width: 2),
-                          bottom: BorderSide(color: t.secondary.base, width: 2),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Container(width: 8, color: t.secondary.base),
-                          Container(width: 8, color: t.secondary.base),
-                        ],
+              child: ClipRect(
+                child: Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    CustomPaint(
+                      size: Size(w, 20),
+                      painter: _EffScrubberPainter(
+                        color: t.textMuted.withValues(alpha: 0.45),
+                        fullExtent: widget.fullExtent,
+                        times: widget.times,
+                        intensities: widget.intensities,
                       ),
                     ),
-                  ),
-                ],
+                    Positioned(
+                      left: boxL,
+                      width: boxW,
+                      top: 0,
+                      bottom: 0,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: t.secondary.soft.withValues(
+                            alpha: _mode != _EffScrubMode.none ? 0.9 : 0.72,
+                          ),
+                          border: Border(
+                            top: BorderSide(color: t.secondary.base, width: 2),
+                            bottom: BorderSide(
+                              color: t.secondary.base,
+                              width: 2,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(width: 8, color: t.secondary.base),
+                            Container(width: 8, color: t.secondary.base),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -1275,20 +1571,47 @@ class _EffScrubberPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (times.length < 2) return;
-    final span = math.max(1e-6, fullExtent.$2 - fullExtent.$1);
-    final stride = math.max(1, times.length ~/ 180);
+    final n = math.min(times.length, intensities.length);
+    if (n < 2) return;
+    final minH = fullExtent.$1;
+    final maxH = fullExtent.$2;
+    final span = math.max(1e-6, maxH - minH);
+
+    var startIdx = 0;
+    while (startIdx < n - 1 && times[startIdx + 1] < minH) {
+      startIdx++;
+    }
+    var endIdx = n - 1;
+    while (endIdx > startIdx && times[endIdx - 1] > maxH) {
+      endIdx--;
+    }
+    if (endIdx <= startIdx) return;
+
+    final sliceCount = endIdx - startIdx + 1;
+    final stride = math.max(1, sliceCount ~/ 180);
     final p = Path();
-    for (var i = 0; i < times.length; i += stride) {
-      final x = ((times[i] - fullExtent.$1) / span) * size.width;
+    var started = false;
+    void addPoint(int idx) {
+      final x = ((times[idx] - minH) / span) * size.width;
       final y =
-          size.height - 2 - intensities[i].clamp(0.0, 1.0) * (size.height - 4);
-      if (i == 0) {
+          size.height - 2 - intensities[idx].clamp(0.0, 1.0) * (size.height - 4);
+      if (!started) {
         p.moveTo(x, y);
+        started = true;
       } else {
         p.lineTo(x, y);
       }
     }
+
+    for (var i = startIdx; i <= endIdx; i += stride) {
+      addPoint(i);
+    }
+    if ((endIdx - startIdx) % stride != 0) {
+      addPoint(endIdx);
+    }
+
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
     canvas.drawPath(
       p,
       Paint()
@@ -1296,6 +1619,7 @@ class _EffScrubberPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.25,
     );
+    canvas.restore();
   }
 
   @override
