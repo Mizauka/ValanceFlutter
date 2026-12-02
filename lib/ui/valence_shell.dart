@@ -64,6 +64,7 @@ class _ValenceShellState extends State<ValenceShell>
   Timer? _ddiTicker;
   final VlExpandableHeaderController _mobileHeaderCtrl =
       VlExpandableHeaderController();
+  final Map<MobileTab, double> _mobileTabScrollPixels = {};
   MobileTab? _lastMobileTab;
   MobileRecordsSubTab? _lastMobileSubTab;
   double _deviceCornerRadius = 0.0;
@@ -825,11 +826,24 @@ class _ValenceShellState extends State<ValenceShell>
             _lastMobileSubTab != wb.mobileRecordsSubTab) {
           _lastMobileTab = wb.mobileTab;
           _lastMobileSubTab = wb.mobileRecordsSubTab;
-          if (_mobileHeaderCtrl.scrolled || _mobileHeaderCtrl.expanded) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _mobileHeaderCtrl.reset();
-            });
-          }
+          final nextPixels = _mobileTabScrollPixels[wb.mobileTab] ?? 0.0;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              _mobileHeaderCtrl.syncExternalOffset(nextPixels);
+            }
+          });
+        }
+
+        Widget trackTabScroll(MobileTab tab, Widget child) {
+          return NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              if (n.metrics.axis == Axis.vertical && n.depth == 0) {
+                _mobileTabScrollPixels[tab] = n.metrics.pixels;
+              }
+              return false;
+            },
+            child: child,
+          );
         }
 
         final pager = VlExpandableHeaderScrollObserver(
@@ -840,38 +854,50 @@ class _ValenceShellState extends State<ValenceShell>
             pages: [
               VlSnapPage(
                 id: MobileTab.curve.name,
-                child: VlScrollArea(
-                  padding: EdgeInsets.fromLTRB(
-                    scale.panePad,
-                    0,
-                    scale.panePad,
-                    dockBottomPad,
+                child: trackTabScroll(
+                  MobileTab.curve,
+                  VlScrollArea(
+                    padding: EdgeInsets.fromLTRB(
+                      scale.panePad,
+                      0,
+                      scale.panePad,
+                      dockBottomPad,
+                    ),
+                    child: const CurveWorkspace(),
                   ),
-                  child: const CurveWorkspace(),
                 ),
               ),
               VlSnapPage(
                 id: MobileTab.records.name,
-                child: const DoseHistoryPanel(hideHeader: true),
+                child: trackTabScroll(
+                  MobileTab.records,
+                  const DoseHistoryPanel(hideHeader: true),
+                ),
               ),
               VlSnapPage(
                 id: MobileTab.calibration.name,
-                child: VlScrollArea(
-                  padding: EdgeInsets.fromLTRB(
-                    scale.panePad,
-                    0,
-                    scale.panePad,
-                    dockBottomPad,
+                child: trackTabScroll(
+                  MobileTab.calibration,
+                  VlScrollArea(
+                    padding: EdgeInsets.fromLTRB(
+                      scale.panePad,
+                      0,
+                      scale.panePad,
+                      dockBottomPad,
+                    ),
+                    child: const HelpView(),
                   ),
-                  child: const HelpView(),
                 ),
               ),
               VlSnapPage(
                 id: MobileTab.help.name,
-                child: _MobilePlanningPage(
-                  dockBottomPad: dockBottomPad,
-                  onStartNewPlan: () => wb.startNewPlan(loc),
-                  onEditPlan: (p) => wb.startEditPlan(p, loc),
+                child: trackTabScroll(
+                  MobileTab.help,
+                  _MobilePlanningPage(
+                    dockBottomPad: dockBottomPad,
+                    onStartNewPlan: () => wb.startNewPlan(loc),
+                    onEditPlan: (p) => wb.startEditPlan(p, loc),
+                  ),
                 ),
               ),
             ],

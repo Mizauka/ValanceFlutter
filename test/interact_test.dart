@@ -695,6 +695,9 @@ void main() {
       await t.pumpAndSettle();
 
       Future<void> clickMouseBack(int id) async {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 90)),
+        );
         final p = TestPointer(id, PointerDeviceKind.mouse, null, kBackMouseButton);
         await t.sendEventToBinding(p.down(const Offset(180, 220)));
         await t.sendEventToBinding(p.up());
@@ -1125,6 +1128,248 @@ void main() {
       await t.pumpAndSettle();
 
       expect(value.minute, inInclusiveRange(28, 32));
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'iOS BouncingScrollPhysics header settles negative pixels on expand and never twitches on subsequent downward scroll',
+    (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      });
+      final hrt = jsonDecode(
+        File('assets/data/hrtDrugs.json').readAsStringSync(),
+      );
+      final c = ValenceAppController();
+      await t.runAsync(() async {
+        await c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        );
+        final first = c.engine.allDrugs.first;
+        for (var i = 0; i < 4; i++) {
+          await c.engine.addDose(
+            DoseRecord(
+              doseId: 'ios$i',
+              drugId: first.drugId,
+              doseAmount: 4.0,
+              timestamp: dateTimeToEpochHours(
+                DateTime.now().subtract(Duration(hours: i * 12)),
+              ),
+              route: first.routes.first.route,
+              inputUnit: 'mg',
+            ),
+          );
+        }
+      });
+      addTearDown(c.dispose);
+
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pumpAndSettle();
+
+      final homeBarFinder = find.byType(VlCollapsibleMobileBar).first;
+      final homeScrollFinder = find
+          .descendant(
+            of: find.byType(VlSnapPager),
+            matching: find.byType(SingleChildScrollView),
+          )
+          .first;
+      final homeSc = t
+          .widget<SingleChildScrollView>(homeScrollFinder)
+          .controller!;
+      final collapsedH = t.getSize(homeBarFinder).height;
+
+      // 1. Pull down on iOS (BouncingScrollPhysics goes into negative pixels to trigger expand)
+      await t.dragFrom(const Offset(195, 480), const Offset(0, 120));
+      await t.pumpAndSettle();
+      final expandedH = t.getSize(homeBarFinder).height;
+      expect(expandedH, closeTo(collapsedH + 78.0, 0.5));
+      // Negative overscroll pixels MUST have bounced cleanly back to 0.0 (not stuck negative!)
+      expect(homeSc.offset, closeTo(0.0, 0.5));
+
+      // 2. First swipe up collapses the header cleanly with zero scroll
+      await t.dragFrom(const Offset(195, 520), const Offset(0, -120));
+      await t.pumpAndSettle();
+      expect(t.getSize(homeBarFinder).height, closeTo(collapsedH, 0.5));
+      expect(homeSc.offset, closeTo(0.0, 0.5));
+
+      // 3. Next swipe up (scrolling down) MUST NOT twitch or re-expand the header on any frame!
+      final scrollDrag = await t.startGesture(const Offset(195, 520));
+      for (var i = 0; i < 16; i++) {
+        await scrollDrag.moveBy(const Offset(0, -12));
+        await t.pump(const Duration(milliseconds: 16));
+        expect(
+          t.getSize(homeBarFinder).height,
+          closeTo(collapsedH, 0.5),
+          reason: 'Header twitched on frame $i while scrolling down after collapse',
+        );
+      }
+      await scrollDrag.up();
+      await t.pumpAndSettle();
+      expect(t.getSize(homeBarFinder).height, closeTo(collapsedH, 0.5));
+      expect(homeSc.offset, greaterThan(40.0));
+
+      // 4. Fast fling back to top (bounces into negative pixels on iOS) must NOT falsely expand header
+      await t.flingFrom(const Offset(195, 480), const Offset(0, 260), 1800);
+      await t.pumpAndSettle();
+      expect(homeSc.offset, closeTo(0.0, 0.5));
+      expect(t.getSize(homeBarFinder).height, closeTo(collapsedH, 0.5));
+
+      // 5. Re-expand, then immediately (without waiting for settle) swipe up to collapse, then scroll down -> still zero twitch!
+      await t.dragFrom(const Offset(195, 480), const Offset(0, 120));
+      await t.pump(const Duration(milliseconds: 16));
+      await t.dragFrom(const Offset(195, 520), const Offset(0, -120));
+      await t.pumpAndSettle();
+      expect(t.getSize(homeBarFinder).height, closeTo(collapsedH, 0.5));
+      expect(homeSc.offset, closeTo(0.0, 0.5));
+
+      final scrollDrag2 = await t.startGesture(const Offset(195, 520));
+      for (var i = 0; i < 16; i++) {
+        await scrollDrag2.moveBy(const Offset(0, -12));
+        await t.pump(const Duration(milliseconds: 16));
+        expect(t.getSize(homeBarFinder).height, closeTo(collapsedH, 0.5));
+      }
+      await scrollDrag2.up();
+      await t.pumpAndSettle();
+      expect(homeSc.offset, greaterThan(40.0));
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'mobile bottom dock tab switches preserve ScrollController identity, scroll offsets mid-slide and after returning, and top bar divider state',
+    (t) async {
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(390, 620);
+      addTearDown(t.view.reset);
+
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      });
+      final hrt = jsonDecode(
+        File('assets/data/hrtDrugs.json').readAsStringSync(),
+      );
+      final c = ValenceAppController();
+      await t.runAsync(() async {
+        await c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        );
+        final first = c.engine.allDrugs.first;
+        for (var i = 0; i < 6; i++) {
+          await c.engine.addDose(
+            DoseRecord(
+              doseId: 'tab$i',
+              drugId: first.drugId,
+              doseAmount: 4.0,
+              timestamp: dateTimeToEpochHours(
+                DateTime.now().subtract(Duration(hours: i * 12)),
+              ),
+              route: first.routes.first.route,
+              inputUnit: 'mg',
+            ),
+          );
+        }
+      });
+      addTearDown(c.dispose);
+
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pumpAndSettle();
+
+      ScrollController curveScrollCtrl() => t
+          .widget<SingleChildScrollView>(
+            find
+                .descendant(
+                  of: find.byKey(
+                    ValueKey('snap-page-${MobileTab.curve.name}'),
+                    skipOffstage: false,
+                  ),
+                  matching: find.byType(
+                    SingleChildScrollView,
+                    skipOffstage: false,
+                  ),
+                  skipOffstage: false,
+                )
+                .first,
+          )
+          .controller!;
+
+      final curveScBefore = curveScrollCtrl();
+      final curveTarget = curveScBefore.position.maxScrollExtent.clamp(
+        30.0,
+        140.0,
+      );
+      curveScBefore.jumpTo(curveTarget);
+      await t.pumpAndSettle();
+      expect(curveScBefore.offset, closeTo(curveTarget, 0.5));
+
+      // Switch bottom tab from Curve -> Insights (calibration):
+      // mid-transition frames MUST NOT reset or unmount Curve's ScrollController!
+      c.workbench.setMobileTab(MobileTab.calibration);
+      await t.pump(const Duration(milliseconds: 16));
+      expect(identical(curveScrollCtrl(), curveScBefore), isTrue);
+      expect(curveScBefore.offset, closeTo(curveTarget, 0.5));
+
+      await t.pump(const Duration(milliseconds: 64));
+      expect(identical(curveScrollCtrl(), curveScBefore), isTrue);
+      expect(curveScBefore.offset, closeTo(curveTarget, 0.5));
+
+      await t.pumpAndSettle();
+      expect(identical(curveScrollCtrl(), curveScBefore), isTrue);
+      expect(curveScBefore.offset, closeTo(curveTarget, 0.5));
+
+      // Scroll Insights tab independently
+      ScrollController insightsScrollCtrl() => t
+          .widget<SingleChildScrollView>(
+            find
+                .descendant(
+                  of: find.byKey(
+                    ValueKey('snap-page-${MobileTab.calibration.name}'),
+                    skipOffstage: false,
+                  ),
+                  matching: find.byType(
+                    SingleChildScrollView,
+                    skipOffstage: false,
+                  ),
+                  skipOffstage: false,
+                )
+                .first,
+          )
+          .controller!;
+      final insightsScBefore = insightsScrollCtrl();
+      final insightsTarget = insightsScBefore.position.maxScrollExtent.clamp(
+        30.0,
+        90.0,
+      );
+      insightsScBefore.jumpTo(insightsTarget);
+      await t.pumpAndSettle();
+      expect(insightsScBefore.offset, closeTo(insightsTarget, 0.5));
+
+      // Switch back to Curve: exact offset & ScrollController preserved,
+      // and top-bar hairline divider restored because Curve is scrolled!
+      c.workbench.setMobileTab(MobileTab.curve);
+      await t.pumpAndSettle();
+      expect(identical(curveScrollCtrl(), curveScBefore), isTrue);
+      expect(curveScBefore.offset, closeTo(curveTarget, 0.5));
+      expect(identical(insightsScrollCtrl(), insightsScBefore), isTrue);
+      expect(insightsScBefore.offset, closeTo(insightsTarget, 0.5));
+
+      final homeDivider = t.widget<AnimatedOpacity>(
+        find
+            .descendant(
+              of: find.byType(VlCollapsibleMobileBar).first,
+              matching: find.byType(AnimatedOpacity),
+            )
+            .first,
+      );
+      expect(homeDivider.opacity, equals(1.0));
       expect(t.takeException(), isNull);
     },
   );
