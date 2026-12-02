@@ -93,7 +93,7 @@ Future<PlanScheduleSlot?> showPlanSlotPickerDialog({
                         ],
                         const Spacer(),
                         Text(
-                          '${formatDoseAmount(slot.doseAmount)} ${plan.doseUnit}',
+                          '${formatDoseAmount(slot.doseAmount)} ${plan.doseUnitForSlot(slot)}',
                           style: TextStyle(
                             color: t.textPrimary,
                             fontSize: scale.fontSm,

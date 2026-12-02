@@ -223,9 +223,8 @@ void main() {
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
 
-      // Open mobile drawer -> Settings -> toggle Journal ON -> second disclaimer wraps cleanly.
-      c.workbench.setMobileDrawerSection(MobileDrawerSection.settings);
-      c.workbench.setMobileDrawerOpen(true);
+      // Open mobile Settings push page -> toggle Journal ON -> second disclaimer wraps cleanly.
+      c.workbench.openSettingsPage(c.locale.locale);
       await t.pumpAndSettle();
 
       await t.ensureVisible(find.byType(VlSwitch).at(1));

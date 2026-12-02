@@ -98,8 +98,9 @@ class _DoseFormViewState extends State<DoseFormView> {
     _activePlan = plan;
     _activePlanSlotId = slot.id;
     _selectedDrug = matched;
-    _selectedRoute = plan.route.isNotEmpty
-        ? plan.route
+    final slotRoute = plan.routeForSlot(slot);
+    _selectedRoute = slotRoute.isNotEmpty
+        ? slotRoute
         : (matched.routes.isNotEmpty ? matched.routes.first.route : 'oral');
     _doseExtras = const DoseExtras();
     _amountCtrl.text = formatDoseAmount(slot.doseAmount);
@@ -112,7 +113,7 @@ class _DoseFormViewState extends State<DoseFormView> {
           planName,
           slot.time,
           slot.doseAmount,
-          plan.doseUnit,
+          plan.doseUnitForSlot(slot),
         ),
         tone: VlToastTone.info,
       );
@@ -146,253 +147,287 @@ class _DoseFormViewState extends State<DoseFormView> {
     }
   }
 
+  static const double _twoColumnMinWidth = 660.0;
+
   @override
   Widget build(BuildContext context) {
     final ctrl = ValenceScope.of(context);
     final t = context.vl;
     final scale = context.vlScale;
 
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        ctrl.engine,
-        ctrl.prefs,
-        ctrl.workbench,
-        ctrl.locale,
-      ]),
-      builder: (context, _) {
-        _consumePresets(ctrl);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
 
-        final msg = ctrl.messages;
-        final df = msg.doseForm;
-        final loc = ctrl.locale.locale;
-        final isMobile = ctrl.workbench.isMobile;
+        return ListenableBuilder(
+          listenable: Listenable.merge([
+            ctrl.engine,
+            ctrl.prefs,
+            ctrl.workbench,
+            ctrl.locale,
+          ]),
+          builder: (context, _) {
+            _consumePresets(ctrl);
 
-        final usablePlans = ctrl.engine.plans
-            .where((p) => p.isConfigured)
-            .toList();
+            final msg = ctrl.messages;
+            final df = msg.doseForm;
+            final loc = ctrl.locale.locale;
+            final isCompact =
+                ctrl.workbench.isMobile ||
+                widget.inSheet ||
+                availW < _twoColumnMinWidth;
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!widget.inSheet) ...[
-              WorkspaceViewHeader(title: df.title, badge: df.autoConvertBadge),
-              const SizedBox(height: 12),
-              VlSegmentedControl<String>(
-                value: _entryMode,
-                surface: VlSegmentSurface.activity,
-                fullWidth: true,
-                options: [
-                  VlSegmentOption(value: 'dose', label: df.dockTabDose),
-                  VlSegmentOption(value: 'mood', label: df.dockTabMood),
+            final usablePlans = ctrl.engine.plans
+                .where((p) => p.isConfigured)
+                .toList();
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!widget.inSheet) ...[
+                  WorkspaceViewHeader(
+                    title: df.title,
+                    badge: df.autoConvertBadge,
+                  ),
+                  const SizedBox(height: 12),
+                  VlSegmentedControl<String>(
+                    value: _entryMode,
+                    surface: VlSegmentSurface.activity,
+                    fullWidth: true,
+                    options: [
+                      VlSegmentOption(value: 'dose', label: df.dockTabDose),
+                      VlSegmentOption(value: 'mood', label: df.dockTabMood),
+                    ],
+                    onChanged: (next) => setState(() {
+                      _entryDirection = next == 'mood' ? 1 : -1;
+                      _entryMode = next;
+                    }),
+                  ),
+                  const SizedBox(height: 14),
                 ],
-                onChanged: (next) => setState(() {
-                  _entryDirection = next == 'mood' ? 1 : -1;
-                  _entryMode = next;
-                }),
-              ),
-              const SizedBox(height: 14),
-            ],
-            VlTransitionSwitcher(
-              activeKey: _entryMode,
-              direction: _entryDirection,
-              preset: VlTransitionPreset.slideFadeH,
-              child: (!widget.inSheet && _entryMode == 'mood')
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 48,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          VlIcon('sparkles', size: 28, color: t.primary.text),
-                          const SizedBox(height: 12),
-                          Text(
-                            df.moodPlaceholderTitle,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: t.textPrimary,
-                              fontSize: scale.fontLg,
-                              fontWeight: FontWeight.w500,
-                            ),
+                VlTransitionSwitcher(
+                  activeKey: _entryMode,
+                  direction: _entryDirection,
+                  preset: VlTransitionPreset.slideFadeH,
+                  child: (!widget.inSheet && _entryMode == 'mood')
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 48,
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            df.moodPlaceholderDesc,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: t.textMuted,
-                              fontSize: scale.fontSm,
-                              height: 1.55,
-                            ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              VlIcon(
+                                'sparkles',
+                                size: 28,
+                                color: t.primary.text,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                df.moodPlaceholderTitle,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: t.textPrimary,
+                                  fontSize: scale.fontLg,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                df.moodPlaceholderDesc,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: t.textMuted,
+                                  fontSize: scale.fontSm,
+                                  height: 1.55,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (usablePlans.isNotEmpty) ...[
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            color: t.bgSurface,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (usablePlans.isNotEmpty) ...[
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                color: t.bgSurface,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: [
                                     Row(
-                                      mainAxisSize: MainAxisSize.min,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
-                                        VlIcon(
-                                          'calendar',
-                                          size: 12,
-                                          color: t.primary.text,
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            VlIcon(
+                                              'calendar',
+                                              size: 12,
+                                              color: t.primary.text,
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text(
+                                              df.applyPlanTitle,
+                                              style: TextStyle(
+                                                color: t.textPrimary,
+                                                fontSize: scale.fontSm,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                        const SizedBox(width: 5),
-                                        Text(
-                                          df.applyPlanTitle,
-                                          style: TextStyle(
-                                            color: t.textPrimary,
-                                            fontSize: scale.fontSm,
-                                            fontWeight: FontWeight.w600,
+                                        Flexible(
+                                          child: Text(
+                                            df.applyPlanTip,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: t.textMuted,
+                                              fontSize: scale.fontXs,
+                                            ),
                                           ),
                                         ),
                                       ],
                                     ),
-                                    Flexible(
-                                      child: Text(
-                                        df.applyPlanTip,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: t.textMuted,
-                                          fontSize: scale.fontXs,
-                                        ),
-                                      ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        for (final p in usablePlans)
+                                          GestureDetector(
+                                            onTap: () =>
+                                                _onTapPlanPreset(ctrl, p),
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 5,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: _activePlan?.id == p.id
+                                                    ? t.primary.base
+                                                    : t.bgChip,
+                                                borderRadius:
+                                                    BorderRadius.circular(14),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    p.name.isNotEmpty
+                                                        ? p.name
+                                                        : msg.plans.unnamed,
+                                                    style: TextStyle(
+                                                      color:
+                                                          _activePlan?.id ==
+                                                              p.id
+                                                          ? t.primary.ink
+                                                          : t.textPrimary,
+                                                      fontSize: scale.fontXs,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                  if (p.slots.length > 1) ...[
+                                                    const SizedBox(width: 5),
+                                                    Text(
+                                                      msg.planEditor
+                                                          .slotCountBadge(
+                                                            p.slots.length,
+                                                          ),
+                                                      style: TextStyle(
+                                                        color:
+                                                            _activePlan?.id ==
+                                                                p.id
+                                                            ? t.primary.ink
+                                                                  .withValues(
+                                                                    alpha: 0.85,
+                                                                  )
+                                                            : t.textMuted,
+                                                        fontSize: 16,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 6,
-                                  children: [
-                                    for (final p in usablePlans)
-                                      GestureDetector(
-                                        onTap: () => _onTapPlanPreset(ctrl, p),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 5,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: _activePlan?.id == p.id
-                                                ? t.primary.base
-                                                : t.bgChip,
-                                            borderRadius: BorderRadius.circular(
-                                              14,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                p.name.isNotEmpty
-                                                    ? p.name
-                                                    : msg.plans.unnamed,
-                                                style: TextStyle(
-                                                  color: _activePlan?.id == p.id
-                                                      ? t.primary.ink
-                                                      : t.textPrimary,
-                                                  fontSize: scale.fontXs,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                              if (p.slots.length > 1) ...[
-                                                const SizedBox(width: 5),
-                                                Text(
-                                                  msg.planEditor.slotCountBadge(
-                                                    p.slots.length,
-                                                  ),
-                                                  style: TextStyle(
-                                                    color:
-                                                        _activePlan?.id == p.id
-                                                        ? t.primary.ink
-                                                              .withValues(
-                                                                alpha: 0.85,
-                                                              )
-                                                        : t.textMuted,
-                                                    fontSize: 16,
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        if (isMobile) ...[
-                          VlButton(
-                            variant: VlButtonVariant.outline,
-                            shape: VlButtonShape.morph,
-                            block: true,
-                            icon: 'flask',
-                            iconRight: 'chevron-right',
-                            onPressed: () => _openMobileSubstancePicker(
-                              context: context,
-                              ctrl: ctrl,
-                            ),
-                            child: Text(
-                              _selectedDrug != null
-                                  ? getDrugPrimaryName(_selectedDrug!, loc)
-                                  : df.selectSubstancePlaceholder,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          _buildFormColumn(context, ctrl),
-                        ] else
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                flex: 5,
-                                child: DrugPickerPanel(
-                                  height: 460,
-                                  selectedDrugId: _selectedDrug?.drugId,
-                                  onSelect: (d) =>
-                                      setState(() => _selectDrug(d)),
-                                ),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                flex: 6,
-                                child: _buildFormColumn(context, ctrl),
-                              ),
+                              const SizedBox(height: 12),
                             ],
-                          ),
-                      ],
-                    ),
-            ),
-          ],
+                            if (isCompact) ...[
+                              VlButton(
+                                variant: VlButtonVariant.outline,
+                                shape: VlButtonShape.morph,
+                                block: true,
+                                icon: 'flask',
+                                iconRight: 'chevron-right',
+                                onPressed: () => _openMobileSubstancePicker(
+                                  context: context,
+                                  ctrl: ctrl,
+                                ),
+                                child: Text(
+                                  _selectedDrug != null
+                                      ? getDrugPrimaryName(_selectedDrug!, loc)
+                                      : df.selectSubstancePlaceholder,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              _buildFormColumn(context, ctrl, isCompact),
+                            ] else
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    flex: 5,
+                                    child: DrugPickerPanel(
+                                      height: 460,
+                                      selectedDrugId: _selectedDrug?.drugId,
+                                      onSelect: (d) =>
+                                          setState(() => _selectDrug(d)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    flex: 6,
+                                    child: _buildFormColumn(
+                                      context,
+                                      ctrl,
+                                      isCompact,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildFormColumn(BuildContext context, ValenceAppController ctrl) {
+  Widget _buildFormColumn(
+    BuildContext context,
+    ValenceAppController ctrl,
+    bool isCompact,
+  ) {
     final t = context.vl;
     final msg = ctrl.messages;
     final df = msg.doseForm;
-    final isMobile = ctrl.workbench.isMobile;
 
     final recentDoses = [...ctrl.engine.doses]
       ..sort((a, b) => b.timeH.compareTo(a.timeH));
@@ -404,9 +439,9 @@ class _DoseFormViewState extends State<DoseFormView> {
             children: [
               if (_activePlan != null && _activePlan!.hasVaryingDoses) ...[
                 _buildActivePlanSlotBar(context, ctrl, _activePlan!),
-                if (isMobile) const SizedBox(height: 10),
+                if (isCompact) const SizedBox(height: 10),
               ],
-              _buildSingleDrugForm(context, ctrl, isMobile),
+              _buildSingleDrugForm(context, ctrl, isCompact),
             ],
           )
         : recentThree.isNotEmpty
@@ -419,7 +454,7 @@ class _DoseFormViewState extends State<DoseFormView> {
             description: df.emptyDesc,
           );
 
-    if (isMobile) {
+    if (isCompact) {
       return body;
     }
     return Container(color: t.bgSurface, child: body);
@@ -748,7 +783,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                         ? t.primary.base
                         : t.bgSurface,
                     child: Text(
-                      '${s.time} · ${formatDoseAmount(s.doseAmount)}${plan.doseUnit}${nearest?.id == s.id ? ' (${df.nearestSlotBadge})' : ''}',
+                      '${s.time} · ${formatDoseAmount(s.doseAmount)}${plan.doseUnitForSlot(s)}${nearest?.id == s.id ? ' (${df.nearestSlotBadge})' : ''}',
                       style: TextStyle(
                         color: _activePlanSlotId == s.id
                             ? t.primary.ink

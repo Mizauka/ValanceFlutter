@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
+import 'services/window_bridge.dart';
 import 'state/app_preferences_store.dart' show VlFontScalePreference;
 import 'state/app_scope.dart';
 import 'state/reminder_service.dart';
 import 'ui/valence_shell.dart';
-import 'ui/widgets/window_resize_frame.dart';
 
 const List<String> _deviceFontFallback = [
   'SF Pro Text',
@@ -143,6 +143,15 @@ class ValenceRootApp extends StatelessWidget {
           controller.prefs,
         ]),
         builder: (context, _) {
+          if (WindowBridge.isSupported) {
+            WindowBridge.ensureInitialized();
+            unawaited(
+              WindowBridge.syncTheme(
+                isDark: controller.theme.resolvedTheme == VlResolvedTheme.dark,
+                backgroundColor: controller.theme.tokens.bgBase,
+              ),
+            );
+          }
           return MaterialApp(
             debugShowCheckedModeBanner: false,
             title: controller.messages.documentTitle,
@@ -179,7 +188,7 @@ class ValenceRootApp extends StatelessWidget {
             },
             home: const Scaffold(
               resizeToAvoidBottomInset: false,
-              body: WindowResizeFrame(child: ValenceShell()),
+              body: ValenceShell(),
             ),
           );
         },

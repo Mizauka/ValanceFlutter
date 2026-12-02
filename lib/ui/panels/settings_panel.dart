@@ -16,9 +16,14 @@ import '../widgets/flat_ui.dart';
 import '../widgets/journal_library_settings.dart';
 
 class SettingsPanel extends StatefulWidget {
-  const SettingsPanel({super.key, this.hideHeader = false});
+  const SettingsPanel({
+    super.key,
+    this.hideHeader = false,
+    this.inPushPage = false,
+  });
 
   final bool hideHeader;
+  final bool inPushPage;
 
   @override
   State<SettingsPanel> createState() => _SettingsPanelState();
@@ -92,7 +97,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         }
 
         return Container(
-          color: t.bgSurface,
+          color: widget.inPushPage ? t.bgBase : t.bgSurface,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -103,7 +108,9 @@ class _SettingsPanelState extends State<SettingsPanel> {
                     scale.panePad,
                     0,
                     scale.panePad,
-                    scale.isPhone ? 120 : 24,
+                    widget.inPushPage
+                        ? 24 + MediaQuery.paddingOf(context).bottom
+                        : (scale.isPhone ? 120 : 24),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -276,6 +283,120 @@ class _SettingsPanelState extends State<SettingsPanel> {
                         child: JournalLibrarySettings(ctrl: ctrl),
                       ),
 
+                      // Charts & Pharmacodynamic Effect Curve Settings
+                      _SettingSection(
+                        label: switch (loc) {
+                          VlLocale.zhCN => '图表与药效曲线',
+                          VlLocale.zhTW => '圖表與藥效曲線',
+                          VlLocale.ja => 'チャートと薬効曲線',
+                          VlLocale.en => 'Charts & Effect Curves',
+                        },
+                        defaultOpen: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    switch (loc) {
+                                      VlLocale.zhCN => '展示主观药效曲线',
+                                      VlLocale.zhTW => '顯示主觀藥效曲線',
+                                      VlLocale.ja => '主観薬効曲線を表示',
+                                      VlLocale.en =>
+                                        'Show subjective effect curve',
+                                    },
+                                    style: TextStyle(
+                                      color: t.textPrimary,
+                                      fontSize: scale.isPhone
+                                          ? scale.fontBase
+                                          : scale.fontSm,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                VlSwitch(
+                                  key: const ValueKey(
+                                    'settings-show-effect-curve-switch',
+                                  ),
+                                  value: ctrl.prefs.showEffectCurve,
+                                  onChanged: ctrl.prefs.setShowEffectCurve,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              switch (loc) {
+                                VlLocale.zhCN =>
+                                  '在首页和单日详情中展示精神活性物质的主观药效曲线与状态卡片。',
+                                VlLocale.zhTW =>
+                                  '在首頁與單日詳情中顯示精神活性物質的主觀藥效曲線與狀態卡片。',
+                                VlLocale.ja =>
+                                  'ホームと日別詳細に向精神性物質の主観薬効曲線と状態カードを表示します。',
+                                VlLocale.en =>
+                                  'Show subjective effect curves and status cards on Home and Day Detail views.',
+                              },
+                              style: TextStyle(
+                                color: t.textMuted,
+                                fontSize: scale.isPhone ? scale.fontSm : 12,
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    switch (loc) {
+                                      VlLocale.zhCN => '耐受联动药效折损',
+                                      VlLocale.zhTW => '耐受聯動藥效折損',
+                                      VlLocale.ja => '耐性連動の薬効減衰',
+                                      VlLocale.en =>
+                                        'Tolerance-linked effect attenuation',
+                                    },
+                                    style: TextStyle(
+                                      color: t.textPrimary,
+                                      fontSize: scale.isPhone
+                                          ? scale.fontBase
+                                          : scale.fontSm,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                VlSwitch(
+                                  key: const ValueKey(
+                                    'settings-tolerance-attenuation-switch',
+                                  ),
+                                  value: ctrl.prefs.toleranceAttenuationEnabled,
+                                  onChanged: ctrl.prefs
+                                      .setToleranceAttenuationEnabled,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              switch (loc) {
+                                VlLocale.zhCN =>
+                                  '默认开启：将受体敏感度 R(t) 自动乘入主观药效曲线，并以淡虚线对比未耐受原始药效。',
+                                VlLocale.zhTW =>
+                                  '預設開啟：將受體敏感度 R(t) 自動乘入主觀藥效曲線，並以淡虛線對比未耐受原始藥效。',
+                                VlLocale.ja =>
+                                  'デフォルト有効：受容体感受性 R(t) を主観薬効曲線へ反映し、点線で基準薬効を比較表示します。',
+                                VlLocale.en =>
+                                  'Enabled by default: multiplies receptor sensitivity R(t) into the subjective effect curve with a dashed naive baseline.',
+                              },
+                              style: TextStyle(
+                                color: t.textMuted,
+                                fontSize: scale.isPhone ? scale.fontSm : 12,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
                       // Native Notifications & Background Residency
                       if (_bridge.supportsNotifications)
                         _SettingSection(
@@ -337,9 +458,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                     const SizedBox(width: 12),
                                     VlSwitch(
                                       value: ctrl.prefs.minimizeToTray,
-                                      size: scale.isPhone
-                                          ? VlSwitchSize.md
-                                          : VlSwitchSize.sm,
                                       onChanged: (next) {
                                         ctrl.prefs.setMinimizeToTray(next);
                                         _bridge.setMinimizeToTray(next);
@@ -646,6 +764,24 @@ class _SettingsPanelState extends State<SettingsPanel> {
           ),
         ),
         const SizedBox(height: 8),
+        if (widget.inPushPage) ...[
+          VlButton(
+            key: const ValueKey('settings-open-credits-btn'),
+            variant: VlButtonVariant.secondary,
+            shape: VlButtonShape.morph,
+            block: true,
+            icon: 'heart',
+            onPressed: () =>
+                ctrl.workbench.openCreditsTab(ctrl.locale.locale),
+            child: Text(switch (ctrl.locale.locale) {
+              VlLocale.zhCN => '详细开源信息',
+              VlLocale.zhTW => '詳細開源資訊',
+              VlLocale.ja => '詳細なオープンソース情報',
+              VlLocale.en => 'Detailed Open-Source Credits',
+            }),
+          ),
+          const SizedBox(height: 6),
+        ],
         Wrap(
           spacing: 8,
           runSpacing: 8,

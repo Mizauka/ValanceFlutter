@@ -8,6 +8,7 @@ import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/reminder_service.dart';
 import 'package:valence_app/ui/views/dose_form_view.dart';
 import 'package:valence_app/ui/views/plan_editor_view.dart';
+import 'package:valence_app/ui/widgets/drug_picker_panel.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 void main() {
@@ -164,6 +165,7 @@ void main() {
                 'conc_unit': 'pg/mL',
                 'routes': [
                   {'route': 'oral', 'unit': 'mg'},
+                  {'route': 'sublingual', 'unit': 'mg'},
                 ],
               },
             ],
@@ -226,16 +228,25 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('雌二醇'), findsOneWidget);
 
-        // 3. Per-day "+ 添加时间点" opens time+dose dialog and adds a slot
+        // 3. Per-day "+ 添加时间点" opens pure time picker dialog (no dose field inside) and adds a slot
         final addSlotButtons = find.text('添加时间点');
         expect(addSlotButtons, findsNWidgets(2)); // Mon & Tue
         await tester.ensureVisible(addSlotButtons.first);
         await tester.tap(addSlotButtons.first);
         await tester.pumpAndSettle();
         expect(find.text('添加服药时间点'), findsOneWidget);
+        expect(find.byType(VlTimePicker), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(VlPredictiveDialogHost),
+            matching: find.byType(VlInput),
+          ),
+          findsNothing,
+        );
         await tester.tap(find.text('确定'));
         await tester.pumpAndSettle();
         expect(find.text('09:00'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
 
@@ -264,6 +275,7 @@ void main() {
                 'conc_unit': 'pg/mL',
                 'routes': [
                   {'route': 'oral', 'unit': 'mg'},
+                  {'route': 'sublingual', 'unit': 'mg'},
                 ],
               },
             ],
@@ -333,6 +345,223 @@ void main() {
         await tester.tap(find.text('20:00').last);
         await tester.pumpAndSettle();
         expect(find.text('1'), findsWidgets);
+      },
+    );
+
+    testWidgets(
+      'DoseFormView and PlanEditorView switch to single-column layout when tab pane is narrow on desktop/foldable, and slot VlInput matches icon button height',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+        });
+        final ctrl = ValenceAppController();
+        await tester.runAsync(
+          () => ctrl.init(
+            loadBundledAssets: false,
+            presetDrugs: [
+              {
+                'drug_id': 'estradiol',
+                'name': 'Estradiol',
+                'zh_name': '雌二醇',
+                'source': 'hrt',
+                'dose_unit': 'mg',
+                'conc_unit': 'pg/mL',
+                'routes': [
+                  {'route': 'oral', 'unit': 'mg'},
+                  {'route': 'sublingual', 'unit': 'mg'},
+                ],
+              },
+            ],
+          ),
+        );
+        ctrl.locale.setLocale(VlLocalePreference.zhCN);
+        // Simulate desktop/foldable workbench (not mobile shell)
+        ctrl.workbench.updateViewportWidth(1000);
+        expect(ctrl.workbench.isMobile, isFalse);
+        addTearDown(ctrl.dispose);
+
+        Future<void> pumpInPane({
+          required double paneWidth,
+          required Widget child,
+        }) async {
+          await tester.pumpWidget(
+            ValenceScope(
+              controller: ctrl,
+              child: MaterialApp(
+                theme: ctrl.theme.materialTheme.copyWith(
+                  platform: TargetPlatform.windows,
+                ),
+                home: VlScaleScope(
+                  scale: VlScaleMetrics.fromWidth(1000),
+                  child: Scaffold(
+                    body: Align(
+                      alignment: Alignment.topLeft,
+                      child: SizedBox(
+                        width: paneWidth,
+                        height: 860,
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(12),
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        // 1. Narrow pane (< 660px) in DoseFormView -> compact single-column mode (modal selector button, no inline DrugPickerPanel)
+        await pumpInPane(paneWidth: 460, child: const DoseFormView());
+        expect(find.byType(DrugPickerPanel), findsNothing);
+        expect(
+          find.text(ctrl.messages.doseForm.selectSubstancePlaceholder),
+          findsOneWidget,
+        );
+
+        // 2. Wide pane (>= 660px) in DoseFormView -> 2-column mode with inline DrugPickerPanel
+        await pumpInPane(paneWidth: 760, child: const DoseFormView());
+        expect(find.byType(DrugPickerPanel), findsOneWidget);
+
+        final planWithSlot = Plan(
+          id: 'slot-plan',
+          name: '测试方案',
+          description: '',
+          createdAt: '2026-11-30T00:00:00Z',
+          updatedAt: '2026-11-30T00:00:00Z',
+          drugId: 'estradiol',
+          drugName: '雌二醇',
+          route: 'oral',
+          doseUnit: 'mg',
+          weekdays: const [2],
+          slots: const [
+            PlanScheduleSlot(
+              id: 's-tue-1',
+              weekday: 2,
+              time: '23:00',
+              doseAmount: 1,
+            ),
+          ],
+          reminderEnabled: false,
+        );
+
+        // 3. Narrow pane (< 436px slot row width) in PlanEditorView -> 2-line slot row, desktop VlSwitch is sm (40x24)
+        await pumpInPane(
+          paneWidth: 420,
+          child: PlanEditorView(
+            initialPlan: planWithSlot,
+            isEditingExisting: true,
+          ),
+        );
+        expect(find.byType(DrugPickerPanel), findsNothing);
+        expect(find.text('23:00'), findsOneWidget);
+
+        // Desktop VlSwitch in reminder row uses sm size (40x24)
+        expect(tester.getSize(find.byType(VlSwitch)), const Size(40, 24));
+
+        // Slot row puts HH:mm on the top line above the right-aligned route VlSelect, right-aligned dose VlInput, and icon buttons
+        final slotContainerFinder = find
+            .ancestor(
+              of: find.text('23:00'),
+              matching: find.byType(Column),
+            )
+            .first;
+        final slotSelectFinder = find.descendant(
+          of: slotContainerFinder,
+          matching: find.byType(VlSelect<String>),
+        );
+        final slotInputFinder = find.descendant(
+          of: slotContainerFinder,
+          matching: find.byType(VlInput),
+        );
+        final slotIconBtnFinder = find.descendant(
+          of: slotContainerFinder,
+          matching: find.byType(VlIconButton),
+        );
+        expect(slotSelectFinder, findsOneWidget);
+        expect(slotInputFinder, findsOneWidget);
+        expect(slotIconBtnFinder, findsNWidgets(2));
+
+        final timeRect = tester.getRect(find.text('23:00'));
+        final selectRect = tester.getRect(slotSelectFinder);
+        final inputRect = tester.getRect(slotInputFinder);
+        final clockRect = tester.getRect(slotIconBtnFinder.first);
+        final closeRect = tester.getRect(slotIconBtnFinder.last);
+
+        // Narrow row: time display sits on the row above the controls
+        expect(timeRect.bottom, lessThanOrEqualTo(selectRect.top));
+        expect(timeRect.bottom, lessThanOrEqualTo(inputRect.top));
+
+        // Route dropdown, dose input, and icon buttons share identical rowHeight
+        expect(selectRect.height, closeTo(clockRect.height, 0.5));
+        expect(inputRect.height, closeTo(clockRect.height, 0.5));
+
+        // Controls are ordered left-to-right [VlSelect] [VlInput] [clock] [close] and right-aligned
+        expect(selectRect.right, lessThanOrEqualTo(inputRect.left));
+        expect(inputRect.right, lessThanOrEqualTo(clockRect.left));
+        expect(clockRect.right, lessThanOrEqualTo(closeRect.left));
+        expect(
+          tester.widget<VlInput>(slotInputFinder).textAlign,
+          TextAlign.right,
+        );
+
+        // Changing per-slot route dropdown selects sublingual cleanly
+        await tester.ensureVisible(slotSelectFinder);
+        await tester.tap(slotSelectFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('舌下').last);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<VlSelect<String>>(slotSelectFinder).value,
+          'sublingual',
+        );
+
+        // 4. Medium single-column pane (540px, slot row >= 436px) -> time and controls sit on ONE inline row
+        await pumpInPane(
+          paneWidth: 540,
+          child: PlanEditorView(
+            initialPlan: planWithSlot,
+            isEditingExisting: true,
+          ),
+        );
+        final inlineTimeRect = tester.getRect(find.text('23:00'));
+        final inlineSelectRect = tester.getRect(
+          find.byType(VlSelect<String>).first,
+        );
+        expect(inlineTimeRect.right, lessThanOrEqualTo(inlineSelectRect.left));
+        expect(
+          (inlineTimeRect.center.dy - inlineSelectRect.center.dy).abs(),
+          lessThan(4.0),
+        );
+
+        // 5. Wide pane (>= 660px) in PlanEditorView -> 2-column mode with inline DrugPickerPanel,
+        //    no redundant selected-drug banner above search, and no conflicting bottom default dose/route row
+        await pumpInPane(
+          paneWidth: 860,
+          child: PlanEditorView(
+            initialPlan: planWithSlot,
+            isEditingExisting: true,
+          ),
+        );
+        expect(find.byType(DrugPickerPanel), findsOneWidget);
+        // Only the single per-slot route VlSelect exists (the old left-column default route VlSelect is removed)
+        expect(find.byType(VlSelect<String>), findsOneWidget);
+        // DrugPickRow supports MouseRegion hover
+        expect(
+          find.descendant(
+            of: find.byType(DrugPickRow),
+            matching: find.byType(MouseRegion),
+          ),
+          findsWidgets,
+        );
+        expect(tester.takeException(), isNull);
       },
     );
   });

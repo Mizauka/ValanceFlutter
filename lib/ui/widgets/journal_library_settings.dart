@@ -389,7 +389,6 @@ class _GroupRow extends StatelessWidget {
                   const SizedBox(width: 16),
                   VlSwitch(
                     value: enabled,
-                    size: scale.isPhone ? VlSwitchSize.md : VlSwitchSize.sm,
                     tone: danger ? VlTone.danger : VlTone.primary,
                     onChanged: onChanged,
                   ),

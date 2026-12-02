@@ -87,6 +87,9 @@ class EffectSummary {
     required this.overTimeH,
     required this.phase,
     required this.latestRoute,
+    this.currentReceptorR = 1.0,
+    this.rawCurrentIntensity,
+    this.rawPeakIntensity,
   });
 
   final String drugId;
@@ -100,6 +103,9 @@ class EffectSummary {
   final double overTimeH;
   final EffectPhase phase;
   final String latestRoute;
+  final double currentReceptorR;
+  final double? rawCurrentIntensity;
+  final double? rawPeakIntensity;
 }
 
 class EngineStore extends ChangeNotifier {
@@ -151,6 +157,7 @@ class EngineStore extends ChangeNotifier {
   List<SubstanceSummary> _summaries = const [];
   List<EffectSeries> _effectSeries = const [];
   List<EffectSummary> _effectSummaries = const [];
+  List<SubstanceToleranceState> _toleranceStates = const [];
   DdiConfig _ddiConfig = DdiConfig.defaultConfig;
   List<ActiveDdiWarning> _activeDdiWarnings = const [];
 
@@ -174,7 +181,15 @@ class EngineStore extends ChangeNotifier {
   List<SubstanceSummary> get summaries => _summaries;
   List<EffectSeries> get effectSeries => _effectSeries;
   List<EffectSummary> get effectSummaries => _effectSummaries;
+  List<SubstanceToleranceState> get toleranceStates => _toleranceStates;
   bool get hasEffectDoses => _effectSeries.isNotEmpty;
+
+  SubstanceToleranceState? toleranceStateFor(String drugId) {
+    for (final s in _toleranceStates) {
+      if (s.drugId == drugId) return s;
+    }
+    return null;
+  }
   DdiConfig get ddiConfig => _ddiConfig;
   List<ActiveDdiWarning> get activeDdiWarnings => _activeDdiWarnings;
 
@@ -546,10 +561,22 @@ class EngineStore extends ChangeNotifier {
       );
     }).toList();
 
-    final effList = simulateEffectSeries(
+    final rawEffList = simulateEffectSeries(
       _engine.getAllDoses(),
       (id) => _engine.getDrug(id),
     );
+    _toleranceStates = computeToleranceStates(
+      doses: _engine.getAllDoses(),
+      resolveDrug: _engine.getDrug,
+      referenceTimeH: nowH,
+      pkResults: simList,
+      effectSeries: rawEffList,
+      weightKg: _engine.getWeight(),
+    );
+    final effList = applyToleranceToEffectSeries(rawEffList, _toleranceStates);
+    final tolById = <String, SubstanceToleranceState>{
+      for (final ts in _toleranceStates) ts.drugId: ts,
+    };
     _effectSeries = effList;
     _effectSummaries = effList.map((s) {
       final first = s.doses.isNotEmpty ? s.doses.first : null;
@@ -564,13 +591,20 @@ class EngineStore extends ChangeNotifier {
           activeDose = d;
         }
       }
-      final currentIntensity = (1.0 - survivalNow).clamp(0.0, 1.0);
+      final currentR = tolById[s.drugId]?.interpolateReceptorR(nowH) ?? 1.0;
+      final rawCurrentIntensity = (1.0 - survivalNow).clamp(0.0, 1.0);
+      final currentIntensity = (rawCurrentIntensity * currentR).clamp(0.0, 1.0);
       var peakIntensity = 0.0;
+      var rawPeakIntensity = 0.0;
       var peakTimeH = first?.timeH ?? nowH;
+      final rawArr = s.rawIntensity.isNotEmpty ? s.rawIntensity : s.intensity;
       for (var i = 0; i < s.intensity.length; i++) {
         if (s.intensity[i] > peakIntensity) {
           peakIntensity = s.intensity[i];
           peakTimeH = s.timeH[i];
+        }
+        if (i < rawArr.length && rawArr[i] > rawPeakIntensity) {
+          rawPeakIntensity = rawArr[i];
         }
       }
       var overTimeH = first != null ? first.timeH + first.course.overH : nowH;
@@ -598,6 +632,9 @@ class EngineStore extends ChangeNotifier {
         overTimeH: overTimeH,
         phase: phase,
         latestRoute: activeDose?.route ?? latest?.route ?? 'oral',
+        currentReceptorR: currentR,
+        rawCurrentIntensity: rawCurrentIntensity,
+        rawPeakIntensity: rawPeakIntensity,
       );
     }).toList();
 
@@ -1038,7 +1075,10 @@ class EngineStore extends ChangeNotifier {
         ? DateTime.fromMillisecondsSinceEpoch(startTimeMs.round())
         : DateTime.now();
     final targetSlot = slot ?? plan.nearestSlotForTime(now);
-    if (targetSlot == null || targetSlot.doseAmount <= 0) return 0;
+    if (targetSlot == null) return 0;
+    final slotRoute = plan.routeForSlot(targetSlot);
+    final isPatchRemove = slotRoute.toLowerCase() == 'patchremove';
+    if (!isPatchRemove && targetSlot.doseAmount <= 0) return 0;
 
     final startH =
         (startTimeMs ?? DateTime.now().millisecondsSinceEpoch.toDouble()) /
@@ -1046,13 +1086,16 @@ class EngineStore extends ChangeNotifier {
     final weightKg = _engine.getWeight();
     final drug = _engine.getDrug(plan.drugId);
     final density = drug?.parameters['density_g_per_ml'] ?? 1.0;
-    final unit = plan.doseUnit.isNotEmpty ? plan.doseUnit : 'mg';
-    final amountMg = doseToMg(
-      targetSlot.doseAmount,
-      unit,
-      densityGPerMl: density,
-      weightKg: weightKg,
-    );
+    final slotUnit = plan.doseUnitForSlot(targetSlot);
+    final unit = slotUnit.isNotEmpty ? slotUnit : 'mg';
+    final amountMg = isPatchRemove
+        ? 0.0
+        : doseToMg(
+            targetSlot.doseAmount,
+            unit,
+            densityGPerMl: density,
+            weightKg: weightKg,
+          );
 
     await addDose(
       DoseRecord(
@@ -1060,7 +1103,7 @@ class EngineStore extends ChangeNotifier {
         drugId: plan.drugId,
         doseAmount: amountMg,
         timestamp: startH,
-        route: plan.route,
+        route: slotRoute,
         inputUnit: unit,
       ),
     );

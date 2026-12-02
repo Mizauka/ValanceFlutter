@@ -609,6 +609,259 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'mobile Settings opens as level-2 VlPushPage and opens Credits as level-3 VlPushPage',
+    (t) async {
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      });
+      final c = await t.runAsync(() async {
+        final ctrl = ValenceAppController();
+        await ctrl.init();
+        return ctrl;
+      });
+      addTearDown(c!.dispose);
+
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pumpAndSettle();
+
+      // Open mobile drawer and verify Settings opens a level-2 VlPushPage.
+      c.workbench.setMobileDrawerOpen(true);
+      await t.pumpAndSettle();
+      c.workbench.openSettingsPage(c.locale.locale);
+      await t.pumpAndSettle();
+
+      expect(c.workbench.mobileSheetStack.length, 1);
+      expect(c.workbench.mobileSheet?.kind, MobileSheetKind.settings);
+      expect(find.byType(VlPushPage), findsOneWidget);
+
+      // Scroll to the Detailed Open-Source Credits button inside Settings and tap it.
+      final creditsBtn = find.byKey(const ValueKey('settings-open-credits-btn'));
+      await t.ensureVisible(creditsBtn);
+      await t.pumpAndSettle();
+      await t.tap(creditsBtn);
+      await t.pumpAndSettle();
+
+      // Now Level 3 (Credits) is stacked above Level 2 (Settings).
+      expect(c.workbench.mobileSheetStack.length, 2);
+      expect(c.workbench.mobileSheet?.kind, MobileSheetKind.credits);
+      expect(find.byType(VlPushPage), findsNWidgets(2));
+
+      // Pop Level 3 via back button -> returns to Settings (Level 2).
+      await t.tap(find.byKey(const ValueKey('vl-push-page-back-btn')).last);
+      await t.pumpAndSettle();
+      expect(c.workbench.mobileSheetStack.length, 1);
+      expect(c.workbench.mobileSheet?.kind, MobileSheetKind.settings);
+      expect(find.byType(VlPushPage), findsOneWidget);
+
+      // Pop Level 2 via back button -> stack is empty.
+      await t.tap(find.byKey(const ValueKey('vl-push-page-back-btn')).last);
+      await t.pumpAndSettle();
+      expect(c.workbench.mobileSheetStack, isEmpty);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Windows mouse side-button (kBackMouseButton) reuses back logic across push pages, dock sheet, drawer, and desktop tabs',
+    (t) async {
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      });
+      final hrt = jsonDecode(
+        File('assets/data/hrtDrugs.json').readAsStringSync(),
+      );
+      final c = ValenceAppController();
+      await t.runAsync(
+        () => c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        ),
+      );
+      addTearDown(c.dispose);
+
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pumpAndSettle();
+
+      Future<void> clickMouseBack(int id) async {
+        final p = TestPointer(id, PointerDeviceKind.mouse, null, kBackMouseButton);
+        await t.sendEventToBinding(p.down(const Offset(180, 220)));
+        await t.sendEventToBinding(p.up());
+        await t.pump(const Duration(milliseconds: 100));
+        await t.pumpAndSettle();
+      }
+
+      // 1. Mobile: Level-3 -> Level-2 -> Home push pages
+      c.workbench.openSettingsPage(c.locale.locale);
+      await t.pumpAndSettle();
+      c.workbench.openCreditsTab(c.locale.locale);
+      await t.pumpAndSettle();
+      expect(c.workbench.mobileSheetStack.length, 2);
+
+      await clickMouseBack(90);
+      expect(c.workbench.mobileSheetStack.length, 1);
+      expect(c.workbench.mobileSheet?.kind, MobileSheetKind.settings);
+
+      await clickMouseBack(91);
+      expect(c.workbench.mobileSheetStack, isEmpty);
+
+      // 2. Mobile: Expanded dock sheet collapses to docked
+      c.workbench.setMobileDockDetent(VlDockDetent.half);
+      await t.pumpAndSettle();
+      await clickMouseBack(92);
+      expect(c.workbench.mobileDockDetent, VlDockDetent.docked);
+
+      // 3. Mobile: Open drawer closes
+      c.workbench.setMobileDrawerOpen(true);
+      await t.pumpAndSettle();
+      await clickMouseBack(93);
+      expect(c.workbench.mobileDrawerOpen, isFalse);
+
+      // 4. Desktop: Back closes non-curve tab and returns to previous state
+      t.view.physicalSize = const Size(1280, 860);
+      await t.pumpAndSettle();
+      c.workbench.openCreditsTab(c.locale.locale);
+      await t.pumpAndSettle();
+      expect(c.workbench.activeTab.kind, WorkspaceTabKind.credits);
+
+      await clickMouseBack(94);
+      expect(c.workbench.activeTab.id, 'curve');
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'mobile Home and VlPushPage share unified constant-bg top bar, scroll-only divider, and overscroll-at-top title expansion',
+    (t) async {
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      });
+      final hrt = jsonDecode(
+        File('assets/data/hrtDrugs.json').readAsStringSync(),
+      );
+      final c = ValenceAppController();
+      await t.runAsync(
+        () => c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        ),
+      );
+      c.locale.setLocale(VlLocalePreference.zhCN);
+      addTearDown(c.dispose);
+
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pumpAndSettle();
+
+      // 1. Mobile Home header: starts collapsed, divider hidden (opacity 0.0)
+      final homeBarFinder = find.byType(VlCollapsibleMobileBar).first;
+      expect(homeBarFinder, findsOneWidget);
+      final collapsedH = t.getSize(homeBarFinder).height;
+      AnimatedOpacity homeDivider() => t.widget<AnimatedOpacity>(
+        find
+            .descendant(
+              of: homeBarFinder,
+              matching: find.byType(AnimatedOpacity),
+            )
+            .first,
+      );
+      expect(homeDivider().opacity, equals(0.0));
+
+      final titleFinder = find
+          .descendant(of: homeBarFinder, matching: find.byType(Text))
+          .first;
+      final collapsedTitlePos = t.getTopLeft(titleFinder);
+
+      // Scroll up via mouse wheel while at top -> expands into two-row header
+      final wheelPointer = TestPointer(98, PointerDeviceKind.mouse);
+      await t.sendEventToBinding(wheelPointer.hover(const Offset(195, 360)));
+      await t.sendEventToBinding(wheelPointer.scroll(const Offset(0, -48)));
+      await t.pumpAndSettle();
+
+      final expandedH = t.getSize(homeBarFinder).height;
+      expect(expandedH, greaterThan(collapsedH + 70.0));
+      final expandedTitlePos = t.getTopLeft(titleFinder);
+      expect(expandedTitlePos.dy, greaterThan(collapsedTitlePos.dy + 35.0));
+      expect(expandedTitlePos.dx, lessThan(collapsedTitlePos.dx - 16.0));
+      expect(homeDivider().opacity, equals(0.0));
+
+      // Scroll down via mouse wheel -> collapses back to single-row height
+      await t.sendEventToBinding(wheelPointer.scroll(const Offset(0, 48)));
+      await t.pumpAndSettle();
+      expect(t.getSize(homeBarFinder).height, closeTo(collapsedH, 0.5));
+
+      // 2. Open VlPushPage (Settings) -> same unified bar, divider hidden at top,
+      //    appears when scrolled down, and expands on top overscroll without resizing ScrollView viewport
+      c.workbench.openSettingsPage(c.locale.locale);
+      await t.pumpAndSettle();
+
+      final pushBarFinder = find.descendant(
+        of: find.byType(VlPushPage),
+        matching: find.byType(VlCollapsibleMobileBar),
+      );
+      expect(pushBarFinder, findsOneWidget);
+      final pushCollapsedH = t.getSize(pushBarFinder).height;
+      final pushScrollFinder = find
+          .descendant(
+            of: find.byType(VlPushPage),
+            matching: find.byType(VlScrollArea),
+          )
+          .first;
+      final viewportHBefore = t.getSize(pushScrollFinder).height;
+      AnimatedOpacity pushDivider() => t.widget<AnimatedOpacity>(
+        find
+            .descendant(
+              of: pushBarFinder,
+              matching: find.byType(AnimatedOpacity),
+            )
+            .first,
+      );
+      expect(pushDivider().opacity, equals(0.0));
+
+      // Pull down at top on Settings push page -> expands header cleanly while ScrollView viewport height stays invariant
+      await t.drag(find.byType(VlPushPage), const Offset(0, 90));
+      await t.pumpAndSettle();
+      expect(t.getSize(pushBarFinder).height, greaterThan(pushCollapsedH + 70.0));
+      expect(t.getSize(pushScrollFinder).height, closeTo(viewportHBefore, 0.5));
+      expect(pushDivider().opacity, equals(0.0));
+
+      // First quick swipe up while expanded -> ONLY collapses header; scroll stays pinned at top (zero double-scroll)
+      await t.drag(find.byType(VlPushPage), const Offset(0, -120));
+      await t.pumpAndSettle();
+      expect(t.getSize(pushBarFinder).height, closeTo(pushCollapsedH, 0.5));
+      expect(t.getSize(pushScrollFinder).height, closeTo(viewportHBefore, 0.5));
+      expect(pushDivider().opacity, equals(0.0));
+
+      // Immediately pulling down again at top -> re-expands cleanly every time
+      await t.drag(find.byType(VlPushPage), const Offset(0, 90));
+      await t.pumpAndSettle();
+      expect(t.getSize(pushBarFinder).height, greaterThan(pushCollapsedH + 70.0));
+      expect(pushDivider().opacity, equals(0.0));
+
+      // Collapse once more, then scroll down into Settings -> reveals hairline divider
+      await t.drag(find.byType(VlPushPage), const Offset(0, -120));
+      await t.pumpAndSettle();
+      expect(t.getSize(pushBarFinder).height, closeTo(pushCollapsedH, 0.5));
+      await t.drag(find.byType(VlPushPage), const Offset(0, -220));
+      await t.pumpAndSettle();
+      expect(t.getSize(pushBarFinder).height, closeTo(pushCollapsedH, 0.5));
+      expect(t.getSize(pushScrollFinder).height, closeTo(viewportHBefore, 0.5));
+      expect(pushDivider().opacity, equals(1.0));
+      expect(t.takeException(), isNull);
+    },
+  );
 }
 
 Object? tester(WidgetTester t) => t.takeException();

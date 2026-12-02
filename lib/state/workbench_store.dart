@@ -7,6 +7,7 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../engine/index.dart';
 import '../i18n/i18n.dart';
+import 'date_time_utils.dart';
 
 enum ActivitySection {
   history,
@@ -26,15 +27,19 @@ enum MobileTab { curve, records, calibration, help }
 
 enum MobileRecordsSubTab { history, plans }
 
-enum MobileDrawerSection { library, colors, credits, settings }
+enum MobileDrawerSection { library, colors }
 
 enum MobileSheetKind {
   addDose,
   editDose,
   editLab,
   drugDetail,
+  dayDetail,
+  substanceStats,
+  toleranceDetail,
   planEditor,
   customDrug,
+  settings,
   credits,
   emergencyHotlines,
   interactions,
@@ -45,17 +50,22 @@ class MobileSheetState {
     required this.kind,
     required this.title,
     this.drugId,
+    this.dayKey,
   });
 
   final MobileSheetKind kind;
   final String title;
   final String? drugId;
+  final String? dayKey;
 }
 
 enum WorkspaceTabKind {
   curve,
   addDose,
   drugDetail,
+  dayDetail,
+  substanceStats,
+  toleranceDetail,
   planEditor,
   customDrug,
   credits,
@@ -72,6 +82,7 @@ class WorkspaceTab {
     this.subtitle,
     this.pinned = false,
     this.drugId,
+    this.dayKey,
   });
 
   final String id;
@@ -80,16 +91,22 @@ class WorkspaceTab {
   final String? subtitle;
   final bool pinned;
   final String? drugId;
+  final String? dayKey;
 
-  WorkspaceTab copyWith({String? title, String? subtitle, String? drugId}) =>
-      WorkspaceTab(
-        id: id,
-        kind: kind,
-        title: title ?? this.title,
-        subtitle: subtitle ?? this.subtitle,
-        pinned: pinned,
-        drugId: drugId ?? this.drugId,
-      );
+  WorkspaceTab copyWith({
+    String? title,
+    String? subtitle,
+    String? drugId,
+    String? dayKey,
+  }) => WorkspaceTab(
+    id: id,
+    kind: kind,
+    title: title ?? this.title,
+    subtitle: subtitle ?? this.subtitle,
+    pinned: pinned,
+    drugId: drugId ?? this.drugId,
+    dayKey: dayKey ?? this.dayKey,
+  );
 }
 
 class WorkbenchStore extends ChangeNotifier {
@@ -112,7 +129,7 @@ class WorkbenchStore extends ChangeNotifier {
   MobileRecordsSubTab _mobileRecordsSubTab = MobileRecordsSubTab.history;
   bool _mobileDrawerOpen = false;
   MobileDrawerSection _mobileDrawerSection = MobileDrawerSection.library;
-  MobileSheetState? _mobileSheet;
+  final List<MobileSheetState> _mobileSheetStack = [];
   VlDockDetent _mobileDockDetent = VlDockDetent.docked;
   int _addDoseOpenNonce = 0;
 
@@ -167,7 +184,10 @@ class WorkbenchStore extends ChangeNotifier {
   MobileRecordsSubTab get mobileRecordsSubTab => _mobileRecordsSubTab;
   bool get mobileDrawerOpen => _mobileDrawerOpen;
   MobileDrawerSection get mobileDrawerSection => _mobileDrawerSection;
-  MobileSheetState? get mobileSheet => _mobileSheet;
+  MobileSheetState? get mobileSheet =>
+      _mobileSheetStack.isEmpty ? null : _mobileSheetStack.last;
+  List<MobileSheetState> get mobileSheetStack =>
+      List.unmodifiable(_mobileSheetStack);
   VlDockDetent get mobileDockDetent => _mobileDockDetent;
   int get addDoseOpenNonce => _addDoseOpenNonce;
 
@@ -268,6 +288,17 @@ class WorkbenchStore extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Records width updates within the same [ViewportTier] without scheduling a
+  /// post-frame rebuild during live desktop window dragging.
+  bool syncViewportWidthQuietly(double width) {
+    if ((width - _viewportWidth).abs() < 0.5) return false;
+    final prevTier = viewportTier;
+    final nextTier = VlScaleMetrics.fromWidth(width).tier;
+    if (prevTier != nextTier) return true;
+    _viewportWidth = width;
+    return false;
+  }
+
   void updateViewportWidth(double width) {
     if ((width - _viewportWidth).abs() < 0.5) return;
     final prevTier = viewportTier;
@@ -301,7 +332,7 @@ class WorkbenchStore extends ChangeNotifier {
     final tabs = _openTabs
         .map(
           (t) =>
-              '${t.id}:${t.kind.name}:${t.pinned}:${t.title}:${t.subtitle}:${t.drugId}',
+              '${t.id}:${t.kind.name}:${t.pinned}:${t.title}:${t.subtitle}:${t.drugId}:${t.dayKey}',
         )
         .join('|');
     return '${_activitySection.name}|${_dualSide.name}|$_leftVisible|$_rightVisible|${_rightTab.name}|$_activeTabId|$tabs';
@@ -362,6 +393,7 @@ class WorkbenchStore extends ChangeNotifier {
         title: tab.title,
         subtitle: tab.subtitle,
         drugId: tab.drugId,
+        dayKey: tab.dayKey,
       );
     } else {
       _openTabs.add(tab);
@@ -379,7 +411,9 @@ class WorkbenchStore extends ChangeNotifier {
 
   void closeTab(String id, {bool record = true}) {
     if (isMobile) {
-      _mobileSheet = null;
+      if (_mobileSheetStack.isNotEmpty) {
+        _mobileSheetStack.removeLast();
+      }
       if (id == 'add-dose') {
         _mobileDockDetent = VlDockDetent.docked;
       }
@@ -405,10 +439,21 @@ class WorkbenchStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _pushMobileSheet(MobileSheetState next) {
+    if (_mobileSheetStack.isNotEmpty &&
+        _mobileSheetStack.last.kind == next.kind &&
+        _mobileSheetStack.last.drugId == next.drugId &&
+        _mobileSheetStack.last.dayKey == next.dayKey) {
+      _mobileSheetStack[_mobileSheetStack.length - 1] = next;
+    } else {
+      _mobileSheetStack.add(next);
+    }
+  }
+
   void setMobileTab(MobileTab tab) {
     _mobileTab = tab;
     _mobileDrawerOpen = false;
-    _mobileSheet = null;
+    _mobileSheetStack.clear();
     _mobileDockDetent = VlDockDetent.docked;
     notifyListeners();
   }
@@ -422,7 +467,7 @@ class WorkbenchStore extends ChangeNotifier {
   void setMobileDockDetent(VlDockDetent detent) {
     _mobileDockDetent = detent;
     if (detent != VlDockDetent.docked) {
-      _mobileSheet = null;
+      _mobileSheetStack.clear();
     }
     notifyListeners();
   }
@@ -447,15 +492,29 @@ class WorkbenchStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void openSettingsPage(VlLocale locale) {
+    if (isMobile) {
+      _pushMobileSheet(
+        MobileSheetState(
+          kind: MobileSheetKind.settings,
+          title: getTvpMessages(locale).settings.title,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+    setActivitySection(ActivitySection.settings);
+  }
+
   void closeMobileSheet() {
-    if (_mobileSheet == null) return;
-    _mobileSheet = null;
+    if (_mobileSheetStack.isEmpty) return;
+    _mobileSheetStack.removeLast();
     notifyListeners();
   }
 
   void openCurveTab() {
     if (isMobile) {
-      _mobileSheet = null;
+      _mobileSheetStack.clear();
       _mobileDrawerOpen = false;
       _mobileDockDetent = VlDockDetent.docked;
       _mobileTab = MobileTab.curve;
@@ -481,7 +540,7 @@ class WorkbenchStore extends ChangeNotifier {
     _addDosePresetPlanId = presetPlanId;
     if (isMobile) {
       _mobileDrawerOpen = false;
-      _mobileSheet = null;
+      _mobileSheetStack.clear();
       _addDoseOpenNonce += 1;
       _mobileDockDetent = _mobileDockDetent == VlDockDetent.full
           ? VlDockDetent.full
@@ -505,9 +564,11 @@ class WorkbenchStore extends ChangeNotifier {
     if (isMobile) {
       _mobileDrawerOpen = false;
       final tabs = getTvpMessages(locale).tabs;
-      _mobileSheet = MobileSheetState(
-        kind: MobileSheetKind.editLab,
-        title: lab != null ? tabs.editLab : tabs.addLab,
+      _pushMobileSheet(
+        MobileSheetState(
+          kind: MobileSheetKind.editLab,
+          title: lab != null ? tabs.editLab : tabs.addLab,
+        ),
       );
       notifyListeners();
       return;
@@ -530,10 +591,12 @@ class WorkbenchStore extends ChangeNotifier {
     final localizedName = getDrugPrimaryName(drug, locale);
     if (isMobile) {
       _mobileDrawerOpen = false;
-      _mobileSheet = MobileSheetState(
-        kind: MobileSheetKind.drugDetail,
-        title: localizedName,
-        drugId: drug.drugId,
+      _pushMobileSheet(
+        MobileSheetState(
+          kind: MobileSheetKind.drugDetail,
+          title: localizedName,
+          drugId: drug.drugId,
+        ),
       );
       notifyListeners();
       return;
@@ -547,6 +610,92 @@ class WorkbenchStore extends ChangeNotifier {
             ? drug.groupId
             : drug.source.name.toUpperCase(),
         drugId: drug.drugId,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openDayDetail(DateTime day, VlLocale locale) {
+    final normalized = DateTime(day.year, day.month, day.day);
+    final key = formatDayKey(normalized);
+    final display = formatDayDisplay(normalized);
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _pushMobileSheet(
+        MobileSheetState(
+          kind: MobileSheetKind.dayDetail,
+          title: display,
+          dayKey: key,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'day:$key',
+        kind: WorkspaceTabKind.dayDetail,
+        title: display,
+        subtitle: 'DAY',
+        dayKey: key,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openSubstanceStats(VlLocale locale) {
+    final title = switch (locale) {
+      VlLocale.en => 'My Statistics',
+      VlLocale.zhTW => '我的統計資料',
+      VlLocale.ja => '統計データ',
+      VlLocale.zhCN => '我的统计资料',
+    };
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _pushMobileSheet(
+        MobileSheetState(
+          kind: MobileSheetKind.substanceStats,
+          title: title,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'substance-stats',
+        kind: WorkspaceTabKind.substanceStats,
+        title: title,
+        subtitle: 'STATS',
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openToleranceDetail(VlLocale locale) {
+    final title = switch (locale) {
+      VlLocale.en => 'Tolerance',
+      VlLocale.zhTW => '耐受性預測',
+      VlLocale.ja => '耐性予測',
+      VlLocale.zhCN => '耐受性预测',
+    };
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _pushMobileSheet(
+        MobileSheetState(
+          kind: MobileSheetKind.toleranceDetail,
+          title: title,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'tolerance-detail',
+        kind: WorkspaceTabKind.toleranceDetail,
+        title: title,
+        subtitle: 'TOL',
       ),
     );
     notifyListeners();
@@ -585,9 +734,8 @@ class WorkbenchStore extends ChangeNotifier {
   void openPlanEditorTab({required String title}) {
     if (isMobile) {
       _mobileDrawerOpen = false;
-      _mobileSheet = MobileSheetState(
-        kind: MobileSheetKind.planEditor,
-        title: title,
+      _pushMobileSheet(
+        MobileSheetState(kind: MobileSheetKind.planEditor, title: title),
       );
       notifyListeners();
       return;
@@ -611,9 +759,8 @@ class WorkbenchStore extends ChangeNotifier {
         : msg.customDrugNew;
     if (isMobile) {
       _mobileDrawerOpen = false;
-      _mobileSheet = MobileSheetState(
-        kind: MobileSheetKind.customDrug,
-        title: title,
+      _pushMobileSheet(
+        MobileSheetState(kind: MobileSheetKind.customDrug, title: title),
       );
       notifyListeners();
       return;
@@ -632,10 +779,14 @@ class WorkbenchStore extends ChangeNotifier {
   void openCreditsTab(VlLocale locale) {
     final msg = getTvpMessages(locale).tabs;
     if (isMobile) {
-      _mobileDrawerOpen = false;
-      _mobileSheet = MobileSheetState(
-        kind: MobileSheetKind.credits,
-        title: msg.creditsMobileTitle,
+      if (_mobileSheetStack.isEmpty) {
+        _mobileDrawerOpen = false;
+      }
+      _pushMobileSheet(
+        MobileSheetState(
+          kind: MobileSheetKind.credits,
+          title: msg.creditsMobileTitle,
+        ),
       );
       notifyListeners();
       return;
@@ -654,10 +805,14 @@ class WorkbenchStore extends ChangeNotifier {
   void openEmergencyHotlines(VlLocale locale) {
     final title = getTvpMessages(locale).emergency.sheetTitle;
     if (isMobile) {
-      _mobileDrawerOpen = false;
-      _mobileSheet = MobileSheetState(
-        kind: MobileSheetKind.emergencyHotlines,
-        title: title,
+      if (_mobileSheetStack.isEmpty) {
+        _mobileDrawerOpen = false;
+      }
+      _pushMobileSheet(
+        MobileSheetState(
+          kind: MobileSheetKind.emergencyHotlines,
+          title: title,
+        ),
       );
       notifyListeners();
       return;
@@ -693,9 +848,8 @@ class WorkbenchStore extends ChangeNotifier {
   /// same predictive-back, detent and close behavior as the other sheets.
   void openInteractionsSheet(String title) {
     _mobileDrawerOpen = false;
-    _mobileSheet = MobileSheetState(
-      kind: MobileSheetKind.interactions,
-      title: title,
+    _pushMobileSheet(
+      MobileSheetState(kind: MobileSheetKind.interactions, title: title),
     );
     notifyListeners();
   }
@@ -719,9 +873,11 @@ class WorkbenchStore extends ChangeNotifier {
     _editingDoseId = doseId;
     if (isMobile) {
       _mobileDrawerOpen = false;
-      _mobileSheet = MobileSheetState(
-        kind: MobileSheetKind.editDose,
-        title: getTvpMessages(locale).tabs.editDose,
+      _pushMobileSheet(
+        MobileSheetState(
+          kind: MobileSheetKind.editDose,
+          title: getTvpMessages(locale).tabs.editDose,
+        ),
       );
       notifyListeners();
       return;

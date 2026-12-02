@@ -4,9 +4,14 @@ import 'package:valance_ui/valance_ui.dart';
 import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
+import '../../state/date_time_utils.dart';
+import '../../state/substance_colors_store.dart';
 import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
+import '../widgets/tolerance_timeline_chart.dart';
 import 'curve_workspace.dart';
+
+enum _InsightTolRange { days7, days30, days60 }
 
 class HelpView extends StatefulWidget {
   const HelpView({super.key, this.inSidebar = false});
@@ -20,6 +25,13 @@ class HelpView extends StatefulWidget {
 class _HelpViewState extends State<HelpView> {
   String _checkA = 'hrt_endocrine';
   String _checkB = 'alcohol_ghb';
+  _InsightTolRange _tolRange = _InsightTolRange.days30;
+
+  double get _tolWindowDays => switch (_tolRange) {
+    _InsightTolRange.days7 => 7.0,
+    _InsightTolRange.days30 => 30.0,
+    _InsightTolRange.days60 => 60.0,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +40,12 @@ class _HelpViewState extends State<HelpView> {
     final scale = context.vlScale;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl.engine, ctrl.prefs, ctrl.locale]),
+      listenable: Listenable.merge([
+        ctrl.engine,
+        ctrl.prefs,
+        ctrl.colors,
+        ctrl.locale,
+      ]),
       builder: (context, _) {
         final msg = ctrl.messages;
         final hMsg = msg.help;
@@ -172,6 +189,15 @@ class _HelpViewState extends State<HelpView> {
                 child: Text(
                   hMsg.viewAllInteractionsBtn(visibleInteractions.length),
                 ),
+              ),
+              const FlatSectionDivider(),
+              _InsightsToleranceSection(
+                ctrl: ctrl,
+                loc: loc,
+                inSidebar: widget.inSidebar,
+                range: _tolRange,
+                windowDays: _tolWindowDays,
+                onRangeChanged: (next) => setState(() => _tolRange = next),
               ),
             ],
           ),
@@ -721,6 +747,550 @@ class _DdiCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Borderless detailed Tolerance Analysis section inside Insights (`HelpView`).
+/// Combines the PK/PD receptor downregulation ODE (`1 - R(t)` continuous curve,
+/// receptor sensitivity `R(t)`, dynamic `EC50` multiplier, `k_down` / `k_rec`)
+/// with the Journal-style horizontal tolerance timeline.
+class _InsightsToleranceSection extends StatelessWidget {
+  const _InsightsToleranceSection({
+    required this.ctrl,
+    required this.loc,
+    required this.inSidebar,
+    required this.range,
+    required this.windowDays,
+    required this.onRangeChanged,
+  });
+
+  final ValenceAppController ctrl;
+  final VlLocale loc;
+  final bool inSidebar;
+  final _InsightTolRange range;
+  final double windowDays;
+  final ValueChanged<_InsightTolRange> onRangeChanged;
+
+  String _sectionTitle() => switch (loc) {
+    VlLocale.en => 'Tolerance Analysis',
+    VlLocale.zhTW => '耐受性分析',
+    VlLocale.ja => '耐性ダイナミクス分析',
+    VlLocale.zhCN => '耐受性分析',
+  };
+
+  String _activeMeta(int active, int total) => switch (loc) {
+    VlLocale.en => '$active active / $total',
+    VlLocale.zhTW => '活躍 $active / $total',
+    VlLocale.ja => '有効 $active / $total',
+    VlLocale.zhCN => '活跃 $active / $total',
+  };
+
+  String _rangeLabel(_InsightTolRange r) => switch (loc) {
+    VlLocale.en => switch (r) {
+      _InsightTolRange.days7 => '7d',
+      _InsightTolRange.days30 => '30d',
+      _InsightTolRange.days60 => '60d',
+    },
+    VlLocale.zhTW => switch (r) {
+      _InsightTolRange.days7 => '7天',
+      _InsightTolRange.days30 => '30天',
+      _InsightTolRange.days60 => '60天',
+    },
+    VlLocale.ja => switch (r) {
+      _InsightTolRange.days7 => '7日',
+      _InsightTolRange.days30 => '30日',
+      _InsightTolRange.days60 => '60日',
+    },
+    VlLocale.zhCN => switch (r) {
+      _InsightTolRange.days7 => '7天',
+      _InsightTolRange.days30 => '30天',
+      _InsightTolRange.days60 => '60天',
+    },
+  };
+
+  String _odeSubtitle() => switch (loc) {
+    VlLocale.en => 'Receptor Downregulation · 1 - R(t)',
+    VlLocale.zhTW => '受體下調耐藥曲線 · 1 - R(t)',
+    VlLocale.ja => '受容体ダウンレギュレーション · 1 - R(t)',
+    VlLocale.zhCN => '受体下调耐药曲线 · 1 - R(t)',
+  };
+
+  String _timelineSubtitle() => switch (loc) {
+    VlLocale.en => 'Tolerance Period Chart',
+    VlLocale.zhTW => '耐受週期圖',
+    VlLocale.ja => '耐性タイムライン',
+    VlLocale.zhCN => '耐受周期图',
+  };
+
+  String _emptyTitle() => switch (loc) {
+    VlLocale.en => 'PK/PD Receptor Tolerance Model Ready',
+    VlLocale.zhTW => 'PK/PD 受體耐受模型已就緒',
+    VlLocale.ja => 'PK/PD 受容体耐性モデル待機中',
+    VlLocale.zhCN => 'PK/PD 受体耐受模型已就绪',
+  };
+
+  String _emptyBody() => switch (loc) {
+    VlLocale.en =>
+      'Tracks single, repeated, and stacked dosing via dR/dt = k_rec·(1 - R) - k_down·S(t)·R. Tolerance 1 - R(t) and effect attenuation E(t)·R(t) appear automatically once tracked doses are recorded.',
+    VlLocale.zhTW =>
+      '基於受體下調微分方程 dR/dt = k_rec·(1 - R) - k_down·S(t)·R 連續追蹤單次與疊加用藥的耐藥累積 1 - R(t)，並自動將 R(t) 聯動至主觀藥效折損曲線。記錄用藥後即可檢視完整分析。',
+    VlLocale.ja =>
+      'dR/dt = k_rec·(1 - R) - k_down·S(t)·R により単回・反復投与の耐性 1 - R(t) を連続計算し、R(t) を主観薬効曲線へ自動連動します。服用を記録すると解析が表示されます。',
+    VlLocale.zhCN =>
+      '基于受体下调微分方程 dR/dt = k_rec·(1 - R) - k_down·S(t)·R 连续追踪单次与叠加用药的耐药累积 1 - R(t)，并自动将 R(t) 联动至主观药效折损曲线。记录用药后即可查看详细分析。',
+  };
+
+  String _openFullBtnLabel() => switch (loc) {
+    VlLocale.en => 'Open Full Tolerance Forecast',
+    VlLocale.zhTW => '展開完整耐受預測與明細',
+    VlLocale.ja => '詳細な耐性予測を開く',
+    VlLocale.zhCN => '展开完整耐受预测与明细',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final scale = context.vlScale;
+    final cardBg = inSidebar ? t.bgActivity : t.bgSurface;
+    final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+    final windowStartH = nowH - windowDays * 24.0;
+    final windowEndH = nowH + (range == _InsightTolRange.days7 ? 3.0 : 7.0) * 24.0;
+
+    final allStates = ctrl.engine.toleranceStates;
+    final activeCount = allStates.where((s) => s.isActive).length;
+    final visibleStates = [
+      for (final s in allStates)
+        if (s.segments.any(
+              (seg) => seg.endH >= windowStartH && seg.startH <= windowEndH,
+            ) ||
+            s.isActive)
+          s,
+    ];
+    final chartStates = visibleStates.isNotEmpty ? visibleStates : allStates;
+
+    return Column(
+      key: const ValueKey('insights-tolerance-section'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FlatSectionHeader(
+          title: _sectionTitle(),
+          meta: allStates.isEmpty ? null : _activeMeta(activeCount, allStates.length),
+        ),
+        const SizedBox(height: 10),
+        if (allStates.isEmpty)
+          Container(
+            color: cardBg,
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    VlIcon('activity', size: 15, color: t.primary.base),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        _emptyTitle(),
+                        style: TextStyle(
+                          color: t.textPrimary,
+                          fontSize: scale.isPhone ? scale.fontSm : 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _emptyBody(),
+                  style: TextStyle(
+                    color: t.textSecondary,
+                    fontSize: scale.isPhone ? scale.fontXs : 11,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          VlSegmentedControl<_InsightTolRange>(
+            value: range,
+            surface: inSidebar
+                ? VlSegmentSurface.surface
+                : VlSegmentSurface.activity,
+            fullWidth: true,
+            options: [
+              for (final r in _InsightTolRange.values)
+                VlSegmentOption(value: r, label: _rangeLabel(r)),
+            ],
+            onChanged: onRangeChanged,
+          ),
+          const SizedBox(height: 10),
+          // 1. Continuous 0%–100% Receptor Downregulation Curve 1 - R(t)
+          Container(
+            color: cardBg,
+            padding: EdgeInsets.all(inSidebar ? 10 : scale.panePad),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _odeSubtitle(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: t.textSecondary,
+                          fontSize: scale.fontXs,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '0–100%',
+                      style: TextStyle(
+                        color: t.textMuted,
+                        fontSize: scale.fontXs,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ReceptorToleranceCurveChart(
+                  states: chartStates,
+                  windowStartH: windowStartH,
+                  windowEndH: windowEndH,
+                  nowH: nowH,
+                  height: inSidebar ? 148 : 176,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          // 2. Journal-style Horizontal Tolerance Timeline
+          Container(
+            color: cardBg,
+            padding: EdgeInsets.all(inSidebar ? 10 : scale.panePad),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  _timelineSubtitle(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: t.textSecondary,
+                    fontSize: scale.fontXs,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                ToleranceTimelineChart(
+                  states: chartStates,
+                  windowStartH: windowStartH,
+                  windowEndH: windowEndH,
+                  nowH: nowH,
+                  compact: inSidebar,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          // 3. Per-substance detailed PK/PD receptor breakdown cards
+          for (var i = 0; i < chartStates.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _InsightToleranceCard(
+              ctrl: ctrl,
+              loc: loc,
+              state: chartStates[i],
+              nowH: nowH,
+              cardBg: cardBg,
+              inSidebar: inSidebar,
+            ),
+          ],
+          const SizedBox(height: 10),
+          VlButton(
+            key: const ValueKey('insights-open-tolerance-detail-btn'),
+            size: scale.isPhone ? VlButtonSize.md : VlButtonSize.sm,
+            variant: VlButtonVariant.secondary,
+            shape: VlButtonShape.morph,
+            block: true,
+            icon: 'clock',
+            onPressed: () => ctrl.workbench.openToleranceDetail(loc),
+            child: Text(_openFullBtnLabel()),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _InsightToleranceCard extends StatelessWidget {
+  const _InsightToleranceCard({
+    required this.ctrl,
+    required this.loc,
+    required this.state,
+    required this.nowH,
+    required this.cardBg,
+    required this.inSidebar,
+  });
+
+  final ValenceAppController ctrl;
+  final VlLocale loc;
+  final SubstanceToleranceState state;
+  final double nowH;
+  final Color cardBg;
+  final bool inSidebar;
+
+  String _tolBadge(int pct) => switch (loc) {
+    VlLocale.en => 'Tol $pct%',
+    VlLocale.zhTW => '耐藥 $pct%',
+    VlLocale.ja => '耐性 $pct%',
+    VlLocale.zhCN => '耐药 $pct%',
+  };
+
+  String _clearedBadge() => switch (loc) {
+    VlLocale.en => 'Baseline',
+    VlLocale.zhTW => '已消退',
+    VlLocale.ja => '基準値',
+    VlLocale.zhCN => '已消退',
+  };
+
+  String _receptorLabel(int rPct) => switch (loc) {
+    VlLocale.en => 'R(t) $rPct%',
+    VlLocale.zhTW => '受體敏感度 $rPct%',
+    VlLocale.ja => '感受性 R(t) $rPct%',
+    VlLocale.zhCN => '受体敏感度 $rPct%',
+  };
+
+  String _peakLabel(int pPct) => switch (loc) {
+    VlLocale.en => 'Peak $pPct%',
+    VlLocale.zhTW => '峰值 $pPct%',
+    VlLocale.ja => 'ピーク $pPct%',
+    VlLocale.zhCN => '峰值 $pPct%',
+  };
+
+  String _washoutText() {
+    final parts = <String>[];
+    if (state.estimatedHalfTimeH != null && state.estimatedHalfTimeH! > nowH) {
+      final dt = epochHoursToDateTime(state.estimatedHalfTimeH!);
+      final d = '${dt.month}/${dt.day}';
+      parts.add(switch (loc) {
+        VlLocale.en => 'Half $d',
+        VlLocale.zhTW => '減半 $d',
+        VlLocale.ja => '半減 $d',
+        VlLocale.zhCN => '减半 $d',
+      });
+    }
+    if (state.estimatedZeroTimeH != null && state.estimatedZeroTimeH! > nowH) {
+      final dt = epochHoursToDateTime(state.estimatedZeroTimeH!);
+      final d = '${dt.month}/${dt.day}';
+      parts.add(switch (loc) {
+        VlLocale.en => 'Zero $d',
+        VlLocale.zhTW => '消退 $d',
+        VlLocale.ja => '消失 $d',
+        VlLocale.zhCN => '消退 $d',
+      });
+    }
+    return parts.join(' · ');
+  }
+
+  String _crossSummary() {
+    final grp = state.profile.crossToleranceGroup;
+    if (grp == null) return '';
+    final grpLabel = formatCrossToleranceGroupLabel(grp, loc);
+    if (state.crossTolerantDrugNames.isNotEmpty) {
+      final peers = state.crossTolerantDrugNames.join('、');
+      return switch (loc) {
+        VlLocale.en => 'Cross-tolerance ($grpLabel): $peers',
+        VlLocale.zhTW => '交叉耐受（$grpLabel）：$peers',
+        VlLocale.ja => '交差耐性（$grpLabel）：$peers',
+        VlLocale.zhCN => '交叉耐受（$grpLabel）：$peers',
+      };
+    }
+    return switch (loc) {
+      VlLocale.en => 'Cross-tolerance class: $grpLabel',
+      VlLocale.zhTW => '交叉耐受類別：$grpLabel',
+      VlLocale.ja => '交差耐性グループ：$grpLabel',
+      VlLocale.zhCN => '交叉耐受类别：$grpLabel',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final scale = context.vlScale;
+    final colorKey = resolveSubstanceColorKey(
+      groupId: state.groupId,
+      drugId: state.drugId,
+      name: state.name,
+    );
+    final color = ctrl.colors.getSubstanceFlutterColor(colorKey);
+    final name = getDrugPrimaryNameFromParts(
+      drugId: state.drugId,
+      name: state.name,
+      zhName: state.zhName,
+      locale: loc,
+    );
+    final tolPct = (state.currentTolerance * 100).round();
+    final rPct = (state.currentReceptorR * 100).round();
+    final peakPct = (state.peakTolerance * 100).round();
+    final ec50Mult = state.ec50Multiplier.toStringAsFixed(2);
+    final washout = _washoutText();
+    final cross = _crossSummary();
+
+    return Container(
+      color: cardBg,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(width: 4, color: color),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: inSidebar ? 9 : 11,
+                  vertical: 9,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: t.textPrimary,
+                              fontSize: scale.isPhone ? scale.fontMd : 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          color: state.isActive
+                              ? color.withValues(alpha: 0.16)
+                              : t.bgChip,
+                          child: Text(
+                            state.isActive
+                                ? _tolBadge(tolPct)
+                                : _clearedBadge(),
+                            style: TextStyle(
+                              color: state.isActive ? color : t.textMuted,
+                              fontSize: scale.isPhone ? scale.fontXs : 11,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    // Flat borderless tolerance fill bar
+                    SizedBox(
+                      height: 4,
+                      width: double.infinity,
+                      child: ColoredBox(
+                        color: t.bgChip,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: state.currentTolerance.clamp(0.0, 1.0),
+                            heightFactor: 1.0,
+                            child: ColoredBox(color: color),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        _metricTag(
+                          context,
+                          text: _receptorLabel(rPct),
+                          highlight: state.currentReceptorR < 0.85,
+                        ),
+                        _metricTag(
+                          context,
+                          text: 'EC50 ×$ec50Mult',
+                          highlight: state.ec50Multiplier >= 1.25,
+                        ),
+                        if (peakPct > 0)
+                          _metricTag(context, text: _peakLabel(peakPct)),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      'k_down ${state.profile.kDown.toStringAsFixed(3)} · '
+                      'k_rec ${state.profile.kRec.toStringAsFixed(4)} h⁻¹'
+                      '${washout.isNotEmpty ? ' · $washout' : ''}',
+                      style: TextStyle(
+                        color: t.textMuted,
+                        fontSize: scale.isPhone ? scale.fontXs : 10.5,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        height: 1.4,
+                      ),
+                    ),
+                    if (cross.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        cross,
+                        style: TextStyle(
+                          color: state.crossTolerantDrugNames.isNotEmpty
+                              ? t.primary.text
+                              : t.textSecondary,
+                          fontSize: scale.isPhone ? scale.fontXs : 10.5,
+                          fontWeight: state.crossTolerantDrugNames.isNotEmpty
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _metricTag(
+    BuildContext context, {
+    required String text,
+    bool highlight = false,
+  }) {
+    final t = context.vl;
+    final scale = context.vlScale;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      color: highlight ? t.primary.soft : t.bgChip,
+      child: Text(
+        text,
+        style: TextStyle(
+          color: highlight ? t.primary.text : t.textSecondary,
+          fontSize: scale.isPhone ? scale.fontXs : 10.5,
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );

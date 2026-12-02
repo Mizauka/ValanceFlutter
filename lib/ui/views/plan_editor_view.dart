@@ -30,8 +30,11 @@ class PlanEditorView extends StatefulWidget {
 }
 
 class _PlanEditorViewState extends State<PlanEditorView> {
+  static const double _twoColumnMinWidth = 660.0;
+
   late final TextEditingController _nameCtrl;
   late final TextEditingController _descCtrl;
+  final Map<String, TextEditingController> _slotDoseCtrls = {};
 
   late String _drugId;
   late String _drugName;
@@ -60,38 +63,117 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     if (_slots.isNotEmpty && _slots.first.doseAmount > 0) {
       _lastSlotDose = formatDoseAmount(_slots.first.doseAmount);
     }
+    for (final slot in _slots) {
+      _slotDoseCtrls[slot.id] = TextEditingController(
+        text: formatDoseAmount(slot.doseAmount),
+      );
+    }
   }
 
   @override
   void dispose() {
     _nameCtrl.dispose();
     _descCtrl.dispose();
+    for (final c in _slotDoseCtrls.values) {
+      c.dispose();
+    }
+    _slotDoseCtrls.clear();
     super.dispose();
+  }
+
+  TextEditingController _doseCtrlForSlot(PlanScheduleSlot slot) {
+    return _slotDoseCtrls.putIfAbsent(
+      slot.id,
+      () => TextEditingController(text: formatDoseAmount(slot.doseAmount)),
+    );
+  }
+
+  void _removeSlotById(String id) {
+    _slots.removeWhere((s) => s.id == id);
+    _slotDoseCtrls.remove(id)?.dispose();
+  }
+
+  double get _resolvedDefaultDose {
+    final last = double.tryParse(_lastSlotDose);
+    if (last != null && last > 0) return last;
+    return 1.0;
+  }
+
+  static const List<String> _fallbackRoutes = [
+    'oral',
+    'sublingual',
+    'injection',
+    'sc',
+    'gel',
+    'transdermal',
+    'patchApply',
+    'nasal',
+    'rectal',
+  ];
+
+  String _unitForRoute(String route, DrugRecord? drug) {
+    if (drug != null) {
+      for (final r in drug.routes) {
+        if (r.route == route) {
+          return r.unit.isNotEmpty ? r.unit : drug.doseUnit;
+        }
+      }
+      return drug.doseUnit;
+    }
+    return _doseUnit;
+  }
+
+  List<VlSelectOption<String>> _routeOptionsFor({
+    required DrugRecord? selectedDrug,
+    required String currentRoute,
+    required VlLocale locale,
+  }) {
+    final keys = <String>[];
+    if (selectedDrug != null && selectedDrug.routes.isNotEmpty) {
+      for (final r in selectedDrug.routes) {
+        if (!keys.contains(r.route)) keys.add(r.route);
+      }
+    } else {
+      keys.addAll(_fallbackRoutes);
+    }
+    if (currentRoute.isNotEmpty && !keys.contains(currentRoute)) {
+      keys.insert(0, currentRoute);
+    }
+    return [
+      for (final r in keys)
+        VlSelectOption(
+          value: r,
+          label: getLocalizedRouteLabel(r, locale),
+        ),
+    ];
+  }
+
+  bool _isValidSlot(PlanScheduleSlot slot) {
+    final r = (slot.route?.isNotEmpty == true ? slot.route! : _route)
+        .toLowerCase();
+    return slot.doseAmount > 0 || r == 'patchremove';
   }
 
   void _selectDrug(DrugRecord drug, VlLocale locale) {
     final firstRoute = drug.routes.isNotEmpty ? drug.routes.first : null;
+    final defaultRoute = firstRoute?.route ?? 'oral';
+    final defaultUnit = firstRoute?.unit ?? drug.doseUnit;
+    final supportedRoutes = {for (final r in drug.routes) r.route};
+
     setState(() {
       _drugId = drug.drugId;
       _drugName = getDrugPrimaryName(drug, locale);
-      _route = firstRoute?.route ?? 'oral';
-      _doseUnit = firstRoute?.unit ?? drug.doseUnit;
-    });
-  }
-
-  void _selectRoute(String route, DrugRecord? drug) {
-    var nextUnit = _doseUnit;
-    if (drug != null) {
-      for (final r in drug.routes) {
-        if (r.route == route) {
-          nextUnit = r.unit.isNotEmpty ? r.unit : drug.doseUnit;
-          break;
-        }
+      _route = defaultRoute;
+      _doseUnit = defaultUnit;
+      for (var i = 0; i < _slots.length; i++) {
+        final s = _slots[i];
+        final curRoute = s.route?.isNotEmpty == true ? s.route! : defaultRoute;
+        final nextRoute = supportedRoutes.contains(curRoute)
+            ? curRoute
+            : defaultRoute;
+        final nextUnit = _unitForRoute(nextRoute, drug);
+        _slots[i] = s.copyWith(route: nextRoute, doseUnit: nextUnit);
       }
-    }
-    setState(() {
-      _route = route;
-      _doseUnit = nextUnit;
     });
   }
 
@@ -99,7 +181,10 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     setState(() {
       if (_weekdays.contains(weekday)) {
         _weekdays.remove(weekday);
-        _slots.removeWhere((s) => s.weekday == weekday);
+        final removed = _slots.where((s) => s.weekday == weekday).toList();
+        for (final s in removed) {
+          _removeSlotById(s.id);
+        }
       } else {
         _weekdays.add(weekday);
       }
@@ -114,123 +199,43 @@ class _PlanEditorViewState extends State<PlanEditorView> {
   }) async {
     final pe = ctrl.messages.planEditor;
     final initialParts = (existing?.time ?? '09:00').split(':');
-    var pickedHour =
+    final initialHour =
         (initialParts.isNotEmpty ? int.tryParse(initialParts[0]) : null) ?? 9;
-    var pickedMinute =
+    final initialMinute =
         (initialParts.length > 1 ? int.tryParse(initialParts[1]) : null) ?? 0;
-    final amountCtrl = TextEditingController(
-      text: existing != null
-          ? formatDoseAmount(existing.doseAmount)
-          : _lastSlotDose,
-    );
 
-    final result = await showVlDialog<({String time, double amount})>(
+    final picked = await showVlTimePickerDialog(
       context: context,
       title: existing != null ? pe.editSlotTitle : pe.addSlotTitle,
-      maxWidth: 400,
-      builder: (_) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final t = ctx.vl;
-          final scale = ctx.vlScale;
-          final parsedAmt = double.tryParse(amountCtrl.text.trim()) ?? 0;
-          final valid = parsedAmt > 0;
-          final formattedTime =
-              '${pickedHour.toString().padLeft(2, '0')}:${pickedMinute.toString().padLeft(2, '0')}';
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                pe.weekdaysFull[weekday - 1],
-                style: TextStyle(
-                  color: t.primary.text,
-                  fontSize: scale.fontSm,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                pe.slotTimeLabel,
-                style: TextStyle(
-                  color: t.textSecondary,
-                  fontSize: scale.fontXs,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 6),
-              VlTimePicker(
-                hour: pickedHour,
-                minute: pickedMinute,
-                onChanged: (h, m) => setDialogState(() {
-                  pickedHour = h;
-                  pickedMinute = m;
-                }),
-              ),
-              const SizedBox(height: 10),
-              VlInput(
-                controller: amountCtrl,
-                label: pe.amountLabel(_doseUnit),
-                placeholder: pe.amountPlaceholder,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                onChanged: (_) => setDialogState(() {}),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: VlButton(
-                      variant: VlButtonVariant.neutral,
-                      shape: VlButtonShape.morph,
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      child: Text(pe.cancel),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 2,
-                    child: VlButton(
-                      variant: VlButtonVariant.primary,
-                      shape: VlButtonShape.morph,
-                      disabled: !valid,
-                      onPressed: () {
-                        final amt = double.tryParse(amountCtrl.text.trim());
-                        if (amt == null || amt <= 0) return;
-                        Navigator.of(ctx)
-                            .pop((time: formattedTime, amount: amt));
-                      },
-                      child: Text(pe.slotConfirmBtn),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
+      subtitle: pe.weekdaysFull[weekday - 1],
+      initialHour: initialHour,
+      initialMinute: initialMinute,
+      cancelText: pe.cancel,
+      confirmText: pe.slotConfirmBtn,
     );
-    amountCtrl.dispose();
 
-    if (result == null || !mounted) return;
+    if (picked == null || !mounted) return;
+    final formattedTime =
+        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
     setState(() {
-      _lastSlotDose = formatDoseAmount(result.amount);
       if (existing != null) {
         final idx = _slots.indexWhere((s) => s.id == existing.id);
         if (idx >= 0) {
-          _slots[idx] = existing.copyWith(
-            time: result.time,
-            doseAmount: result.amount,
-          );
+          _slots[idx] = existing.copyWith(time: formattedTime);
         }
       } else {
-        _slots.add(
-          PlanScheduleSlot(
-            id: generateUuid(),
-            weekday: weekday,
-            time: result.time,
-            doseAmount: result.amount,
-          ),
+        final amount = _resolvedDefaultDose;
+        final slot = PlanScheduleSlot(
+          id: generateUuid(),
+          weekday: weekday,
+          time: formattedTime,
+          doseAmount: amount,
+          route: _route,
+          doseUnit: _doseUnit,
+        );
+        _slots.add(slot);
+        _slotDoseCtrls[slot.id] = TextEditingController(
+          text: formatDoseAmount(amount),
         );
       }
     });
@@ -299,13 +304,22 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     final sortedDays = _weekdays.toList()..sort();
     final validSlots =
         _slots
-            .where((s) => _weekdays.contains(s.weekday) && s.doseAmount > 0)
+            .where((s) => _weekdays.contains(s.weekday) && _isValidSlot(s))
             .toList()
           ..sort((a, b) {
             final d = a.weekday.compareTo(b.weekday);
             if (d != 0) return d;
             return a.minutesFromMidnight.compareTo(b.minutesFromMidnight);
           });
+
+    final primaryRoute =
+        validSlots.isNotEmpty && (validSlots.first.route?.isNotEmpty == true)
+        ? validSlots.first.route!
+        : _route;
+    final primaryUnit =
+        validSlots.isNotEmpty && (validSlots.first.doseUnit?.isNotEmpty == true)
+        ? validSlots.first.doseUnit!
+        : _doseUnit;
 
     final nowIso = DateTime.now().toIso8601String();
     final saved = Plan(
@@ -318,8 +332,8 @@ class _PlanEditorViewState extends State<PlanEditorView> {
       updatedAt: nowIso,
       drugId: _drugId,
       drugName: _drugName,
-      route: _route,
-      doseUnit: _doseUnit,
+      route: primaryRoute,
+      doseUnit: primaryUnit,
       weekdays: sortedDays,
       slots: validSlots,
       reminderEnabled: _reminderEnabled,
@@ -349,174 +363,173 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     final t = context.vl;
     final scale = context.vlScale;
 
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        ctrl.engine,
-        ctrl.prefs,
-        ctrl.locale,
-        ctrl.workbench,
-      ]),
-      builder: (context, _) {
-        final msg = ctrl.messages;
-        final pe = msg.planEditor;
-        final loc = ctrl.locale.locale;
-        final isMobile = ctrl.workbench.isMobile || widget.inSheet;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
 
-        final selectedDrug = _drugId.isNotEmpty
-            ? ctrl.engine.getDrug(_drugId)
-            : null;
-        final displayDrugName = _drugId.isNotEmpty
-            ? resolveDisplayDrugName(
-                _drugId,
-                _drugName,
-                ctrl.engine.allDrugs,
-                loc,
-              )
-            : '';
+        return ListenableBuilder(
+          listenable: Listenable.merge([
+            ctrl.engine,
+            ctrl.prefs,
+            ctrl.locale,
+            ctrl.workbench,
+          ]),
+          builder: (context, _) {
+            final msg = ctrl.messages;
+            final pe = msg.planEditor;
+            final loc = ctrl.locale.locale;
+            final isCompact =
+                ctrl.workbench.isMobile ||
+                widget.inSheet ||
+                availW < _twoColumnMinWidth;
 
-        final routeOptions = (selectedDrug?.routes.isNotEmpty == true)
-            ? selectedDrug!.routes
-                  .map(
-                    (r) => VlSelectOption(
-                      value: r.route,
-                      label: getLocalizedRouteLabel(r.route, loc),
-                    ),
+            final displayDrugName = _drugId.isNotEmpty
+                ? resolveDisplayDrugName(
+                    _drugId,
+                    _drugName,
+                    ctrl.engine.allDrugs,
+                    loc,
                   )
-                  .toList()
-            : [
-                VlSelectOption(
-                  value: _route,
-                  label: getLocalizedRouteLabel(_route, loc),
-                ),
-              ];
+                : '';
 
-        final canSave =
-            _nameCtrl.text.trim().isNotEmpty &&
-            _drugId.isNotEmpty &&
-            _slots.isNotEmpty;
+            final activeSlots = _slots.where(
+              (s) => _weekdays.contains(s.weekday),
+            );
+            final canSave =
+                _nameCtrl.text.trim().isNotEmpty &&
+                _drugId.isNotEmpty &&
+                activeSlots.isNotEmpty &&
+                activeSlots.every(_isValidSlot);
 
-        final infoAndDrugCard = _buildInfoAndDrugCard(
-          context: context,
-          ctrl: ctrl,
-          pe: pe,
-          loc: loc,
-          isMobile: isMobile,
-          selectedDrug: selectedDrug,
-          displayDrugName: displayDrugName,
-          routeOptions: routeOptions,
-        );
+            final infoAndDrugCard = _buildInfoAndDrugCard(
+              context: context,
+              ctrl: ctrl,
+              pe: pe,
+              loc: loc,
+              isMobile: isCompact,
+              displayDrugName: displayDrugName,
+            );
 
-        final scheduleCard = _buildWeeklyScheduleCard(
-          context: context,
-          ctrl: ctrl,
-          pe: pe,
-        );
+            final scheduleCard = _buildWeeklyScheduleCard(
+              context: context,
+              ctrl: ctrl,
+              pe: pe,
+            );
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!widget.inSheet) ...[
-              WorkspaceViewHeader(
-                title: widget.isEditingExisting ? pe.editTitle : pe.newTitle,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    VlButton(
-                      variant: VlButtonVariant.neutral,
-                      shape: VlButtonShape.morph,
-                      onPressed: () => _finish(ctrl),
-                      child: Text(pe.cancel),
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!widget.inSheet) ...[
+                  WorkspaceViewHeader(
+                    title: widget.isEditingExisting
+                        ? pe.editTitle
+                        : pe.newTitle,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        VlButton(
+                          variant: VlButtonVariant.neutral,
+                          shape: VlButtonShape.morph,
+                          onPressed: () => _finish(ctrl),
+                          child: Text(pe.cancel),
+                        ),
+                        const SizedBox(width: 8),
+                        VlButton(
+                          variant: VlButtonVariant.primary,
+                          shape: VlButtonShape.morph,
+                          disabled: !canSave,
+                          onPressed: () => _save(ctrl),
+                          child: Text(pe.saveBtn),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    VlButton(
-                      variant: VlButtonVariant.primary,
-                      shape: VlButtonShape.morph,
-                      disabled: !canSave,
-                      onPressed: () => _save(ctrl),
-                      child: Text(pe.saveBtn),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                if (isCompact) ...[
+                  infoAndDrugCard,
+                  const SizedBox(height: 12),
+                  scheduleCard,
+                  if (!canSave) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      pe.needDrugAndSlotHint,
+                      style: TextStyle(
+                        color: t.textMuted,
+                        fontSize: scale.fontXs,
+                      ),
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(height: 14),
-            ],
-            if (isMobile) ...[
-              infoAndDrugCard,
-              const SizedBox(height: 12),
-              scheduleCard,
-              if (!canSave) ...[
-                const SizedBox(height: 8),
-                Text(
-                  pe.needDrugAndSlotHint,
-                  style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
-                ),
-              ],
-            ] else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 5, child: infoAndDrugCard),
-                  const SizedBox(width: 12),
-                  Expanded(flex: 6, child: scheduleCard),
-                ],
-              ),
-            if (widget.inSheet) ...[
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    flex: 1,
-                    child: VlButton(
-                      variant: VlButtonVariant.neutral,
+                ] else
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 5, child: infoAndDrugCard),
+                      const SizedBox(width: 12),
+                      Expanded(flex: 6, child: scheduleCard),
+                    ],
+                  ),
+                if (widget.inSheet) ...[
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 1,
+                        child: VlButton(
+                          variant: VlButtonVariant.neutral,
+                          shape: VlButtonShape.morph,
+                          onPressed: () => _finish(ctrl),
+                          child: Text(pe.cancel),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: VlButton(
+                          variant: VlButtonVariant.primary,
+                          shape: VlButtonShape.morph,
+                          disabled: !canSave,
+                          onPressed: () => _save(ctrl),
+                          child: Text(pe.saveBtn),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (widget.isEditingExisting) ...[
+                    const SizedBox(height: 8),
+                    VlButton(
+                      variant: VlButtonVariant.danger,
                       shape: VlButtonShape.morph,
-                      onPressed: () => _finish(ctrl),
-                      child: Text(pe.cancel),
+                      block: true,
+                      icon: 'trash',
+                      onPressed: () async {
+                        if (!_confirmDelete) {
+                          setState(() => _confirmDelete = true);
+                          return;
+                        }
+                        final pName = widget.initialPlan.name.isNotEmpty
+                            ? widget.initialPlan.name
+                            : msg.plans.unnamed;
+                        await ctrl.engine.deletePlan(widget.initialPlan.id);
+                        ctrl.toast.show(
+                          msg.plans.deletedToast(pName),
+                          tone: VlToastTone.info,
+                        );
+                        _finish(ctrl);
+                      },
+                      child: Text(
+                        _confirmDelete
+                            ? msg.doseEdit.confirmDelete
+                            : msg.doseEdit.deleteBtn,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 2,
-                    child: VlButton(
-                      variant: VlButtonVariant.primary,
-                      shape: VlButtonShape.morph,
-                      disabled: !canSave,
-                      onPressed: () => _save(ctrl),
-                      child: Text(pe.saveBtn),
-                    ),
-                  ),
+                  ],
                 ],
-              ),
-              if (widget.isEditingExisting) ...[
-                const SizedBox(height: 8),
-                VlButton(
-                  variant: VlButtonVariant.danger,
-                  shape: VlButtonShape.morph,
-                  block: true,
-                  icon: 'trash',
-                  onPressed: () async {
-                    if (!_confirmDelete) {
-                      setState(() => _confirmDelete = true);
-                      return;
-                    }
-                    final pName = widget.initialPlan.name.isNotEmpty
-                        ? widget.initialPlan.name
-                        : msg.plans.unnamed;
-                    await ctrl.engine.deletePlan(widget.initialPlan.id);
-                    ctrl.toast.show(
-                      msg.plans.deletedToast(pName),
-                      tone: VlToastTone.info,
-                    );
-                    _finish(ctrl);
-                  },
-                  child: Text(
-                    _confirmDelete
-                        ? msg.doseEdit.confirmDelete
-                        : msg.doseEdit.deleteBtn,
-                  ),
-                ),
               ],
-            ],
-          ],
+            );
+          },
         );
       },
     );
@@ -528,9 +541,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     required PlanEditorMessages pe,
     required VlLocale loc,
     required bool isMobile,
-    required DrugRecord? selectedDrug,
     required String displayDrugName,
-    required List<VlSelectOption<String>> routeOptions,
   }) {
     final t = context.vl;
     final scale = context.vlScale;
@@ -560,77 +571,32 @@ class _PlanEditorViewState extends State<PlanEditorView> {
           ),
         ),
         const SizedBox(height: 8),
-        if (isMobile) ...[
+        if (isMobile)
           VlButton(
             variant: VlButtonVariant.outline,
             shape: VlButtonShape.morph,
-              block: true,
-              icon: 'flask',
-              iconRight: 'chevron-right',
-              onPressed: () =>
-                  _openMobileDrugPicker(context: context, ctrl: ctrl),
-              child: Text(
-                displayDrugName.isNotEmpty
-                    ? displayDrugName
-                    : pe.selectDrugPlaceholder,
-              ),
+            block: true,
+            icon: 'flask',
+            iconRight: 'chevron-right',
+            onPressed: () =>
+                _openMobileDrugPicker(context: context, ctrl: ctrl),
+            child: Text(
+              displayDrugName.isNotEmpty
+                  ? displayDrugName
+                  : pe.selectDrugPlaceholder,
             ),
-          ] else ...[
-            if (displayDrugName.isNotEmpty) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                color: t.primary.soft,
-                child: Row(
-                  children: [
-                    VlIcon('flask', size: 13, color: t.primary.text),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        displayDrugName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: t.primary.text,
-                          fontSize: scale.fontSm,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      _doseUnit,
-                      style: TextStyle(
-                        color: t.textMuted,
-                        fontSize: scale.fontXs,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-            DrugPickerPanel(
-              height: 260,
-              selectedDrugId: _drugId,
-              padding: const EdgeInsets.only(bottom: 8),
-              searchPlaceholder: pe.searchPlaceholder,
-              emptyText: pe.emptyDrugs,
-              onSelect: (d) => _selectDrug(d, loc),
-            ),
-          ],
-          if (_drugId.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            VlSelect<String>(
-              label: pe.routeLabel,
-              value: _route,
-              options: routeOptions,
-              onChanged: (r) => _selectRoute(r, selectedDrug),
-            ),
-          ],
-        ],
-      );
+          )
+        else
+          DrugPickerPanel(
+            height: 340,
+            selectedDrugId: _drugId,
+            padding: const EdgeInsets.only(bottom: 8),
+            searchPlaceholder: pe.searchPlaceholder,
+            emptyText: pe.emptyDrugs,
+            onSelect: (d) => _selectDrug(d, loc),
+          ),
+      ],
+    );
 
     if (isMobile) {
       return content;
@@ -795,8 +761,8 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     final dotColor = _drugId.isNotEmpty
         ? ctrl.colors.getSubstanceFlutterColor(_drugId)
         : t.primary.base;
-    final routeLabel = _route.isNotEmpty
-        ? getLocalizedRouteLabel(_route, loc)
+    final selectedDrug = _drugId.isNotEmpty
+        ? ctrl.engine.getDrug(_drugId)
         : null;
 
     return Column(
@@ -832,15 +798,15 @@ class _PlanEditorViewState extends State<PlanEditorView> {
             alignment: Alignment.centerLeft,
             child: SizedBox(
               width: 16,
-              height: 8,
+              height: 6,
               child: Center(
-                child: Container(width: 2, height: 8, color: t.dividerStrong),
+                child: Container(width: 2, height: 6, color: t.dividerStrong),
               ),
             ),
           ),
         if (daySlots.isEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(26, 4, 0, 8),
+            padding: const EdgeInsets.fromLTRB(30, 4, 0, 8),
             child: Text(
               pe.dayEmptySlotsHint,
               style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
@@ -848,44 +814,287 @@ class _PlanEditorViewState extends State<PlanEditorView> {
           )
         else
           for (var i = 0; i < daySlots.length; i++)
-            VlTimelineEntryRow(
-              timeText: daySlots[i].time,
+            _buildSlotTimelineRow(
+              context: context,
+              ctrl: ctrl,
+              weekday: weekday,
+              slot: daySlots[i],
               dotColor: dotColor,
-              title: '${formatDoseAmount(daySlots[i].doseAmount)} $_doseUnit',
-              subtitle: routeLabel,
+              selectedDrug: selectedDrug,
+              locale: loc,
               isLast: i == daySlots.length - 1,
-              onTap: () => _openSlotDialog(
-                context: context,
-                ctrl: ctrl,
-                weekday: weekday,
-                existing: daySlots[i],
+            ),
+      ],
+    );
+  }
+
+  Widget _buildSlotTimelineRow({
+    required BuildContext context,
+    required ValenceAppController ctrl,
+    required int weekday,
+    required PlanScheduleSlot slot,
+    required Color dotColor,
+    required DrugRecord? selectedDrug,
+    required VlLocale locale,
+    required bool isLast,
+  }) {
+    final t = context.vl;
+    final scale = context.vlScale;
+    final pe = ctrl.messages.planEditor;
+    final doseCtrl = _doseCtrlForSlot(slot);
+    final slotRoute =
+        slot.route != null && slot.route!.isNotEmpty ? slot.route! : _route;
+    final slotUnit = slot.doseUnit != null && slot.doseUnit!.isNotEmpty
+        ? slot.doseUnit!
+        : _unitForRoute(slotRoute, selectedDrug);
+    final slotRouteOptions = _routeOptionsFor(
+      selectedDrug: selectedDrug,
+      currentRoute: slotRoute,
+      locale: locale,
+    );
+
+    final timeTrigger = MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _openSlotDialog(
+          context: context,
+          ctrl: ctrl,
+          weekday: weekday,
+          existing: slot,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Text(
+            slot.time,
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              color: t.secondary.text,
+              fontSize: scale.fontSm,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'Consolas',
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final controlsRow = Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Flexible(
+          flex: 5,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 140),
+            child: VlSelect<String>(
+              value: slotRoute,
+              options: slotRouteOptions,
+              onChanged: (nextRoute) {
+                final nextUnit = _unitForRoute(nextRoute, selectedDrug);
+                setState(() {
+                  final idx = _slots.indexWhere((s) => s.id == slot.id);
+                  if (idx >= 0) {
+                    _slots[idx] = _slots[idx].copyWith(
+                      route: nextRoute,
+                      doseUnit: nextUnit,
+                    );
+                  }
+                  _route = nextRoute;
+                  _doseUnit = nextUnit;
+                });
+              },
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          flex: 5,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 140),
+            child: VlInput(
+              controller: doseCtrl,
+              placeholder: pe.amountPlaceholder,
+              textAlign: TextAlign.right,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
               ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  VlIconButton(
-                    size: VlIconButtonSize.md,
-                    icon: 'edit',
-                    onPressed: () => _openSlotDialog(
-                      context: context,
-                      ctrl: ctrl,
-                      weekday: weekday,
-                      existing: daySlots[i],
+              suffix: Text(
+                slotUnit,
+                style: TextStyle(
+                  color: t.textMuted,
+                  fontSize: scale.fontSm,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onChanged: (raw) {
+                final parsed = double.tryParse(raw.trim()) ?? 0;
+                setState(() {
+                  final idx = _slots.indexWhere((s) => s.id == slot.id);
+                  if (idx >= 0) {
+                    _slots[idx] = _slots[idx].copyWith(
+                      doseAmount: parsed > 0 ? parsed : 0,
+                    );
+                  }
+                  if (parsed > 0) {
+                    _lastSlotDose = formatDoseAmount(parsed);
+                  }
+                });
+              },
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        VlIconButton(
+          size: VlIconButtonSize.md,
+          icon: 'clock',
+          onPressed: () => _openSlotDialog(
+            context: context,
+            ctrl: ctrl,
+            weekday: weekday,
+            existing: slot,
+          ),
+        ),
+        const SizedBox(width: 4),
+        VlIconButton(
+          size: VlIconButtonSize.md,
+          tone: VlIconButtonTone.danger,
+          icon: 'close',
+          onPressed: () => setState(() => _removeSlotById(slot.id)),
+        ),
+      ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final rowW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final inlineTime = rowW >= (scale.isPhone ? 448.0 : 436.0);
+
+        if (inlineTime) {
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 16,
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Container(width: 2, color: t.dividerStrong),
+                      ),
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: dotColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      Expanded(
+                        child: Container(
+                          width: 2,
+                          color: isLast
+                              ? t.dividerStrong.withValues(alpha: 0)
+                              : t.dividerStrong,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 4, bottom: isLast ? 4 : 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        timeTrigger,
+                        const SizedBox(width: 12),
+                        Expanded(child: controlsRow),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  VlIconButton(
-                    size: VlIconButtonSize.md,
-                    tone: VlIconButtonTone.danger,
-                    icon: 'close',
-                    onPressed: () => setState(
-                      () => _slots.removeWhere((s) => s.id == daySlots[i].id),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: 16,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: Container(width: 2, color: t.dividerStrong),
+                        ),
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: dotColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        Expanded(
+                          child: Container(
+                            width: 2,
+                            color: isLast
+                                ? t.dividerStrong.withValues(alpha: 0)
+                                : t.dividerStrong,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: timeTrigger,
                     ),
                   ),
                 ],
               ),
             ),
-      ],
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: 16,
+                    child: Center(
+                      child: Container(
+                        width: 2,
+                        color: isLast
+                            ? t.dividerStrong.withValues(alpha: 0)
+                            : t.dividerStrong,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: 4, bottom: isLast ? 4 : 10),
+                      child: controlsRow,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

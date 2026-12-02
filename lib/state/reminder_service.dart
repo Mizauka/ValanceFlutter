@@ -125,8 +125,8 @@ class ReminderService {
     final drugLabel = matched != null
         ? getDrugPrimaryName(matched, locale)
         : (plan.drugName.isNotEmpty ? plan.drugName : plan.drugId);
-    final routeLabel = getLocalizedRouteLabel(plan.route, locale);
-    return '${slot.time} · $drugLabel ${formatDoseAmount(slot.doseAmount)}${plan.doseUnit} ($routeLabel)';
+    final routeLabel = getLocalizedRouteLabel(plan.routeForSlot(slot), locale);
+    return '${slot.time} · $drugLabel ${formatDoseAmount(slot.doseAmount)}${plan.doseUnitForSlot(slot)} ($routeLabel)';
   }
 
   Future<void> checkDue({@visibleForTesting DateTime? now}) async {

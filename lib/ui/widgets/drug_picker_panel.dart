@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
@@ -231,7 +232,7 @@ class _DrugPickerPanelState extends State<DrugPickerPanel> {
   }
 }
 
-class DrugPickRow extends StatelessWidget {
+class DrugPickRow extends StatefulWidget {
   const DrugPickRow({
     super.key,
     required this.drug,
@@ -246,77 +247,126 @@ class DrugPickRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<DrugPickRow> createState() => _DrugPickRowState();
+}
+
+class _DrugPickRowState extends State<DrugPickRow> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
     final t = context.vl;
     final scale = context.vlScale;
-    final primary = getDrugPrimaryName(drug, loc);
-    final secondary = getDrugSecondaryName(drug, loc);
+    final primary = getDrugPrimaryName(widget.drug, widget.loc);
+    final secondary = getDrugSecondaryName(widget.drug, widget.loc);
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 3),
-        padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
-        color: active ? t.primary.soft : Colors.transparent,
-        child: Row(
-          children: [
-            Container(
-              width: 3,
-              height: 22,
-              color: active ? t.primary.base : Colors.transparent,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (e) {
+          if (e.kind == PointerDeviceKind.mouse) setState(() => _hover = true);
+        },
+        onExit: (_) {
+          if (_hover) setState(() => _hover = false);
+        },
+        child: AnimatedContainer(
+          duration: VlMotion.fast,
+          curve: VlMotion.standard,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: widget.active
+                ? t.primary.soft
+                : _hover
+                ? t.bgHover.withValues(alpha: 0.42)
+                : t.bgHover.withValues(alpha: 0),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              splashFactory: InkRipple.splashFactory,
+              splashColor: t.primary.base.withValues(alpha: 0.18),
+              highlightColor: t.primary.base.withValues(alpha: 0.08),
+              hoverColor: Colors.transparent,
+              focusColor: Colors.transparent,
+              onTap: widget.onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
+                child: Row(
                   children: [
-                    TextSpan(
-                      text: primary,
-                      style: TextStyle(
-                        color: t.textPrimary,
-                        fontSize: scale.fontSm,
-                        fontWeight: FontWeight.w600,
+                    AnimatedContainer(
+                      duration: VlMotion.fast,
+                      curve: VlMotion.decel,
+                      width: 3,
+                      height: 22,
+                      color: widget.active
+                          ? t.primary.base
+                          : t.primary.base.withValues(alpha: 0),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: primary,
+                              style: TextStyle(
+                                color: t.textPrimary,
+                                fontSize: scale.fontSm,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (secondary.isNotEmpty)
+                              TextSpan(
+                                text: ' · $secondary',
+                                style: TextStyle(
+                                  color: t.textMuted,
+                                  fontSize: scale.fontXs,
+                                ),
+                              ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (secondary.isNotEmpty)
-                      TextSpan(
-                        text: ' · $secondary',
-                        style: TextStyle(
-                          color: t.textMuted,
-                          fontSize: scale.fontXs,
+                    if (widget.drug.groupId.isNotEmpty ||
+                        (widget.drug.category ?? '').isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: t.bgChip,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          widget.drug.groupId.isNotEmpty
+                              ? widget.drug.groupId
+                              : widget.drug.category!,
+                          style: TextStyle(
+                            color: t.textSecondary,
+                            fontSize: scale.isPhone ? 16 : 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
+                    ],
+                    const SizedBox(width: 6),
+                    Text(
+                      widget.drug.doseUnit,
+                      style: TextStyle(
+                        color: t.textMuted,
+                        fontSize: scale.fontXs,
+                      ),
+                    ),
                   ],
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (drug.groupId.isNotEmpty ||
-                (drug.category ?? '').isNotEmpty) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: t.bgChip,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  drug.groupId.isNotEmpty ? drug.groupId : drug.category!,
-                  style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: scale.isPhone ? 16 : 10.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(width: 6),
-            Text(
-              drug.doseUnit,
-              style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
-            ),
-          ],
+          ),
         ),
       ),
     );

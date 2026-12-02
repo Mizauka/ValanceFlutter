@@ -147,7 +147,7 @@ void main() {
   testWidgets('mobile curves', (t) => shot(t, 'mobile_light_curves', 390, 844));
   testWidgets('mobile drawer dark', (t) => shot(t, 'mobile_dark_drawer', 390, 844,
       theme: VlThemePreference.dark, setup: (c) {
-        c.workbench.setMobileDrawerSection(MobileDrawerSection.settings);
+        c.workbench.setMobileDrawerSection(MobileDrawerSection.library);
         c.workbench.setMobileDrawerOpen(true);
       }));
   testWidgets('mobile records', (t) => shot(t, 'mobile_light_records', 390, 844,
@@ -158,8 +158,7 @@ void main() {
       setup: (c) => c.workbench.setMobileTab(MobileTab.help)));
   testWidgets('mobile drawer settings', (t) => shot(t, 'mobile_light_drawer', 390, 844,
       setup: (c) {
-        c.workbench.setMobileDrawerSection(MobileDrawerSection.settings);
-        c.workbench.setMobileDrawerOpen(true);
+        c.workbench.openSettingsPage(c.locale.locale);
       }));
 }
 

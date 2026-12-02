@@ -159,6 +159,8 @@ class AppPreferencesStore extends ChangeNotifier {
   final Set<JournalGroup> _acceptedJournalGroups = {};
   bool _blackZoneUnlocked = false;
   bool _minimizeToTray = true;
+  bool _toleranceAttenuationEnabled = true;
+  bool _showEffectCurve = true;
   VlFontScalePreference _fontScale = VlFontScalePreference.percent100;
   HrtTargetMode _mode = HrtTargetMode.none;
   HrtTargetBands _feminizing = kDefaultFeminizingBands;
@@ -169,6 +171,8 @@ class AppPreferencesStore extends ChangeNotifier {
   bool get journalDisclaimerAccepted => _journalDisclaimerAccepted;
   bool get showJournalDrugs => _showJournalDrugs;
   bool get minimizeToTray => _minimizeToTray;
+  bool get toleranceAttenuationEnabled => _toleranceAttenuationEnabled;
+  bool get showEffectCurve => _showEffectCurve;
   VlFontScalePreference get fontScalePreference => _fontScale;
   bool get blackZoneUnlocked => _blackZoneUnlocked;
 
@@ -257,6 +261,13 @@ class AppPreferencesStore extends ChangeNotifier {
       if (parsed.containsKey('minimizeToTray')) {
         _minimizeToTray = parsed['minimizeToTray'] == true;
       }
+      if (parsed.containsKey('toleranceAttenuationEnabled')) {
+        _toleranceAttenuationEnabled =
+            parsed['toleranceAttenuationEnabled'] != false;
+      }
+      if (parsed.containsKey('showEffectCurve')) {
+        _showEffectCurve = parsed['showEffectCurve'] != false;
+      }
       final hrtRaw = parsed['hrtTarget'];
       if (hrtRaw is Map) {
         final hrt = Map<String, dynamic>.from(hrtRaw);
@@ -298,6 +309,8 @@ class AppPreferencesStore extends ChangeNotifier {
               .toList(),
           'blackZoneUnlocked': _blackZoneUnlocked,
           'minimizeToTray': _minimizeToTray,
+          'toleranceAttenuationEnabled': _toleranceAttenuationEnabled,
+          'showEffectCurve': _showEffectCurve,
           'fontScale': _fontScale.id,
           'hrtTarget': {
             'mode': _mode.id,
@@ -382,6 +395,20 @@ class AppPreferencesStore extends ChangeNotifier {
   void setMinimizeToTray(bool enabled) {
     if (_minimizeToTray == enabled) return;
     _minimizeToTray = enabled;
+    notifyListeners();
+    _persist();
+  }
+
+  void setToleranceAttenuationEnabled(bool enabled) {
+    if (_toleranceAttenuationEnabled == enabled) return;
+    _toleranceAttenuationEnabled = enabled;
+    notifyListeners();
+    _persist();
+  }
+
+  void setShowEffectCurve(bool enabled) {
+    if (_showEffectCurve == enabled) return;
+    _showEffectCurve = enabled;
     notifyListeners();
     _persist();
   }
