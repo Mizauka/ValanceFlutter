@@ -80,11 +80,11 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "uk.mahiro.valence" "\0"
+            VALUE "CompanyName", "app.valence.mizauka" "\0"
             VALUE "FileDescription", "Valence PK Workbench" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "valence_app" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 uk.mahiro.valence. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 app.valence.mizauka. All rights reserved." "\0"
             VALUE "OriginalFilename", "valence_app.exe" "\0"
             VALUE "ProductName", "valence_app" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

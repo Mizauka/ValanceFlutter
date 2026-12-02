@@ -4,6 +4,9 @@
 #include <flutter_windows.h>
 #include <windowsx.h>
 
+#include <algorithm>
+#include <cmath>
+
 #include "resource.h"
 
 namespace {
@@ -13,6 +16,10 @@ namespace {
 /// Redefined in case the developer's machine has a Windows SDK older than
 /// version 10.0.22000.0.
 /// See: https://docs.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1
+#define DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 19
+#endif
+
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
@@ -21,10 +28,15 @@ namespace {
 #define DWMWA_WINDOW_CORNER_PREFERENCE 33
 #endif
 
+#ifndef DWMWCP_DONOTROUND
+#define DWMWCP_DONOTROUND 1
+#endif
+
 #ifndef DWMWCP_ROUND
 #define DWMWCP_ROUND 2
 #endif
 
+constexpr DWORD kWindows11Build = 22000;
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
 /// Registry key for app theme preference.
@@ -32,18 +44,19 @@ constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 /// A value of 0 indicates apps should use dark mode. A non-zero or missing
 /// value indicates apps should use light mode.
 constexpr const wchar_t kGetPreferredBrightnessRegKey[] =
-  L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
-constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme";
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+constexpr const wchar_t kGetPreferredBrightnessRegValue[] =
+    L"AppsUseLightTheme";
 
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
 
 using EnableNonClientDpiScaling = BOOL __stdcall(HWND hwnd);
+using RtlGetVersionFn = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
 
-// Scale helper to convert logical scaler values to physical using passed in
-// scale factor
-int Scale(int source, double scale_factor) {
-  return static_cast<int>(source * scale_factor);
+// Scale helper to convert logical values to physical pixels using rounding.
+int ScaleRounded(int source, double scale_factor) {
+  return static_cast<int>(std::lround(source * scale_factor));
 }
 
 // Dynamically loads the |EnableNonClientDpiScaling| from the User32 module.
@@ -60,6 +73,16 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
     enable_non_client_dpi_scaling(hwnd);
   }
   FreeLibrary(user32_module);
+}
+
+UINT ShowCommandForWindow(HWND hwnd) {
+  if (!hwnd) return SW_SHOWNORMAL;
+  WINDOWPLACEMENT placement{};
+  placement.length = sizeof(WINDOWPLACEMENT);
+  if (!::GetWindowPlacement(hwnd, &placement)) {
+    return SW_SHOWNORMAL;
+  }
+  return placement.showCmd;
 }
 
 }  // namespace
@@ -106,7 +129,7 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     window_class.hInstance = GetModuleHandle(nullptr);
     window_class.hIcon =
         LoadIcon(window_class.hInstance, MAKEINTRESOURCE(IDI_APP_ICON));
-    window_class.hbrBackground = 0;
+    window_class.hbrBackground = nullptr;
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = Win32Window::WndProc;
     RegisterClass(&window_class);
@@ -120,62 +143,190 @@ void WindowClassRegistrar::UnregisterWindowClass() {
   class_registered_ = false;
 }
 
+DWORD Win32Window::GetWindowsBuildNumber() {
+  static const DWORD build = []() -> DWORD {
+    HMODULE ntdll = ::GetModuleHandleW(L"ntdll.dll");
+    if (!ntdll) return 0;
+    auto rtl_get_version = reinterpret_cast<RtlGetVersionFn>(
+        ::GetProcAddress(ntdll, "RtlGetVersion"));
+    if (!rtl_get_version) return 0;
+    RTL_OSVERSIONINFOW info{};
+    info.dwOSVersionInfoSize = sizeof(info);
+    if (rtl_get_version(&info) != 0) return 0;
+    return info.dwBuildNumber;
+  }();
+  return build;
+}
+
+bool Win32Window::IsWindows11() {
+  return GetWindowsBuildNumber() >= kWindows11Build;
+}
+
+bool Win32Window::IsMaximizedWindow(HWND hwnd) {
+  return hwnd != nullptr &&
+         (ShowCommandForWindow(hwnd) == SW_SHOWMAXIMIZED ||
+          ::IsZoomed(hwnd) != 0);
+}
+
+bool Win32Window::IsMinimizedWindow(HWND hwnd) {
+  return hwnd != nullptr &&
+         (ShowCommandForWindow(hwnd) == SW_SHOWMINIMIZED ||
+          ::IsIconic(hwnd) != 0);
+}
+
+RECT Win32Window::FrameInsets(HWND hwnd, DWORD style, DWORD ex_style) {
+  RECT frame{0, 0, 0, 0};
+  const UINT dpi = hwnd ? ::GetDpiForWindow(hwnd) : 96;
+  ::AdjustWindowRectExForDpi(&frame, style, FALSE, ex_style,
+                              dpi > 0 ? dpi : 96);
+  return frame;
+}
+
 Win32Window::Win32Window() {
   ++g_active_window_count;
+  bg_brush_ = ::CreateSolidBrush(bg_color_);
 }
 
 Win32Window::~Win32Window() {
   --g_active_window_count;
   Destroy();
+  if (bg_brush_) {
+    ::DeleteObject(bg_brush_);
+    bg_brush_ = nullptr;
+  }
 }
 
 bool Win32Window::Create(const std::wstring& title,
                          const Point& origin,
                          const Size& size) {
+  const POINT target_point = {static_cast<LONG>(origin.x),
+                              static_cast<LONG>(origin.y)};
+  HMONITOR monitor = MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
+  UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+  double scale_factor = dpi > 0 ? dpi / 96.0 : 1.0;
+
+  const int left = ScaleRounded(origin.x, scale_factor);
+  const int top = ScaleRounded(origin.y, scale_factor);
+  const int width = ScaleRounded(static_cast<int>(size.width), scale_factor);
+  const int height = ScaleRounded(static_cast<int>(size.height), scale_factor);
+  RECT bounds{left, top, left + width, top + height};
+  return CreateWithPhysicalRect(title, bounds);
+}
+
+bool Win32Window::CreateWithPhysicalRect(const std::wstring& title,
+                                         const RECT& bounds) {
   Destroy();
 
   const wchar_t* window_class =
       WindowClassRegistrar::GetInstance()->GetWindowClass();
 
-  const POINT target_point = {static_cast<LONG>(origin.x),
-                              static_cast<LONG>(origin.y)};
-  HMONITOR monitor = MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
-  UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
-  double scale_factor = dpi / 96.0;
+  const int width = (std::max)(1L, bounds.right - bounds.left);
+  const int height = (std::max)(1L, bounds.bottom - bounds.top);
 
   HWND window = CreateWindow(
-      window_class, title.c_str(),
-      WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
-      nullptr, nullptr, GetModuleHandle(nullptr), this);
+      window_class, title.c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+      bounds.left, bounds.top, width, height, nullptr, nullptr,
+      GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;
   }
 
-  // Trigger WM_NCCALCSIZE immediately so GetClientArea() reflects the
-  // borderless client rect before FlutterWindow creates the child view.
-  SetWindowPos(window, nullptr, 0, 0, 0, 0,
-               SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
-                   SWP_NOACTIVATE);
-
-  // The Flutter title bar is drawn edge to edge. Let DWM keep the native
-  // rounded shell, drop shadow, and standard maximize/minimize animations
-  // while the client area covers the frame.
-  MARGINS margins = {0, 0, 0, 1};
-  DwmExtendFrameIntoClientArea(window, &margins);
-  int corner_preference = DWMWCP_ROUND;
-  DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE,
-                        &corner_preference, sizeof(corner_preference));
-
   UpdateTheme(window);
+  ApplyFrameStyle(window, true);
 
   return OnCreate();
 }
 
-bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+bool Win32Window::Show() { return ShowWithCommand(SW_SHOWNORMAL); }
+
+bool Win32Window::ShowWithCommand(int show_command) {
+  if (!window_handle_) return false;
+  return ::ShowWindow(window_handle_, show_command) != FALSE;
+}
+
+int Win32Window::TopBorderHeight(HWND hwnd) const {
+  if (!hwnd || IsWindows11() || IsMaximizedWindow(hwnd)) {
+    return 0;
+  }
+  const DWORD style = static_cast<DWORD>(::GetWindowLongPtrW(hwnd, GWL_STYLE));
+  return (style & WS_THICKFRAME) != 0 ? 1 : 0;
+}
+
+void Win32Window::PlaceChildContent() {
+  if (!window_handle_ || !child_content_ || IsMinimizedWindow(window_handle_)) {
+    return;
+  }
+  RECT client = GetClientArea();
+  const int border = TopBorderHeight(window_handle_);
+  const int height = (std::max)(0L, client.bottom - border);
+  ::MoveWindow(child_content_, 0, border, client.right, height, TRUE);
+}
+
+void Win32Window::ApplyFrameStyle(HWND hwnd, bool rounded_corners) {
+  if (!hwnd) return;
+  rounded_corners_ = rounded_corners;
+  const DWORD build = GetWindowsBuildNumber();
+
+  // On Windows 11 DWM renders the 1px top border, native rounded corners, and
+  // drop shadow automatically when WM_NCCALCSIZE leaves a 1px non-client top
+  // strip; extending the frame into the client area is unnecessary.
+  // On Windows 10, follow the Windows Terminal / FlClash pattern: extend the
+  // top frame over the caption height so DWM draws the 1px top border cleanly
+  // in the 1px black strip above the Flutter child view.
+  MARGINS margins = {0, 0, 0, 0};
+  if (!IsWindows11()) {
+    const RECT frame = FrameInsets(hwnd, WS_OVERLAPPEDWINDOW, 0);
+    margins.cyTopHeight = -frame.top;
+  }
+  ::DwmExtendFrameIntoClientArea(hwnd, &margins);
+
+  if (IsWindows11()) {
+    const int preference = rounded_corners ? DWMWCP_ROUND : DWMWCP_DONOTROUND;
+    ::DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &preference,
+                            sizeof(preference));
+  }
+
+  if (build >= 17763) {
+    const DWORD attr = build >= 18985
+                           ? DWMWA_USE_IMMERSIVE_DARK_MODE
+                           : DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1;
+    const BOOL enable_dark = dark_mode_ ? TRUE : FALSE;
+    ::DwmSetWindowAttribute(hwnd, attr, &enable_dark, sizeof(enable_dark));
+  }
+
+  ::SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                 SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOMOVE | SWP_NOSIZE |
+                     SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
+void Win32Window::SetWindowAppearance(bool dark_mode, COLORREF bg_color) {
+  const bool dark_changed = !has_explicit_theme_ || (dark_mode_ != dark_mode);
+  has_explicit_theme_ = true;
+  dark_mode_ = dark_mode;
+
+  if (bg_color_ != bg_color || !bg_brush_) {
+    bg_color_ = bg_color;
+    HBRUSH next_brush = ::CreateSolidBrush(bg_color_);
+    if (next_brush) {
+      if (bg_brush_) {
+        ::DeleteObject(bg_brush_);
+      }
+      bg_brush_ = next_brush;
+    }
+  }
+
+  if (window_handle_ && dark_changed) {
+    const DWORD build = GetWindowsBuildNumber();
+    if (build >= 17763) {
+      const DWORD attr = build >= 18985
+                             ? DWMWA_USE_IMMERSIVE_DARK_MODE
+                             : DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1;
+      const BOOL enable_dark = dark_mode_ ? TRUE : FALSE;
+      ::DwmSetWindowAttribute(window_handle_, attr, &enable_dark,
+                              sizeof(enable_dark));
+    }
+  }
 }
 
 // static
@@ -206,50 +357,111 @@ Win32Window::MessageHandler(HWND hwnd,
   switch (message) {
     case WM_NCCALCSIZE: {
       if (wparam == TRUE) {
-        if (IsZoomed(hwnd)) {
-          auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
-          MONITORINFO monitor_info{sizeof(MONITORINFO)};
-          if (GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
-                             &monitor_info)) {
-            params->rgrc[0] = monitor_info.rcWork;
-          }
+        // Mirror FlClash's native frameless insets from AdjustWindowRectExForDpi
+        // so Windows keeps its true hardware-composited invisible resize border
+        // on left, right, and bottom, a 1px DWM top border on Windows 11, and
+        // exact monitor work-area alignment when maximized.
+        const DWORD style =
+            static_cast<DWORD>(::GetWindowLongPtrW(hwnd, GWL_STYLE));
+        const DWORD ex_style =
+            static_cast<DWORD>(::GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+        const RECT frame = FrameInsets(hwnd, style, ex_style);
+        auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+        RECT& rect = params->rgrc[0];
+        rect.left -= frame.left;
+        rect.right -= frame.right;
+        rect.bottom -= frame.bottom;
+        if (IsMaximizedWindow(hwnd)) {
+          rect.top += frame.bottom;
+        } else if (IsWindows11()) {
+          rect.top += 1;
         }
         return 0;
       }
       break;
     }
 
-    case WM_NCHITTEST: {
-      if (IsZoomed(hwnd)) {
-        return HTCLIENT;
+    case WM_NCACTIVATE:
+      // Prevent DefWindowProc from painting classic non-client border flashes
+      // over the custom client area during resize or activation changes.
+      return TRUE;
+
+    case WM_ERASEBKGND: {
+      if (bg_brush_) {
+        HDC dc = reinterpret_cast<HDC>(wparam);
+        RECT client = GetClientArea();
+        const int border = TopBorderHeight(hwnd);
+        if (border > 0) {
+          client.top = (std::min)(client.bottom, static_cast<LONG>(border));
+        }
+        if (client.top < client.bottom && client.left < client.right) {
+          ::FillRect(dc, &client, bg_brush_);
+        }
+        return 1;
       }
+      return 1;
+    }
+
+    case WM_PAINT: {
+      const int border = TopBorderHeight(hwnd);
+      if (border == 0) {
+        break;
+      }
+      PAINTSTRUCT paint{};
+      HDC dc = ::BeginPaint(hwnd, &paint);
+      RECT strip = paint.rcPaint;
+      strip.bottom = (std::min)(strip.bottom, static_cast<LONG>(border));
+      if (strip.top < strip.bottom) {
+        // DWM renders the extended top border where the client is black (a=0).
+        ::FillRect(dc, &strip,
+                   static_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH)));
+      }
+      ::EndPaint(hwnd, &paint);
+      return 0;
+    }
+
+    case WM_NCHITTEST: {
+      const int border = TopBorderHeight(hwnd);
+      if (border == 0) {
+        break;
+      }
+      const LRESULT hit = ::DefWindowProcW(hwnd, message, wparam, lparam);
       const POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
-      RECT rect;
-      GetWindowRect(hwnd, &rect);
-      const double scale = GetDpiForWindow(hwnd) / 96.0;
-      const LONG border = Scale(5, scale);
-      const bool left = point.x < rect.left + border;
-      const bool right = point.x >= rect.right - border;
-      const bool top = point.y < rect.top + border;
-      const bool bottom = point.y >= rect.bottom - border;
-      if (top && left) return HTTOPLEFT;
-      if (top && right) return HTTOPRIGHT;
-      if (bottom && left) return HTBOTTOMLEFT;
-      if (bottom && right) return HTBOTTOMRIGHT;
-      if (left) return HTLEFT;
-      if (right) return HTRIGHT;
-      if (top) return HTTOP;
-      if (bottom) return HTBOTTOM;
-      return HTCLIENT;
+      RECT window{};
+      ::GetWindowRect(hwnd, &window);
+      if (hit != HTCLIENT || point.y >= window.top + border) {
+        return hit;
+      }
+      const LONG corner = -FrameInsets(hwnd, WS_OVERLAPPEDWINDOW, 0).left * 2;
+      if (point.x < window.left + corner) return HTTOPLEFT;
+      if (point.x >= window.right - corner) return HTTOPRIGHT;
+      return HTTOP;
     }
 
     case WM_GETMINMAXINFO: {
       auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
-      const double scale = GetDpiForWindow(hwnd) / 96.0;
-      // iPhone SE logical viewport: the smallest useful workbench width.
-      info->ptMinTrackSize.x = Scale(375, scale);
-      info->ptMinTrackSize.y = Scale(667, scale);
+      const UINT dpi = ::GetDpiForWindow(hwnd);
+      const double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+      const DWORD style =
+          static_cast<DWORD>(::GetWindowLongPtrW(hwnd, GWL_STYLE));
+      const DWORD ex_style =
+          static_cast<DWORD>(::GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+      const RECT frame = FrameInsets(hwnd, style, ex_style);
+      const LONG nc_w = (-frame.left) + frame.right;
+      const LONG nc_h =
+          frame.bottom + (IsWindows11() ? 1 : TopBorderHeight(hwnd));
+      // iPhone SE logical viewport: the smallest useful workbench client area.
+      info->ptMinTrackSize.x = ScaleRounded(375, scale) + nc_w;
+      info->ptMinTrackSize.y = ScaleRounded(667, scale) + nc_h;
       return 0;
+    }
+
+    case WM_WINDOWPOSCHANGED: {
+      const auto* pos = reinterpret_cast<const WINDOWPOS*>(lparam);
+      if (pos && (pos->flags & SWP_FRAMECHANGED) != 0) {
+        PlaceChildContent();
+      }
+      break;
     }
 
     case WM_DESTROY:
@@ -267,16 +479,18 @@ Win32Window::MessageHandler(HWND hwnd,
 
       SetWindowPos(hwnd, nullptr, newRectSize->left, newRectSize->top, newWidth,
                    newHeight, SWP_NOZORDER | SWP_NOACTIVATE);
-
+      if (!IsWindows11()) {
+        ApplyFrameStyle(hwnd, rounded_corners_);
+      }
+      PlaceChildContent();
       return 0;
     }
+
     case WM_SIZE: {
-      RECT rect = GetClientArea();
-      if (child_content_ != nullptr) {
-        // Size and position the child window.
-        MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
-                   rect.bottom - rect.top, TRUE);
+      if (wparam == SIZE_MINIMIZED) {
+        return 0;
       }
+      PlaceChildContent();
       return 0;
     }
 
@@ -314,23 +528,17 @@ Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
 void Win32Window::SetChildContent(HWND content) {
   child_content_ = content;
   SetParent(content, window_handle_);
-  RECT frame = GetClientArea();
-
-  MoveWindow(content, frame.left, frame.top, frame.right - frame.left,
-             frame.bottom - frame.top, true);
-
+  PlaceChildContent();
   SetFocus(child_content_);
 }
 
 RECT Win32Window::GetClientArea() {
-  RECT frame;
+  RECT frame{};
   GetClientRect(window_handle_, &frame);
   return frame;
 }
 
-HWND Win32Window::GetHandle() {
-  return window_handle_;
-}
+HWND Win32Window::GetHandle() { return window_handle_; }
 
 void Win32Window::SetQuitOnClose(bool quit_on_close) {
   quit_on_close_ = quit_on_close;
@@ -346,7 +554,8 @@ void Win32Window::OnDestroy() {
 }
 
 void Win32Window::UpdateTheme(HWND const window) {
-  DWORD light_mode;
+  if (has_explicit_theme_) return;
+  DWORD light_mode = 0;
   DWORD light_mode_size = sizeof(light_mode);
   LSTATUS result = RegGetValue(HKEY_CURRENT_USER, kGetPreferredBrightnessRegKey,
                                kGetPreferredBrightnessRegValue,
@@ -354,8 +563,21 @@ void Win32Window::UpdateTheme(HWND const window) {
                                &light_mode_size);
 
   if (result == ERROR_SUCCESS) {
-    BOOL enable_dark_mode = light_mode == 0;
-    DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
-                          &enable_dark_mode, sizeof(enable_dark_mode));
+    dark_mode_ = light_mode == 0;
+    bg_color_ = dark_mode_ ? RGB(16, 20, 24) : RGB(246, 248, 250);
+    HBRUSH next_brush = ::CreateSolidBrush(bg_color_);
+    if (next_brush) {
+      if (bg_brush_) ::DeleteObject(bg_brush_);
+      bg_brush_ = next_brush;
+    }
+    const DWORD build = GetWindowsBuildNumber();
+    if (build >= 17763) {
+      const DWORD attr = build >= 18985
+                             ? DWMWA_USE_IMMERSIVE_DARK_MODE
+                             : DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1;
+      BOOL enable_dark_mode = dark_mode_ ? TRUE : FALSE;
+      DwmSetWindowAttribute(window, attr, &enable_dark_mode,
+                            sizeof(enable_dark_mode));
+    }
   }
 }

@@ -5,6 +5,7 @@
 #include <shellapi.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <optional>
 #include <string>
@@ -22,39 +23,9 @@ constexpr UINT kTrayIconId = 1;
 constexpr UINT kTrayCallbackMessage = WM_APP + 101;
 constexpr UINT kTrayMenuOpen = 40001;
 constexpr UINT kTrayMenuExit = 40002;
+constexpr UINT_PTR kGeometrySaveTimerId = 0x564C4E47;
+constexpr UINT kGeometrySettleMs = 150;
 constexpr wchar_t kWindowRegKey[] = L"Software\\Valence\\Window";
-
-void SaveWindowBounds(HWND hwnd) {
-  if (!hwnd || !::IsWindow(hwnd)) return;
-  WINDOWPLACEMENT wp{sizeof(WINDOWPLACEMENT)};
-  if (!::GetWindowPlacement(hwnd, &wp)) return;
-  UINT dpi = ::GetDpiForWindow(hwnd);
-  double scale = dpi > 0 ? dpi / 96.0 : 1.0;
-  const RECT& r = wp.rcNormalPosition;
-  int w = static_cast<int>((r.right - r.left) / scale);
-  int h = static_cast<int>((r.bottom - r.top) / scale);
-  int x = static_cast<int>(r.left / scale);
-  int y = static_cast<int>(r.top / scale);
-  if (w < 375 || h < 667) return;
-  DWORD maximized =
-      (wp.showCmd == SW_SHOWMAXIMIZED || ::IsZoomed(hwnd) != 0) ? 1 : 0;
-
-  HKEY key = nullptr;
-  if (::RegCreateKeyExW(HKEY_CURRENT_USER, kWindowRegKey, 0, nullptr, 0,
-                        KEY_WRITE, nullptr, &key, nullptr) != ERROR_SUCCESS) {
-    return;
-  }
-  auto write_dword = [key](const wchar_t* name, DWORD val) {
-    ::RegSetValueExW(key, name, 0, REG_DWORD,
-                     reinterpret_cast<const BYTE*>(&val), sizeof(val));
-  };
-  write_dword(L"Left", static_cast<DWORD>(static_cast<LONG>(x)));
-  write_dword(L"Top", static_cast<DWORD>(static_cast<LONG>(y)));
-  write_dword(L"Width", static_cast<DWORD>(w));
-  write_dword(L"Height", static_cast<DWORD>(h));
-  write_dword(L"Maximized", maximized);
-  ::RegCloseKey(key);
-}
 
 std::wstring Utf8ToWide(const std::string& input) {
   if (input.empty()) return std::wstring();
@@ -110,6 +81,109 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project)
 
 FlutterWindow::~FlutterWindow() {}
 
+void FlutterWindow::SetStartMaximized(bool start_maximized) {
+  start_maximized_ = start_maximized;
+}
+
+void FlutterWindow::SetInitialNormalBounds(const RECT& bounds, UINT dpi) {
+  last_normal_rect_ = bounds;
+  last_normal_dpi_ = dpi > 0 ? dpi : 96;
+  has_normal_bounds_ = true;
+}
+
+void FlutterWindow::CaptureNormalBoundsIfValid(HWND hwnd) {
+  if (!has_shown_once_ || !hwnd || !::IsWindow(hwnd)) return;
+  if (!::IsWindowVisible(hwnd) || IsMaximizedWindow(hwnd) ||
+      IsMinimizedWindow(hwnd)) {
+    return;
+  }
+  RECT r{};
+  if (!::GetWindowRect(hwnd, &r)) return;
+  const UINT dpi = ::GetDpiForWindow(hwnd);
+  const double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+  const int w = static_cast<int>(std::lround((r.right - r.left) / scale));
+  const int h = static_cast<int>(std::lround((r.bottom - r.top) / scale));
+  if (w < 320 || h < 500) return;
+  last_normal_rect_ = r;
+  last_normal_dpi_ = dpi > 0 ? dpi : 96;
+  has_normal_bounds_ = true;
+}
+
+void FlutterWindow::SaveWindowBounds(HWND hwnd) {
+  if (!has_shown_once_ || !hwnd || !::IsWindow(hwnd)) return;
+  CaptureNormalBoundsIfValid(hwnd);
+
+  const DWORD maximized = IsMaximizedWindow(hwnd) ? 1 : 0;
+
+  RECT normal_rect = last_normal_rect_;
+  UINT normal_dpi = last_normal_dpi_;
+  if (!has_normal_bounds_) {
+    WINDOWPLACEMENT wp{};
+    wp.length = sizeof(WINDOWPLACEMENT);
+    if (!::GetWindowPlacement(hwnd, &wp)) return;
+    normal_rect = wp.rcNormalPosition;
+    // WINDOWPLACEMENT::rcNormalPosition is in workspace coordinates; convert
+    // back to screen coordinates so CreateWindow restores the exact position.
+    HMONITOR mon =
+        ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(MONITORINFO);
+    if (mon && ::GetMonitorInfoW(mon, &mi)) {
+      const LONG dx = mi.rcWork.left - mi.rcMonitor.left;
+      const LONG dy = mi.rcWork.top - mi.rcMonitor.top;
+      ::OffsetRect(&normal_rect, dx, dy);
+    }
+    const UINT dpi = ::GetDpiForWindow(hwnd);
+    normal_dpi = dpi > 0 ? dpi : 96;
+  }
+
+  const double scale = normal_dpi > 0 ? normal_dpi / 96.0 : 1.0;
+  const int w =
+      static_cast<int>(std::lround((normal_rect.right - normal_rect.left) / scale));
+  const int h =
+      static_cast<int>(std::lround((normal_rect.bottom - normal_rect.top) / scale));
+  const int x = static_cast<int>(std::lround(normal_rect.left / scale));
+  const int y = static_cast<int>(std::lround(normal_rect.top / scale));
+  if (w < 320 || w > 7680 || h < 500 || h > 4320) return;
+
+  HKEY key = nullptr;
+  if (::RegCreateKeyExW(HKEY_CURRENT_USER, kWindowRegKey, 0, nullptr, 0,
+                        KEY_WRITE, nullptr, &key, nullptr) != ERROR_SUCCESS) {
+    return;
+  }
+  auto write_dword = [key](const wchar_t* name, DWORD val) {
+    ::RegSetValueExW(key, name, 0, REG_DWORD,
+                     reinterpret_cast<const BYTE*>(&val), sizeof(val));
+  };
+  write_dword(L"Left", static_cast<DWORD>(static_cast<LONG>(x)));
+  write_dword(L"Top", static_cast<DWORD>(static_cast<LONG>(y)));
+  write_dword(L"Width", static_cast<DWORD>(w));
+  write_dword(L"Height", static_cast<DWORD>(h));
+  write_dword(L"Dpi", static_cast<DWORD>(normal_dpi));
+  write_dword(L"Maximized", maximized);
+  ::RegCloseKey(key);
+}
+
+void FlutterWindow::NotifyMaximizedChanged(bool maximized) {
+  if (!window_channel_) return;
+  window_channel_->InvokeMethod(
+      "onMaximizedChanged",
+      std::make_unique<flutter::EncodableValue>(maximized));
+}
+
+void FlutterWindow::ShowInitial() {
+  HWND hwnd = GetHandle();
+  if (!hwnd || has_shown_once_) return;
+  has_shown_once_ = true;
+  ApplyFrameStyle(hwnd, !start_maximized_);
+  ShowWithCommand(start_maximized_ ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
+  last_maximized_ = IsMaximizedWindow(hwnd);
+  if (!last_maximized_) {
+    CaptureNormalBoundsIfValid(hwnd);
+  }
+  NotifyMaximizedChanged(last_maximized_);
+}
+
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
@@ -140,18 +214,22 @@ bool FlutterWindow::OnCreate() {
         HWND window = GetHandle();
         if (method == "startDragging") {
           ReleaseCapture();
-          SendMessage(window, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+          SendMessageW(window, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, 0);
           result->Success();
         } else if (method == "minimize") {
-          ShowWindow(window, SW_MINIMIZE);
+          if (!IsMinimizedWindow(window)) {
+            PostMessageW(window, WM_SYSCOMMAND, SC_MINIMIZE, 0);
+          }
           result->Success();
         } else if (method == "toggleMaximize") {
-          ShowWindow(window, IsZoomed(window) ? SW_RESTORE : SW_MAXIMIZE);
-          result->Success(flutter::EncodableValue(IsZoomed(window) != 0));
+          const bool was_max = IsMaximizedWindow(window);
+          PostMessageW(window, WM_SYSCOMMAND,
+                       was_max ? SC_RESTORE : SC_MAXIMIZE, 0);
+          result->Success(flutter::EncodableValue(!was_max));
         } else if (method == "isMaximized") {
-          result->Success(flutter::EncodableValue(IsZoomed(window) != 0));
+          result->Success(flutter::EncodableValue(IsMaximizedWindow(window)));
         } else if (method == "close") {
-          PostMessage(window, WM_CLOSE, 0, 0);
+          PostMessageW(window, WM_CLOSE, 0, 0);
           result->Success();
         } else if (method == "startResize") {
           const auto* edge = std::get_if<int32_t>(call.arguments());
@@ -160,7 +238,37 @@ bool FlutterWindow::OnCreate() {
             return;
           }
           ReleaseCapture();
-          SendMessage(window, WM_NCLBUTTONDOWN, *edge, 0);
+          SendMessageW(window, WM_NCLBUTTONDOWN, *edge, 0);
+          result->Success();
+        } else if (method == "syncTheme") {
+          if (const auto* map =
+                  std::get_if<flutter::EncodableMap>(call.arguments())) {
+            bool is_dark = true;
+            COLORREF bg = RGB(16, 20, 24);
+            auto dark_it = map->find(flutter::EncodableValue("dark"));
+            if (dark_it != map->end()) {
+              if (const auto* b = std::get_if<bool>(&dark_it->second)) {
+                is_dark = *b;
+              }
+            }
+            auto bg_it = map->find(flutter::EncodableValue("bgColor"));
+            if (bg_it != map->end()) {
+              int64_t argb = 0;
+              if (const auto* v32 = std::get_if<int32_t>(&bg_it->second)) {
+                argb = static_cast<uint32_t>(*v32);
+              } else if (const auto* v64 =
+                             std::get_if<int64_t>(&bg_it->second)) {
+                argb = *v64;
+              }
+              if (argb != 0) {
+                BYTE r = static_cast<BYTE>((argb >> 16) & 0xFF);
+                BYTE g = static_cast<BYTE>((argb >> 8) & 0xFF);
+                BYTE b = static_cast<BYTE>(argb & 0xFF);
+                bg = RGB(r, g, b);
+              }
+            }
+            SetWindowAppearance(is_dark, bg);
+          }
           result->Success();
         } else {
           result->NotImplemented();
@@ -228,7 +336,7 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(true));
         } else if (method == "exitApp") {
           force_close_ = true;
-          PostMessage(GetHandle(), WM_CLOSE, 0, 0);
+          PostMessageW(GetHandle(), WM_CLOSE, 0, 0);
           result->Success(flutter::EncodableValue(true));
         } else {
           result->NotImplemented();
@@ -237,8 +345,8 @@ bool FlutterWindow::OnCreate() {
 
   AddTrayIcon();
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+  flutter_controller_->engine()->SetNextFrameCallback([this]() {
+    this->ShowInitial();
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -302,7 +410,11 @@ bool FlutterWindow::ShowTrayNotification(const std::string& title,
 void FlutterWindow::RestoreFromTray() {
   HWND hwnd = GetHandle();
   if (!hwnd) return;
-  ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
+  if (IsMinimizedWindow(hwnd)) {
+    PostMessageW(hwnd, WM_SYSCOMMAND, SC_RESTORE, 0);
+  } else {
+    ShowWindow(hwnd, SW_SHOW);
+  }
   SetForegroundWindow(hwnd);
 }
 
@@ -326,12 +438,11 @@ void FlutterWindow::ShowTrayContextMenu() {
     RestoreFromTray();
   } else if (cmd == kTrayMenuExit) {
     force_close_ = true;
-    PostMessage(hwnd, WM_CLOSE, 0, 0);
+    PostMessageW(hwnd, WM_CLOSE, 0, 0);
   }
 }
 
 void FlutterWindow::OnDestroy() {
-  SaveWindowBounds(GetHandle());
   RemoveTrayIcon();
   notification_channel_.reset();
   system_theme_channel_.reset();
@@ -348,12 +459,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   if (message == WM_CLOSE) {
+    ::KillTimer(hwnd, kGeometrySaveTimerId);
     SaveWindowBounds(hwnd);
     if (minimize_to_tray_ && !force_close_) {
       AddTrayIcon();
       ShowWindow(hwnd, SW_HIDE);
       return 0;
     }
+  } else if (message == WM_ENDSESSION && wparam != 0) {
+    SaveWindowBounds(hwnd);
+  } else if (message == WM_DESTROY) {
+    ::KillTimer(hwnd, kGeometrySaveTimerId);
+    SaveWindowBounds(hwnd);
   }
 
   if (message == kTrayCallbackMessage) {
@@ -371,16 +488,16 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
-  // The custom frame needs first refusal on non-client hit testing and sizing;
-  // otherwise the Flutter child window reports HTCLIENT for every edge and the
-  // window can no longer be resized.
-  if (message == WM_NCHITTEST || message == WM_NCCALCSIZE ||
-      message == WM_GETMINMAXINFO) {
-    return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
-  }
-
-  // Give Flutter, including plugins, an opportunity to handle window messages.
+  // Mirror FlClash's lifecycle forwarding and message dispatch order:
+  // forward top-level WM_SHOWWINDOW / WM_SIZE to the Flutter view so hiding to
+  // tray or minimizing pauses rendering even though we keep the view sized
+  // while minimized.
   if (flutter_controller_) {
+    if (message == WM_SHOWWINDOW || message == WM_SIZE) {
+      flutter_controller_->engine()->ProcessExternalWindowMessage(
+          flutter_controller_->view()->GetNativeWindow(), message, wparam,
+          lparam);
+    }
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
                                                       lparam);
@@ -390,8 +507,59 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_APPCOMMAND: {
+      if (GET_APPCOMMAND_LPARAM(lparam) == APPCOMMAND_BROWSER_BACKWARD) {
+        if (window_channel_) {
+          window_channel_->InvokeMethod("onSystemBack", nullptr);
+        }
+        return TRUE;
+      }
+      break;
+    }
+
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      if (flutter_controller_) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
+      break;
+
+    case WM_WINDOWPOSCHANGED: {
+      const auto* pos = reinterpret_cast<const WINDOWPOS*>(lparam);
+      if (has_shown_once_ && pos != nullptr &&
+          ((pos->flags & SWP_NOMOVE) == 0 || (pos->flags & SWP_NOSIZE) == 0)) {
+        CaptureNormalBoundsIfValid(hwnd);
+        ::SetTimer(hwnd, kGeometrySaveTimerId, kGeometrySettleMs, nullptr);
+      }
+      break;
+    }
+
+    case WM_TIMER:
+      if (wparam == kGeometrySaveTimerId) {
+        ::KillTimer(hwnd, kGeometrySaveTimerId);
+        SaveWindowBounds(hwnd);
+        return 0;
+      }
+      break;
+
+    case WM_EXITSIZEMOVE:
+      if (has_shown_once_) {
+        ::KillTimer(hwnd, kGeometrySaveTimerId);
+        SaveWindowBounds(hwnd);
+      }
+      break;
+
+    case WM_SIZE:
+      if (wparam == SIZE_MAXIMIZED || wparam == SIZE_RESTORED) {
+        const bool is_max = (wparam == SIZE_MAXIMIZED);
+        if (is_max != last_maximized_) {
+          last_maximized_ = is_max;
+          ApplyFrameStyle(hwnd, !is_max);
+          NotifyMaximizedChanged(is_max);
+          if (has_shown_once_) {
+            ::SetTimer(hwnd, kGeometrySaveTimerId, kGeometrySettleMs, nullptr);
+          }
+        }
+      }
       break;
   }
 

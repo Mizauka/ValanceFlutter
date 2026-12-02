@@ -13,9 +13,9 @@
 class Win32Window {
  public:
   struct Point {
-    unsigned int x;
-    unsigned int y;
-    Point(unsigned int x, unsigned int y) : x(x), y(y) {}
+    int x;
+    int y;
+    Point(int x, int y) : x(x), y(y) {}
   };
 
   struct Size {
@@ -32,12 +32,19 @@ class Win32Window {
   // |origin| and |size|. New windows are created on the default monitor. Window
   // sizes are specified to the OS in physical pixels, hence to ensure a
   // consistent size this function will scale the inputted width and height as
-  // as appropriate for the default monitor. The window is invisible until
+  // appropriate for the default monitor. The window is invisible until
   // |Show| is called. Returns true if the window was created successfully.
   bool Create(const std::wstring& title, const Point& origin, const Size& size);
 
+  // Creates a win32 window at exact physical screen coordinates |bounds|.
+  // The window remains invisible until |Show| or |ShowWithCommand| is called.
+  bool CreateWithPhysicalRect(const std::wstring& title, const RECT& bounds);
+
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();
+
+  // Show the current window using an explicit Win32 SW_* command.
+  bool ShowWithCommand(int show_command);
 
   // Release OS resources associated with window.
   void Destroy();
@@ -55,6 +62,17 @@ class Win32Window {
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
+  // Platform frame helpers shared with subclasses.
+  static DWORD GetWindowsBuildNumber();
+  static bool IsWindows11();
+  static bool IsMaximizedWindow(HWND hwnd);
+  static bool IsMinimizedWindow(HWND hwnd);
+  static RECT FrameInsets(HWND hwnd, DWORD style, DWORD ex_style);
+
+  // Updates the parent window background color used to eliminate flash/tearing
+  // on newly exposed edges during rapid resize, and syncs DWM dark mode.
+  void SetWindowAppearance(bool dark_mode, COLORREF bg_color);
+
  protected:
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that
@@ -64,12 +82,24 @@ class Win32Window {
                                  WPARAM const wparam,
                                  LPARAM const lparam) noexcept;
 
-  // Called when CreateAndShow is called, allowing subclass window-related
-  // setup. Subclasses should return false if setup fails.
+  // Called when Create is called, allowing subclass window-related setup.
+  // Subclasses should return false if setup fails.
   virtual bool OnCreate();
 
   // Called when Destroy is called.
   virtual void OnDestroy();
+
+  // Positions the hosted Flutter child window inside the client area, leaving
+  // the 1px top border row on Windows 10 when unmaximized and preserving view
+  // dimensions while minimized.
+  void PlaceChildContent();
+
+  // Single writer for DWM frame margins, corner preference, and dark mode.
+  void ApplyFrameStyle(HWND hwnd, bool rounded_corners);
+
+  // Height of the transparent top border strip above the Flutter child view
+  // (1px on unmaximized Windows 10; 0px on Windows 11 or while maximized).
+  int TopBorderHeight(HWND hwnd) const;
 
  private:
   friend class WindowClassRegistrar;
@@ -87,10 +117,16 @@ class Win32Window {
   // Retrieves a class instance pointer for |window|
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
-  // Update the window frame's theme to match the system theme.
-  static void UpdateTheme(HWND const window);
+  // Update the window frame's theme to match the system theme when no explicit
+  // in-app theme has been synced yet.
+  void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+  bool has_explicit_theme_ = false;
+  bool dark_mode_ = true;
+  bool rounded_corners_ = true;
+  COLORREF bg_color_ = RGB(16, 20, 24);
+  HBRUSH bg_brush_ = nullptr;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

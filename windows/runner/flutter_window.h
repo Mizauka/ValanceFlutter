@@ -18,6 +18,12 @@ class FlutterWindow : public Win32Window {
   explicit FlutterWindow(const flutter::DartProject& project);
   virtual ~FlutterWindow();
 
+  // Configures whether the window opens maximized once the first Flutter frame
+  // is ready, and seeds the fallback normal bounds so closing while maximized
+  // preserves the restored geometry.
+  void SetStartMaximized(bool start_maximized);
+  void SetInitialNormalBounds(const RECT& bounds, UINT dpi);
+
  protected:
   // Win32Window:
   bool OnCreate() override;
@@ -26,6 +32,10 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  void ShowInitial();
+  void CaptureNormalBoundsIfValid(HWND hwnd);
+  void SaveWindowBounds(HWND hwnd);
+  void NotifyMaximizedChanged(bool maximized);
   void AddTrayIcon();
   void RemoveTrayIcon();
   bool ShowTrayNotification(const std::string& title, const std::string& body);
@@ -53,6 +63,12 @@ class FlutterWindow : public Win32Window {
   bool tray_added_ = false;
   bool minimize_to_tray_ = true;
   bool force_close_ = false;
+  bool start_maximized_ = false;
+  bool has_shown_once_ = false;
+  bool last_maximized_ = false;
+  bool has_normal_bounds_ = false;
+  RECT last_normal_rect_{};
+  UINT last_normal_dpi_ = 96;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
