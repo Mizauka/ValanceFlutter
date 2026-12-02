@@ -63,77 +63,6 @@ jobs:
           path: dist/valence-windows-x64.zip
           if-no-files-found: error
 
-  windows-arm64:
-    name: Windows arm64 (CI only)
-    runs-on: windows-11-arm
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Route pub SSH dependencies through HTTPS
-        shell: pwsh
-        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
-
-      - name: Set up Flutter (arm64 host)
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $root = 'C:\flutter'
-          $env:PROCESSOR_ARCHITECTURE = 'ARM64'
-          $zip = 'C:\flutter-sdk.zip'
-          if (Test-Path $root) { Remove-Item $root -Recurse -Force }
-          Invoke-WebRequest `
-            -Uri "https://storage.googleapis.com/flutter_infra_release/releases/$env:FLUTTER_CHANNEL/windows/flutter_windows_$env:FLUTTER_VERSION-$env:FLUTTER_CHANNEL.zip" `
-            -OutFile $zip
-          Expand-Archive -Path $zip -DestinationPath 'C:\' -Force
-          Remove-Item $zip -Force
-
-          # Flutter ships an x64 SDK archive. On an ARM64 PowerShell host,
-          # refreshing the Dart SDK stamp pulls the native arm64 Dart SDK.
-          Remove-Item "$root\bin\cache\engine-dart-sdk.stamp" -Force -ErrorAction SilentlyContinue
-          Remove-Item "$root\bin\cache\artifacts\engine" -Recurse -Force -ErrorAction SilentlyContinue
-          & "$root\bin\internal\update_dart_sdk.ps1"
-          $dartExe = "$root\bin\cache\dart-sdk\bin\dart.exe"
-          if (-not (Test-Path $dartExe)) { throw "Dart SDK not found at $dartExe" }
-          $dartVersion = (& $dartExe --version 2>&1 | Out-String)
-          Write-Host $dartVersion
-          if ($dartVersion -notmatch 'windows_arm64') {
-            throw "Expected native Windows arm64 Dart SDK, got: $dartVersion"
-          }
-
-          # The SDK archive also contains an x64 flutter_tools snapshot. Drop
-          # it so the next flutter invocation builds an arm64 snapshot.
-          Remove-Item "$root\bin\cache\flutter_tools.snapshot" -Force -ErrorAction SilentlyContinue
-          Remove-Item "$root\bin\cache\flutter_tools.stamp" -Force -ErrorAction SilentlyContinue
-          & "$root\bin\flutter.bat" --version
-          "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-      - name: Resolve packages
-        run: flutter pub get
-
-      - name: Build Windows arm64
-        run: flutter build windows --release
-
-      - name: Package Windows arm64 CI artifact
-        shell: pwsh
-        run: |
-          $exe = Get-ChildItem build\windows -Recurse -Filter valence_app.exe |
-            Where-Object { $_.FullName -match '\\Release\\' } |
-            Select-Object -First 1
-          if (-not $exe) { throw 'Release executable not found' }
-          $out = Join-Path $PWD 'dist-ci'
-          New-Item -ItemType Directory -Force $out | Out-Null
-          $archive = Join-Path $out 'valence-windows-arm64-ci.zip'
-          Compress-Archive -Path (Join-Path $exe.Directory.FullName '*') -DestinationPath $archive -Force
-          Get-Item $archive | Select-Object FullName,Length
-
-      - name: Upload Windows arm64 CI artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: valence-windows-arm64-ci
-          path: dist-ci/valence-windows-arm64-ci.zip
-          if-no-files-found: error
-
   android:
     name: Android ${{ matrix.abi }}
     runs-on: ubuntu-latest
@@ -254,8 +183,6 @@ jobs:
     needs: [windows-x64, android, ios-unsigned]
     runs-on: ubuntu-latest
     steps:
-      # Windows arm64 remains a CI-only build. It is deliberately not a
-      # release dependency and is never uploaded to the GitHub release.
       - name: Download Windows x64
         uses: actions/download-artifact@v4
         with:
