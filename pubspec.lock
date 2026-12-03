@@ -630,11 +630,29 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: c6fa50e277643f4832463d15db054fa3e0daf1bb
-      resolved-ref: c6fa50e277643f4832463d15db054fa3e0daf1bb
+      ref: cc5c5b60452b20090a77a969d1c89022aa54466e
+      resolved-ref: cc5c5b60452b20090a77a969d1c89022aa54466e
       url: "git@github.com:Mizauka/ValanceUIFlutter.git"
     source: git
     version: "0.2.1"
+  valence_drug_data_list:
+    dependency: "direct main"
+    description:
+      path: "."
+      ref: a90821e6494f0723d87be4968f9bdc1039071af0
+      resolved-ref: a90821e6494f0723d87be4968f9bdc1039071af0
+      url: "git@github.com:Mizauka/ValenceDrugDataList.git"
+    source: git
+    version: "0.1.0"
+  valence_pkpd:
+    dependency: "direct main"
+    description:
+      path: "."
+      ref: a112f49449185a957e8b9287263a22a7ac103771
+      resolved-ref: a112f49449185a957e8b9287263a22a7ac103771
+      url: "git@github.com:Mizauka/ValencePKPD.git"
+    source: git
+    version: "0.1.0"
   vector_math:
     dependency: transitive
     description:

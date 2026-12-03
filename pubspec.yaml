@@ -15,7 +15,15 @@ dependencies:
   valance_ui:
     git:
       url: git@github.com:Mizauka/ValanceUIFlutter.git
-      ref: c6fa50e277643f4832463d15db054fa3e0daf1bb
+      ref: cc5c5b60452b20090a77a969d1c89022aa54466e
+  valence_pkpd:
+    git:
+      url: git@github.com:Mizauka/ValencePKPD.git
+      ref: a112f49449185a957e8b9287263a22a7ac103771
+  valence_drug_data_list:
+    git:
+      url: git@github.com:Mizauka/ValenceDrugDataList.git
+      ref: a90821e6494f0723d87be4968f9bdc1039071af0
   shared_preferences: ^2.3.5
   path_provider: ^2.1.5
   cupertino_icons: ^1.0.8
@@ -30,8 +38,4 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/data/hrtDrugs.json
-    - assets/data/general/
-    - assets/data/journal/
     - assets/branding/
-    - assets/data/ddi/
