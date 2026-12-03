@@ -4,6 +4,7 @@ import '../types.dart';
 import '../units.dart';
 import 'ddi.dart';
 import 'effect_curve.dart';
+import 'therapeutic_range.dart';
 
 enum ToleranceBuildSpeed {
   immediate,
@@ -31,7 +32,7 @@ class ToleranceProfile {
     required this.zeroRangeDays,
     required this.buildSpeed,
     required this.kDown,
-    this.hillN = 1.2,
+    this.hillN = 1.0,
     this.crossToleranceGroup,
   });
 
@@ -85,6 +86,7 @@ class SubstanceToleranceState {
     required this.lastDoseTimeH,
     this.estimatedHalfTimeH,
     this.estimatedZeroTimeH,
+    this.effectiveKRec,
     required this.crossTolerantDrugNames,
   });
 
@@ -115,6 +117,9 @@ class SubstanceToleranceState {
   final double lastDoseTimeH;
   final double? estimatedHalfTimeH;
   final double? estimatedZeroTimeH;
+
+  /// Effective recovery rate constant `k_rec` (h^-1) for this target pool.
+  final double? effectiveKRec;
   final List<String> crossTolerantDrugNames;
 
   /// Available receptor sensitivity R(t_ref) in (0, 1].
@@ -132,7 +137,8 @@ class SubstanceToleranceState {
     if (timeH >= curveTimeH.last) {
       final dt = timeH - curveTimeH.last;
       final tLast = (1.0 - receptorR.last).clamp(0.0, 1.0);
-      final tDecayed = tLast * math.exp(-profile.kRec * dt);
+      final kRec = effectiveKRec ?? profile.kRec;
+      final tDecayed = tLast * math.exp(-kRec * dt);
       return (1.0 - tDecayed).clamp(0.0, 1.0);
     }
     var lo = 0;
@@ -168,7 +174,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (3, 7),
     zeroRangeDays: (7, 14),
     buildSpeed: ToleranceBuildSpeed.prolonged,
-    kDown: 0.052,
+    kDown: 0.048,
     crossToleranceGroup: 'dissociatives',
   ),
   'journal_ketamine': ToleranceProfile(
@@ -181,48 +187,48 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     crossToleranceGroup: 'dissociatives',
   ),
   'journal_quetiapine': ToleranceProfile(
-    halfDays: 4.5,
-    zeroDays: 10.5,
+    halfDays: 5.0,
+    zeroDays: 12.0,
     halfRangeDays: (3, 7),
     zeroRangeDays: (7, 14),
     buildSpeed: ToleranceBuildSpeed.oneWeek,
-    kDown: 0.042,
+    kDown: 0.024,
     crossToleranceGroup: 'antipsychotics',
   ),
   'journal_alprazolam': ToleranceProfile(
-    halfDays: 5.0,
-    zeroDays: 10.5,
-    halfRangeDays: (3, 7),
-    zeroRangeDays: (7, 14),
-    buildSpeed: ToleranceBuildSpeed.fewDays,
-    kDown: 0.068,
-    crossToleranceGroup: 'benzodiazepines',
-  ),
-  'journal_lorazepam': ToleranceProfile(
-    halfDays: 5.0,
-    zeroDays: 10.5,
-    halfRangeDays: (3, 7),
-    zeroRangeDays: (7, 14),
-    buildSpeed: ToleranceBuildSpeed.fewDays,
-    kDown: 0.068,
-    crossToleranceGroup: 'benzodiazepines',
-  ),
-  'journal_diazepam': ToleranceProfile(
-    halfDays: 6.0,
-    zeroDays: 14.0,
-    halfRangeDays: (4, 7),
-    zeroRangeDays: (10, 14),
-    buildSpeed: ToleranceBuildSpeed.fewDays,
-    kDown: 0.062,
-    crossToleranceGroup: 'benzodiazepines',
-  ),
-  'journal_clonazepam': ToleranceProfile(
     halfDays: 5.5,
     zeroDays: 14.0,
     halfRangeDays: (3, 7),
     zeroRangeDays: (7, 14),
     buildSpeed: ToleranceBuildSpeed.fewDays,
-    kDown: 0.065,
+    kDown: 0.026,
+    crossToleranceGroup: 'benzodiazepines',
+  ),
+  'journal_lorazepam': ToleranceProfile(
+    halfDays: 5.5,
+    zeroDays: 14.0,
+    halfRangeDays: (3, 7),
+    zeroRangeDays: (7, 14),
+    buildSpeed: ToleranceBuildSpeed.fewDays,
+    kDown: 0.025,
+    crossToleranceGroup: 'benzodiazepines',
+  ),
+  'journal_diazepam': ToleranceProfile(
+    halfDays: 10.5,
+    zeroDays: 21.0,
+    halfRangeDays: (7, 14),
+    zeroRangeDays: (14, 28),
+    buildSpeed: ToleranceBuildSpeed.oneWeek,
+    kDown: 0.0065,
+    crossToleranceGroup: 'benzodiazepines',
+  ),
+  'journal_clonazepam': ToleranceProfile(
+    halfDays: 10.0,
+    zeroDays: 21.0,
+    halfRangeDays: (7, 14),
+    zeroRangeDays: (14, 28),
+    buildSpeed: ToleranceBuildSpeed.oneWeek,
+    kDown: 0.0068,
     crossToleranceGroup: 'benzodiazepines',
   ),
   'journal_zolpidem': ToleranceProfile(
@@ -231,7 +237,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (3, 5),
     zeroRangeDays: (7, 14),
     buildSpeed: ToleranceBuildSpeed.fewDays,
-    kDown: 0.072,
+    kDown: 0.045,
     crossToleranceGroup: 'benzodiazepines',
   ),
   'journal_pregabalin': ToleranceProfile(
@@ -240,7 +246,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (3, 5),
     zeroRangeDays: (7, 14),
     buildSpeed: ToleranceBuildSpeed.fewDays,
-    kDown: 0.075,
+    kDown: 0.045,
     crossToleranceGroup: 'gabapentinoids',
   ),
   'journal_gabapentin': ToleranceProfile(
@@ -249,7 +255,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (2, 4),
     zeroRangeDays: (5, 10),
     buildSpeed: ToleranceBuildSpeed.fewDays,
-    kDown: 0.072,
+    kDown: 0.045,
     crossToleranceGroup: 'gabapentinoids',
   ),
   'journal_tianeptine': ToleranceProfile(
@@ -258,7 +264,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (3, 5),
     zeroRangeDays: (7, 14),
     buildSpeed: ToleranceBuildSpeed.fewDays,
-    kDown: 0.080,
+    kDown: 0.065,
     crossToleranceGroup: 'opioids',
   ),
   'journal_lsd': ToleranceProfile(
@@ -267,7 +273,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (5, 7),
     zeroRangeDays: (12, 14),
     buildSpeed: ToleranceBuildSpeed.immediate,
-    kDown: 0.36,
+    kDown: 0.34,
     crossToleranceGroup: 'psychedelics',
   ),
   'journal_psilocybin': ToleranceProfile(
@@ -276,7 +282,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (3, 7),
     zeroRangeDays: (7, 14),
     buildSpeed: ToleranceBuildSpeed.immediate,
-    kDown: 0.34,
+    kDown: 0.32,
     crossToleranceGroup: 'psychedelics',
   ),
   'journal_mdma': ToleranceProfile(
@@ -285,7 +291,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (7, 14),
     zeroRangeDays: (21, 28),
     buildSpeed: ToleranceBuildSpeed.rapidRepeated,
-    kDown: 0.24,
+    kDown: 0.22,
     crossToleranceGroup: 'empathogens',
   ),
   'journal_mda': ToleranceProfile(
@@ -294,7 +300,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (7, 14),
     zeroRangeDays: (21, 28),
     buildSpeed: ToleranceBuildSpeed.rapidRepeated,
-    kDown: 0.24,
+    kDown: 0.22,
     crossToleranceGroup: 'empathogens',
   ),
   'journal_caffeine': ToleranceProfile(
@@ -303,7 +309,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (3, 5),
     zeroRangeDays: (7, 12),
     buildSpeed: ToleranceBuildSpeed.oneWeek,
-    kDown: 0.044,
+    kDown: 0.036,
     crossToleranceGroup: 'xanthines',
   ),
   'journal_nicotine': ToleranceProfile(
@@ -312,7 +318,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (2, 4),
     zeroRangeDays: (7, 14),
     buildSpeed: ToleranceBuildSpeed.fewDays,
-    kDown: 0.070,
+    kDown: 0.065,
     crossToleranceGroup: 'nicotinics',
   ),
   'journal_alcohol': ToleranceProfile(
@@ -321,7 +327,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (3, 7),
     zeroRangeDays: (7, 14),
     buildSpeed: ToleranceBuildSpeed.prolonged,
-    kDown: 0.046,
+    kDown: 0.040,
     crossToleranceGroup: 'gabaergics',
   ),
   'journal_cannabis': ToleranceProfile(
@@ -330,7 +336,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (3, 7),
     zeroRangeDays: (7, 14),
     buildSpeed: ToleranceBuildSpeed.prolonged,
-    kDown: 0.048,
+    kDown: 0.038,
     crossToleranceGroup: 'cannabinoids',
   ),
   'journal_amphetamine': ToleranceProfile(
@@ -339,7 +345,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (3, 7),
     zeroRangeDays: (7, 14),
     buildSpeed: ToleranceBuildSpeed.prolonged,
-    kDown: 0.052,
+    kDown: 0.030,
     crossToleranceGroup: 'stimulants',
   ),
   'journal_methylphenidate': ToleranceProfile(
@@ -348,7 +354,7 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (3, 7),
     zeroRangeDays: (7, 14),
     buildSpeed: ToleranceBuildSpeed.prolonged,
-    kDown: 0.050,
+    kDown: 0.044,
     crossToleranceGroup: 'stimulants',
   ),
   'journal_modafinil': ToleranceProfile(
@@ -357,15 +363,17 @@ const Map<String, ToleranceProfile> _kCuratedProfiles = {
     halfRangeDays: (2, 5),
     zeroRangeDays: (7, 10),
     buildSpeed: ToleranceBuildSpeed.oneWeek,
-    kDown: 0.040,
+    kDown: 0.024,
     crossToleranceGroup: 'stimulants',
   ),
 };
 
-/// Returns whether [drug] participates in psychoactive tolerance prediction.
-/// Endocrine HRT medications are excluded.
+/// Returns whether [drug] participates in acute psychoactive tolerance prediction.
+/// Steady-state maintenance therapies (SSRIs, SNRIs, TCAs, mood stabilizers,
+/// long-term antipsychotics, and endocrine HRT medications) are excluded.
 bool isToleranceTrackedDrug(DrugRecord? drug) {
   if (drug == null) return false;
+  if (isMaintenanceDrug(drug)) return false;
   if (drug.source == DrugSource.hrt) return false;
   if (isEffectJournalDrug(drug)) return true;
   if (_kCuratedProfiles.containsKey(drug.drugId)) return true;
@@ -380,7 +388,6 @@ bool isToleranceTrackedDrug(DrugRecord? drug) {
     'depressant',
     'empathogen',
     'cannabinoid',
-    'antipsychotic',
     'deliriant',
   }.contains(cat);
 }
@@ -402,6 +409,15 @@ ToleranceProfile? resolveToleranceProfile(DrugRecord? drug) {
   if (nameLow.contains('alprazolam')) {
     return _kCuratedProfiles['journal_alprazolam'];
   }
+  if (nameLow.contains('clonazepam')) {
+    return _kCuratedProfiles['journal_clonazepam'];
+  }
+  if (nameLow.contains('diazepam')) {
+    return _kCuratedProfiles['journal_diazepam'];
+  }
+  if (nameLow.contains('lorazepam')) {
+    return _kCuratedProfiles['journal_lorazepam'];
+  }
   if (nameLow.contains('pregabalin')) {
     return _kCuratedProfiles['journal_pregabalin'];
   }
@@ -414,27 +430,55 @@ ToleranceProfile? resolveToleranceProfile(DrugRecord? drug) {
 
   final ddi = (drug.ddiClass ?? '').toLowerCase();
   final cat = (drug.category ?? '').toLowerCase();
+  final hlH = drug.parameters['half_life'] ?? 8.0;
+
+  // Guard generic class fallbacks against long-half-life exposure blowup:
+  // a drug that stays near steady-state 24h/day integrates much more S(t)dt
+  // than a 6-10h drug, so scale kDown down smoothly for half_life > 12h.
+  ToleranceProfile scaleForHalfLife(ToleranceProfile base) {
+    if (hlH <= 12.0 || base.buildSpeed == ToleranceBuildSpeed.immediate) {
+      return base;
+    }
+    final factor = math
+        .pow(10.0 / hlH, 0.55)
+        .toDouble()
+        .clamp(0.32, 1.0);
+    return ToleranceProfile(
+      halfDays: base.halfDays,
+      zeroDays: base.zeroDays,
+      halfRangeDays: base.halfRangeDays,
+      zeroRangeDays: base.zeroRangeDays,
+      buildSpeed: base.buildSpeed,
+      kDown: base.kDown * factor,
+      hillN: base.hillN,
+      crossToleranceGroup: base.crossToleranceGroup,
+    );
+  }
 
   if (ddi == 'dxm' || ddi == 'dissociative' || cat == 'dissociative') {
-    return const ToleranceProfile(
-      halfDays: 5.0,
-      zeroDays: 10.5,
-      halfRangeDays: (3, 7),
-      zeroRangeDays: (7, 14),
-      buildSpeed: ToleranceBuildSpeed.prolonged,
-      kDown: 0.052,
-      crossToleranceGroup: 'dissociatives',
+    return scaleForHalfLife(
+      const ToleranceProfile(
+        halfDays: 5.0,
+        zeroDays: 10.5,
+        halfRangeDays: (3, 7),
+        zeroRangeDays: (7, 14),
+        buildSpeed: ToleranceBuildSpeed.prolonged,
+        kDown: 0.048,
+        crossToleranceGroup: 'dissociatives',
+      ),
     );
   }
   if (ddi == 'benzodiazepine') {
-    return const ToleranceProfile(
-      halfDays: 5.0,
-      zeroDays: 10.5,
-      halfRangeDays: (3, 7),
-      zeroRangeDays: (7, 14),
-      buildSpeed: ToleranceBuildSpeed.fewDays,
-      kDown: 0.068,
-      crossToleranceGroup: 'benzodiazepines',
+    return scaleForHalfLife(
+      const ToleranceProfile(
+        halfDays: 6.0,
+        zeroDays: 14.0,
+        halfRangeDays: (4, 8),
+        zeroRangeDays: (10, 21),
+        buildSpeed: ToleranceBuildSpeed.oneWeek,
+        kDown: 0.028,
+        crossToleranceGroup: 'benzodiazepines',
+      ),
     );
   }
   if (ddi == 'psychedelic' || cat == 'psychedelic') {
@@ -444,7 +488,7 @@ ToleranceProfile? resolveToleranceProfile(DrugRecord? drug) {
       halfRangeDays: (5, 7),
       zeroRangeDays: (10, 14),
       buildSpeed: ToleranceBuildSpeed.immediate,
-      kDown: 0.35,
+      kDown: 0.33,
       crossToleranceGroup: 'psychedelics',
     );
   }
@@ -455,97 +499,113 @@ ToleranceProfile? resolveToleranceProfile(DrugRecord? drug) {
       halfRangeDays: (7, 14),
       zeroRangeDays: (21, 28),
       buildSpeed: ToleranceBuildSpeed.rapidRepeated,
-      kDown: 0.24,
+      kDown: 0.22,
       crossToleranceGroup: 'empathogens',
     );
   }
   if (ddi == 'opioid' || ddi == 'tramadol' || cat == 'opioid') {
-    return const ToleranceProfile(
-      halfDays: 5.0,
-      zeroDays: 10.5,
-      halfRangeDays: (3, 7),
-      zeroRangeDays: (7, 14),
-      buildSpeed: ToleranceBuildSpeed.fewDays,
-      kDown: 0.072,
-      crossToleranceGroup: 'opioids',
+    return scaleForHalfLife(
+      const ToleranceProfile(
+        halfDays: 5.0,
+        zeroDays: 10.5,
+        halfRangeDays: (3, 7),
+        zeroRangeDays: (7, 14),
+        buildSpeed: ToleranceBuildSpeed.fewDays,
+        kDown: 0.045,
+        crossToleranceGroup: 'opioids',
+      ),
     );
   }
   if (ddi == 'caffeine') {
     return _kCuratedProfiles['journal_caffeine'];
   }
   if (ddi == 'stimulant' || cat == 'stimulant') {
-    return const ToleranceProfile(
-      halfDays: 5.0,
-      zeroDays: 10.5,
-      halfRangeDays: (3, 7),
-      zeroRangeDays: (7, 14),
-      buildSpeed: ToleranceBuildSpeed.prolonged,
-      kDown: 0.052,
-      crossToleranceGroup: 'stimulants',
+    return scaleForHalfLife(
+      const ToleranceProfile(
+        halfDays: 5.0,
+        zeroDays: 10.5,
+        halfRangeDays: (3, 7),
+        zeroRangeDays: (7, 14),
+        buildSpeed: ToleranceBuildSpeed.prolonged,
+        kDown: 0.036,
+        crossToleranceGroup: 'stimulants',
+      ),
     );
   }
   if (ddi == 'cannabis' || cat == 'cannabinoid') {
-    return const ToleranceProfile(
-      halfDays: 5.0,
-      zeroDays: 14.0,
-      halfRangeDays: (3, 7),
-      zeroRangeDays: (7, 14),
-      buildSpeed: ToleranceBuildSpeed.prolonged,
-      kDown: 0.048,
-      crossToleranceGroup: 'cannabinoids',
+    return scaleForHalfLife(
+      const ToleranceProfile(
+        halfDays: 5.0,
+        zeroDays: 14.0,
+        halfRangeDays: (3, 7),
+        zeroRangeDays: (7, 14),
+        buildSpeed: ToleranceBuildSpeed.prolonged,
+        kDown: 0.038,
+        crossToleranceGroup: 'cannabinoids',
+      ),
     );
   }
   if (cat == 'antipsychotic') {
-    return const ToleranceProfile(
-      halfDays: 5.0,
-      zeroDays: 10.5,
-      halfRangeDays: (3, 7),
-      zeroRangeDays: (7, 14),
-      buildSpeed: ToleranceBuildSpeed.oneWeek,
-      kDown: 0.042,
-      crossToleranceGroup: 'antipsychotics',
+    return scaleForHalfLife(
+      const ToleranceProfile(
+        halfDays: 5.0,
+        zeroDays: 12.0,
+        halfRangeDays: (3, 7),
+        zeroRangeDays: (7, 14),
+        buildSpeed: ToleranceBuildSpeed.oneWeek,
+        kDown: 0.024,
+        crossToleranceGroup: 'antipsychotics',
+      ),
     );
   }
   if (ddi == 'alcohol_ghb' || cat == 'depressant') {
-    return const ToleranceProfile(
-      halfDays: 5.0,
-      zeroDays: 10.5,
-      halfRangeDays: (3, 7),
-      zeroRangeDays: (7, 14),
-      buildSpeed: ToleranceBuildSpeed.fewDays,
-      kDown: 0.060,
-      crossToleranceGroup: 'gabaergics',
+    return scaleForHalfLife(
+      const ToleranceProfile(
+        halfDays: 5.0,
+        zeroDays: 10.5,
+        halfRangeDays: (3, 7),
+        zeroRangeDays: (7, 14),
+        buildSpeed: ToleranceBuildSpeed.fewDays,
+        kDown: 0.036,
+        crossToleranceGroup: 'gabaergics',
+      ),
     );
   }
   if (cat == 'antidepressant') {
-    return const ToleranceProfile(
-      halfDays: 7.0,
-      zeroDays: 14.0,
-      halfRangeDays: (5, 7),
-      zeroRangeDays: (14, 21),
-      buildSpeed: ToleranceBuildSpeed.oneWeek,
-      kDown: 0.038,
-      crossToleranceGroup: 'antidepressants',
+    return scaleForHalfLife(
+      const ToleranceProfile(
+        halfDays: 7.0,
+        zeroDays: 14.0,
+        halfRangeDays: (5, 7),
+        zeroRangeDays: (14, 21),
+        buildSpeed: ToleranceBuildSpeed.oneWeek,
+        kDown: 0.022,
+        crossToleranceGroup: 'antidepressants',
+      ),
     );
   }
   if (cat == 'deliriant') {
-    return const ToleranceProfile(
-      halfDays: 4.0,
-      zeroDays: 10.0,
-      halfRangeDays: (3, 5),
-      zeroRangeDays: (7, 14),
-      buildSpeed: ToleranceBuildSpeed.fewDays,
-      kDown: 0.070,
-      crossToleranceGroup: 'deliriants',
+    return scaleForHalfLife(
+      const ToleranceProfile(
+        halfDays: 4.0,
+        zeroDays: 10.0,
+        halfRangeDays: (3, 5),
+        zeroRangeDays: (7, 14),
+        buildSpeed: ToleranceBuildSpeed.fewDays,
+        kDown: 0.048,
+        crossToleranceGroup: 'deliriants',
+      ),
     );
   }
-  return const ToleranceProfile(
-    halfDays: 4.0,
-    zeroDays: 10.0,
-    halfRangeDays: (3, 7),
-    zeroRangeDays: (7, 14),
-    buildSpeed: ToleranceBuildSpeed.prolonged,
-    kDown: 0.048,
+  return scaleForHalfLife(
+    const ToleranceProfile(
+      halfDays: 4.0,
+      zeroDays: 10.0,
+      halfRangeDays: (3, 7),
+      zeroRangeDays: (7, 14),
+      buildSpeed: ToleranceBuildSpeed.prolonged,
+      kDown: 0.034,
+    ),
   );
 }
 
@@ -618,7 +678,15 @@ EffectSeries? _matchEffectSeries(
   return null;
 }
 
-double _estimateEc50({
+/// Estimates baseline naive `EC50` in [pk]'s display units by computing the
+/// analytical single-dose peak concentration of a standard `common` dose.
+///
+/// Using an intrinsic drug + body-weight `EC50` guarantees that:
+/// - A single common dose peaks near `E = 50%` (Hill definition of `EC50`)
+/// - `EC50` stays invariant regardless of how large or stacked the user's doses are
+/// - Both the receptor downregulation ODE and the subjective effect Hill curve
+///   share the exact same concentration reference scale.
+double estimateSubstanceEc50({
   required DrugRecord drug,
   required SimulationOutput pk,
   required double weightKg,
@@ -627,36 +695,65 @@ double _estimateEc50({
   for (final v in pk.concentrations) {
     if (v > pkPeak) pkPeak = v;
   }
-  if (pkPeak <= 1e-9) return 1.0;
 
   final tiers = getDosageTiers(drug);
-  final vd =
-      drug.parameters['volume_of_distribution'] ??
-      drug.parameters['vd_per_kg'] ??
-      1.0;
-  final f = drug.parameters['bioavailability'] ?? 0.85;
-  if (tiers != null && tiers.common > 0 && vd > 0 && weightKg > 0) {
+  final commonAmt = (tiers != null && tiers.common > 0)
+      ? tiers.common
+      : (drug.parameters['common_dose_mg'] ?? 0.0);
+  final commonUnit = (tiers != null && tiers.common > 0) ? tiers.unit : 'mg';
+
+  if (commonAmt > 0 && weightKg > 0) {
+    final displayUnit = pk.displayUnit.isNotEmpty ? pk.displayUnit : 'mg/L';
     final density = drug.parameters['density_g_per_ml'] ?? 1.0;
     final commonMg = doseToMg(
-      tiers.common,
-      tiers.unit,
+      commonAmt,
+      commonUnit,
       densityGPerMl: density,
       weightKg: weightKg,
     );
-    final estMgL = (commonMg * f) / (vd * weightKg);
-    final estDisplay = convertConcentration(
-      estMgL,
-      'mg/L',
-      pk.displayUnit.isNotEmpty ? pk.displayUnit : 'mg/L',
-      drug.molecularWeight,
-    );
-    if (estDisplay > 0 &&
-        estDisplay >= pkPeak * 0.02 &&
-        estDisplay <= pkPeak * 50.0) {
-      return estDisplay * 0.65;
+    double estDisplay;
+    if (drug.modelType == ModelType.widmarkBac) {
+      final rawR = drug.parameters['widmark_r'];
+      final widmarkR = (rawR != null && rawR > 0) ? rawR : 0.615;
+      final vdDl = widmarkR * weightKg * 10.0;
+      final estMgDl = vdDl > 0 ? (0.88 * commonMg / vdDl) : 50.0;
+      estDisplay = convertConcentration(
+        estMgDl,
+        'mg/dL',
+        displayUnit,
+        drug.molecularWeight,
+      );
+    } else {
+      final vd =
+          drug.parameters['volume_of_distribution'] ??
+          drug.parameters['vd_per_kg'] ??
+          1.0;
+      final vdMl = vd * weightKg * 1000.0;
+      final f = drug.parameters['bioavailability'] ?? 0.85;
+      final ka = drug.parameters['ka'] ?? 1.5;
+      final hl = drug.parameters['half_life'];
+      final ke =
+          drug.parameters['k_clear'] ??
+          ((hl != null && hl > 0) ? math.ln2 / hl : 0.12);
+      double peakFrac = 0.85;
+      if (ka > 0 && ke > 0) {
+        if ((ka - ke).abs() > 1e-4) {
+          final tMax = math.log(ka / ke) / (ka - ke);
+          peakFrac = math.exp(-ke * tMax).clamp(0.25, 1.0);
+        } else {
+          peakFrac = math.exp(-1.0);
+        }
+      }
+      final unitFactor = mgPerMlToUnitFactor(displayUnit, drug.molecularWeight);
+      estDisplay = vdMl > 0
+          ? (commonMg * f * peakFrac / vdMl) * unitFactor
+          : 0.0;
+    }
+    if (estDisplay.isFinite && estDisplay > 1e-9) {
+      return estDisplay;
     }
   }
-  return pkPeak * 0.5;
+  return pkPeak > 1e-9 ? pkPeak * 0.55 : 1.0;
 }
 
 double _interpSeries(List<double> xs, List<double> ys, double x) {
@@ -688,14 +785,17 @@ double _evalStimulusAt({
   double? pkEc50,
   EffectSeries? effect,
 }) {
-  // 1. PK-coupled Hill receptor occupancy S(t) = C^n / (C^n + EC50^n)
+  // 1. Saturated PK receptor occupancy S(t) = C(t) / (C(t) + EC50) in [0, 1)
   if (pk != null && pkEc50 != null && pkEc50 > 1e-9) {
     final c = _interpSeries(pk.timeH, pk.concentrations, timeH);
     if (c <= 1e-9) return 0.0;
     final n = profile.hillN;
-    final cn = math.pow(c, n).toDouble();
-    final en = math.pow(pkEc50, n).toDouble();
-    return (cn / (cn + en)).clamp(0.0, 1.0);
+    if ((n - 1.0).abs() <= 1e-6) {
+      return (c / (c + pkEc50)).clamp(0.0, 1.0);
+    }
+    final ratio = c / pkEc50;
+    final rn = math.pow(ratio, n).toDouble();
+    return (rn / (rn + 1.0)).clamp(0.0, 1.0);
   }
 
   // 2. Effect-curve fallback (tracks PD duration when PK model is unavailable)
@@ -799,7 +899,7 @@ List<SubstanceToleranceState> computeToleranceStates({
     final bucket = buckets.putIfAbsent(drug.drugId, () {
       final pk = _matchPkSeries(drug, pkResults);
       final ec50 = pk != null
-          ? _estimateEc50(drug: drug, pk: pk, weightKg: weightKg)
+          ? estimateSubstanceEc50(drug: drug, pk: pk, weightKg: weightKg)
           : null;
       final eff = _matchEffectSeries(drug, effectSeries);
       return (
@@ -835,23 +935,48 @@ List<SubstanceToleranceState> computeToleranceStates({
     anchorTimes: anchorTimes,
   );
 
-  // Pre-evaluate own stimulus S_j(t) on the shared grid for every drug so
-  // cross-tolerance pooling is O(N) per drug.
-  final ownStimulus = <String, List<double>>{};
+  // Pre-evaluate dimensionless normalized drive u_j(t) = (C_j / EC50_j)^n for
+  // every tracked drug so drugs in the same cross-tolerance target group share
+  // ONE unified receptor pool R_target(t) via competitive occupancy:
+  //   U_group(t) = Σ u_j(t),  S_group(t) = U_group(t) / (1 + U_group(t))
+  final ownDrive = <String, List<double>>{};
+  final ownExposure = <String, double>{};
   for (final entry in buckets.values) {
-    final sVals = List<double>.generate(
-      grid.length,
-      (i) => _evalStimulusAt(
-        timeH: grid[i],
-        drug: entry.drug,
-        profile: entry.profile,
-        drugDoses: entry.doses,
-        pk: entry.pk,
-        pkEc50: entry.pkEc50,
-        effect: entry.effect,
-      ),
-    );
-    ownStimulus[entry.drug.drugId] = sVals;
+    final uVals = List<double>.filled(grid.length, 0.0);
+    var exposure = 0.0;
+    for (var i = 0; i < grid.length; i++) {
+      final t = grid[i];
+      double u;
+      if (entry.pk != null && entry.pkEc50 != null && entry.pkEc50! > 1e-9) {
+        final c = _interpSeries(entry.pk!.timeH, entry.pk!.concentrations, t);
+        if (c <= 1e-9) {
+          u = 0.0;
+        } else {
+          final ratio = c / entry.pkEc50!;
+          u = (entry.profile.hillN - 1.0).abs() <= 1e-6
+              ? ratio
+              : math.pow(ratio, entry.profile.hillN).toDouble();
+          if (!u.isFinite) u = 1e6;
+        }
+      } else {
+        final s = _evalStimulusAt(
+          timeH: t,
+          drug: entry.drug,
+          profile: entry.profile,
+          drugDoses: entry.doses,
+          pk: entry.pk,
+          pkEc50: entry.pkEc50,
+          effect: entry.effect,
+        ).clamp(0.0, 0.96);
+        u = s > 1e-9 ? s / (1.0 - s) : 0.0;
+      }
+      uVals[i] = u;
+      if (i > 0) {
+        exposure += 0.5 * (uVals[i - 1] + u) * (grid[i] - grid[i - 1]);
+      }
+    }
+    ownDrive[entry.drug.drugId] = uVals;
+    ownExposure[entry.drug.drugId] = exposure;
   }
 
   // Group drug IDs by cross-tolerance class
@@ -860,6 +985,92 @@ List<SubstanceToleranceState> computeToleranceStates({
     final g = entry.profile.crossToleranceGroup;
     if (g != null && g.isNotEmpty) {
       byCrossGroup.putIfAbsent(g, () => []).add(entry.drug.drugId);
+    }
+  }
+
+  // Integrate ONE shared receptor ODE per cross-tolerance target group so
+  // co-dosed same-target drugs (e.g. Clonazepam + Alprazolam in GABA/BZD)
+  // share the exact same R_group(t) trajectory.
+  ({List<double> rVals, List<double> tVals, double peakTol, double effKRec})
+  integratePool(List<String> memberIds) {
+    final rVals = List<double>.filled(grid.length, 1.0);
+    final tVals = List<double>.filled(grid.length, 0.0);
+
+    var weightedKRec = 0.0;
+    var totalExp = 0.0;
+    var fallbackKDown = 0.0;
+    for (final id in memberIds) {
+      final b = buckets[id]!;
+      final exp = math.max(1e-6, ownExposure[id] ?? 0.0);
+      weightedKRec += exp * b.profile.kRec;
+      totalExp += exp;
+      fallbackKDown += b.profile.kDown;
+    }
+    final effKRec = totalExp > 0
+        ? weightedKRec / totalExp
+        : buckets[memberIds.first]!.profile.kRec;
+    fallbackKDown /= memberIds.length;
+
+    double evalPoolS(int idx) {
+      var sumU = 0.0;
+      for (final id in memberIds) {
+        sumU += ownDrive[id]![idx];
+      }
+      return sumU > 1e-9 ? (sumU / (1.0 + sumU)).clamp(0.0, 1.0) : 0.0;
+    }
+
+    double evalPoolKDown(int idx) {
+      if (memberIds.length == 1) return buckets[memberIds.first]!.profile.kDown;
+      var sumU = 0.0;
+      var weightedDown = 0.0;
+      for (final id in memberIds) {
+        final u = ownDrive[id]![idx];
+        sumU += u;
+        weightedDown += u * buckets[id]!.profile.kDown;
+      }
+      return sumU > 1e-9 ? weightedDown / sumU : fallbackKDown;
+    }
+
+    var curR = 1.0;
+    var peakTol = 0.0;
+    var prevS = evalPoolS(0);
+    var prevKDown = evalPoolKDown(0);
+
+    for (var i = 1; i < grid.length; i++) {
+      final dt = grid[i] - grid[i - 1];
+      final curS = evalPoolS(i);
+      final curKDown = evalPoolKDown(i);
+      if (dt > 0) {
+        final sMid = 0.5 * (prevS + curS);
+        final kDownMid = 0.5 * (prevKDown + curKDown);
+        final lambda = effKRec + kDownMid * sMid;
+        final rInf = lambda > 1e-12 ? (effKRec / lambda) : 1.0;
+        curR = (rInf + (curR - rInf) * math.exp(-lambda * dt)).clamp(0.05, 1.0);
+      }
+      rVals[i] = curR;
+      final tol = (1.0 - curR).clamp(0.0, 1.0);
+      tVals[i] = tol;
+      if (tol > peakTol) peakTol = tol;
+      prevS = curS;
+      prevKDown = curKDown;
+    }
+
+    return (rVals: rVals, tVals: tVals, peakTol: peakTol, effKRec: effKRec);
+  }
+
+  final sharedGroupPools =
+      <
+        String,
+        ({
+          List<double> rVals,
+          List<double> tVals,
+          double peakTol,
+          double effKRec,
+        })
+      >{};
+  for (final gEntry in byCrossGroup.entries) {
+    if (gEntry.value.length >= 2) {
+      sharedGroupPools[gEntry.key] = integratePool(gEntry.value);
     }
   }
 
@@ -896,45 +1107,21 @@ List<SubstanceToleranceState> computeToleranceStates({
         ),
     ]..sort((a, b) => a.startH.compareTo(b.startH));
 
-    // 2. Integrate PK/PD Receptor Downregulation ODE with cross-tolerance pooling
-    final ownS = ownStimulus[drug.drugId]!;
+    // 2. Shared target receptor downregulation ODE R(t)
+    final crossGroup = profile.crossToleranceGroup;
     final crossPeers =
-        profile.crossToleranceGroup != null &&
-            byCrossGroup.containsKey(profile.crossToleranceGroup!)
-        ? byCrossGroup[profile.crossToleranceGroup!]!
-              .where((id) => id != drug.drugId)
-              .toList()
+        crossGroup != null && byCrossGroup.containsKey(crossGroup)
+        ? byCrossGroup[crossGroup]!.where((id) => id != drug.drugId).toList()
         : const <String>[];
 
-    final pooledS = List<double>.generate(grid.length, (i) {
-      var surv = 1.0 - ownS[i];
-      for (final peerId in crossPeers) {
-        final peerS = ownStimulus[peerId]![i];
-        if (peerS > 0) surv *= 1.0 - (0.7 * peerS).clamp(0.0, 0.95);
-      }
-      return (1.0 - surv).clamp(0.0, 1.0);
-    });
-
-    final kRec = profile.kRec;
-    final kDown = profile.kDown;
-    final rVals = List<double>.filled(grid.length, 1.0);
-    final tVals = List<double>.filled(grid.length, 0.0);
-    var curR = 1.0;
-    var peakTol = 0.0;
-
-    for (var i = 1; i < grid.length; i++) {
-      final dt = grid[i] - grid[i - 1];
-      if (dt > 0) {
-        final sMid = 0.5 * (pooledS[i - 1] + pooledS[i]);
-        final lambda = kRec + kDown * sMid;
-        final rInf = lambda > 1e-12 ? (kRec / lambda) : 1.0;
-        curR = (rInf + (curR - rInf) * math.exp(-lambda * dt)).clamp(0.02, 1.0);
-      }
-      rVals[i] = curR;
-      final tol = (1.0 - curR).clamp(0.0, 1.0);
-      tVals[i] = tol;
-      if (tol > peakTol) peakTol = tol;
-    }
+    final pool =
+        (crossGroup != null && sharedGroupPools.containsKey(crossGroup))
+        ? sharedGroupPools[crossGroup]!
+        : integratePool([drug.drugId]);
+    final rVals = pool.rVals;
+    final tVals = pool.tVals;
+    final peakTol = pool.peakTol;
+    final effKRec = pool.effKRec;
 
     // Filter to display window if requested
     if (windowStartH != null && windowEndH != null) {
@@ -966,20 +1153,23 @@ List<SubstanceToleranceState> computeToleranceStates({
       currentTolerance: 0.0,
       peakTolerance: peakTol,
       lastDoseTimeH: sortedTimes.last,
+      effectiveKRec: effKRec,
       crossTolerantDrugNames: const [],
     );
 
     final currentTol = tmpState.interpolateTolerance(referenceTimeH);
 
-    // Exact washout ETA predictions under S = 0 exponential recovery
+    // Exact washout ETA predictions under S = 0 exponential recovery.
+    // Baseline threshold matches `isActive` (`currentTolerance <= 0.02`),
+    // avoiding the low-tolerance `0.10 / 0.05 == 2.0` half/zero date collision.
     double? estHalf;
     double? estZero;
     if (currentTol > 0.02) {
-      estHalf = referenceTimeH + math.ln2 / kRec;
-      if (currentTol > 0.05) {
-        estZero = referenceTimeH + math.log(currentTol / 0.05) / kRec;
-      } else {
-        estZero = referenceTimeH + math.ln2 / kRec;
+      final tHalf = referenceTimeH + math.ln2 / effKRec;
+      final tZero = referenceTimeH + math.log(currentTol / 0.02) / effKRec;
+      estZero = tZero;
+      if (currentTol > 0.04 && tZero - tHalf >= 12.0) {
+        estHalf = tHalf;
       }
     }
 
@@ -1015,6 +1205,7 @@ List<SubstanceToleranceState> computeToleranceStates({
         lastDoseTimeH: sortedTimes.last,
         estimatedHalfTimeH: estHalf,
         estimatedZeroTimeH: estZero,
+        effectiveKRec: effKRec,
         crossTolerantDrugNames: crossNames,
       ),
     );
@@ -1024,10 +1215,14 @@ List<SubstanceToleranceState> computeToleranceStates({
   return out;
 }
 
-/// Applies receptor sensitivity `R(t)` directly into each [EffectSeries] via
-/// Hill modulation (`E_adj(t) = E_raw(t) * R(t)`), preserving `rawIntensity`
-/// so the subjective effect chart can plot both tolerance-attenuated intensity
-/// and the dashed naive baseline.
+/// Applies receptor sensitivity `R(t)` to each [EffectSeries] via dynamic
+/// `EC50` right-shift (`EC50_eff(t) = EC50 / R(t)` in the Hill equation):
+///
+///   `E_eff(t) = C_e(t)^n / (C_e(t)^n + (EC50 / R(t))^n)`
+///
+/// Preserves `rawIntensity` (naive `R = 1.0` baseline) and `E_max = 1.0`, so
+/// normal doses are realistically blunted by tolerance while escalated/stacked
+/// doses still break through toward high sedation/risk instead of clipping.
 List<EffectSeries> applyToleranceToEffectSeries(
   List<EffectSeries> rawSeries,
   List<SubstanceToleranceState> toleranceStates,
@@ -1041,7 +1236,7 @@ List<EffectSeries> applyToleranceToEffectSeries(
       () {
         final tol = byDrugId[s.drugId];
         final base = s.rawIntensity.isNotEmpty ? s.rawIntensity : s.intensity;
-        if (tol == null) {
+        if (tol == null || s.pdMode == PdMode.occupancy) {
           return EffectSeries(
             drugId: s.drugId,
             name: s.name,
@@ -1052,15 +1247,43 @@ List<EffectSeries> applyToleranceToEffectSeries(
             intensity: base,
             rawIntensity: base,
             receptorR: List<double>.filled(s.timeH.length, 1.0),
+            effectSiteConc: s.effectSiteConc,
+            normalizedDrive: s.normalizedDrive,
+            secondaryDrive: s.secondaryDrive,
+            secondaryOccupancy: s.secondaryOccupancy,
+            clinicalOnset: s.clinicalOnset,
+            ec50: s.ec50,
+            hillN: s.hillN,
+            isPkCoupled: s.isPkCoupled,
+            pdMode: s.pdMode,
+            targetGroup: s.targetGroup,
+            isMergedTarget: s.isMergedTarget,
+            memberDrugIds: s.memberDrugIds,
+            memberNames: s.memberNames,
+            therapeuticLow: s.therapeuticLow,
+            therapeuticHigh: s.therapeuticHigh,
+            cautionLevel: s.cautionLevel,
           );
         }
         final rList = List<double>.generate(
           s.timeH.length,
           (i) => tol.interpolateReceptorR(s.timeH[i]),
         );
+        final useDirectPk =
+            s.isPkCoupled &&
+            s.ec50 != null &&
+            s.ec50! > 1e-9 &&
+            s.effectSiteConc.length == s.timeH.length;
         final adj = List<double>.generate(
           base.length,
-          (i) => (base[i] * rList[i]).clamp(0.0, 1.0),
+          (i) => useDirectPk
+              ? evalHillEffect(
+                  s.effectSiteConc[i],
+                  s.ec50!,
+                  receptorR: rList[i],
+                  hillN: s.hillN,
+                )
+              : applyHillEc50Tolerance(base[i], rList[i], hillN: s.hillN),
         );
         return EffectSeries(
           drugId: s.drugId,
@@ -1072,6 +1295,22 @@ List<EffectSeries> applyToleranceToEffectSeries(
           intensity: adj,
           rawIntensity: base,
           receptorR: rList,
+          effectSiteConc: s.effectSiteConc,
+          normalizedDrive: s.normalizedDrive,
+          secondaryDrive: s.secondaryDrive,
+          secondaryOccupancy: s.secondaryOccupancy,
+          clinicalOnset: s.clinicalOnset,
+          ec50: s.ec50,
+          hillN: s.hillN,
+          isPkCoupled: s.isPkCoupled,
+          pdMode: s.pdMode,
+          targetGroup: s.targetGroup,
+          isMergedTarget: s.isMergedTarget,
+          memberDrugIds: s.memberDrugIds,
+          memberNames: s.memberNames,
+          therapeuticLow: s.therapeuticLow,
+          therapeuticHigh: s.therapeuticHigh,
+          cautionLevel: s.cautionLevel,
         );
       }(),
   ];

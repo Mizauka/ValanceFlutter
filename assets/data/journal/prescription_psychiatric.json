@@ -20,11 +20,11 @@
       }
     ],
     "parameters": {
-      "half_life": 10.5,
-      "volume_of_distribution": 1,
-      "k_clear": 0.066,
+      "half_life": 6.5,
+      "volume_of_distribution": 10.0,
+      "k_clear": 0.1066,
       "ka": 1.3307,
-      "bioavailability": 1
+      "bioavailability": 0.73
     },
     "duration_phases": {
       "oral": {
@@ -36,7 +36,8 @@
       }
     },
     "ddi_class": "alcohol_ghb",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "acute_tolerance"
   },
   {
     "drug_id": "journal_baclofen",
@@ -84,7 +85,7 @@
     "drug_id": "journal_mirtazapine",
     "name": "Mirtazapine",
     "zh_name": "米氮平",
-    "category": "Depressant",
+    "category": "Antidepressant",
     "model_type": "one_compartment",
     "depot_model": false,
     "molecular_weight": 265.35,
@@ -96,8 +97,8 @@
       }
     ],
     "parameters": {
-      "half_life": 30,
-      "volume_of_distribution": 1,
+      "half_life": 30.0,
+      "volume_of_distribution": 5.5,
       "k_clear": 0.0231,
       "ka": 3.3386,
       "bioavailability": 0.5
@@ -111,13 +112,14 @@
       }
     },
     "ddi_class": "alcohol_ghb",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_haloperidol",
     "name": "Haloperidol",
     "zh_name": "氟哌啶醇",
-    "category": "Other",
+    "category": "Antipsychotic",
     "model_type": "one_compartment",
     "depot_model": false,
     "molecular_weight": 375.9,
@@ -129,8 +131,8 @@
       }
     ],
     "parameters": {
-      "half_life": 20,
-      "volume_of_distribution": 1,
+      "half_life": 20.0,
+      "volume_of_distribution": 18.0,
       "k_clear": 0.0347,
       "ka": 7.1383,
       "bioavailability": 0.65
@@ -141,7 +143,8 @@
         "total_h": 24
       }
     },
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_risperidone",
@@ -154,7 +157,7 @@
       "维思通",
       "里斯必妥"
     ],
-    "category": "Other",
+    "category": "Antipsychotic",
     "model_type": "one_compartment",
     "depot_model": false,
     "molecular_weight": 410.5,
@@ -166,9 +169,9 @@
       }
     ],
     "parameters": {
-      "half_life": 108,
-      "volume_of_distribution": 1,
-      "k_clear": 0.0064,
+      "half_life": 20.0,
+      "volume_of_distribution": 1.5,
+      "k_clear": 0.0347,
       "ka": 1.7832,
       "bioavailability": 0.7
     },
@@ -180,7 +183,8 @@
         "total_h": 16
       }
     },
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_citalopram",
@@ -195,7 +199,7 @@
       "氫溴酸西酞普蘭",
       "西酞普蘭"
     ],
-    "category": "Other",
+    "category": "Antidepressant",
     "model_type": "one_compartment",
     "depot_model": false,
     "molecular_weight": 324.4,
@@ -207,14 +211,15 @@
       }
     ],
     "parameters": {
-      "half_life": 35,
-      "volume_of_distribution": 1.5,
+      "half_life": 35.0,
+      "volume_of_distribution": 12.0,
       "k_clear": 0.0198,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.8
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_atomoxetine",
@@ -266,7 +271,7 @@
       "威博雋",
       "威博隽"
     ],
-    "category": "Stimulant",
+    "category": "Antidepressant",
     "model_type": "one_compartment",
     "depot_model": false,
     "molecular_weight": 239.74,
@@ -278,11 +283,11 @@
       }
     ],
     "parameters": {
-      "half_life": 11,
-      "volume_of_distribution": 3.2,
-      "k_clear": 0.063,
+      "half_life": 21.0,
+      "volume_of_distribution": 20.0,
+      "k_clear": 0.033,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.25
     },
     "duration_phases": {
       "general": {
@@ -301,7 +306,8 @@
       }
     },
     "ddi_class": "stimulant",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_hydroxyzine",
@@ -435,7 +441,8 @@
       "ka": 1.4,
       "bioavailability": 0.75
     },
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_lithium",
@@ -453,14 +460,15 @@
       }
     ],
     "parameters": {
-      "half_life": 6,
-      "volume_of_distribution": 1.5,
-      "k_clear": 0.1155,
+      "half_life": 22.0,
+      "volume_of_distribution": 0.75,
+      "k_clear": 0.0315,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.95
     },
     "journal_group": "prescription",
-    "zh_name": "锂盐"
+    "zh_name": "锂盐",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_escitalopram",
@@ -475,7 +483,7 @@
       "草酸艾司西酞普兰",
       "艾司西酞普蘭"
     ],
-    "category": "Other",
+    "category": "Antidepressant",
     "model_type": "one_compartment",
     "depot_model": false,
     "molecular_weight": 324.4,
@@ -487,14 +495,15 @@
       }
     ],
     "parameters": {
-      "half_life": 29.5,
-      "volume_of_distribution": 1.5,
-      "k_clear": 0.0235,
+      "half_life": 30.0,
+      "volume_of_distribution": 14.0,
+      "k_clear": 0.0231,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.8
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_fluoxetine",
@@ -508,7 +517,7 @@
       "百憂解",
       "百忧解"
     ],
-    "category": "Other",
+    "category": "Antidepressant",
     "model_type": "one_compartment",
     "depot_model": false,
     "molecular_weight": 309.33,
@@ -520,14 +529,15 @@
       }
     ],
     "parameters": {
-      "half_life": 48,
-      "volume_of_distribution": 1.5,
-      "k_clear": 0.0144,
+      "half_life": 72.0,
+      "volume_of_distribution": 20.0,
+      "k_clear": 0.0096,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.72
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_fluvoxamine",
@@ -541,7 +551,7 @@
       "马来酸氟伏沙明",
       "馬來酸氟伏沙明"
     ],
-    "category": "Other",
+    "category": "Antidepressant",
     "model_type": "one_compartment",
     "depot_model": false,
     "molecular_weight": 318.33,
@@ -553,14 +563,15 @@
       }
     ],
     "parameters": {
-      "half_life": 12.5,
-      "volume_of_distribution": 1.5,
-      "k_clear": 0.0555,
+      "half_life": 15.6,
+      "volume_of_distribution": 14.0,
+      "k_clear": 0.0444,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.53
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_paroxetine",
@@ -575,7 +586,7 @@
       "盐酸帕罗西汀",
       "帕羅西汀"
     ],
-    "category": "Other",
+    "category": "Antidepressant",
     "model_type": "one_compartment",
     "depot_model": false,
     "molecular_weight": 329.4,
@@ -587,14 +598,15 @@
       }
     ],
     "parameters": {
-      "half_life": 21,
-      "volume_of_distribution": 1.5,
+      "half_life": 21.0,
+      "volume_of_distribution": 10.0,
       "k_clear": 0.033,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.5
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_sertraline",
@@ -608,7 +620,7 @@
       "盐酸舍曲林",
       "鹽酸舍曲林"
     ],
-    "category": "Other",
+    "category": "Antidepressant",
     "model_type": "one_compartment",
     "depot_model": false,
     "molecular_weight": 306.2,
@@ -620,14 +632,15 @@
       }
     ],
     "parameters": {
-      "half_life": 83,
-      "volume_of_distribution": 1.5,
-      "k_clear": 0.0084,
+      "half_life": 26.0,
+      "volume_of_distribution": 20.0,
+      "k_clear": 0.0267,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.44
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_hydroxybupropion",
@@ -678,14 +691,15 @@
       }
     ],
     "parameters": {
-      "half_life": 21,
-      "volume_of_distribution": 12,
+      "half_life": 21.0,
+      "volume_of_distribution": 15.0,
       "k_clear": 0.033,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.48
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_arbaclofen_placarbil",
@@ -734,13 +748,14 @@
       }
     ],
     "parameters": {
-      "half_life": 75,
-      "volume_of_distribution": 10,
+      "half_life": 75.0,
+      "volume_of_distribution": 4.9,
       "k_clear": 0.0092,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.87
     },
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_aripiprazole_lauroxil",
@@ -825,14 +840,15 @@
       }
     ],
     "parameters": {
-      "half_life": 28,
-      "volume_of_distribution": 12,
+      "half_life": 28.0,
+      "volume_of_distribution": 17.0,
       "k_clear": 0.0248,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.5
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_desvenlafaxine",
@@ -856,14 +872,15 @@
       }
     ],
     "parameters": {
-      "half_life": 11,
-      "volume_of_distribution": 12,
+      "half_life": 11.0,
+      "volume_of_distribution": 3.4,
       "k_clear": 0.063,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.8
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_duloxetine",
@@ -885,14 +902,15 @@
       }
     ],
     "parameters": {
-      "half_life": 11,
-      "volume_of_distribution": 12,
-      "k_clear": 0.063,
+      "half_life": 12.0,
+      "volume_of_distribution": 11.0,
+      "k_clear": 0.0578,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.5
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_haloperidol_decanoate",
@@ -940,14 +958,15 @@
       }
     ],
     "parameters": {
-      "half_life": 20,
-      "volume_of_distribution": 12,
+      "half_life": 20.0,
+      "volume_of_distribution": 15.0,
       "k_clear": 0.0347,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.45
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_lamotrigine",
@@ -974,14 +993,15 @@
       }
     ],
     "parameters": {
-      "half_life": 29,
-      "volume_of_distribution": 1.2,
+      "half_life": 29.0,
+      "volume_of_distribution": 1.15,
       "k_clear": 0.0239,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.98
     },
     "ddi_class": "alcohol_ghb",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_lithium_carbonate",
@@ -1007,13 +1027,14 @@
       }
     ],
     "parameters": {
-      "half_life": 24,
-      "volume_of_distribution": 12,
-      "k_clear": 0.0289,
+      "half_life": 22.0,
+      "volume_of_distribution": 0.75,
+      "k_clear": 0.0315,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.95
     },
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_nortriptyline",
@@ -1036,14 +1057,15 @@
       }
     ],
     "parameters": {
-      "half_life": 31,
-      "volume_of_distribution": 12,
+      "half_life": 31.0,
+      "volume_of_distribution": 18.0,
       "k_clear": 0.0224,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.51
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_olanzapine",
@@ -1070,11 +1092,11 @@
       }
     ],
     "parameters": {
-      "half_life": 33,
-      "volume_of_distribution": 10,
+      "half_life": 33.0,
+      "volume_of_distribution": 10.0,
       "k_clear": 0.021,
       "ka": 1.6273,
-      "bioavailability": 0.75
+      "bioavailability": 0.6
     },
     "duration_phases": {
       "oral": {
@@ -1085,7 +1107,8 @@
         "total_h": 7
       }
     },
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_topiramate",
@@ -1107,14 +1130,15 @@
       }
     ],
     "parameters": {
-      "half_life": 21,
-      "volume_of_distribution": 1.2,
+      "half_life": 21.0,
+      "volume_of_distribution": 0.7,
       "k_clear": 0.033,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.8
     },
     "ddi_class": "alcohol_ghb",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_trimipramine",
@@ -1165,14 +1189,15 @@
       }
     ],
     "parameters": {
-      "half_life": 2,
-      "volume_of_distribution": 12,
-      "k_clear": 0.3466,
+      "half_life": 11.0,
+      "volume_of_distribution": 6.0,
+      "k_clear": 0.063,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.45
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_vilazodone",
@@ -1200,14 +1225,15 @@
       }
     ],
     "parameters": {
-      "half_life": 25,
-      "volume_of_distribution": 12,
+      "half_life": 25.0,
+      "volume_of_distribution": 12.0,
       "k_clear": 0.0277,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.72
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_vortioxetine",
@@ -1234,14 +1260,15 @@
       }
     ],
     "parameters": {
-      "half_life": 66,
-      "volume_of_distribution": 12,
+      "half_life": 66.0,
+      "volume_of_distribution": 35.0,
       "k_clear": 0.0105,
       "ka": 1.4,
       "bioavailability": 0.75
     },
     "ddi_class": "ssri",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_gabapentin",
@@ -1708,7 +1735,7 @@
       "吗氯贝胺",
       "嗎氯貝胺"
     ],
-    "category": "Other",
+    "category": "Antidepressant",
     "model_type": "one_compartment",
     "depot_model": false,
     "molecular_weight": 268.74,
@@ -1720,11 +1747,11 @@
       }
     ],
     "parameters": {
-      "half_life": 1.5,
-      "volume_of_distribution": 1.5,
-      "k_clear": 0.4621,
+      "half_life": 2.0,
+      "volume_of_distribution": 1.2,
+      "k_clear": 0.3466,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.6
     },
     "duration_phases": {
       "general": {
@@ -1733,7 +1760,8 @@
       }
     },
     "ddi_class": "maoi",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_z_thiothixene",
@@ -1842,7 +1870,8 @@
       "ka": 1.4,
       "bioavailability": 0.75
     },
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_amisulpride",
@@ -1866,13 +1895,14 @@
       }
     ],
     "parameters": {
-      "half_life": 12,
-      "volume_of_distribution": 10,
+      "half_life": 12.0,
+      "volume_of_distribution": 5.8,
       "k_clear": 0.0578,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.48
     },
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_asenapine",
@@ -2377,13 +2407,14 @@
       }
     ],
     "parameters": {
-      "half_life": 15,
-      "volume_of_distribution": 10,
-      "k_clear": 0.0462,
+      "half_life": 14.0,
+      "volume_of_distribution": 5.0,
+      "k_clear": 0.0495,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.5
     },
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_crisugabalin",
@@ -4156,14 +4187,15 @@
       }
     ],
     "parameters": {
-      "half_life": 3,
-      "volume_of_distribution": 1.2,
-      "k_clear": 0.231,
+      "half_life": 9.0,
+      "volume_of_distribution": 0.75,
+      "k_clear": 0.077,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.95
     },
     "ddi_class": "alcohol_ghb",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_oxypertine",
@@ -5713,14 +5745,15 @@
       }
     ],
     "parameters": {
-      "half_life": 12.5,
-      "volume_of_distribution": 1.2,
-      "k_clear": 0.0555,
+      "half_life": 13.0,
+      "volume_of_distribution": 0.18,
+      "k_clear": 0.0533,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.95
     },
     "ddi_class": "alcohol_ghb",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_valpromide",
@@ -5747,14 +5780,15 @@
       }
     ],
     "parameters": {
-      "half_life": 6,
-      "volume_of_distribution": 1.2,
-      "k_clear": 0.1155,
+      "half_life": 13.0,
+      "volume_of_distribution": 0.18,
+      "k_clear": 0.0533,
       "ka": 1.4,
-      "bioavailability": 0.75
+      "bioavailability": 0.95
     },
     "ddi_class": "alcohol_ghb",
-    "journal_group": "prescription"
+    "journal_group": "prescription",
+    "pd_mode": "occupancy"
   },
   {
     "drug_id": "journal_veralipride",

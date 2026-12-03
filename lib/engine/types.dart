@@ -185,6 +185,39 @@ class RouteInfo {
   Map<String, dynamic> toJson() => {'route': route, 'unit': unit};
 }
 
+/// Pharmacodynamic engine mode governing how a substance is rendered and
+/// simulated across the PK chart, Effect chart, and Tolerance engine:
+/// - [pkOnly]: Endocrine / HRT molecules (E2, P4, T) — PK chart only with
+///   target concentration bands; same-molecule esters merge both curve & card.
+/// - [occupancy]: Target-occupancy therapies (SSRIs, SNRIs, TCAs, maintenance
+///   antipsychotics, mood stabilizers) — receptor/transporter occupancy
+///   `Occ(t) = C / (C + IC50)` with therapeutic window bands (e.g. 70%–85% SERT
+///   or 60%–80% D2), zero acute tolerance loss, same-target curves merged while
+///   molecule cards remain separate.
+/// - [acuteTolerance]: Acute psychoactive agents (BZDs, dissociatives,
+///   stimulants, opioids, psychedelics, caffeine) — Hill PD curve with dynamic
+///   `EC50 / R(t)` right-shift, shared target tolerance `R(t)`, and same-target
+///   curve merging with separate molecule cards.
+enum PdMode {
+  pkOnly('pk_only'),
+  occupancy('occupancy'),
+  acuteTolerance('acute_tolerance');
+
+  const PdMode(this.id);
+  final String id;
+
+  static PdMode? fromId(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    return switch (raw.trim().toLowerCase()) {
+      'pk_only' || 'hrt' => PdMode.pkOnly,
+      'occupancy' || 'maintenance' || 'steady_state' || 'chronic' =>
+        PdMode.occupancy,
+      'acute_tolerance' || 'acute' => PdMode.acuteTolerance,
+      _ => null,
+    };
+  }
+}
+
 class DrugRecord {
   const DrugRecord({
     required this.drugId,
@@ -194,6 +227,7 @@ class DrugRecord {
     this.tags = const [],
     this.category,
     this.ddiClass,
+    this.pdMode,
     this.journalGroup,
     this.generalGroup,
     required this.modelType,
@@ -219,6 +253,7 @@ class DrugRecord {
   final List<String> tags;
   final String? category;
   final String? ddiClass;
+  final PdMode? pdMode;
   final JournalGroup? journalGroup;
   final String? generalGroup;
   final ModelType modelType;
@@ -301,6 +336,7 @@ class DrugRecord {
           const [],
       category: raw['category']?.toString(),
       ddiClass: raw['ddi_class']?.toString(),
+      pdMode: PdMode.fromId(raw['pd_mode']?.toString()),
       journalGroup: JournalGroup.fromId(raw['journal_group']?.toString()),
       generalGroup:
           raw['general_group']?.toString() ??
@@ -336,6 +372,7 @@ class DrugRecord {
     if (tags.isNotEmpty) 'tags': tags,
     if (category != null) 'category': category,
     if (ddiClass != null && ddiClass!.isNotEmpty) 'ddi_class': ddiClass,
+    if (pdMode != null) 'pd_mode': pdMode!.id,
     if (journalGroup != null) 'journal_group': journalGroup!.id,
     if (generalGroup != null) 'general_group': generalGroup,
     'model_type': modelType.id,

@@ -2,6 +2,7 @@ export 'calibration.dart';
 export 'engine.dart';
 export 'pd/ddi.dart';
 export 'pd/effect_curve.dart';
+export 'pd/therapeutic_range.dart';
 export 'pd/tolerance.dart';
 export 'pk/depot.dart';
 export 'pk/math.dart';
