@@ -128,6 +128,7 @@ class WorkbenchStore extends ChangeNotifier {
   MobileTab _mobileTab = MobileTab.curve;
   MobileRecordsSubTab _mobileRecordsSubTab = MobileRecordsSubTab.history;
   bool _mobileDrawerOpen = false;
+  bool _homeLayoutEditing = false;
   MobileDrawerSection _mobileDrawerSection = MobileDrawerSection.library;
   final List<MobileSheetState> _mobileSheetStack = [];
   VlDockDetent _mobileDockDetent = VlDockDetent.docked;
@@ -183,6 +184,18 @@ class WorkbenchStore extends ChangeNotifier {
   MobileTab get mobileTab => _mobileTab;
   MobileRecordsSubTab get mobileRecordsSubTab => _mobileRecordsSubTab;
   bool get mobileDrawerOpen => _mobileDrawerOpen;
+  bool get homeLayoutEditing => _homeLayoutEditing;
+
+  void setHomeLayoutEditing(bool value) {
+    if (_homeLayoutEditing == value) return;
+    _homeLayoutEditing = value;
+    notifyListeners();
+  }
+
+  void toggleHomeLayoutEditing() {
+    _homeLayoutEditing = !_homeLayoutEditing;
+    notifyListeners();
+  }
   MobileDrawerSection get mobileDrawerSection => _mobileDrawerSection;
   MobileSheetState? get mobileSheet =>
       _mobileSheetStack.isEmpty ? null : _mobileSheetStack.last;
@@ -387,6 +400,9 @@ class WorkbenchStore extends ChangeNotifier {
 
   void _openOrFocusTab(WorkspaceTab tab) {
     _recordNavigation();
+    if (tab.kind != WorkspaceTabKind.curve) {
+      _homeLayoutEditing = false;
+    }
     final idx = _openTabs.indexWhere((t) => t.id == tab.id);
     if (idx >= 0) {
       _openTabs[idx] = _openTabs[idx].copyWith(
@@ -405,6 +421,9 @@ class WorkbenchStore extends ChangeNotifier {
     if (_openTabs.any((t) => t.id == id) && _activeTabId != id) {
       _recordNavigation();
       _activeTabId = id;
+      if (activeTab.kind != WorkspaceTabKind.curve) {
+        _homeLayoutEditing = false;
+      }
       notifyListeners();
     }
   }
@@ -440,6 +459,7 @@ class WorkbenchStore extends ChangeNotifier {
   }
 
   void _pushMobileSheet(MobileSheetState next) {
+    _homeLayoutEditing = false;
     if (_mobileSheetStack.isNotEmpty &&
         _mobileSheetStack.last.kind == next.kind &&
         _mobileSheetStack.last.drugId == next.drugId &&
@@ -452,6 +472,9 @@ class WorkbenchStore extends ChangeNotifier {
 
   void setMobileTab(MobileTab tab) {
     _mobileTab = tab;
+    if (tab != MobileTab.curve) {
+      _homeLayoutEditing = false;
+    }
     _mobileDrawerOpen = false;
     _mobileSheetStack.clear();
     _mobileDockDetent = VlDockDetent.docked;

@@ -90,6 +90,13 @@ class EffectSummary {
     this.currentReceptorR = 1.0,
     this.rawCurrentIntensity,
     this.rawPeakIntensity,
+    this.pdMode = PdMode.acuteTolerance,
+    this.targetGroup = PdTargetGroup.individual,
+    this.therapeuticLow,
+    this.therapeuticHigh,
+    this.cautionLevel,
+    this.currentSecondaryOccupancy,
+    this.currentClinicalOnset,
   });
 
   final String drugId;
@@ -106,6 +113,15 @@ class EffectSummary {
   final double currentReceptorR;
   final double? rawCurrentIntensity;
   final double? rawPeakIntensity;
+  final PdMode pdMode;
+  final PdTargetGroup targetGroup;
+  final double? therapeuticLow;
+  final double? therapeuticHigh;
+  final double? cautionLevel;
+  final double? currentSecondaryOccupancy;
+  final double? currentClinicalOnset;
+
+  bool get isMaintenance => pdMode == PdMode.occupancy;
 }
 
 class EngineStore extends ChangeNotifier {
@@ -156,6 +172,7 @@ class EngineStore extends ChangeNotifier {
   Map<String, CalibrationBand> _calibrationBands = const {};
   List<SubstanceSummary> _summaries = const [];
   List<EffectSeries> _effectSeries = const [];
+  List<EffectSeries> _chartEffectSeries = const [];
   List<EffectSummary> _effectSummaries = const [];
   List<SubstanceToleranceState> _toleranceStates = const [];
   DdiConfig _ddiConfig = DdiConfig.defaultConfig;
@@ -180,6 +197,7 @@ class EngineStore extends ChangeNotifier {
   Map<String, CalibrationBand> get calibrationBands => _calibrationBands;
   List<SubstanceSummary> get summaries => _summaries;
   List<EffectSeries> get effectSeries => _effectSeries;
+  List<EffectSeries> get chartEffectSeries => _chartEffectSeries;
   List<EffectSummary> get effectSummaries => _effectSummaries;
   List<SubstanceToleranceState> get toleranceStates => _toleranceStates;
   bool get hasEffectDoses => _effectSeries.isNotEmpty;
@@ -564,6 +582,8 @@ class EngineStore extends ChangeNotifier {
     final rawEffList = simulateEffectSeries(
       _engine.getAllDoses(),
       (id) => _engine.getDrug(id),
+      pkResults: simList,
+      weightKg: _engine.getWeight(),
     );
     _toleranceStates = computeToleranceStates(
       doses: _engine.getAllDoses(),
@@ -578,22 +598,26 @@ class EngineStore extends ChangeNotifier {
       for (final ts in _toleranceStates) ts.drugId: ts,
     };
     _effectSeries = effList;
+    _chartEffectSeries = buildTargetEffectChartSeries(
+      effList,
+      toleranceStates: _toleranceStates,
+    );
     _effectSummaries = effList.map((s) {
       final first = s.doses.isNotEmpty ? s.doses.first : null;
       final latest = s.doses.isNotEmpty ? s.doses.last : null;
-      var survivalNow = 1.0;
-      EffectDoseEvent? activeDose;
+      EffectDoseEvent? recentDose;
       for (final d in s.doses) {
-        final tau = nowH - d.timeH;
-        if (tau >= 0 && tau <= d.course.overH) {
-          final y = evalEffectCourseAt(tau, d.course);
-          survivalNow *= 1.0 - (y > 1.0 ? 1.0 : y);
-          activeDose = d;
-        }
+        if (d.timeH <= nowH) recentDose = d;
       }
       final currentR = tolById[s.drugId]?.interpolateReceptorR(nowH) ?? 1.0;
-      final rawCurrentIntensity = (1.0 - survivalNow).clamp(0.0, 1.0);
-      final currentIntensity = (rawCurrentIntensity * currentR).clamp(0.0, 1.0);
+      final rawCurrentIntensity = s.interpolateIntensity(
+        nowH,
+        applyTolerance: false,
+      );
+      final currentIntensity = s.interpolateIntensity(
+        nowH,
+        applyTolerance: true,
+      );
       var peakIntensity = 0.0;
       var rawPeakIntensity = 0.0;
       var peakTimeH = first?.timeH ?? nowH;
@@ -607,18 +631,14 @@ class EngineStore extends ChangeNotifier {
           rawPeakIntensity = rawArr[i];
         }
       }
-      var overTimeH = first != null ? first.timeH + first.course.overH : nowH;
-      for (final d in s.doses) {
-        final end = d.timeH + d.course.overH;
-        if (end > overTimeH) overTimeH = end;
-      }
-
-      var phase = EffectPhase.over;
-      if (activeDose != null) {
-        phase = getEffectPhase(nowH - activeDose.timeH, activeDose.course);
-      } else if (latest != null && nowH < latest.timeH) {
-        phase = EffectPhase.upcoming;
-      }
+      final overTimeH = s.effectiveOverTimeH();
+      final phase = s.phaseAt(nowH, applyTolerance: true);
+      final curSecOcc = s.secondaryOccupancy.isNotEmpty
+          ? s.interpolateSecondaryOccupancy(nowH)
+          : null;
+      final curOnset = s.clinicalOnset.isNotEmpty
+          ? s.interpolateClinicalOnset(nowH)
+          : null;
 
       return EffectSummary(
         drugId: s.drugId,
@@ -631,10 +651,17 @@ class EngineStore extends ChangeNotifier {
         peakTimeH: peakTimeH,
         overTimeH: overTimeH,
         phase: phase,
-        latestRoute: activeDose?.route ?? latest?.route ?? 'oral',
+        latestRoute: recentDose?.route ?? latest?.route ?? 'oral',
         currentReceptorR: currentR,
         rawCurrentIntensity: rawCurrentIntensity,
         rawPeakIntensity: rawPeakIntensity,
+        pdMode: s.pdMode,
+        targetGroup: s.targetGroup,
+        therapeuticLow: s.therapeuticLow,
+        therapeuticHigh: s.therapeuticHigh,
+        cautionLevel: s.cautionLevel,
+        currentSecondaryOccupancy: curSecOcc,
+        currentClinicalOnset: curOnset,
       );
     }).toList();
 

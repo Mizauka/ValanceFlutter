@@ -149,6 +149,166 @@ HrtTargetZone evaluateHrtTargetZone(
   return HrtTargetZone.above;
 }
 
+enum HomeCardId {
+  pk('pk'),
+  subjectiveEffect('subjective_effect'),
+  targetOccupancy('target_occupancy'),
+  todayDoses('today_doses'),
+  usageStats('usage_stats'),
+  tolerancePreview('tolerance_preview');
+
+  const HomeCardId(this.id);
+  final String id;
+
+  static HomeCardId? fromId(String? raw) {
+    for (final v in HomeCardId.values) {
+      if (v.id == raw) return v;
+    }
+    return null;
+  }
+}
+
+/// FlClash-inspired card width span across responsive Curve breakpoints:
+/// - [third]: 1/3 width on wide desktop (`>= 1060px`), 1/2 on medium (`640-1059px`)
+/// - [half]: 1/2 width on medium & wide desktop (2 cards side-by-side)
+/// - [wide]: 2/3 width on wide desktop, full on medium & compact
+/// - [full]: 100% full width across all breakpoints
+enum HomeCardSpan {
+  third('third'),
+  half('half'),
+  wide('wide'),
+  full('full');
+
+  const HomeCardSpan(this.id);
+  final String id;
+
+  static HomeCardSpan? fromId(String? raw) {
+    for (final v in HomeCardSpan.values) {
+      if (v.id == raw) return v;
+    }
+    return null;
+  }
+}
+
+class HomeLayoutConfig {
+  const HomeLayoutConfig({
+    required this.order,
+    required this.hidden,
+    required this.spans,
+  });
+
+  final List<HomeCardId> order;
+  final Set<HomeCardId> hidden;
+  final Map<HomeCardId, HomeCardSpan> spans;
+
+  HomeCardSpan spanOf(HomeCardId id) => spans[id] ?? HomeCardSpan.half;
+
+  bool isHidden(HomeCardId id) => hidden.contains(id);
+
+  HomeLayoutConfig copyWith({
+    List<HomeCardId>? order,
+    Set<HomeCardId>? hidden,
+    Map<HomeCardId, HomeCardSpan>? spans,
+  }) => HomeLayoutConfig(
+    order: order ?? this.order,
+    hidden: hidden ?? this.hidden,
+    spans: spans ?? this.spans,
+  );
+
+  factory HomeLayoutConfig.fromJson(
+    Map<String, dynamic>? raw,
+    HomeLayoutConfig fallback,
+  ) {
+    if (raw == null) return fallback;
+    final parsedOrder = <HomeCardId>[];
+    final seen = <HomeCardId>{};
+    if (raw['order'] is List) {
+      for (final item in raw['order'] as List) {
+        final id = HomeCardId.fromId(item?.toString());
+        if (id != null && seen.add(id)) {
+          parsedOrder.add(id);
+        }
+      }
+    }
+    for (final id in fallback.order) {
+      if (seen.add(id)) parsedOrder.add(id);
+    }
+
+    final parsedHidden = <HomeCardId>{};
+    if (raw['hidden'] is List) {
+      for (final item in raw['hidden'] as List) {
+        final id = HomeCardId.fromId(item?.toString());
+        if (id != null) parsedHidden.add(id);
+      }
+    } else {
+      parsedHidden.addAll(fallback.hidden);
+    }
+
+    final parsedSpans = Map<HomeCardId, HomeCardSpan>.from(fallback.spans);
+    if (raw['spans'] is Map) {
+      (raw['spans'] as Map).forEach((k, v) {
+        final id = HomeCardId.fromId(k?.toString());
+        final sp = HomeCardSpan.fromId(v?.toString());
+        if (id != null && sp != null) {
+          parsedSpans[id] = sp;
+        }
+      });
+    }
+
+    return HomeLayoutConfig(
+      order: List<HomeCardId>.unmodifiable(parsedOrder),
+      hidden: Set<HomeCardId>.unmodifiable(parsedHidden),
+      spans: Map<HomeCardId, HomeCardSpan>.unmodifiable(parsedSpans),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'order': [for (final id in order) id.id],
+    'hidden': [for (final id in hidden) id.id],
+    'spans': {for (final e in spans.entries) e.key.id: e.value.id},
+  };
+}
+
+const HomeLayoutConfig kDefaultMobileHomeLayout = HomeLayoutConfig(
+  order: [
+    HomeCardId.pk,
+    HomeCardId.subjectiveEffect,
+    HomeCardId.targetOccupancy,
+    HomeCardId.todayDoses,
+    HomeCardId.usageStats,
+    HomeCardId.tolerancePreview,
+  ],
+  hidden: {},
+  spans: {
+    HomeCardId.pk: HomeCardSpan.full,
+    HomeCardId.subjectiveEffect: HomeCardSpan.full,
+    HomeCardId.targetOccupancy: HomeCardSpan.full,
+    HomeCardId.todayDoses: HomeCardSpan.full,
+    HomeCardId.usageStats: HomeCardSpan.full,
+    HomeCardId.tolerancePreview: HomeCardSpan.full,
+  },
+);
+
+const HomeLayoutConfig kDefaultDesktopHomeLayout = HomeLayoutConfig(
+  order: [
+    HomeCardId.pk,
+    HomeCardId.subjectiveEffect,
+    HomeCardId.targetOccupancy,
+    HomeCardId.usageStats,
+    HomeCardId.tolerancePreview,
+    HomeCardId.todayDoses,
+  ],
+  hidden: {HomeCardId.todayDoses},
+  spans: {
+    HomeCardId.pk: HomeCardSpan.half,
+    HomeCardId.subjectiveEffect: HomeCardSpan.half,
+    HomeCardId.targetOccupancy: HomeCardSpan.half,
+    HomeCardId.usageStats: HomeCardSpan.half,
+    HomeCardId.tolerancePreview: HomeCardSpan.half,
+    HomeCardId.todayDoses: HomeCardSpan.half,
+  },
+);
+
 class AppPreferencesStore extends ChangeNotifier {
   static const String storageKey = 'valence-app-preferences-v1';
 
@@ -165,6 +325,8 @@ class AppPreferencesStore extends ChangeNotifier {
   HrtTargetMode _mode = HrtTargetMode.none;
   HrtTargetBands _feminizing = kDefaultFeminizingBands;
   HrtTargetBands _masculinizing = kDefaultMasculinizingBands;
+  HomeLayoutConfig _mobileHomeLayout = kDefaultMobileHomeLayout;
+  HomeLayoutConfig _desktopHomeLayout = kDefaultDesktopHomeLayout;
   SharedPreferences? _prefs;
 
   bool get disclaimerAccepted => _disclaimerAccepted;
@@ -189,6 +351,11 @@ class AppPreferencesStore extends ChangeNotifier {
   HrtTargetMode get hrtTargetMode => _mode;
   HrtTargetBands get feminizingBands => _feminizing;
   HrtTargetBands get masculinizingBands => _masculinizing;
+  HomeLayoutConfig get mobileHomeLayout => _mobileHomeLayout;
+  HomeLayoutConfig get desktopHomeLayout => _desktopHomeLayout;
+
+  HomeLayoutConfig homeLayoutFor({required bool isDesktop}) =>
+      isDesktop ? _desktopHomeLayout : _mobileHomeLayout;
 
   ActiveHrtTarget? get activeHrtTarget {
     if (_mode == HrtTargetMode.feminizing) {
@@ -285,6 +452,18 @@ class AppPreferencesStore extends ChangeNotifier {
           kDefaultMasculinizingBands,
         );
       }
+      if (parsed['homeLayoutMobile'] is Map) {
+        _mobileHomeLayout = HomeLayoutConfig.fromJson(
+          Map<String, dynamic>.from(parsed['homeLayoutMobile'] as Map),
+          kDefaultMobileHomeLayout,
+        );
+      }
+      if (parsed['homeLayoutDesktop'] is Map) {
+        _desktopHomeLayout = HomeLayoutConfig.fromJson(
+          Map<String, dynamic>.from(parsed['homeLayoutDesktop'] as Map),
+          kDefaultDesktopHomeLayout,
+        );
+      }
       notifyListeners();
     } catch (_) {
       // Ignore corrupt preferences
@@ -317,6 +496,8 @@ class AppPreferencesStore extends ChangeNotifier {
             'feminizing': _feminizing.toJson(),
             'masculinizing': _masculinizing.toJson(),
           },
+          'homeLayoutMobile': _mobileHomeLayout.toJson(),
+          'homeLayoutDesktop': _desktopHomeLayout.toJson(),
         }),
       );
     } catch (_) {}
@@ -464,5 +645,90 @@ class AppPreferencesStore extends ChangeNotifier {
     }
     notifyListeners();
     _persist();
+  }
+
+  void _updateHomeLayout(
+    bool isDesktop,
+    HomeLayoutConfig Function(HomeLayoutConfig current) transform,
+  ) {
+    final cur = isDesktop ? _desktopHomeLayout : _mobileHomeLayout;
+    final next = transform(cur);
+    if (isDesktop) {
+      _desktopHomeLayout = next;
+    } else {
+      _mobileHomeLayout = next;
+    }
+    notifyListeners();
+    _persist();
+  }
+
+  void reorderHomeCards({
+    required bool isDesktop,
+    required HomeCardId dragged,
+    required HomeCardId target,
+  }) {
+    if (dragged == target) return;
+    _updateHomeLayout(isDesktop, (cur) {
+      final list = List<HomeCardId>.from(cur.order);
+      final fromIdx = list.indexOf(dragged);
+      final toIdx = list.indexOf(target);
+      if (fromIdx < 0 || toIdx < 0) return cur;
+      list.removeAt(fromIdx);
+      list.insert(toIdx, dragged);
+      return cur.copyWith(order: List<HomeCardId>.unmodifiable(list));
+    });
+  }
+
+  void moveHomeCardInList({
+    required bool isDesktop,
+    required List<HomeCardId> visibleOrder,
+    required HomeCardId card,
+    required int delta,
+  }) {
+    final idx = visibleOrder.indexOf(card);
+    final nextIdx = idx + delta;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= visibleOrder.length) return;
+    reorderHomeCards(
+      isDesktop: isDesktop,
+      dragged: card,
+      target: visibleOrder[nextIdx],
+    );
+  }
+
+  void setHomeCardSpan({
+    required bool isDesktop,
+    required HomeCardId card,
+    required HomeCardSpan span,
+  }) {
+    _updateHomeLayout(isDesktop, (cur) {
+      if (cur.spanOf(card) == span) return cur;
+      final nextSpans = Map<HomeCardId, HomeCardSpan>.from(cur.spans);
+      nextSpans[card] = span;
+      return cur.copyWith(spans: Map<HomeCardId, HomeCardSpan>.unmodifiable(nextSpans));
+    });
+  }
+
+  void setHomeCardHidden({
+    required bool isDesktop,
+    required HomeCardId card,
+    required bool hidden,
+  }) {
+    _updateHomeLayout(isDesktop, (cur) {
+      final nextHidden = Set<HomeCardId>.from(cur.hidden);
+      if (hidden) {
+        if (cur.order.length - nextHidden.length <= 1) return cur;
+        nextHidden.add(card);
+      } else {
+        nextHidden.remove(card);
+      }
+      return cur.copyWith(hidden: Set<HomeCardId>.unmodifiable(nextHidden));
+    });
+  }
+
+  void resetHomeLayout({required bool isDesktop}) {
+    _updateHomeLayout(
+      isDesktop,
+      (_) => isDesktop ? kDefaultDesktopHomeLayout : kDefaultMobileHomeLayout,
+    );
   }
 }
