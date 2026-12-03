@@ -8,10 +8,8 @@ import '../../state/app_scope.dart';
 import '../charts/valence_effect_chart.dart';
 import '../charts/valence_pk_chart.dart';
 import '../widgets/home_stats_cards.dart';
-import '../widgets/masonry_span_grid.dart';
 import 'curve/curve_card_builders.dart';
 import 'curve/curve_kpi_widgets.dart';
-import 'curve/home_layout_editor.dart';
 
 export 'curve/curve_kpi_widgets.dart'
     show ActiveDdiAlertPanel, CurveKpiGrid, CurveKpiTileCard;
@@ -201,7 +199,7 @@ class CurveWorkspace extends StatelessWidget {
 
     Widget cardBody(HomeCardId id, {required bool compactChart}) {
       if (!hasData(id)) {
-        return EmptyDashboardCardPlaceholder(
+        return VlEmptyCardPlaceholder(
           title: _cardTitle(id, loc),
           hint: msg.dashboard.emptyCardHint,
         );
@@ -252,7 +250,7 @@ class CurveWorkspace extends StatelessWidget {
           child: HomeTolerancePreviewCard(showEyebrow: false),
         ),
       };
-      return DashboardCardFrame(
+      return VlDashboardCardFrame(
         editing: editing,
         title: _cardTitle(id, loc),
         meta: headerMeta(id),
@@ -291,12 +289,19 @@ class CurveWorkspace extends StatelessWidget {
               const SizedBox(height: 10),
             ],
             if (editing) ...[
-              HomeLayoutEditBar(
-                loc: loc,
+              VlDashboardEditBar<HomeCardId>(
+                barKey: const ValueKey('home-layout-edit-bar'),
+                resetButtonKey: const ValueKey('home-layout-reset-btn'),
+                doneButtonKey: const ValueKey('home-layout-done-btn'),
+                addChipKeyBuilder: (id) => ValueKey('home-layout-add-${id.id}'),
+                title: msg.dashboard.customizeLayoutTitle,
                 breakpointLabel: _breakpointLabel(bp, loc),
-                hiddenCards: hiddenCards,
-                cardTitle: (id) => _cardTitle(id, loc),
-                onAddCard: (id) => ctrl.prefs.setHomeCardHidden(
+                resetLabel: msg.dashboard.resetDefaultLabel,
+                doneLabel: msg.dashboard.doneLabel,
+                addCardsLabel: msg.dashboard.addCardsLabel,
+                hiddenItems: hiddenCards,
+                itemTitle: (id) => _cardTitle(id, loc),
+                onAddItem: (id) => ctrl.prefs.setHomeCardHidden(
                   isDesktop: isDesktopSurface,
                   card: id,
                   hidden: false,
@@ -308,7 +313,7 @@ class CurveWorkspace extends StatelessWidget {
               const SizedBox(height: 12),
             ],
             if (visibleCards.isNotEmpty)
-              MasonrySpanGrid(
+              VlMasonryGrid(
                 totalCols: totalCols,
                 mainAxisSpacing: 12.0,
                 crossAxisSpacing: 12.0,
@@ -351,7 +356,7 @@ class CurveWorkspace extends StatelessWidget {
       ),
   ];
 
-  MasonrySpanItem _buildMasonryTile({
+  VlMasonryItem _buildMasonryTile({
     required ValenceAppController ctrl,
     required HomeCardId id,
     required int index,
@@ -369,10 +374,10 @@ class CurveWorkspace extends StatelessWidget {
     if (visibleCards.length == 1 && !editing) {
       spanCols = totalCols;
     }
-    return MasonrySpanItem(
+    return VlMasonryItem(
       key: ValueKey('home-masonry-${id.id}'),
       colSpan: spanCols,
-      child: EditableDashboardTile(
+      child: VlEditableDashboardTile<HomeCardId>(
         key: ValueKey('home-card-${id.id}'),
         id: id,
         title: _cardTitle(id, loc),
@@ -385,6 +390,10 @@ class CurveWorkspace extends StatelessWidget {
         canResize: _canResizeCard(id, bp),
         canHide: visibleCards.length > 1,
         spanLabel: _spanLabel(layout.spanOf(id), bp, loc),
+        prevButtonKey: ValueKey('home-card-prev-${id.id}'),
+        nextButtonKey: ValueKey('home-card-next-${id.id}'),
+        spanButtonKey: ValueKey('home-card-span-${id.id}'),
+        hideButtonKey: ValueKey('home-card-hide-${id.id}'),
         onMovePrev: () => ctrl.prefs.moveHomeCardInList(
           isDesktop: isDesktopSurface,
           visibleOrder: visibleCards,

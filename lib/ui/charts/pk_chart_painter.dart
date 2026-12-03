@@ -3,9 +3,6 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
-import 'chart_math.dart';
-import 'shared/chart_canvas_utils.dart';
-
 class PkPreparedLabDot {
   const PkPreparedLabDot({
     required this.id,
@@ -128,7 +125,7 @@ class PkChartPainter extends CustomPainter {
     }
 
     if (anchorUnit.isNotEmpty) {
-      drawChartText(
+      vlDrawChartText(
         canvas,
         anchorUnit,
         Offset(padLeft - 8, 4),
@@ -165,7 +162,7 @@ class PkChartPainter extends CustomPainter {
           : val >= 1
           ? val.toStringAsFixed(1)
           : val.toStringAsFixed(2);
-      drawChartText(
+      vlDrawChartText(
         canvas,
         label,
         Offset(padLeft - 8, y - 6),
@@ -178,7 +175,7 @@ class PkChartPainter extends CustomPainter {
       );
     }
 
-    drawChartTimeAxisTicks(
+    vlDrawChartTimeAxisTicks(
       canvas: canvas,
       tokens: tokens,
       viewRange: viewRange,
@@ -203,7 +200,7 @@ class PkChartPainter extends CustomPainter {
           Paint()..color = band.fill.withValues(alpha: 0.08),
         );
       }
-      drawDashedLine(
+      vlDrawDashedLine(
         canvas,
         Offset(padLeft, yTop),
         Offset(padLeft + plotW, yTop),
@@ -211,7 +208,7 @@ class PkChartPainter extends CustomPainter {
           ..color = band.fill.withValues(alpha: 0.45)
           ..strokeWidth = 1,
       );
-      drawChartText(
+      vlDrawChartText(
         canvas,
         band.label,
         Offset(padLeft + plotW - 4, yTop + 2),
@@ -233,7 +230,7 @@ class PkChartPainter extends CustomPainter {
 
     for (final s in series) {
       final primaryVals = s.calibrated ?? s.raw;
-      final areaIndices = decimateVisibleIndices(
+      final areaIndices = vlDecimateVisibleIndices(
         s.timeH,
         primaryVals,
         viewRange.$1,
@@ -283,7 +280,7 @@ class PkChartPainter extends CustomPainter {
         );
       }
 
-      final rawIndices = decimateVisibleIndices(
+      final rawIndices = vlDecimateVisibleIndices(
         s.timeH,
         s.raw,
         viewRange.$1,
@@ -291,9 +288,9 @@ class PkChartPainter extends CustomPainter {
         plotW,
       );
       if (rawIndices.length >= 2) {
-        final path = buildChartLinePath(s.timeH, s.raw, rawIndices, mapX, mapY);
+        final path = vlBuildChartLinePath(s.timeH, s.raw, rawIndices, mapX, mapY);
         if (s.hasCalibration) {
-          drawDashedPath(
+          vlDrawDashedPath(
             canvas,
             path,
             Paint()
@@ -315,7 +312,7 @@ class PkChartPainter extends CustomPainter {
       }
 
       if (s.calibrated != null) {
-        final calIndices = decimateVisibleIndices(
+        final calIndices = vlDecimateVisibleIndices(
           s.timeH,
           s.calibrated!,
           viewRange.$1,
@@ -324,7 +321,7 @@ class PkChartPainter extends CustomPainter {
         );
         if (calIndices.length >= 2) {
           canvas.drawPath(
-            buildChartLinePath(s.timeH, s.calibrated!, calIndices, mapX, mapY),
+            vlBuildChartLinePath(s.timeH, s.calibrated!, calIndices, mapX, mapY),
             Paint()
               ..color = s.color
               ..style = PaintingStyle.stroke
@@ -351,7 +348,7 @@ class PkChartPainter extends CustomPainter {
 
     final inWindow = nowH >= viewRange.$1 && nowH <= viewRange.$2;
     if (inWindow) {
-      drawChartNowLine(
+      vlDrawChartNowLine(
         canvas: canvas,
         nowX: mapX(nowH),
         padTop: padTop,
@@ -363,7 +360,7 @@ class PkChartPainter extends CustomPainter {
     canvas.restore();
 
     if (inWindow) {
-      drawChartNowPill(
+      vlDrawChartNowPill(
         canvas: canvas,
         nowX: mapX(nowH),
         padLeft: padLeft,
@@ -386,7 +383,7 @@ class PkChartPainter extends CustomPainter {
     double Function(double) mapY,
     Color fill,
   ) {
-    final indices = decimateVisibleIndices(
+    final indices = vlDecimateVisibleIndices(
       timeH,
       high,
       viewRange.$1,

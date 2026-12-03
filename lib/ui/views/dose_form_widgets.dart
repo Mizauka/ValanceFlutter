@@ -333,54 +333,24 @@ class DdiAlertsBlock extends StatelessWidget {
       children: [
         for (var i = 0; i < alerts.length; i++) ...[
           if (i > 0) const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            color: ddiSeverityColor(alerts[i].severity).withValues(alpha: 0.10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    VlIcon(
-                      'warning',
-                      size: 13,
-                      color: ddiSeverityColor(alerts[i].severity),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        headerForAlert(alerts[i]),
-                        style: TextStyle(
-                          color: t.textPrimary,
-                          fontSize: scale.fontSm,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: ddiSeverityColor(alerts[i].severity)
-                            .withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        ddiSeverityLabel(alerts[i].severity, msg),
-                        style: TextStyle(
-                          color: ddiSeverityColor(alerts[i].severity),
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
+          VlCalloutBanner(
+            accentColor: ddiSeverityColor(alerts[i].severity),
+            backgroundAlpha: 0.10,
+            icon: 'warning',
+            title: headerForAlert(alerts[i]),
+            trailing: VlPillBadge(
+              label: ddiSeverityLabel(alerts[i].severity, msg),
+              backgroundColor: ddiSeverityColor(
+                alerts[i].severity,
+              ).withValues(alpha: 0.16),
+              textColor: ddiSeverityColor(alerts[i].severity),
+              fontSize: scale.fontXs,
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+            ),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(11, 0, 11, 8),
+                child: Text(
                   alerts[i].summaryForCode(localeName),
                   style: TextStyle(
                     color: t.textSecondary,
@@ -388,8 +358,8 @@ class DdiAlertsBlock extends StatelessWidget {
                     height: 1.45,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
         if (hasHighRisk) ...[

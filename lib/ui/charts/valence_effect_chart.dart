@@ -6,11 +6,8 @@ import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/date_time_utils.dart';
 import '../../state/substance_colors_store.dart';
+import 'chart_export.dart';
 import 'effect_chart_painter.dart';
-import 'shared/chart_canvas_utils.dart';
-import 'shared/chart_hover_overlay.dart';
-import 'shared/chart_overview_scrubber.dart';
-import 'shared/chart_stage_frame.dart';
 
 enum EffectWindow { day, h48, week, month, all }
 
@@ -204,7 +201,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.showToolbar)
-                ChartToolbarBar<EffectWindow>(
+                VlChartToolbarBar<EffectWindow>(
                   value: activeWindow,
                   options: [
                     for (final w in allowedWindows)
@@ -235,7 +232,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                 )
               else if (widget.compactTitle != null ||
                   (isZoomed && colored.isNotEmpty))
-                ChartCompactHeader(
+                VlChartCompactHeader(
                   compactTitle: widget.compactTitle,
                   showReset: isZoomed && colored.isNotEmpty,
                   resetTooltip: msg.effectChart.resetViewTitle,
@@ -260,7 +257,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                   ),
                 )
               else ...[
-                ChartInteractiveStage(
+                VlChartInteractiveStage(
                   stageH: stageH,
                   minPlotH: 96.0,
                   padLeft: isMobile ? 48.0 : 56.0,
@@ -307,7 +304,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                     padding: EdgeInsets.symmetric(horizontal: scale.panePad),
                     child: VlTooltip(
                       message: msg.effectChart.scrubberTitle,
-                      child: ChartOverviewScrubber(
+                      child: VlChartOverviewScrubber(
                         tokens: t,
                         accent: t.secondary,
                         fullExtent: extent,
@@ -335,7 +332,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
     VlThemeTokens t,
     ValenceAppController ctrl,
     TvpMessages msg,
-    ChartStageMetrics m,
+    VlChartStageMetrics m,
     double hoverT,
     List<ColoredEffectSeries> colored, {
     required bool applyTolerance,
@@ -417,20 +414,20 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
         RepaintBoundary(
           child: CustomPaint(
             size: Size(m.chartW, m.stageH),
-            painter: ChartHoverCrosshairPainter(
+            painter: VlChartHoverCrosshairPainter(
               tokens: t,
               padTop: m.padTop,
               baseY: m.baseY,
               hoverX: hoverX,
               dots: [
                 for (final item in telemetry)
-                  ChartHoverDot(color: item.color, y: item.y),
+                  VlChartHoverDot(color: item.color, y: item.y),
               ],
             ),
           ),
         ),
         if (telemetry.isNotEmpty)
-          ChartTooltipShell(
+          VlChartTooltipShell(
             tokens: t,
             hoverX: hoverX,
             chartWidth: m.chartW,
@@ -445,7 +442,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      ChartTooltipDot(color: it.color),
+                      VlChartTooltipDot(color: it.color),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
@@ -581,7 +578,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
     final nextColors = [for (final s in chartSeries) _colorForSeries(ctrl, s)];
     if (identical(sourceKey, _cachedRawList) &&
         _cachedFixedRange == fixedRange &&
-        chartColorsEqual(_cachedColors, nextColors)) {
+        vlChartColorsEqual(_cachedColors, nextColors)) {
       return _cachedColored;
     }
     _cachedRawList = sourceKey;

@@ -8,12 +8,8 @@ import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/date_time_utils.dart';
 import '../../state/substance_colors_store.dart';
-import 'chart_math.dart';
+import 'chart_export.dart';
 import 'pk_chart_painter.dart';
-import 'shared/chart_canvas_utils.dart';
-import 'shared/chart_hover_overlay.dart';
-import 'shared/chart_overview_scrubber.dart';
-import 'shared/chart_stage_frame.dart';
 
 enum PkTimeWindow { day, h48, week, month, all }
 
@@ -177,7 +173,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.showToolbar)
-                ChartToolbarBar<PkTimeWindow>(
+                VlChartToolbarBar<PkTimeWindow>(
                   value: activeWindow,
                   options: [
                     for (final w in allowedWindows)
@@ -213,7 +209,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
                 )
               else if (widget.compactTitle != null ||
                   (isZoomed && seriesList.isNotEmpty))
-                ChartCompactHeader(
+                VlChartCompactHeader(
                   compactTitle: widget.compactTitle,
                   showReset: isZoomed && seriesList.isNotEmpty,
                   resetTooltip: msg.valenceChart.resetViewTitle,
@@ -238,7 +234,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
                   ),
                 )
               else ...[
-                ChartInteractiveStage(
+                VlChartInteractiveStage(
                   stageH: stageH,
                   minPlotH: 110.0,
                   padLeft: isMobile ? 48.0 : 58.0,
@@ -280,7 +276,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
                     padding: EdgeInsets.symmetric(horizontal: scale.panePad),
                     child: VlTooltip(
                       message: msg.valenceChart.scrubberTitle,
-                      child: ChartOverviewScrubber(
+                      child: VlChartOverviewScrubber(
                         tokens: t,
                         accent: t.primary,
                         fullExtent: extent,
@@ -303,7 +299,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
 
   Widget _buildHoverOverlay(
     VlThemeTokens t,
-    ChartStageMetrics m,
+    VlChartStageMetrics m,
     double hoverT,
     List<PkPreparedSeries> seriesList,
     double yMax,
@@ -338,20 +334,20 @@ class _ValencePkChartState extends State<ValencePkChart> {
         RepaintBoundary(
           child: CustomPaint(
             size: Size(m.chartW, m.stageH),
-            painter: ChartHoverCrosshairPainter(
+            painter: VlChartHoverCrosshairPainter(
               tokens: t,
               padTop: m.padTop,
               baseY: m.baseY,
               hoverX: hoverX,
               dots: [
                 for (final item in telemetry)
-                  ChartHoverDot(color: item.color, y: item.y),
+                  VlChartHoverDot(color: item.color, y: item.y),
               ],
             ),
           ),
         ),
         if (telemetry.isNotEmpty)
-          ChartTooltipShell(
+          VlChartTooltipShell(
             tokens: t,
             hoverX: hoverX,
             chartWidth: m.chartW,
@@ -366,7 +362,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      ChartTooltipDot(color: item.color),
+                      VlChartTooltipDot(color: item.color),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
@@ -382,7 +378,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        fmtChartVal(item.displayVal),
+                        vlFormatChartValue(item.displayVal),
                         style: TextStyle(
                           color: t.textPrimary,
                           fontSize: 12.5,
@@ -457,7 +453,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
     List<double> values,
     (double, double)? range,
   ) {
-    if (range == null) return arrayMax(values);
+    if (range == null) return vlArrayMax(values);
     var peak = 0.0;
     final lo = range.$1;
     final hi = range.$2;
@@ -499,7 +495,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
         identical(labs, _cachedLabs) &&
         _cachedLocale == locale &&
         _cachedFixedRange == fixedRange &&
-        chartColorsEqual(_cachedColors, nextColors)) {
+        vlChartColorsEqual(_cachedColors, nextColors)) {
       return _cachedPrepared!;
     }
 
@@ -548,7 +544,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
       anchorPeak,
       anchor.displayUnit,
     );
-    var yMax = niceCeil(anchorPeak * anchorPick.factor * 1.14);
+    var yMax = vlNiceCeil(anchorPeak * anchorPick.factor * 1.14);
     final list = <PkPreparedSeries>[];
 
     for (var idx = 0; idx < activeResults.length; idx++) {
@@ -593,7 +589,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
         ),
       );
       if (seriesMax * 1.14 > yMax) {
-        yMax = niceCeil(seriesMax * 1.14);
+        yMax = vlNiceCeil(seriesMax * 1.14);
       }
 
       final matchedLabs = <PkPreparedLabDot>[];

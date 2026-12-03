@@ -7,49 +7,7 @@ import '../../../state/date_time_utils.dart';
 import '../../widgets/emergency_help_sheet.dart';
 import '../../widgets/flat_ui.dart';
 
-class CurveKpiGrid extends StatelessWidget {
-  const CurveKpiGrid({super.key, required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final w = constraints.maxWidth.isFinite ? constraints.maxWidth : 600.0;
-        final cols = w >= 440 ? (w / 220).floor().clamp(1, 4) : 1;
-        final rows = <Widget>[];
-        for (var r = 0; r < children.length; r += cols) {
-          if (r > 0 && cols > 1) rows.add(const SizedBox(height: 8));
-          final rowChildren = <Widget>[];
-          for (var c = 0; c < cols; c++) {
-            if (c > 0) rowChildren.add(const SizedBox(width: 8));
-            final idx = r + c;
-            rowChildren.add(
-              Expanded(
-                child: idx < children.length
-                    ? children[idx]
-                    : const SizedBox.shrink(),
-              ),
-            );
-          }
-          rows.add(
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: rowChildren,
-              ),
-            ),
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: rows,
-        );
-      },
-    );
-  }
-}
+typedef CurveKpiGrid = VlMetricGrid;
 
 class CurveKpiTileCard extends StatelessWidget {
   const CurveKpiTileCard({
@@ -75,170 +33,15 @@ class CurveKpiTileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.vl;
-    final scale = context.vlScale;
-
-    return Container(
-      color: t.bgSurface,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(width: 4, color: stripeColor),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      flex: 11,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 3,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: t.textSecondary,
-                                  fontSize: scale.fontMd,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              if (badgeLabel != null)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: badgePrimaryTone
-                                        ? t.primary.soft
-                                        : t.secondary.soft,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    badgeLabel!,
-                                    style: TextStyle(
-                                      color: badgePrimaryTone
-                                          ? t.primary.text
-                                          : t.secondary.text,
-                                      fontSize: scale.fontXs,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              if (secondaryBadgeLabel != null)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(
-                                      0xFF0284C7,
-                                    ).withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    secondaryBadgeLabel!,
-                                    style: TextStyle(
-                                      color: const Color(0xFF0284C7),
-                                      fontSize: scale.fontXs,
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          _KpiSubText(
-                            text: subText,
-                            style: TextStyle(
-                              color: t.textMuted,
-                              fontSize: scale.fontXs,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 9,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            valueText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: t.textPrimary,
-                              fontSize: scale.fontLg,
-                              fontWeight: FontWeight.w500,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          if (severity != null) DoseDotsRow(info: severity!),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _KpiSubText extends StatelessWidget {
-  const _KpiSubText({required this.text, required this.style});
-
-  final String text;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    final parts = text.split(' · ');
-    if (parts.length <= 1) {
-      return Text(
-        text,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: style,
-      );
-    }
-    return Wrap(
-      spacing: 8,
-      runSpacing: 1,
-      children: [
-        for (final part in parts)
-          Text(
-            part,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          ),
-      ],
+    return VlStripeMetricTile(
+      stripeColor: stripeColor,
+      title: title,
+      badgeLabel: badgeLabel,
+      badgeTone: badgePrimaryTone ? VlTone.primary : VlTone.secondary,
+      secondaryBadgeLabel: secondaryBadgeLabel,
+      valueText: valueText,
+      subText: subText,
+      trailingBottom: severity != null ? DoseDotsRow(info: severity!) : null,
     );
   }
 }
@@ -259,51 +62,23 @@ class ActiveDdiAlertPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.vl;
-    final scale = context.vlScale;
     final hasHighRisk = warnings.any((w) => isHighRiskDdi(w.severity));
     final topColor = ddiSeverityColor(warnings.first.severity);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: topColor.withValues(alpha: 0.08),
-        border: Border(left: BorderSide(color: topColor, width: 3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(11, 9, 11, 6),
-            child: Row(
-              children: [
-                VlIcon('warning', size: 13, color: topColor),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    msg.curve.activeDdiTitle(warnings.length),
-                    style: TextStyle(
-                      color: t.textPrimary,
-                      fontSize: scale.fontSm,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+    return VlCalloutBanner(
+      accentColor: topColor,
+      icon: 'warning',
+      title: msg.curve.activeDdiTitle(warnings.length),
+      footer: hasHighRisk ? const HighRiskMedicalPromptBar(compact: true) : null,
+      children: [
+        for (final warning in warnings)
+          _ActiveDdiHomeRow(
+            warning: warning,
+            allDrugs: allDrugs,
+            loc: loc,
+            msg: msg,
           ),
-          for (var i = 0; i < warnings.length; i++)
-            _ActiveDdiHomeRow(
-              warning: warnings[i],
-              allDrugs: allDrugs,
-              loc: loc,
-              msg: msg,
-            ),
-          if (hasHighRisk) ...[
-            Container(height: 1, color: topColor.withValues(alpha: 0.16)),
-            const HighRiskMedicalPromptBar(compact: true),
-          ],
-        ],
-      ),
+      ],
     );
   }
 }
@@ -358,20 +133,12 @@ class _ActiveDdiHomeRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
+              VlPillBadge(
+                label: sevLabel,
+                backgroundColor: sevColor.withValues(alpha: 0.14),
+                textColor: sevColor,
+                fontSize: scale.fontXs,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: sevColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  sevLabel,
-                  style: TextStyle(
-                    color: sevColor,
-                    fontSize: scale.fontXs,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
               ),
             ],
           ),

@@ -4,8 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
-import 'chart_math.dart';
-import 'shared/chart_canvas_utils.dart';
 
 class ColoredEffectSeries {
   const ColoredEffectSeries({required this.series, required this.color});
@@ -89,7 +87,7 @@ class EffectChartPainter extends CustomPainter {
     double mapY(double intensity) =>
         padTop + plotH * (1.0 - intensity.clamp(0.0, 1.06));
 
-    drawChartText(
+    vlDrawChartText(
       canvas,
       yAxisLabel,
       Offset(padLeft - 8, 4),
@@ -116,7 +114,7 @@ class EffectChartPainter extends CustomPainter {
         Offset(padLeft + plotW, y),
         i == 0 ? baselinePaint : gridPaint,
       );
-      drawChartText(
+      vlDrawChartText(
         canvas,
         '${(val * 100).round()}%',
         Offset(padLeft - 8, y - 6),
@@ -129,7 +127,7 @@ class EffectChartPainter extends CustomPainter {
       );
     }
 
-    drawChartTimeAxisTicks(
+    vlDrawChartTimeAxisTicks(
       canvas: canvas,
       tokens: tokens,
       viewRange: viewRange,
@@ -155,7 +153,7 @@ class EffectChartPainter extends CustomPainter {
         );
       }
       if (band.drawTopLine) {
-        drawDashedLine(
+        vlDrawDashedLine(
           canvas,
           Offset(padLeft, yTop),
           Offset(padLeft + plotW, yTop),
@@ -165,7 +163,7 @@ class EffectChartPainter extends CustomPainter {
         );
       }
       if (h >= 12 && band.label.isNotEmpty) {
-        drawChartText(
+        vlDrawChartText(
           canvas,
           band.label,
           Offset(padLeft + plotW - 4, topY + 2),
@@ -186,7 +184,7 @@ class EffectChartPainter extends CustomPainter {
 
     final inWindow = nowH >= viewRange.$1 && nowH <= viewRange.$2;
     if (inWindow) {
-      drawChartNowLine(
+      vlDrawChartNowLine(
         canvas: canvas,
         nowX: mapX(nowH),
         padTop: padTop,
@@ -198,7 +196,7 @@ class EffectChartPainter extends CustomPainter {
     canvas.restore();
 
     if (inWindow) {
-      drawChartNowPill(
+      vlDrawChartNowPill(
         canvas: canvas,
         nowX: mapX(nowH),
         padLeft: padLeft,
@@ -254,7 +252,7 @@ class EffectChartPainter extends CustomPainter {
             Paint()..color = cs.color.withValues(alpha: 0.12),
           );
           if (s.doses.length > 1) {
-            drawDashedPath(
+            vlDrawDashedPath(
               canvas,
               bezPath,
               Paint()
@@ -350,7 +348,7 @@ class EffectChartPainter extends CustomPainter {
       return;
     }
 
-    final indices = decimateVisibleIndices(
+    final indices = vlDecimateVisibleIndices(
       s.timeH,
       activeVals,
       viewRange.$1,
@@ -359,7 +357,7 @@ class EffectChartPainter extends CustomPainter {
     );
     if (indices.length < 2) return;
 
-    final combPath = buildChartLinePath(s.timeH, activeVals, indices, mapX, mapY);
+    final combPath = vlBuildChartLinePath(s.timeH, activeVals, indices, mapX, mapY);
     if (hasAttenuation || s.isPkCoupled) {
       final areaPath = Path()
         ..moveTo(mapX(s.timeH[indices.first]), baseY);
@@ -397,7 +395,7 @@ class EffectChartPainter extends CustomPainter {
     required double dash,
     required double gap,
   }) {
-    final indices = decimateVisibleIndices(
+    final indices = vlDecimateVisibleIndices(
       timeH,
       values,
       viewRange.$1,
@@ -405,9 +403,9 @@ class EffectChartPainter extends CustomPainter {
       plotW,
     );
     if (indices.length < 2) return;
-    drawDashedPath(
+    vlDrawDashedPath(
       canvas,
-      buildChartLinePath(timeH, values, indices, mapX, mapY),
+      vlBuildChartLinePath(timeH, values, indices, mapX, mapY),
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
