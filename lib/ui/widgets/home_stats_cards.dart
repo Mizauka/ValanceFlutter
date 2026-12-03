@@ -10,6 +10,91 @@ import '../../state/app_scope.dart';
 import '../views/substance_stats_view.dart';
 import 'tolerance_timeline_chart.dart';
 
+/// Returns whether there are active or recent tolerance entries to display on
+/// the home tolerance preview card.
+bool hasActiveHomeTolerance(ValenceAppController ctrl) {
+  final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+  final tolStartH = nowH - 60.0 * 24.0;
+  final tolEndH = nowH + 7.0 * 24.0;
+  return ctrl.engine.toleranceStates.any(
+    (s) =>
+        s.segments.any(
+          (seg) => seg.endH >= tolStartH && seg.startH <= tolEndH,
+        ) ||
+        s.isActive,
+  );
+}
+
+/// Standalone 30-day substance usage preview card for modular dashboard grids.
+class HomeMonthlyUsageCard extends StatelessWidget {
+  const HomeMonthlyUsageCard({super.key, this.showEyebrow = true});
+
+  final bool showEyebrow;
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = ValenceScope.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([ctrl.engine, ctrl.colors, ctrl.locale]),
+      builder: (context, _) {
+        final loc = ctrl.locale.locale;
+        final stats30 = computeSubstanceUsageStats(
+          ctrl: ctrl,
+          loc: loc,
+          window: StatsTimeWindow.d30,
+          metric: StatsMetricMode.commonDoses,
+        );
+        return _MonthlyUsagePreviewCard(
+          loc: loc,
+          buckets: stats30.buckets,
+          substances: stats30.substances,
+          showEyebrow: showEyebrow,
+          onTap: () => ctrl.workbench.openSubstanceStats(loc),
+        );
+      },
+    );
+  }
+}
+
+/// Standalone 2-month tolerance preview card for modular dashboard grids.
+class HomeTolerancePreviewCard extends StatelessWidget {
+  const HomeTolerancePreviewCard({super.key, this.showEyebrow = true});
+
+  final bool showEyebrow;
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = ValenceScope.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([ctrl.engine, ctrl.colors, ctrl.locale]),
+      builder: (context, _) {
+        final loc = ctrl.locale.locale;
+        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+        final tolStartH = nowH - 60.0 * 24.0;
+        final tolEndH = nowH + 7.0 * 24.0;
+        final tolStates = [
+          for (final s in ctrl.engine.toleranceStates)
+            if (s.segments.any(
+                  (seg) => seg.endH >= tolStartH && seg.startH <= tolEndH,
+                ) ||
+                s.isActive)
+              s,
+        ];
+        if (tolStates.isEmpty) return const SizedBox.shrink();
+        return _TolerancePreviewCard(
+          loc: loc,
+          states: tolStates,
+          windowStartH: tolStartH,
+          windowEndH: tolEndH,
+          nowH: nowH,
+          showEyebrow: showEyebrow,
+          onTap: () => ctrl.workbench.openToleranceDetail(loc),
+        );
+      },
+    );
+  }
+}
+
 /// Borderless Journal-inspired home-page statistics preview cards:
 /// 1. Last 30 days stacked substance usage bar chart (pure preview; tapping
 ///    the whole card opens [SubstanceStatsView] as a level-2 push page / tab).
@@ -25,46 +110,10 @@ class HomeStatsCards extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([ctrl.engine, ctrl.colors, ctrl.locale]),
       builder: (context, _) {
-        final loc = ctrl.locale.locale;
-        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
-        final tolStartH = nowH - 60.0 * 24.0;
-        final tolEndH = nowH + 7.0 * 24.0;
-
-        final tolStates = [
-          for (final s in ctrl.engine.toleranceStates)
-            if (s.segments.any(
-                  (seg) => seg.endH >= tolStartH && seg.startH <= tolEndH,
-                ) ||
-                s.isActive)
-              s,
-        ];
-
-        final stats30 = computeSubstanceUsageStats(
-          ctrl: ctrl,
-          loc: loc,
-          window: StatsTimeWindow.d30,
-          metric: StatsMetricMode.commonDoses,
-        );
-
-        final usageCard = _MonthlyUsagePreviewCard(
-          loc: loc,
-          buckets: stats30.buckets,
-          substances: stats30.substances,
-          onTap: () => ctrl.workbench.openSubstanceStats(loc),
-        );
-
-        final tolCard = tolStates.isEmpty
-            ? null
-            : _TolerancePreviewCard(
-                loc: loc,
-                states: tolStates,
-                windowStartH: tolStartH,
-                windowEndH: tolEndH,
-                nowH: nowH,
-                onTap: () => ctrl.workbench.openToleranceDetail(loc),
-              );
-
-        if (tolCard == null) return usageCard;
+        final hasTol = hasActiveHomeTolerance(ctrl);
+        const usageCard = HomeMonthlyUsageCard();
+        if (!hasTol) return usageCard;
+        const tolCard = HomeTolerancePreviewCard();
 
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -72,22 +121,22 @@ class HomeStatsCards extends StatelessWidget {
                 ? constraints.maxWidth
                 : 400.0;
             if (w >= 620.0) {
-              return IntrinsicHeight(
+              return const IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(child: usageCard),
-                    const SizedBox(width: 10),
+                    SizedBox(width: 10),
                     Expanded(child: tolCard),
                   ],
                 ),
               );
             }
-            return Column(
+            return const Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 usageCard,
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 tolCard,
               ],
             );
@@ -155,17 +204,21 @@ class _BorderlessPreviewShellState extends State<_BorderlessPreviewShell> {
   }
 }
 
+const double _kHomePreviewChartHeight = 88.0;
+
 class _MonthlyUsagePreviewCard extends StatelessWidget {
   const _MonthlyUsagePreviewCard({
     required this.loc,
     required this.buckets,
     required this.substances,
+    required this.showEyebrow,
     required this.onTap,
   });
 
   final VlLocale loc;
   final List<StatsTimeBucket> buckets;
   final List<StatsSubstanceSummary> substances;
+  final bool showEyebrow;
   final VoidCallback onTap;
 
   String _eyebrow() => switch (loc) {
@@ -190,44 +243,69 @@ class _MonthlyUsagePreviewCard extends StatelessWidget {
         ? substances.first.name
         : _emptyTitle();
 
+    final eyebrowStyle = TextStyle(
+      color: t.textMuted,
+      fontSize: scale.fontXs,
+      fontWeight: FontWeight.w600,
+      height: 1.25,
+    );
+    final headlineStyle = TextStyle(
+      color: t.textPrimary,
+      fontSize: scale.fontLg,
+      fontWeight: FontWeight.w800,
+      height: 1.25,
+    );
+
     return _BorderlessPreviewShell(
       key: const ValueKey('home-monthly-usage-card'),
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (showEyebrow) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _eyebrow(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: eyebrowStyle,
+                    strutStyle: StrutStyle.fromTextStyle(
+                      eyebrowStyle,
+                      forceStrutHeight: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                VlIcon('chevron-right', size: 12, color: t.textMuted),
+              ],
+            ),
+            const SizedBox(height: 3),
+          ],
           Row(
             children: [
               Expanded(
                 child: Text(
-                  _eyebrow(),
+                  headline,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: t.textMuted,
-                    fontSize: scale.fontXs,
-                    fontWeight: FontWeight.w600,
+                  style: headlineStyle,
+                  strutStyle: StrutStyle.fromTextStyle(
+                    headlineStyle,
+                    forceStrutHeight: true,
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
-              VlIcon('chevron-right', size: 12, color: t.textMuted),
+              if (!showEyebrow) ...[
+                const SizedBox(width: 6),
+                VlIcon('chevron-right', size: 12, color: t.textMuted),
+              ],
             ],
           ),
-          const SizedBox(height: 3),
-          Text(
-            headline,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: t.textPrimary,
-              fontSize: scale.fontLg,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           SizedBox(
-            height: 88,
+            height: _kHomePreviewChartHeight,
             child: CustomPaint(
               painter: _DecorativeMonthlyBarPainter(
                 tokens: t,
@@ -304,6 +382,7 @@ class _TolerancePreviewCard extends StatelessWidget {
     required this.windowStartH,
     required this.windowEndH,
     required this.nowH,
+    required this.showEyebrow,
     required this.onTap,
   });
 
@@ -312,6 +391,7 @@ class _TolerancePreviewCard extends StatelessWidget {
   final double windowStartH;
   final double windowEndH;
   final double nowH;
+  final bool showEyebrow;
   final VoidCallback onTap;
 
   String _eyebrow() => switch (loc) {
@@ -340,56 +420,74 @@ class _TolerancePreviewCard extends StatelessWidget {
       locale: loc,
     );
 
+    final eyebrowStyle = TextStyle(
+      color: t.textMuted,
+      fontSize: scale.fontXs,
+      fontWeight: FontWeight.w600,
+      height: 1.25,
+    );
+    final headlineStyle = TextStyle(
+      color: t.textPrimary,
+      fontSize: scale.fontLg,
+      fontWeight: FontWeight.w800,
+      height: 1.25,
+    );
+
     return _BorderlessPreviewShell(
       key: const ValueKey('home-tolerance-card'),
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (showEyebrow) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${_eyebrow()} · ${_windowMeta()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: eyebrowStyle,
+                    strutStyle: StrutStyle.fromTextStyle(
+                      eyebrowStyle,
+                      forceStrutHeight: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                VlIcon('chevron-right', size: 12, color: t.textMuted),
+              ],
+            ),
+            const SizedBox(height: 3),
+          ],
           Row(
             children: [
               Expanded(
                 child: Text(
-                  _eyebrow(),
+                  headline,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: t.textMuted,
-                    fontSize: scale.fontXs,
-                    fontWeight: FontWeight.w600,
+                  style: headlineStyle,
+                  strutStyle: StrutStyle.fromTextStyle(
+                    headlineStyle,
+                    forceStrutHeight: true,
                   ),
                 ),
               ),
-              Text(
-                _windowMeta(),
-                style: TextStyle(
-                  color: t.textMuted,
-                  fontSize: scale.fontXs,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(width: 6),
-              VlIcon('chevron-right', size: 12, color: t.textMuted),
+              if (!showEyebrow) ...[
+                const SizedBox(width: 6),
+                VlIcon('chevron-right', size: 12, color: t.textMuted),
+              ],
             ],
           ),
-          const SizedBox(height: 3),
-          Text(
-            headline,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: t.textPrimary,
-              fontSize: scale.fontLg,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
           ToleranceTimelineChart(
             states: states,
             windowStartH: windowStartH,
             windowEndH: windowEndH,
             nowH: nowH,
             compact: true,
+            compactHeight: _kHomePreviewChartHeight,
           ),
         ],
       ),

@@ -14,13 +14,47 @@ import '../../state/date_time_utils.dart';
 import '../../state/substance_colors_store.dart';
 import 'chart_math.dart';
 
-enum EffectWindow { day, h48, week, all }
+enum EffectWindow { day, h48, week, month, all }
+
+/// Distinguishes acute subjective pharmacodynamic curves ([subjective]) from
+/// steady-state receptor/transporter occupancy curves ([occupancy]) so each
+/// renders with its own semantically isolated Y-axis, reference bands, and
+/// default time horizon.
+enum EffectChartKind { subjective, occupancy }
 
 class _ColoredEffectSeries {
   const _ColoredEffectSeries({required this.series, required this.color});
 
   final EffectSeries series;
   final Color color;
+}
+
+class _EffectBandRect {
+  const _EffectBandRect({
+    required this.label,
+    required this.minVal,
+    required this.maxVal,
+    required this.fill,
+    this.drawTopLine = true,
+  });
+
+  final String label;
+  final double minVal;
+  final double maxVal;
+  final Color fill;
+  final bool drawTopLine;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _EffectBandRect &&
+      other.label == label &&
+      other.minVal == minVal &&
+      other.maxVal == maxVal &&
+      other.fill == fill &&
+      other.drawTopLine == drawTopLine;
+
+  @override
+  int get hashCode => Object.hash(label, minVal, maxVal, fill, drawTopLine);
 }
 
 class _EffectTelemetry {
@@ -33,6 +67,9 @@ class _EffectTelemetry {
     required this.phase,
     required this.phaseLabel,
     required this.y,
+    this.highlightPrimary = false,
+    this.highlightSecondary = false,
+    this.netPct,
   });
 
   final String drugId;
@@ -43,11 +80,15 @@ class _EffectTelemetry {
   final EffectPhase phase;
   final String phaseLabel;
   final double y;
+  final bool highlightPrimary;
+  final bool highlightSecondary;
+  final int? netPct;
 }
 
 class ValenceEffectChart extends StatefulWidget {
   const ValenceEffectChart({
     super.key,
+    this.kind = EffectChartKind.subjective,
     this.fixedRange,
     this.anchorDayStartH,
     this.windowOptions,
@@ -56,8 +97,15 @@ class ValenceEffectChart extends StatefulWidget {
     this.showScrubber = true,
     this.compactTitle,
     this.borderless = false,
+    this.compactStage = false,
   });
 
+  /// Determines which PD series and reference bands this chart displays:
+  /// - [EffectChartKind.subjective]: acute psychoactive effects (`day`/`48h`,
+  ///   naive vs tolerance dual lines, high-sedation caution line for BZDs).
+  /// - [EffectChartKind.occupancy]: receptor/transporter occupancy (`week`/`month`,
+  ///   compact height, therapeutic window bands e.g. `70%–85%` SERT / `60%–80%` D2).
+  final EffectChartKind kind;
   final (double, double)? fixedRange;
 
   /// Optional epoch-hour midnight anchor (`00:00`) for day-focused charts.
@@ -70,6 +118,7 @@ class ValenceEffectChart extends StatefulWidget {
   final bool showScrubber;
   final String? compactTitle;
   final bool borderless;
+  final bool compactStage;
 
   @override
   State<ValenceEffectChart> createState() => _ValenceEffectChartState();
@@ -90,27 +139,52 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
   (double, double)? _cachedFixedRange;
   List<_ColoredEffectSeries> _cachedColored = const [];
 
-  @override
-  void initState() {
-    super.initState();
-    final opts =
-        widget.windowOptions ??
-        const [
+  List<EffectWindow> get _defaultWindowOptions =>
+      widget.kind == EffectChartKind.occupancy
+      ? const [
+          EffectWindow.day,
+          EffectWindow.week,
+          EffectWindow.month,
+          EffectWindow.all,
+        ]
+      : const [
           EffectWindow.day,
           EffectWindow.h48,
           EffectWindow.week,
           EffectWindow.all,
         ];
-    _timeWindow = widget.initialWindow ?? opts.first;
+
+  bool _matchesKind(EffectSeries s) => widget.kind == EffectChartKind.occupancy
+      ? s.pdMode == PdMode.occupancy
+      : s.pdMode != PdMode.occupancy;
+
+  @override
+  void initState() {
+    super.initState();
+    final opts = widget.windowOptions ?? _defaultWindowOptions;
+    final defaultWin = widget.kind == EffectChartKind.occupancy
+        ? (opts.contains(EffectWindow.week) ? EffectWindow.week : opts.first)
+        : opts.first;
+    _timeWindow = widget.initialWindow ?? defaultWin;
   }
 
   @override
   void didUpdateWidget(covariant ValenceEffectChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.fixedRange != widget.fixedRange ||
-        oldWidget.anchorDayStartH != widget.anchorDayStartH) {
+        oldWidget.anchorDayStartH != widget.anchorDayStartH ||
+        oldWidget.kind != widget.kind) {
       _customRange = null;
       _cachedRawList = null;
+      if (oldWidget.kind != widget.kind) {
+        final opts = widget.windowOptions ?? _defaultWindowOptions;
+        _timeWindow =
+            widget.initialWindow ??
+            (widget.kind == EffectChartKind.occupancy &&
+                    opts.contains(EffectWindow.week)
+                ? EffectWindow.week
+                : opts.first);
+      }
     }
   }
 
@@ -131,38 +205,62 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
     return false;
   }
 
+  Color _colorForSeries(ValenceAppController ctrl, EffectSeries s) {
+    if (s.isMergedTarget) {
+      return switch (s.targetGroup) {
+        PdTargetGroup.sert => const Color(0xFF0D9488),
+        PdTargetGroup.gabaBzd => const Color(0xFF4F46E5),
+        PdTargetGroup.d2 => const Color(0xFF7C3AED),
+        PdTargetGroup.nmda => const Color(0xFF059669),
+        PdTargetGroup.ht2a => const Color(0xFFDB2777),
+        PdTargetGroup.opioid => const Color(0xFFD97706),
+        PdTargetGroup.stimulant => const Color(0xFFEA580C),
+        PdTargetGroup.moodStabilizer || PdTargetGroup.individual =>
+          ctrl.colors.getSubstanceFlutterColor(s.drugId),
+      };
+    }
+    return ctrl.colors.getSubstanceFlutterColor(
+      resolveSubstanceColorKey(
+        groupId: ctrl.engine.getDrug(s.drugId)?.groupId,
+        drugId: s.drugId,
+        name: s.name,
+      ),
+    );
+  }
+
   List<_ColoredEffectSeries> _resolveColored(
     ValenceAppController ctrl,
-    List<EffectSeries> rawList,
+    List<EffectSeries> rawIndividual,
+    List<EffectSeries> mergedHome,
     (double, double)? fixedRange,
   ) {
-    final filtered = fixedRange == null
-        ? rawList
-        : [
-            for (final s in rawList)
-              if (_isEffectActiveInRange(s, fixedRange)) s,
-          ];
+    final sourceKey = fixedRange == null ? mergedHome : rawIndividual;
+    final chartSeries = fixedRange == null
+        ? [
+            for (final s in mergedHome)
+              if (_matchesKind(s)) s,
+          ]
+        : buildTargetEffectChartSeries(
+            [
+              for (final s in rawIndividual)
+                if (_matchesKind(s) && _isEffectActiveInRange(s, fixedRange)) s,
+            ],
+            toleranceStates: ctrl.engine.toleranceStates,
+          );
     final nextColors = <Color>[
-      for (final s in filtered)
-        ctrl.colors.getSubstanceFlutterColor(
-          resolveSubstanceColorKey(
-            groupId: ctrl.engine.getDrug(s.drugId)?.groupId,
-            drugId: s.drugId,
-            name: s.name,
-          ),
-        ),
+      for (final s in chartSeries) _colorForSeries(ctrl, s),
     ];
-    if (identical(rawList, _cachedRawList) &&
+    if (identical(sourceKey, _cachedRawList) &&
         _cachedFixedRange == fixedRange &&
         _colorsEqual(_cachedColors, nextColors)) {
       return _cachedColored;
     }
-    _cachedRawList = rawList;
+    _cachedRawList = sourceKey;
     _cachedFixedRange = fixedRange;
     _cachedColors = nextColors;
     _cachedColored = [
-      for (var i = 0; i < filtered.length; i++)
-        _ColoredEffectSeries(series: filtered[i], color: nextColors[i]),
+      for (var i = 0; i < chartSeries.length; i++)
+        _ColoredEffectSeries(series: chartSeries[i], color: nextColors[i]),
     ];
     return _cachedColored;
   }
@@ -197,30 +295,46 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
       builder: (context, _) {
         final msg = ctrl.messages;
         final isMobile = scale.isPhone;
-        final stageH = isMobile ? 168.0 : 210.0;
+        final isOcc = widget.kind == EffectChartKind.occupancy;
+        final stageH = isOcc
+            ? (isMobile ? 148.0 : (widget.compactStage ? 168.0 : 184.0))
+            : (isMobile ? 168.0 : (widget.compactStage ? 186.0 : 210.0));
         final applyTolerance = ctrl.prefs.toleranceAttenuationEnabled;
         final rawList = ctrl.engine.effectSeries;
+        final mergedHome = ctrl.engine.chartEffectSeries;
+        final kindList = [
+          for (final s in rawList)
+            if (_matchesKind(s)) s,
+        ];
 
         final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
         final localExtent = widget.anchorDayStartH != null
             ? (widget.anchorDayStartH! - 12.0, widget.anchorDayStartH! + 60.0)
             : null;
         final filterRange = widget.fixedRange ?? localExtent;
-        final colored = _resolveColored(ctrl, rawList, filterRange);
+        final colored = _resolveColored(ctrl, rawList, mergedHome, filterRange);
 
         final extent =
-            widget.fixedRange ?? localExtent ?? _computeExtent(rawList, nowH);
+            widget.fixedRange ?? localExtent ?? _computeExtent(kindList, nowH);
         final preset = widget.fixedRange ?? _computePreset(extent, nowH);
         if (widget.fixedRange == null &&
             widget.anchorDayStartH == null &&
-            rawList.isNotEmpty &&
+            kindList.isNotEmpty &&
             _lastSeriesCount == 0) {
           if (extent.$2 < preset.$1 || extent.$1 > preset.$2) {
             _timeWindow = EffectWindow.all;
           }
           _customRange = null;
         }
-        _lastSeriesCount = rawList.length;
+        _lastSeriesCount = kindList.length;
+        final yAxisLabel = isOcc
+            ? switch (ctrl.locale.locale) {
+                VlLocale.en => 'Occ.',
+                VlLocale.zhTW => '佔有率',
+                VlLocale.ja => '占有率',
+                VlLocale.zhCN => '占有率',
+              }
+            : msg.effectChart.yAxisLabel;
 
         final viewRange =
             _customRange ?? widget.fixedRange ?? _computePreset(extent, nowH);
@@ -309,16 +423,27 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                     final chartW = constraints.maxWidth.isFinite
                         ? constraints.maxWidth
                         : 720.0;
-                    final plotW = math.max(120.0, chartW - padLeft - padRight);
+                    final isNarrowChart = isMobile || chartW < 460.0;
+                    final effPadLeft = isNarrowChart ? 46.0 : padLeft;
+                    final effPadRight = isNarrowChart ? 10.0 : padRight;
+                    final plotW = math.max(
+                      120.0,
+                      chartW - effPadLeft - effPadRight,
+                    );
                     final plotH = math.max(96.0, stageH - padTop - padBottom);
 
                     double mapX(double th) {
                       final span = math.max(1e-6, viewRange.$2 - viewRange.$1);
-                      return padLeft + ((th - viewRange.$1) / span) * plotW;
+                      return effPadLeft + ((th - viewRange.$1) / span) * plotW;
                     }
 
                     double mapY(double intensity) =>
                         padTop + plotH * (1.0 - intensity.clamp(0.0, 1.06));
+
+                    final therapeuticBands = _resolveTherapeuticBands(
+                      ctrl: ctrl,
+                      series: colored,
+                    );
 
                     return VlGestureIgnoreZone(
                       child: Listener(
@@ -337,7 +462,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                             _onWheelZoom(
                               deltaY: event.scrollDelta.dy,
                               localX: event.localPosition.dx,
-                              padLeft: padLeft,
+                              padLeft: effPadLeft,
                               plotW: plotW,
                               viewRange: viewRange,
                             );
@@ -351,7 +476,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                             if (_isPanning) return;
                             _hoverTimeH.value = _xToTimeH(
                               e.localPosition.dx,
-                              padLeft,
+                              effPadLeft,
                               plotW,
                               viewRange,
                             );
@@ -462,15 +587,16 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                                       painter: _EffectChartPainter(
                                         tokens: t,
                                         series: colored,
+                                        therapeuticBands: therapeuticBands,
                                         viewRange: viewRange,
                                         nowH: nowH,
                                         nowLabel: msg.effectChart.nowLabel,
-                                        yAxisLabel: msg.effectChart.yAxisLabel,
-                                        padLeft: padLeft,
-                                        padRight: padRight,
+                                        yAxisLabel: yAxisLabel,
+                                        padLeft: effPadLeft,
+                                        padRight: effPadRight,
                                         padTop: padTop,
                                         padBottom: padBottom,
-                                        isMobile: isMobile,
+                                        isMobile: isNarrowChart,
                                         applyTolerance: applyTolerance,
                                         monthTick: msg.valenceChart.monthTick,
                                       ),
@@ -488,67 +614,112 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                                       final telemetry = <_EffectTelemetry>[];
                                       for (final cs in colored) {
                                         final s = cs.series;
-                                        var survival = 1.0;
-                                        EffectDoseEvent? activeDose;
-                                        for (final d in s.doses) {
-                                          final tau = hoverT - d.timeH;
-                                          if (tau >= 0 &&
-                                              tau <= d.course.overH) {
-                                            final v = evalEffectCourseAt(
-                                              tau,
-                                              d.course,
-                                            );
-                                            survival *=
-                                                1.0 - (v > 1.0 ? 1.0 : v);
-                                            activeDose = d;
-                                          }
-                                        }
-                                        final rawInt = (1.0 - survival).clamp(
-                                          0.0,
-                                          1.0,
-                                        );
-                                        final tolState = ctrl.engine
-                                            .toleranceStateFor(s.drugId);
+                                        final tolState = s.isMergedTarget
+                                            ? (s.memberDrugIds.isNotEmpty
+                                                  ? ctrl.engine
+                                                        .toleranceStateFor(
+                                                          s.memberDrugIds.first,
+                                                        )
+                                                  : null)
+                                            : ctrl.engine.toleranceStateFor(
+                                                s.drugId,
+                                              );
                                         final rVal = tolState != null
                                             ? tolState.interpolateReceptorR(
                                                 hoverT,
                                               )
-                                            : 1.0;
-                                        final intensity = applyTolerance
-                                            ? (rawInt * rVal).clamp(0.0, 1.0)
-                                            : rawInt;
-                                        final ref =
-                                            activeDose ??
-                                            (s.doses.isNotEmpty
-                                                ? s.doses.last
-                                                : null);
-                                        final phase = ref != null
-                                            ? getEffectPhase(
-                                                hoverT - ref.timeH,
-                                                ref.course,
+                                            : s.interpolateReceptorR(hoverT);
+                                        final intensity = s
+                                            .interpolateIntensity(
+                                              hoverT,
+                                              applyTolerance: applyTolerance,
+                                            );
+                                        final netOcc =
+                                            s.secondaryOccupancy.isNotEmpty
+                                            ? s.interpolateSecondaryOccupancy(
+                                                hoverT,
                                               )
-                                            : EffectPhase.over;
+                                            : 0.0;
+                                        final phase = s.phaseAt(
+                                          hoverT,
+                                          applyTolerance: applyTolerance,
+                                        );
+                                        String phaseLabel;
+                                        var highlightPrimary =
+                                            phase == EffectPhase.peak;
+                                        var highlightSecondary = false;
+                                        if (s.pdMode == PdMode.occupancy &&
+                                            phase != EffectPhase.over &&
+                                            phase != EffectPhase.upcoming) {
+                                          final zone =
+                                              evaluateMaintenanceEffectZone(
+                                                intensity,
+                                                low:
+                                                    s.therapeuticLow ??
+                                                    kSertTherapeuticLow,
+                                                high:
+                                                    s.therapeuticHigh ??
+                                                    kSertTherapeuticHigh,
+                                              );
+                                          highlightPrimary =
+                                              zone ==
+                                              TherapeuticZoneStatus.above;
+                                          highlightSecondary =
+                                              zone ==
+                                              TherapeuticZoneStatus.inRange;
+                                          phaseLabel = _maintenanceZoneLabel(
+                                            zone,
+                                            ctrl.locale.locale,
+                                          );
+                                        } else if (s.cautionLevel != null &&
+                                            intensity >= s.cautionLevel!) {
+                                          highlightPrimary = true;
+                                          phaseLabel = _cautionShortLabel(
+                                            ctrl.locale.locale,
+                                          );
+                                        } else {
+                                          phaseLabel =
+                                              getLocalizedEffectPhaseLabel(
+                                                phase,
+                                                ctrl.locale.locale,
+                                              );
+                                        }
+                                        final displayName = s.isMergedTarget
+                                            ? targetGroupDisplayName(
+                                                s.targetGroup,
+                                                isZh:
+                                                    ctrl.locale.locale ==
+                                                        VlLocale.zhCN ||
+                                                    ctrl.locale.locale ==
+                                                        VlLocale.zhTW,
+                                              )
+                                            : getDrugPrimaryNameFromParts(
+                                                drugId: s.drugId,
+                                                name: s.name,
+                                                zhName: s.zhName,
+                                                locale: ctrl.locale.locale,
+                                              );
                                         telemetry.add(
                                           _EffectTelemetry(
                                             drugId: s.drugId,
-                                            name: getDrugPrimaryNameFromParts(
-                                              drugId: s.drugId,
-                                              name: s.name,
-                                              zhName: s.zhName,
-                                              locale: ctrl.locale.locale,
-                                            ),
+                                            name: displayName,
                                             color: cs.color,
                                             pct: (intensity * 100).round(),
-                                            receptorR: applyTolerance
+                                            receptorR:
+                                                (applyTolerance &&
+                                                    s.pdMode !=
+                                                        PdMode.occupancy)
                                                 ? rVal
                                                 : 1.0,
                                             phase: phase,
-                                            phaseLabel:
-                                                getLocalizedEffectPhaseLabel(
-                                                  phase,
-                                                  ctrl.locale.locale,
-                                                ),
+                                            phaseLabel: phaseLabel,
                                             y: mapY(intensity),
+                                            highlightPrimary: highlightPrimary,
+                                            highlightSecondary:
+                                                highlightSecondary,
+                                            netPct: netOcc >= 0.20
+                                                ? (netOcc * 100).round()
+                                                : null,
                                           ),
                                         );
                                       }
@@ -572,9 +743,9 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                                               tokens: t,
                                               hoverX: hoverX,
                                               chartWidth: chartW,
-                                              padLeft: padLeft,
+                                              padLeft: effPadLeft,
                                               padTop: padTop,
-                                              isMobile: isMobile,
+                                              isMobile: isNarrowChart,
                                               timeLabel:
                                                   formatCompactDateTimeFromHours(
                                                     hoverT,
@@ -630,14 +801,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
     required bool hasSeries,
   }) {
     final scale = context.vlScale;
-    final allowed =
-        widget.windowOptions ??
-        const [
-          EffectWindow.day,
-          EffectWindow.h48,
-          EffectWindow.week,
-          EffectWindow.all,
-        ];
+    final allowed = widget.windowOptions ?? _defaultWindowOptions;
     final activeWindow = allowed.contains(_timeWindow)
         ? _timeWindow
         : allowed.first;
@@ -646,6 +810,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
       EffectWindow.day => msg.effectChart.winDay,
       EffectWindow.h48 => msg.effectChart.win48h,
       EffectWindow.week => msg.effectChart.winWeek,
+      EffectWindow.month => msg.valenceChart.winMonth,
       EffectWindow.all => msg.effectChart.winAll,
     };
 
@@ -748,6 +913,16 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
         EffectWindow.day => (d0, d0 + 24.0),
         EffectWindow.h48 => (d0, d0 + 48.0),
         EffectWindow.week => (d0 - 72.0, d0 + 96.0),
+        EffectWindow.month => (d0 - 240.0, d0 + 480.0),
+        EffectWindow.all => extent,
+      };
+    }
+    if (widget.kind == EffectChartKind.occupancy) {
+      return switch (_timeWindow) {
+        EffectWindow.day => (nowH - 12, nowH + 12),
+        EffectWindow.h48 => (nowH - 24, nowH + 24),
+        EffectWindow.week => (nowH - 144, nowH + 72),
+        EffectWindow.month => (nowH - 21 * 24.0, nowH + 7 * 24.0),
         EffectWindow.all => extent,
       };
     }
@@ -755,6 +930,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
       EffectWindow.day => (nowH - 6, nowH + 18),
       EffectWindow.h48 => (nowH - 12, nowH + 36),
       EffectWindow.week => (nowH - 72, nowH + 168),
+      EffectWindow.month => (nowH - 240, nowH + 480),
       EffectWindow.all => extent,
     };
   }
@@ -779,22 +955,140 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
     final anchorH = _xToTimeH(localX, padLeft, plotW, viewRange);
     final span = viewRange.$2 - viewRange.$1;
     final factor = deltaY > 0 ? 1.18 : 1.0 / 1.18;
-    final nextSpan = (span * factor).clamp(2.0, 24.0 * 60.0);
+    final maxSpan = widget.kind == EffectChartKind.occupancy
+        ? 24.0 * 180.0
+        : 24.0 * 60.0;
+    final nextSpan = (span * factor).clamp(2.0, maxSpan);
     final frac = (anchorH - viewRange.$1) / math.max(1e-6, span);
     final nextMin = anchorH - frac * nextSpan;
     setState(() => _customRange = (nextMin, nextMin + nextSpan));
   }
 
+  List<_EffectBandRect> _resolveTherapeuticBands({
+    required ValenceAppController ctrl,
+    required List<_ColoredEffectSeries> series,
+  }) {
+    final msg = ctrl.messages.rightPanel;
+    final loc = ctrl.locale.locale;
+    if (widget.kind == EffectChartKind.occupancy) {
+      EffectSeries? occ;
+      for (final cs in series) {
+        final s = cs.series;
+        if (s.pdMode == PdMode.occupancy &&
+            s.therapeuticLow != null &&
+            s.therapeuticHigh != null) {
+          occ = s;
+          break;
+        }
+      }
+      if (occ == null) return const [];
+      final low = occ.therapeuticLow!.clamp(0.15, 0.78);
+      final high = occ.therapeuticHigh!.clamp(low + 0.10, 0.92);
+      final txLabel = switch (loc) {
+        VlLocale.en => 'Therapeutic',
+        VlLocale.zhTW => '治療窗',
+        VlLocale.ja => '治療域',
+        VlLocale.zhCN => '治疗窗',
+      };
+      return [
+        _EffectBandRect(
+          label: msg.bandLow,
+          minVal: 0.0,
+          maxVal: low,
+          fill: const Color(0xFF0EA5E9),
+        ),
+        _EffectBandRect(
+          label: txLabel,
+          minVal: low,
+          maxVal: high,
+          fill: const Color(0xFF16A34A),
+        ),
+        _EffectBandRect(
+          label: msg.bandHigh,
+          minVal: high,
+          maxVal: 1.0,
+          fill: const Color(0xFFD97706),
+          drawTopLine: false,
+        ),
+      ];
+    }
+
+    // Subjective acute chart: never show green therapeutic window bands; only
+    // render the red high-sedation caution band when a BZD series is visible.
+    double? cautionLevel;
+    for (final cs in series) {
+      if (cs.series.cautionLevel != null) {
+        cautionLevel = cs.series.cautionLevel;
+        break;
+      }
+    }
+    if (cautionLevel != null) {
+      final pct = (cautionLevel * 100).round();
+      final cautionLabel = switch (loc) {
+        VlLocale.en => 'Caution $pct%',
+        VlLocale.zhTW => '高風險警戒 $pct%',
+        VlLocale.ja => '過鎮静警戒 $pct%',
+        VlLocale.zhCN => '高风险警戒 $pct%',
+      };
+      return [
+        _EffectBandRect(
+          label: cautionLabel,
+          minVal: cautionLevel,
+          maxVal: 1.0,
+          fill: const Color(0xFFDC2626),
+          drawTopLine: false,
+        ),
+        _EffectBandRect(
+          label: '',
+          minVal: 0.0,
+          maxVal: cautionLevel,
+          fill: const Color(0xFFDC2626),
+          drawTopLine: true,
+        ),
+      ];
+    }
+    return const [];
+  }
+
+  String _cautionShortLabel(VlLocale loc) => switch (loc) {
+    VlLocale.en => 'High Risk',
+    VlLocale.zhTW => '過度鎮靜',
+    VlLocale.ja => '過鎮静警戒',
+    VlLocale.zhCN => '过度镇静',
+  };
+
+  String _maintenanceZoneLabel(TherapeuticZoneStatus zone, VlLocale loc) =>
+      switch ((zone, loc)) {
+        (TherapeuticZoneStatus.inRange, VlLocale.en) => 'In Window',
+        (TherapeuticZoneStatus.inRange, VlLocale.zhTW) => '治療窗內',
+        (TherapeuticZoneStatus.inRange, VlLocale.ja) => '治療域内',
+        (TherapeuticZoneStatus.inRange, VlLocale.zhCN) => '治疗窗内',
+        (TherapeuticZoneStatus.below, VlLocale.en) => 'Below Window',
+        (TherapeuticZoneStatus.below, VlLocale.zhTW) => '低於治療窗',
+        (TherapeuticZoneStatus.below, VlLocale.ja) => '治療域未満',
+        (TherapeuticZoneStatus.below, VlLocale.zhCN) => '低于治疗窗',
+        (TherapeuticZoneStatus.above, VlLocale.en) => 'Above Window',
+        (TherapeuticZoneStatus.above, VlLocale.zhTW) => '高於治療窗',
+        (TherapeuticZoneStatus.above, VlLocale.ja) => '治療域超過',
+        (TherapeuticZoneStatus.above, VlLocale.zhCN) => '高于治疗窗',
+      };
+
   Future<void> _exportEffects(ValenceAppController ctrl, String fmt) async {
     final msg = ctrl.messages.effectChart;
-    final list = ctrl.engine.effectSeries;
+    final list = [
+      for (final s in ctrl.engine.effectSeries)
+        if (_matchesKind(s)) s,
+    ];
     if (list.isEmpty) {
       ctrl.toast.show(msg.noDataExportToast, tone: VlToastTone.warning);
       return;
     }
     final buf = StringBuffer();
     if (fmt == 'csv') {
-      buf.writeln('drug_id,drug_name,time_h,intensity');
+      final col = widget.kind == EffectChartKind.occupancy
+          ? 'occupancy'
+          : 'intensity';
+      buf.writeln('drug_id,drug_name,time_h,$col');
       for (final s in list) {
         for (var i = 0; i < s.timeH.length; i++) {
           buf.writeln(
@@ -806,8 +1100,11 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
       buf.write(ctrl.engine.exportAllDataJson());
     }
     final date = DateTime.now().toIso8601String().substring(0, 10);
+    final prefix = widget.kind == EffectChartKind.occupancy
+        ? 'valence-occupancy'
+        : 'valence-effect';
     final saved = await PlatformBridge.instance.saveTextFile(
-      'valence-effect-$date.$fmt',
+      '$prefix-$date.$fmt',
       buf.toString(),
     );
     if (!saved) {
@@ -824,6 +1121,7 @@ class _EffectChartPainter extends CustomPainter {
   const _EffectChartPainter({
     required this.tokens,
     required this.series,
+    required this.therapeuticBands,
     required this.viewRange,
     required this.nowH,
     required this.nowLabel,
@@ -839,6 +1137,7 @@ class _EffectChartPainter extends CustomPainter {
 
   final VlThemeTokens tokens;
   final List<_ColoredEffectSeries> series;
+  final List<_EffectBandRect> therapeuticBands;
   final (double, double) viewRange;
   final double nowH;
   final String nowLabel;
@@ -939,6 +1238,45 @@ class _EffectChartPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(padLeft, padTop - 4, plotW, plotH + 8));
 
+    // Therapeutic window / caution reference bands
+    for (final band in therapeuticBands) {
+      final yTop = mapY(band.maxVal);
+      final yBot = mapY(band.minVal);
+      final topY = math.min(yTop, yBot);
+      final h = (yBot - yTop).abs();
+      if (h > 0 && band.label.isNotEmpty) {
+        canvas.drawRect(
+          Rect.fromLTWH(padLeft, topY, plotW, h),
+          Paint()..color = band.fill.withValues(alpha: 0.08),
+        );
+      }
+      if (band.drawTopLine) {
+        _drawDashedLine(
+          canvas,
+          Offset(padLeft, yTop),
+          Offset(padLeft + plotW, yTop),
+          Paint()
+            ..color = band.fill.withValues(alpha: 0.5)
+            ..strokeWidth = 1,
+          dash: 4,
+          gap: 3,
+        );
+      }
+      if (h >= 12 && band.label.isNotEmpty) {
+        _drawText(
+          canvas,
+          band.label,
+          Offset(padLeft + plotW - 4, topY + 2),
+          TextStyle(
+            color: band.fill.withValues(alpha: 0.88),
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+          ),
+          alignRight: true,
+        );
+      }
+    }
+
     final margin = (viewRange.$2 - viewRange.$1) * 0.15;
     for (final cs in series) {
       final s = cs.series;
@@ -955,11 +1293,14 @@ class _EffectChartPainter extends CustomPainter {
         }
       }
 
+      final useLegacyBezier = !s.isPkCoupled && !hasAttenuation;
       final visibleDoses = s.doses
           .where(
-            (d) =>
-                d.timeH + d.course.overH >= viewRange.$1 - margin &&
-                d.timeH <= viewRange.$2 + margin,
+            (d) => s.isPkCoupled
+                ? (d.timeH >= viewRange.$1 - margin &&
+                      d.timeH <= viewRange.$2 + margin)
+                : (d.timeH + d.course.overH >= viewRange.$1 - margin &&
+                      d.timeH <= viewRange.$2 + margin),
           )
           .toList();
       final showWaves = visibleDoses.length <= 60;
@@ -967,7 +1308,7 @@ class _EffectChartPainter extends CustomPainter {
       // Draw dose anchor dots on baseline
       if (showWaves) {
         for (final d in visibleDoses) {
-          if (!hasAttenuation) {
+          if (useLegacyBezier) {
             final bezPath = _buildBezierPath(d, mapX, mapY);
             final areaPath = Path.from(bezPath)..close();
             canvas.drawPath(
@@ -989,19 +1330,110 @@ class _EffectChartPainter extends CustomPainter {
           }
           final cx = mapX(d.timeH);
           final cy = mapY(0);
-          canvas.drawCircle(Offset(cx, cy), 4, Paint()..color = tokens.bgBase);
+          final dotR = s.isMaintenance ? 3.0 : 4.0;
           canvas.drawCircle(
             Offset(cx, cy),
-            4,
+            dotR,
+            Paint()..color = tokens.bgBase,
+          );
+          canvas.drawCircle(
+            Offset(cx, cy),
+            dotR,
             Paint()
               ..color = cs.color
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 2,
+              ..strokeWidth = s.isMaintenance ? 1.6 : 2.0,
           );
         }
       }
 
-      // Draw faint dashed naive baseline curve above when tolerance attenuates effect
+      // Draw slow 14-28d clinical steady-state onset progression underneath
+      // live occupancy curve (for SSRI/SNRI/D2) when still ramping up.
+      if (s.pdMode == PdMode.occupancy &&
+          s.clinicalOnset.length == s.timeH.length) {
+        var hasOnsetGap = false;
+        for (var i = 0; i < s.clinicalOnset.length; i++) {
+          if ((activeVals[i] - s.clinicalOnset[i]).abs() > 0.05) {
+            hasOnsetGap = true;
+            break;
+          }
+        }
+        if (hasOnsetGap) {
+          final onsetIdx = decimateVisibleIndices(
+            s.timeH,
+            s.clinicalOnset,
+            viewRange.$1,
+            viewRange.$2,
+            plotW,
+          );
+          if (onsetIdx.length >= 2) {
+            final onsetPath = Path();
+            for (var k = 0; k < onsetIdx.length; k++) {
+              final idx = onsetIdx[k];
+              final x = mapX(s.timeH[idx]);
+              final y = mapY(s.clinicalOnset[idx]);
+              if (k == 0) {
+                onsetPath.moveTo(x, y);
+              } else {
+                onsetPath.lineTo(x, y);
+              }
+            }
+            _drawDashedPath(
+              canvas,
+              onsetPath,
+              Paint()
+                ..color = cs.color.withValues(alpha: 0.44)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.35,
+              dash: 3,
+              gap: 4,
+            );
+          }
+        }
+      }
+
+      // Draw subtle secondary NET occupancy dashed overlay for SNRIs/TCAs when >= 15%
+      if (s.pdMode == PdMode.occupancy &&
+          s.secondaryOccupancy.length == s.timeH.length) {
+        var peakNet = 0.0;
+        for (final v in s.secondaryOccupancy) {
+          if (v > peakNet) peakNet = v;
+        }
+        if (peakNet >= 0.15) {
+          final netIdx = decimateVisibleIndices(
+            s.timeH,
+            s.secondaryOccupancy,
+            viewRange.$1,
+            viewRange.$2,
+            plotW,
+          );
+          if (netIdx.length >= 2) {
+            final netPath = Path();
+            for (var k = 0; k < netIdx.length; k++) {
+              final idx = netIdx[k];
+              final x = mapX(s.timeH[idx]);
+              final y = mapY(s.secondaryOccupancy[idx]);
+              if (k == 0) {
+                netPath.moveTo(x, y);
+              } else {
+                netPath.lineTo(x, y);
+              }
+            }
+            _drawDashedPath(
+              canvas,
+              netPath,
+              Paint()
+                ..color = const Color(0xFF0284C7).withValues(alpha: 0.78)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.5,
+              dash: 5,
+              gap: 3,
+            );
+          }
+        }
+      }
+
+      // Draw faint dashed naive baseline curve above when tolerance shifts EC50
       if (hasAttenuation) {
         final rawIdx = decimateVisibleIndices(
           s.timeH,
@@ -1035,7 +1467,7 @@ class _EffectChartPainter extends CustomPainter {
         }
       }
 
-      if (!hasAttenuation && s.doses.length == 1 && visibleDoses.length == 1) {
+      if (useLegacyBezier && s.doses.length == 1 && visibleDoses.length == 1) {
         canvas.drawPath(
           _buildBezierPath(s.doses.first, mapX, mapY),
           Paint()
@@ -1069,7 +1501,7 @@ class _EffectChartPainter extends CustomPainter {
               areaPath.lineTo(x, y);
             }
           }
-          if (hasAttenuation) {
+          if (hasAttenuation || s.isPkCoupled) {
             areaPath.lineTo(mapX(s.timeH[indices.last]), baseY);
             areaPath.close();
             canvas.drawPath(
@@ -1159,6 +1591,7 @@ class _EffectChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _EffectChartPainter old) =>
       !_seriesColorsEqual(old.series, series) ||
+      !_bandsEqual(old.therapeuticBands, therapeuticBands) ||
       old.viewRange != viewRange ||
       (old.nowH - nowH).abs() > (1.0 / 60.0) ||
       old.nowLabel != nowLabel ||
@@ -1166,6 +1599,15 @@ class _EffectChartPainter extends CustomPainter {
       old.isMobile != isMobile ||
       old.applyTolerance != applyTolerance ||
       old.tokens != tokens;
+
+  static bool _bandsEqual(List<_EffectBandRect> a, List<_EffectBandRect> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   static bool _seriesColorsEqual(
     List<_ColoredEffectSeries> a,
@@ -1358,8 +1800,10 @@ class _EffectTooltip extends StatelessWidget {
                                   vertical: 1.5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: it.phase == EffectPhase.peak
+                                  color: it.highlightPrimary
                                       ? tokens.primary.soft
+                                      : it.highlightSecondary
+                                      ? tokens.secondary.soft
                                       : tokens.bgChip,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
@@ -1368,8 +1812,10 @@ class _EffectTooltip extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: it.phase == EffectPhase.peak
+                                    color: it.highlightPrimary
                                         ? tokens.primary.text
+                                        : it.highlightSecondary
+                                        ? tokens.secondary.text
                                         : tokens.textSecondary,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -1378,9 +1824,11 @@ class _EffectTooltip extends StatelessWidget {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                it.receptorR < 0.98
-                                    ? '${it.pct}% · R${(it.receptorR * 100).round()}%'
-                                    : '${it.pct}%',
+                                it.netPct != null
+                                    ? '${it.pct}% · NE ${it.netPct}%'
+                                    : (it.receptorR < 0.98
+                                          ? '${it.pct}% · R${(it.receptorR * 100).round()}%'
+                                          : '${it.pct}%'),
                                 style: TextStyle(
                                   color: tokens.textPrimary,
                                   fontSize: 12.5,

@@ -115,6 +115,7 @@ class ValencePkChart extends StatefulWidget {
     this.showScrubber = true,
     this.compactTitle,
     this.borderless = false,
+    this.compactStage = false,
   });
 
   /// Optional fixed time window `(startH, endH)` in epoch hours (e.g. a single
@@ -132,6 +133,7 @@ class ValencePkChart extends StatefulWidget {
   final bool showScrubber;
   final String? compactTitle;
   final bool borderless;
+  final bool compactStage;
 
   @override
   State<ValencePkChart> createState() => _ValencePkChartState();
@@ -206,7 +208,9 @@ class _ValencePkChartState extends State<ValencePkChart> {
       builder: (context, _) {
         final msg = ctrl.messages;
         final isMobile = scale.isPhone;
-        final stageH = isMobile ? 184.0 : 240.0;
+        final stageH = isMobile
+            ? 184.0
+            : (widget.compactStage ? 204.0 : 240.0);
         final rawResults = ctrl.engine.rawResults;
         final bandsMap = ctrl.engine.calibrationBands;
 
@@ -325,12 +329,18 @@ class _ValencePkChartState extends State<ValencePkChart> {
                     final chartW = constraints.maxWidth.isFinite
                         ? constraints.maxWidth
                         : 720.0;
-                    final plotW = math.max(120.0, chartW - padLeft - padRight);
+                    final isNarrowChart = isMobile || chartW < 460.0;
+                    final effPadLeft = isNarrowChart ? 46.0 : padLeft;
+                    final effPadRight = isNarrowChart ? 10.0 : padRight;
+                    final plotW = math.max(
+                      120.0,
+                      chartW - effPadLeft - effPadRight,
+                    );
                     final plotH = math.max(110.0, stageH - padTop - padBottom);
 
                     double mapX(double th) {
                       final span = math.max(1e-6, viewRange.$2 - viewRange.$1);
-                      return padLeft + ((th - viewRange.$1) / span) * plotW;
+                      return effPadLeft + ((th - viewRange.$1) / span) * plotW;
                     }
 
                     double mapY(double val) {
@@ -368,7 +378,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
                             _onWheelZoom(
                               deltaY: event.scrollDelta.dy,
                               localX: event.localPosition.dx,
-                              padLeft: padLeft,
+                              padLeft: effPadLeft,
                               plotW: plotW,
                               viewRange: viewRange,
                             );
@@ -382,7 +392,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
                             if (_isPanning) return;
                             _hoverTimeH.value = _xToTimeH(
                               e.localPosition.dx,
-                              padLeft,
+                              effPadLeft,
                               plotW,
                               viewRange,
                             );
@@ -498,11 +508,11 @@ class _ValencePkChartState extends State<ValencePkChart> {
                                         viewRange: viewRange,
                                         nowH: nowH,
                                         nowLabel: msg.valenceChart.nowLabel,
-                                        padLeft: padLeft,
-                                        padRight: padRight,
+                                        padLeft: effPadLeft,
+                                        padRight: effPadRight,
                                         padTop: padTop,
                                         padBottom: padBottom,
-                                        isMobile: isMobile,
+                                        isMobile: isNarrowChart,
                                         monthTick: msg.valenceChart.monthTick,
                                         hrtBands: hrtBands,
                                         doseTicksX: doseTicks,
@@ -566,9 +576,9 @@ class _ValencePkChartState extends State<ValencePkChart> {
                                               tokens: t,
                                               hoverX: hoverX,
                                               chartWidth: chartW,
-                                              padLeft: padLeft,
+                                              padLeft: effPadLeft,
                                               padTop: padTop,
-                                              isMobile: isMobile,
+                                              isMobile: isNarrowChart,
                                               timeLabel:
                                                   formatCompactDateTimeFromHours(
                                                     hoverT,
@@ -1049,10 +1059,10 @@ class _ValencePkChartState extends State<ValencePkChart> {
     }
     if (matched == null) return const [];
     final m = matched;
+    final msg = ctrl.messages.rightPanel;
     double conv(double v) =>
         convertConcentration(v, target.unit, m.unit, m.molecularWeight);
     final b = target.bands;
-    final msg = ctrl.messages.rightPanel;
     return [
       _HrtBandRect(
         label: msg.bandLow,

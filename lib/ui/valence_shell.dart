@@ -175,6 +175,9 @@ class _ValenceShellState extends State<ValenceShell>
   /// Back target for the foldable/tablet split layout. Phone overlays are
   /// handled by the existing mobile sheet/drawer path below.
   VoidCallback? _nonMobileBackAction(WorkbenchStore wb) {
+    if (wb.homeLayoutEditing) {
+      return () => wb.setHomeLayoutEditing(false);
+    }
     // Restore the previous navigation state first: the tab/section/panel the
     // user came from, rather than slamming the current sidebar shut.
     if (wb.canGoBack) return wb.goBack;
@@ -297,6 +300,8 @@ class _ValenceShellState extends State<ValenceShell>
     }
     if (wb.mobileSheet != null) {
       wb.closeMobileSheet();
+    } else if (wb.homeLayoutEditing) {
+      wb.setHomeLayoutEditing(false);
     } else if (wb.mobileDockDetent != VlDockDetent.docked) {
       wb.setMobileDockDetent(VlDockDetent.docked);
     } else if (wb.mobileDrawerOpen) {
@@ -507,6 +512,7 @@ class _ValenceShellState extends State<ValenceShell>
                   final hasMobileOverlay =
                       isMobile &&
                       (wb.mobileSheet != null ||
+                          wb.homeLayoutEditing ||
                           wb.mobileDrawerOpen ||
                           wb.mobileDockDetent != VlDockDetent.docked);
                   final hasNonMobileBack =
@@ -523,7 +529,12 @@ class _ValenceShellState extends State<ValenceShell>
                         shift: true,
                       ): wb.toggleRightPanel,
                       const SingleActivator(LogicalKeyboardKey.escape): () {
-                        if (!isMobile) return;
+                        if (!isMobile) {
+                          if (wb.homeLayoutEditing) {
+                            wb.setHomeLayoutEditing(false);
+                          }
+                          return;
+                        }
                         _performShellBack(wb, isMobile: true);
                       },
                       const SingleActivator(LogicalKeyboardKey.browserBack):
@@ -619,14 +630,44 @@ class _ValenceShellState extends State<ValenceShell>
                         ? context.vlScale.panePad +
                               MediaQuery.paddingOf(context).right
                         : 6.0,
-                    actions: tabs.length > 1
-                        ? VlIconButton(
-                            icon: 'trash',
-                            size: VlIconButtonSize.sm,
-                            tone: VlIconButtonTone.neutral,
-                            morphOnHover: true,
-                            tooltip: msg.tabBar.cleanTabsTitle,
-                            onPressed: () => wb.closeOtherTabs(activeId),
+                    actions: (wb.activeTab.kind == WorkspaceTabKind.curve ||
+                            tabs.length > 1)
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (wb.activeTab.kind == WorkspaceTabKind.curve)
+                                VlIconButton(
+                                  key: const ValueKey(
+                                    'desktop-home-layout-btn',
+                                  ),
+                                  icon: wb.homeLayoutEditing
+                                      ? 'check'
+                                      : 'layout',
+                                  size: VlIconButtonSize.sm,
+                                  tone: wb.homeLayoutEditing
+                                      ? VlIconButtonTone.primary
+                                      : VlIconButtonTone.neutral,
+                                  active: wb.homeLayoutEditing,
+                                  morphOnHover: true,
+                                  tooltip: _homeLayoutActionLabel(
+                                    ctrl.locale.locale,
+                                    editing: wb.homeLayoutEditing,
+                                  ),
+                                  onPressed: wb.toggleHomeLayoutEditing,
+                                ),
+                              if (wb.activeTab.kind == WorkspaceTabKind.curve &&
+                                  tabs.length > 1)
+                                const SizedBox(width: 4),
+                              if (tabs.length > 1)
+                                VlIconButton(
+                                  icon: 'trash',
+                                  size: VlIconButtonSize.sm,
+                                  tone: VlIconButtonTone.neutral,
+                                  morphOnHover: true,
+                                  tooltip: msg.tabBar.cleanTabsTitle,
+                                  onPressed: () => wb.closeOtherTabs(activeId),
+                                ),
+                            ],
                           )
                         : null,
                   ),
@@ -667,7 +708,11 @@ class _ValenceShellState extends State<ValenceShell>
                       padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
                       child: Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1120),
+                          constraints: BoxConstraints(
+                            maxWidth: tab.kind == WorkspaceTabKind.curve
+                                ? 1840
+                                : 1120,
+                          ),
                           child: _buildWorkspaceBody(
                             ctrl,
                             tab,
@@ -693,7 +738,7 @@ class _ValenceShellState extends State<ValenceShell>
     final wb = ctrl.workbench;
     switch (active.kind) {
       case WorkspaceTabKind.curve:
-        return const CurveWorkspace();
+        return CurveWorkspace(isDesktopSurface: !isMobile);
       case WorkspaceTabKind.addDose:
         return const DoseFormView();
       case WorkspaceTabKind.drugDetail:
@@ -1516,23 +1561,38 @@ class _ShellTitleBar extends StatelessWidget {
 
         Widget rightWidget;
         if (isMobile) {
-          late final String actionLabel;
-          late final VoidCallback onAction;
-          if (wb.mobileTab == MobileTab.help) {
-            actionLabel = tb.quickActions.newPlan;
-            onAction = () => wb.startNewPlan(loc);
+          if (wb.mobileTab == MobileTab.curve) {
+            final editing = wb.homeLayoutEditing;
+            rightWidget = VlButton(
+              key: const ValueKey('mobile-home-layout-btn'),
+              size: VlButtonSize.md,
+              variant: editing
+                  ? VlButtonVariant.primary
+                  : VlButtonVariant.secondary,
+              shape: VlButtonShape.pill,
+              icon: editing ? 'check' : 'layout',
+              onPressed: wb.toggleHomeLayoutEditing,
+              child: Text(_homeLayoutActionLabel(loc, editing: editing)),
+            );
           } else {
-            actionLabel = tb.quickActions.logDose;
-            onAction = () => wb.openAddDoseTab(locale: loc);
+            late final String actionLabel;
+            late final VoidCallback onAction;
+            if (wb.mobileTab == MobileTab.help) {
+              actionLabel = tb.quickActions.newPlan;
+              onAction = () => wb.startNewPlan(loc);
+            } else {
+              actionLabel = tb.quickActions.logDose;
+              onAction = () => wb.openAddDoseTab(locale: loc);
+            }
+            rightWidget = VlButton(
+              size: VlButtonSize.md,
+              variant: VlButtonVariant.primary,
+              shape: VlButtonShape.pill,
+              icon: 'plus',
+              onPressed: onAction,
+              child: Text(actionLabel),
+            );
           }
-          rightWidget = VlButton(
-            size: VlButtonSize.md,
-            variant: VlButtonVariant.primary,
-            shape: VlButtonShape.pill,
-            icon: 'plus',
-            onPressed: onAction,
-            child: Text(actionLabel),
-          );
         } else {
           rightWidget = Row(
             mainAxisSize: MainAxisSize.min,
@@ -1984,6 +2044,23 @@ String _localizedTabTitle(WorkspaceTab tab, ValenceAppController ctrl) {
     case WorkspaceTabKind.emergencyHotlines:
       return msg.emergency.sheetTitle;
   }
+}
+
+String _homeLayoutActionLabel(VlLocale loc, {required bool editing}) {
+  if (editing) {
+    return switch (loc) {
+      VlLocale.en => 'Done',
+      VlLocale.zhTW => '完成',
+      VlLocale.ja => '完了',
+      VlLocale.zhCN => '完成',
+    };
+  }
+  return switch (loc) {
+    VlLocale.en => 'Layout',
+    VlLocale.zhTW => '調整佈局',
+    VlLocale.ja => 'レイアウト',
+    VlLocale.zhCN => '调整布局',
+  };
 }
 
 String _tabIcon(WorkspaceTabKind kind) {

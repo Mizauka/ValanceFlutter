@@ -834,13 +834,13 @@ class _InsightsToleranceSection extends StatelessWidget {
 
   String _emptyBody() => switch (loc) {
     VlLocale.en =>
-      'Tracks single, repeated, and stacked dosing via dR/dt = k_rec·(1 - R) - k_down·S(t)·R. Tolerance 1 - R(t) and effect attenuation E(t)·R(t) appear automatically once tracked doses are recorded.',
+      'Tracks single, repeated, and stacked dosing via dR/dt = k_rec·(1 - R) - k_down·[C/(C+EC50)]·R. Tolerance 1 - R(t) and EC50/R(t) right-shifted Hill effects appear automatically once tracked doses are recorded.',
     VlLocale.zhTW =>
-      '基於受體下調微分方程 dR/dt = k_rec·(1 - R) - k_down·S(t)·R 連續追蹤單次與疊加用藥的耐藥累積 1 - R(t)，並自動將 R(t) 聯動至主觀藥效折損曲線。記錄用藥後即可檢視完整分析。',
+      '基於飽和受體下調方程 dR/dt = k_rec·(1 - R) - k_down·[C/(C+EC50)]·R 連續追蹤耐藥累積 1 - R(t)，並透過 EC50/R(t) 動態右移聯動 PK/PD 主觀藥效曲線。記錄用藥後即可檢視完整分析。',
     VlLocale.ja =>
-      'dR/dt = k_rec·(1 - R) - k_down·S(t)·R により単回・反復投与の耐性 1 - R(t) を連続計算し、R(t) を主観薬効曲線へ自動連動します。服用を記録すると解析が表示されます。',
+      '飽和型受容体ダウンレギュレーション式 dR/dt = k_rec·(1 - R) - k_down·[C/(C+EC50)]·R で耐性 1 - R(t) を連続計算し、EC50/R(t) シフトで PK/PD 主観薬効曲線へ連動します。',
     VlLocale.zhCN =>
-      '基于受体下调微分方程 dR/dt = k_rec·(1 - R) - k_down·S(t)·R 连续追踪单次与叠加用药的耐药累积 1 - R(t)，并自动将 R(t) 联动至主观药效折损曲线。记录用药后即可查看详细分析。',
+      '基于饱和受体下调方程 dR/dt = k_rec·(1 - R) - k_down·[C/(C+EC50)]·R 连续追踪耐药累积 1 - R(t)，并通过 EC50/R(t) 动态右移联动 PK/PD 主观药效曲线。记录用药后即可查看详细分析。',
   };
 
   String _openFullBtnLabel() => switch (loc) {
@@ -1077,25 +1077,31 @@ class _InsightToleranceCard extends StatelessWidget {
   };
 
   String _washoutText() {
-    final parts = <String>[];
+    String? halfDate;
+    String? zeroDate;
     if (state.estimatedHalfTimeH != null && state.estimatedHalfTimeH! > nowH) {
       final dt = epochHoursToDateTime(state.estimatedHalfTimeH!);
-      final d = '${dt.month}/${dt.day}';
-      parts.add(switch (loc) {
-        VlLocale.en => 'Half $d',
-        VlLocale.zhTW => '減半 $d',
-        VlLocale.ja => '半減 $d',
-        VlLocale.zhCN => '减半 $d',
-      });
+      halfDate = '${dt.month}/${dt.day}';
     }
     if (state.estimatedZeroTimeH != null && state.estimatedZeroTimeH! > nowH) {
       final dt = epochHoursToDateTime(state.estimatedZeroTimeH!);
-      final d = '${dt.month}/${dt.day}';
+      zeroDate = '${dt.month}/${dt.day}';
+    }
+    final parts = <String>[];
+    if (halfDate != null && halfDate != zeroDate) {
       parts.add(switch (loc) {
-        VlLocale.en => 'Zero $d',
-        VlLocale.zhTW => '消退 $d',
-        VlLocale.ja => '消失 $d',
-        VlLocale.zhCN => '消退 $d',
+        VlLocale.en => 'Half $halfDate',
+        VlLocale.zhTW => '減半 $halfDate',
+        VlLocale.ja => '半減 $halfDate',
+        VlLocale.zhCN => '减半 $halfDate',
+      });
+    }
+    if (zeroDate != null) {
+      parts.add(switch (loc) {
+        VlLocale.en => 'Zero $zeroDate',
+        VlLocale.zhTW => '消退 $zeroDate',
+        VlLocale.ja => '消失 $zeroDate',
+        VlLocale.zhCN => '消退 $zeroDate',
       });
     }
     return parts.join(' · ');

@@ -174,13 +174,13 @@ class _ToleranceDetailViewState extends State<ToleranceDetailView> {
 
   String _disclaimerText(VlLocale loc) => switch (loc) {
     VlLocale.en =>
-      'Model: dR/dt = k_rec·(1 - R) - k_down·S(t)·R, coupled to PK occupancy S(t) and linked to the subjective effect curve via R(t). Estimates vary individually.',
+      'Model: dR/dt = k_rec·(1 - R) - k_down·[C/(C+EC50)]·R, linked to the PK/PD Hill effect curve via EC50/R(t) right-shift (preserving high-dose breakthrough). Estimates vary individually.',
     VlLocale.zhTW =>
-      '模型方程：dR/dt = k_rec·(1 - R) - k_down·S(t)·R，已聯動 PK 濃度受體佔有率 S(t) 並將 R(t) 乘入主觀藥效曲線。數值僅供參考，存在個體差異。',
+      '模型方程：dR/dt = k_rec·(1 - R) - k_down·[C/(C+EC50)]·R，透過 EC50/R(t) 量效右移聯動 PK/PD 主觀藥效曲線（保留高劑量突破風險）。數值僅供參考，存在個體差異。',
     VlLocale.ja =>
-      'モデル式：dR/dt = k_rec·(1 - R) - k_down·S(t)·R。PK濃度占有率 S(t) と連動し、R(t) を主観薬効曲線へ反映しています。',
+      'モデル式：dR/dt = k_rec·(1 - R) - k_down·[C/(C+EC50)]·R。EC50/R(t) の用量反応右シフトにより PK/PD 主観薬効曲線へ連動しています（高用量時の突破リスクを保持）。',
     VlLocale.zhCN =>
-      '模型方程：dR/dt = k_rec·(1 - R) - k_down·S(t)·R，已联动 PK 浓度受体占有率 S(t) 并将 R(t) 乘入主观药效曲线。数值仅供参考，存在个体差异。',
+      '模型方程：dR/dt = k_rec·(1 - R) - k_down·[C/(C+EC50)]·R，通过 EC50/R(t) 量效右移联动 PK/PD 主观药效曲线（保留高剂量突破风险）。数值仅供参考，存在个体差异。',
   };
 
   @override

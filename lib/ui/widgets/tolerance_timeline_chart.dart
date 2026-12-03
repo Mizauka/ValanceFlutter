@@ -166,6 +166,7 @@ class ToleranceTimelineChart extends StatelessWidget {
     required this.nowH,
     this.hereTimeH,
     this.compact = false,
+    this.compactHeight = 88.0,
   });
 
   final List<SubstanceToleranceState> states;
@@ -174,6 +175,7 @@ class ToleranceTimelineChart extends StatelessWidget {
   final double nowH;
   final double? hereTimeH;
   final bool compact;
+  final double compactHeight;
 
   String _nowLabel(VlLocale loc) => switch (loc) {
     VlLocale.en => 'Now',
@@ -219,13 +221,20 @@ class ToleranceTimelineChart extends StatelessWidget {
         }(),
     ];
 
-    final laneH = compact ? 22.0 : 30.0;
-    final topPad = compact ? 8.0 : 28.0;
-    final bottomPad = compact ? 26.0 : 26.0;
-    final chartH = math.max(
-      compact ? 84.0 : 124.0,
-      topPad + lanes.length * laneH + bottomPad,
-    );
+    final topPad = compact ? 4.0 : 28.0;
+    final bottomPad = 26.0;
+    final double chartH;
+    final double laneH;
+    if (compact) {
+      chartH = compactHeight;
+      final availPlotH = math.max(22.0, chartH - topPad - bottomPad);
+      laneH = lanes.isEmpty
+          ? 22.0
+          : math.min(22.0, availPlotH / lanes.length);
+    } else {
+      laneH = 30.0;
+      chartH = math.max(124.0, topPad + lanes.length * laneH + bottomPad);
+    }
 
     return SizedBox(
       height: chartH,
@@ -298,8 +307,10 @@ class _ToleranceChartPainter extends CustomPainter {
         ..color = tokens.dividerHairline
         ..strokeWidth = 1.0;
 
-      // Date grid ticks (4-5 evenly spaced local days)
-      const tickCount = 4;
+      // Date grid ticks with collision avoidance so end labels never touch
+      final tickCount = plotW < 240 ? 3 : 4;
+      final useCompactDate = plotW < 340 || loc == VlLocale.en;
+      final ticks = <({double x, double dx, TextPainter tp})>[];
       for (var i = 0; i <= tickCount; i++) {
         final frac = i / tickCount;
         final th = windowStartH + spanH * frac;
@@ -307,11 +318,9 @@ class _ToleranceChartPainter extends CustomPainter {
         _drawDashedVLine(canvas, x, topPad, plotBottom, gridPaint);
 
         final dt = DateTime.fromMillisecondsSinceEpoch((th * 3600000.0).round());
-        final label = switch (loc) {
-          VlLocale.en => '${dt.month}/${dt.day}',
-          VlLocale.zhTW || VlLocale.zhCN || VlLocale.ja =>
-            '${dt.month}月${dt.day}日',
-        };
+        final label = useCompactDate
+            ? '${dt.month}/${dt.day}'
+            : '${dt.month}月${dt.day}日';
         final tp = TextPainter(
           text: TextSpan(
             text: label,
@@ -331,7 +340,23 @@ class _ToleranceChartPainter extends CustomPainter {
               math.max(leftPad, size.width - rightPad - tp.width),
             )
             .toDouble();
-        tp.paint(canvas, Offset(dx, plotBottom + 6));
+        ticks.add((x: x, dx: dx, tp: tp));
+      }
+
+      const minLabelGap = 12.0;
+      if (ticks.isNotEmpty) {
+        final last = ticks.last;
+        var prevRight = double.negativeInfinity;
+        for (var i = 0; i < ticks.length - 1; i++) {
+          final tk = ticks[i];
+          if (tk.dx < prevRight + minLabelGap) continue;
+          if (tk.dx + tk.tp.width + minLabelGap > last.dx) continue;
+          tk.tp.paint(canvas, Offset(tk.dx, plotBottom + 6));
+          prevRight = tk.dx + tk.tp.width;
+        }
+        if (last.dx >= prevRight + minLabelGap || ticks.length == 1) {
+          last.tp.paint(canvas, Offset(last.dx, plotBottom + 6));
+        }
       }
 
       // Horizontal baseline
@@ -343,7 +368,7 @@ class _ToleranceChartPainter extends CustomPainter {
     }
 
     // 2. Lane labels and horizontal tolerance bars
-    final barH = compact ? 13.0 : 16.0;
+    final barH = compact ? math.min(13.0, math.max(7.0, laneH * 0.62)) : 16.0;
     for (var i = 0; i < lanes.length; i++) {
       final lane = lanes[i];
       final cy = topPad + i * laneH + laneH * 0.5;
@@ -864,8 +889,9 @@ class _ReceptorCurvePainter extends CustomPainter {
       tp.paint(canvas, Offset(padLeft - tp.width - 5, y - tp.height / 2));
     }
 
-    // X date ticks
-    const tickCount = 4;
+    // X date ticks with collision avoidance
+    final tickCount = plotW < 240 ? 3 : 4;
+    final xTicks = <({double dx, TextPainter tp})>[];
     for (var i = 0; i <= tickCount; i++) {
       final th = windowStartH + spanH * (i / tickCount);
       final x = mapX(th);
@@ -885,7 +911,22 @@ class _ReceptorCurvePainter extends CustomPainter {
       final dx = (x - tp.width / 2)
           .clamp(padLeft, math.max(padLeft, padLeft + plotW - tp.width))
           .toDouble();
-      tp.paint(canvas, Offset(dx, baseY + 5));
+      xTicks.add((dx: dx, tp: tp));
+    }
+    const minXGap = 10.0;
+    if (xTicks.isNotEmpty) {
+      final last = xTicks.last;
+      var prevRight = double.negativeInfinity;
+      for (var i = 0; i < xTicks.length - 1; i++) {
+        final tk = xTicks[i];
+        if (tk.dx < prevRight + minXGap) continue;
+        if (tk.dx + tk.tp.width + minXGap > last.dx) continue;
+        tk.tp.paint(canvas, Offset(tk.dx, baseY + 5));
+        prevRight = tk.dx + tk.tp.width;
+      }
+      if (last.dx >= prevRight + minXGap || xTicks.length == 1) {
+        last.tp.paint(canvas, Offset(last.dx, baseY + 5));
+      }
     }
 
     canvas.save();

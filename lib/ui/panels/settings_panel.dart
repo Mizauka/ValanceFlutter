@@ -379,13 +379,13 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             Text(
                               switch (loc) {
                                 VlLocale.zhCN =>
-                                  '默认开启：将受体敏感度 R(t) 自动乘入主观药效曲线，并以淡虚线对比未耐受原始药效。',
+                                  '默认开启：通过 EC50/R(t) 右移联动 PK/PD Hill 主观药效曲线，并以淡虚线对比未耐受基准药效。',
                                 VlLocale.zhTW =>
-                                  '預設開啟：將受體敏感度 R(t) 自動乘入主觀藥效曲線，並以淡虛線對比未耐受原始藥效。',
+                                  '預設開啟：透過 EC50/R(t) 右移聯動 PK/PD Hill 主觀藥效曲線，並以淡虛線對比未耐受基準藥效。',
                                 VlLocale.ja =>
-                                  'デフォルト有効：受容体感受性 R(t) を主観薬効曲線へ反映し、点線で基準薬効を比較表示します。',
+                                  'デフォルト有効：EC50/R(t) のシフトにより PK/PD Hill 主観薬効曲線へ連動し、点線で基準薬効を比較表示します。',
                                 VlLocale.en =>
-                                  'Enabled by default: multiplies receptor sensitivity R(t) into the subjective effect curve with a dashed naive baseline.',
+                                  'Enabled by default: shifts EC50 by 1/R(t) in the PK/PD Hill effect curve with a dashed naive baseline.',
                               },
                               style: TextStyle(
                                 color: t.textMuted,

@@ -41,6 +41,13 @@ class DayDetailView extends StatelessWidget {
     VlLocale.zhCN => '当日主观药效曲线',
   };
 
+  String _occupancyTitle(VlLocale loc) => switch (loc) {
+    VlLocale.en => 'Target Occupancy',
+    VlLocale.zhTW => '當日靶點佔有率',
+    VlLocale.ja => '当日の標的占有率',
+    VlLocale.zhCN => '当日靶点占有率',
+  };
+
   String _dosesTitle(VlLocale loc) => switch (loc) {
     VlLocale.en => 'Recorded Doses',
     VlLocale.zhTW => '當日用藥記錄',
@@ -212,8 +219,8 @@ class DayDetailView extends StatelessWidget {
           ));
         }
 
-        // Build per-day Effect substance cards
-        final effTiles = <({
+        // Build per-day Subjective Effect & Target Occupancy cards separately
+        final acuteEffTiles = <({
           String drugId,
           Color color,
           String name,
@@ -221,26 +228,27 @@ class DayDetailView extends StatelessWidget {
           String subText,
           DoseSeverityInfo? severity,
         })>[];
+        final occEffTiles = <({
+          String drugId,
+          Color color,
+          String name,
+          int peakPct,
+          String badgeLabel,
+          bool badgePrimaryTone,
+          String subText,
+          DoseSeverityInfo? severity,
+        })>[];
 
         for (final s in ctrl.engine.effectSeries) {
-          final tolForDrug = ctrl.engine.toleranceStateFor(s.drugId);
           var peak = 0.0;
           var peakH = dayStartH;
           const steps = 48;
           for (var i = 0; i <= steps; i++) {
             final probeH = dayStartH + (dayEndH - dayStartH) * (i / steps);
-            var survival = 1.0;
-            for (final d in s.doses) {
-              final tau = probeH - d.timeH;
-              if (tau >= 0 && tau <= d.course.overH) {
-                final y = evalEffectCourseAt(tau, d.course);
-                survival *= 1.0 - math.min(1.0, y);
-              }
-            }
-            final rVal = applyTolerance
-                ? (tolForDrug?.interpolateReceptorR(probeH) ?? 1.0)
-                : 1.0;
-            final intensity = ((1.0 - survival) * rVal).clamp(0.0, 1.0);
+            final intensity = s.interpolateIntensity(
+              probeH,
+              applyTolerance: applyTolerance,
+            );
             if (intensity > peak) {
               peak = intensity;
               peakH = probeH;
@@ -267,27 +275,67 @@ class DayDetailView extends StatelessWidget {
             drugId: s.drugId,
             name: s.name,
           );
-          effTiles.add((
+          final displayName = getDrugPrimaryNameFromParts(
             drugId: s.drugId,
-            color: ctrl.colors.getSubstanceFlutterColor(colorKey),
-            name: getDrugPrimaryNameFromParts(
+            name: s.name,
+            zhName: s.zhName,
+            locale: loc,
+          );
+          final subText = _dayEffectSub(
+            loc,
+            formatTimeHM(peakH * 3600.0),
+            dayCount > 0 ? dayCount : s.doses.length,
+          );
+          final sev = buildDoseSeverityBadge(drug: matched, ctrl: ctrl);
+
+          if (s.pdMode == PdMode.occupancy) {
+            final zone = evaluateMaintenanceEffectZone(
+              peak,
+              low: s.therapeuticLow ?? kSertTherapeuticLow,
+              high: s.therapeuticHigh ?? kSertTherapeuticHigh,
+            );
+            final zLabel = switch ((zone, loc)) {
+              (TherapeuticZoneStatus.inRange, VlLocale.en) => 'In Window',
+              (TherapeuticZoneStatus.inRange, VlLocale.zhTW) => '治療窗內',
+              (TherapeuticZoneStatus.inRange, VlLocale.ja) => '治療域内',
+              (TherapeuticZoneStatus.inRange, VlLocale.zhCN) => '治疗窗内',
+              (TherapeuticZoneStatus.below, VlLocale.en) => 'Below Window',
+              (TherapeuticZoneStatus.below, VlLocale.zhTW) => '低於治療窗',
+              (TherapeuticZoneStatus.below, VlLocale.ja) => '治療域未満',
+              (TherapeuticZoneStatus.below, VlLocale.zhCN) => '低于治疗窗',
+              (TherapeuticZoneStatus.above, VlLocale.en) => 'Above Window',
+              (TherapeuticZoneStatus.above, VlLocale.zhTW) => '高於治療窗',
+              (TherapeuticZoneStatus.above, VlLocale.ja) => '治療域超過',
+              (TherapeuticZoneStatus.above, VlLocale.zhCN) => '高于治疗窗',
+            };
+            occEffTiles.add((
               drugId: s.drugId,
-              name: s.name,
-              zhName: s.zhName,
-              locale: loc,
-            ),
-            peakPct: (peak * 100).round(),
-            subText: _dayEffectSub(
-              loc,
-              formatTimeHM(peakH * 3600.0),
-              dayCount > 0 ? dayCount : s.doses.length,
-            ),
-            severity: buildDoseSeverityBadge(drug: matched, ctrl: ctrl),
-          ));
+              color: ctrl.colors.getSubstanceFlutterColor(colorKey),
+              name: displayName,
+              peakPct: (peak * 100).round(),
+              badgeLabel: zLabel,
+              badgePrimaryTone: zone == TherapeuticZoneStatus.above,
+              subText: subText,
+              severity: sev,
+            ));
+          } else {
+            acuteEffTiles.add((
+              drugId: s.drugId,
+              color: ctrl.colors.getSubstanceFlutterColor(colorKey),
+              name: displayName,
+              peakPct: (peak * 100).round(),
+              subText: subText,
+              severity: sev,
+            ));
+          }
         }
 
-        final showEffects = ctrl.prefs.showEffectCurve && effTiles.isNotEmpty;
-        final showPk = pkTiles.isNotEmpty || !showEffects;
+        final showAcuteEffects =
+            ctrl.prefs.showEffectCurve && acuteEffTiles.isNotEmpty;
+        final showOccupancyEffects =
+            ctrl.prefs.showEffectCurve && occEffTiles.isNotEmpty;
+        final showPk =
+            pkTiles.isNotEmpty || (!showAcuteEffects && !showOccupancyEffects);
 
         // Accumulated tolerance timeline up to the end of this day (like Journal screenshot 4)
         final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
@@ -364,13 +412,14 @@ class DayDetailView extends StatelessWidget {
                 ),
               ],
             ],
-            if (showEffects) ...[
+            if (showAcuteEffects) ...[
               if (showPk) const SizedBox(height: 14),
               FlatSectionHeader(title: _effectTitle(loc)),
               const SizedBox(height: 6),
               RepaintBoundary(
                 child: ValenceEffectChart(
                   key: ValueKey('day-eff-$dayKey'),
+                  kind: EffectChartKind.subjective,
                   anchorDayStartH: dayStartH,
                   windowOptions: const [EffectWindow.day, EffectWindow.h48],
                   initialWindow: EffectWindow.day,
@@ -382,12 +431,44 @@ class DayDetailView extends StatelessWidget {
               const SizedBox(height: 10),
               CurveKpiGrid(
                 children: [
-                  for (final tile in effTiles)
+                  for (final tile in acuteEffTiles)
                     CurveKpiTileCard(
                       stripeColor: tile.color,
                       title: tile.name,
                       badgeLabel: _peakBadge(loc),
                       badgePrimaryTone: tile.peakPct >= 50,
+                      valueText: '${tile.peakPct}%',
+                      subText: tile.subText,
+                      severity: tile.severity,
+                    ),
+                ],
+              ),
+            ],
+            if (showOccupancyEffects) ...[
+              if (showPk || showAcuteEffects) const SizedBox(height: 14),
+              FlatSectionHeader(title: _occupancyTitle(loc)),
+              const SizedBox(height: 6),
+              RepaintBoundary(
+                child: ValenceEffectChart(
+                  key: ValueKey('day-occ-$dayKey'),
+                  kind: EffectChartKind.occupancy,
+                  anchorDayStartH: dayStartH,
+                  windowOptions: const [EffectWindow.day, EffectWindow.week],
+                  initialWindow: EffectWindow.day,
+                  showToolbar: true,
+                  showScrubber: true,
+                  borderless: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              CurveKpiGrid(
+                children: [
+                  for (final tile in occEffTiles)
+                    CurveKpiTileCard(
+                      stripeColor: tile.color,
+                      title: tile.name,
+                      badgeLabel: tile.badgeLabel,
+                      badgePrimaryTone: tile.badgePrimaryTone,
                       valueText: '${tile.peakPct}%',
                       subText: tile.subText,
                       severity: tile.severity,
