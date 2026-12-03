@@ -19,11 +19,11 @@ dependencies:
   valence_pkpd:
     git:
       url: git@github.com:Mizauka/ValencePKPD.git
-      ref: a112f49449185a957e8b9287263a22a7ac103771
+      ref: f0f6a7bac8f410dca826d0d233f9d8324b97cd6b
   valence_drug_data_list:
     git:
       url: git@github.com:Mizauka/ValenceDrugDataList.git
-      ref: a90821e6494f0723d87be4968f9bdc1039071af0
+      ref: 58ed41f9d2373b76fb9b3a15db6d2873f1464621
   shared_preferences: ^2.3.5
   path_provider: ^2.1.5
   cupertino_icons: ^1.0.8
