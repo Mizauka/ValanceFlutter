@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../engine/types.dart' show JournalGroup;
+import '../engine/index.dart' show JournalGroup;
 
 enum VlFontScalePreference {
   percent75('75', 0.75),
