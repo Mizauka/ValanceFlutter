@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +7,8 @@ import 'package:valance_ui/valance_ui.dart';
 import 'package:valence_app/main.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/ui/views/dose_form_view.dart';
+
+import 'support/drug_data_test_loader.dart';
 
 void main() {
   testWidgets('records a dose through the add-dose form', (tester) async {
@@ -18,7 +19,7 @@ void main() {
       'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
     });
 
-    final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
+    final hrt = decodeDrugDataSync(ValenceDrugAssets.hrtDrugs);
     final controller = ValenceAppController();
     await tester.runAsync(
       () => controller.init(

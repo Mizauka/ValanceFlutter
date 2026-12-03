@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +9,8 @@ import 'package:valence_app/engine/index.dart';
 import 'package:valence_app/state/app_preferences_store.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/workbench_store.dart';
+
+import '../support/drug_data_test_loader.dart';
 import 'package:valence_app/ui/charts/valence_effect_chart.dart';
 import 'package:valence_app/ui/valence_shell.dart';
 
@@ -26,8 +27,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         final rxList = jsonDecode(
-          File('assets/data/journal/prescription_psychiatric.json')
-              .readAsStringSync(),
+          readDrugDataTextSync(ValenceDrugAssets.journalPrescription),
         ) as List<dynamic>;
         final citRaw = Map<String, dynamic>.from(
           rxList.firstWhere(

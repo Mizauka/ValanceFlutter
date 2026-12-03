@@ -10,6 +10,8 @@ import 'package:valence_app/engine/index.dart';
 import 'package:valence_app/main.dart';
 import 'package:valence_app/state/app_preferences_store.dart';
 import 'package:valence_app/state/app_scope.dart';
+
+import 'support/drug_data_test_loader.dart';
 import 'package:valence_app/state/workbench_store.dart';
 import 'package:valence_app/ui/panels/settings_panel.dart';
 import 'package:valence_app/ui/views/dose_form_view.dart';
@@ -25,7 +27,7 @@ Future<ValenceAppController> _seed(
   SharedPreferences.setMockInitialValues({
     'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
   });
-  final hrt = jsonDecode(File('assets/data/hrtDrugs.json').readAsStringSync());
+  final hrt = jsonDecode(readDrugDataTextSync(ValenceDrugAssets.hrtDrugs));
   final jr = jsonDecode(File('test/fixtures/journalDrugs.json').readAsStringSync());
   List<dynamic> list(dynamic j) => j is List ? j : (j['drugs'] as List);
   final c = ValenceAppController();

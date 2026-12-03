@@ -10,6 +10,8 @@ import 'package:valence_app/engine/index.dart';
 import 'package:valence_app/main.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/date_time_utils.dart';
+
+import '../support/drug_data_test_loader.dart';
 import 'package:valence_app/state/workbench_store.dart';
 import 'package:valence_app/ui/charts/valence_effect_chart.dart';
 import 'package:valence_app/ui/charts/valence_pk_chart.dart';
@@ -25,11 +27,15 @@ void main() {
         'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
       });
       List l(String f) {
-        final path = f == 'journalDrugs.json'
-            ? 'test/fixtures/journalDrugs.json'
-            : 'assets/data/$f';
-        final j = jsonDecode(File(path).readAsStringSync());
-        return j is List ? j : j['drugs'] as List;
+        if (f == 'journalDrugs.json') {
+          final j = jsonDecode(
+            File('test/fixtures/journalDrugs.json').readAsStringSync(),
+          );
+          return j is List ? j : j['drugs'] as List;
+        }
+        return loadDrugDataListSync(
+          '${ValenceDrugAssets.packagePrefix}assets/data/$f',
+        );
       }
 
       final c = ValenceAppController();
@@ -87,7 +93,7 @@ void main() {
       });
 
       final hrt = jsonDecode(
-        File('assets/data/hrtDrugs.json').readAsStringSync(),
+        readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
       );
       final c = ValenceAppController();
       await t.runAsync(
@@ -133,7 +139,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
 
     final hrt = jsonDecode(
-      File('assets/data/hrtDrugs.json').readAsStringSync(),
+      readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
     );
     final jr = jsonDecode(
       File('test/fixtures/journalDrugs.json').readAsStringSync(),
@@ -224,11 +230,10 @@ void main() {
     });
 
     final hrt = jsonDecode(
-      File('assets/data/hrtDrugs.json').readAsStringSync(),
+      readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
     );
     final rx = jsonDecode(
-      File('assets/data/journal/prescription_psychiatric.json')
-          .readAsStringSync(),
+      readDrugDataTextSync(ValenceDrugAssets.journalPrescription),
     );
     final c = ValenceAppController();
     await t.runAsync(
@@ -263,11 +268,10 @@ void main() {
     });
 
     final hrt = jsonDecode(
-      File('assets/data/hrtDrugs.json').readAsStringSync(),
+      readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
     );
     final rx = jsonDecode(
-      File('assets/data/journal/prescription_psychiatric.json')
-          .readAsStringSync(),
+      readDrugDataTextSync(ValenceDrugAssets.journalPrescription),
     );
     final c = ValenceAppController();
     await t.runAsync(
@@ -336,7 +340,7 @@ void main() {
       });
 
       final hrt = jsonDecode(
-        File('assets/data/hrtDrugs.json').readAsStringSync(),
+        readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
       );
       final c = ValenceAppController();
       await t.runAsync(
@@ -393,7 +397,7 @@ void main() {
       });
 
       final hrt = jsonDecode(
-        File('assets/data/hrtDrugs.json').readAsStringSync(),
+        readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
       );
       final c = ValenceAppController();
       await t.runAsync(
@@ -542,7 +546,7 @@ void main() {
         'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
       });
       final hrt = jsonDecode(
-        File('assets/data/hrtDrugs.json').readAsStringSync(),
+        readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
       );
       final c = ValenceAppController();
       await t.runAsync(
@@ -618,7 +622,7 @@ void main() {
         'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
       });
       final hrt = jsonDecode(
-        File('assets/data/hrtDrugs.json').readAsStringSync(),
+        readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
       );
       final c = ValenceAppController();
       await t.runAsync(() async {

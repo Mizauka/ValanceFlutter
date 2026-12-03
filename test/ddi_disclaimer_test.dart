@@ -10,6 +10,8 @@ import 'package:valence_app/main.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/workbench_store.dart';
 import 'package:valence_app/ui/views/curve_workspace.dart';
+
+import 'support/drug_data_test_loader.dart';
 import 'package:valence_app/ui/views/dose_form_view.dart';
 
 Future<ValenceAppController> _bootWithAssets({
@@ -35,7 +37,7 @@ Future<ValenceAppController> _bootWithAssets({
   final c = ValenceAppController();
   await c.init(
     presetDrugs: [
-      ...loadList('assets/data/hrtDrugs.json'),
+      ...loadDrugDataListSync(ValenceDrugAssets.hrtDrugs),
       ...loadList('test/fixtures/journalDrugs.json'),
     ],
     ddiConfigJson: ddiJson,

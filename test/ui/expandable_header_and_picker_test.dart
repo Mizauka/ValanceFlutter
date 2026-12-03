@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -10,6 +9,8 @@ import 'package:valance_ui/valance_ui.dart';
 import 'package:valence_app/engine/index.dart';
 import 'package:valence_app/main.dart';
 import 'package:valence_app/state/app_scope.dart';
+
+import '../support/drug_data_test_loader.dart';
 import 'package:valence_app/state/date_time_utils.dart';
 
 void main() {
@@ -24,7 +25,7 @@ void main() {
         'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
       });
       final hrt = jsonDecode(
-        File('assets/data/hrtDrugs.json').readAsStringSync(),
+        readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
       );
       final c = ValenceAppController();
       await t.runAsync(
@@ -150,7 +151,7 @@ void main() {
         'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
       });
       final hrt = jsonDecode(
-        File('assets/data/hrtDrugs.json').readAsStringSync(),
+        readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
       );
       final c = ValenceAppController();
       await t.runAsync(() async {
@@ -414,7 +415,7 @@ void main() {
         'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
       });
       final hrt = jsonDecode(
-        File('assets/data/hrtDrugs.json').readAsStringSync(),
+        readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
       );
       final c = ValenceAppController();
       await t.runAsync(() async {

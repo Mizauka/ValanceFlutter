@@ -6,11 +6,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valence_app/engine/index.dart';
 import 'package:valence_app/state/app_scope.dart';
 
+import 'support/drug_data_test_loader.dart';
+
 void main() {
   test('DDI visibility follows enabled journal categories', () async {
     SharedPreferences.setMockInitialValues({});
     final hrt = jsonDecode(
-      File('assets/data/hrtDrugs.json').readAsStringSync(),
+      readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
     ) as List<dynamic>;
     final journal = jsonDecode(
       File('test/fixtures/journalDrugs.json').readAsStringSync(),
@@ -71,7 +73,7 @@ void main() {
       expect(controller.prefs.showJournalDrugs, isTrue);
 
       final raw = jsonDecode(
-        File('assets/data/journal/common_psychoactive.json').readAsStringSync(),
+        readDrugDataTextSync(ValenceDrugAssets.journalCommon),
       ) as List<dynamic>;
       final imported = await controller.engine.importCustomDrugSet(
         'My set',

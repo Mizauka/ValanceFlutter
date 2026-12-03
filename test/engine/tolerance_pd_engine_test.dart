@@ -1,9 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:valence_app/engine/index.dart';
+
+import '../support/drug_data_test_loader.dart';
 
 void main() {
   group('Tolerance prediction engine (PK/PD Receptor Downregulation ODE)', () {
@@ -445,8 +446,7 @@ void main() {
       '3-mode target-based PD engine: PET SERT/NET occupancy (70-85% window), SSRI+SNRI curve merge with separate cards, BZD shared R(t) merge, and non-colliding tolerance washout dates',
       () {
         final rawList = jsonDecode(
-          File('assets/data/journal/prescription_psychiatric.json')
-              .readAsStringSync(),
+          readDrugDataTextSync(ValenceDrugAssets.journalPrescription),
         ) as List<dynamic>;
         final byId = <String, DrugRecord>{};
         for (final item in rawList) {
@@ -458,7 +458,7 @@ void main() {
           }
         }
         final hrtRaw = jsonDecode(
-          File('assets/data/hrtDrugs.json').readAsStringSync(),
+          readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
         ) as List<dynamic>;
         final e2 = DrugRecord.fromRawJson(
           Map<String, dynamic>.from(hrtRaw.first as Map),

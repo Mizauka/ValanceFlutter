@@ -4,13 +4,15 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:valence_app/engine/index.dart';
 
+import 'support/drug_data_test_loader.dart';
+
 void main() {
   late List<dynamic> hrtDrugs;
   late List<dynamic> journalDrugs;
 
   setUpAll(() {
     hrtDrugs = jsonDecode(
-      File('assets/data/hrtDrugs.json').readAsStringSync(),
+      readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
     ) as List<dynamic>;
     journalDrugs = jsonDecode(
       File('test/fixtures/journalDrugs.json').readAsStringSync(),
@@ -584,7 +586,7 @@ void main() {
       expect(ddiConfig.visibleInteractions(includeJournal: false).any((i) => i.a == 'dxm' || i.b == 'dxm'), isFalse);
 
       final hrtRaw = jsonDecode(
-        File('assets/data/hrtDrugs.json').readAsStringSync(),
+        readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
       ) as List<dynamic>;
       final e2 = normalizeDrugRecord(Map<String, dynamic>.from(hrtRaw.first as Map));
       expect(e2.ddiClass, 'hrt_endocrine');

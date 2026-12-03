@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +6,8 @@ import 'package:valance_ui/valance_ui.dart';
 import 'package:valence_app/engine/index.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/date_time_utils.dart';
+
+import 'drug_data_test_loader.dart';
 
 /// Shared seeded controller fixture used across UI widget tests (estradiol
 /// valerate + DXM doses spanning today and 2 days prior, zh-CN locale).
@@ -128,9 +129,7 @@ Future<ValenceAppController> createHrtTestController(
   SharedPreferences.setMockInitialValues({
     'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
   });
-  final hrt = jsonDecode(
-    File('assets/data/hrtDrugs.json').readAsStringSync(),
-  );
+  final hrt = decodeDrugDataSync(ValenceDrugAssets.hrtDrugs);
   final ctrl = ValenceAppController();
   await tester.runAsync(
     () => ctrl.init(

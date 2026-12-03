@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:valence_drug_data_list/valence_drug_data_list.dart';
 
 import '../engine/index.dart';
 import 'engine_persistence.dart';
@@ -137,18 +138,14 @@ class EngineStore extends ChangeNotifier {
   static const String weightCacheKey = EnginePersistence.weightCacheKey;
 
   static const Map<JournalGroup, String> journalAssetPaths = {
-    JournalGroup.common: 'assets/data/journal/common_psychoactive.json',
-    JournalGroup.prescription:
-        'assets/data/journal/prescription_psychiatric.json',
-    JournalGroup.chinaClass2: 'assets/data/journal/china_class2.json',
-    JournalGroup.chinaClass1: 'assets/data/journal/china_class1.json',
-    JournalGroup.blackZone: 'assets/data/journal/black_zone.json',
+    JournalGroup.common: ValenceDrugAssets.journalCommon,
+    JournalGroup.prescription: ValenceDrugAssets.journalPrescription,
+    JournalGroup.chinaClass2: ValenceDrugAssets.journalChinaClass2,
+    JournalGroup.chinaClass1: ValenceDrugAssets.journalChinaClass1,
+    JournalGroup.blackZone: ValenceDrugAssets.journalBlackZone,
   };
 
-  static const List<String> ddiAssetPaths = [
-    'assets/data/ddi/base.json',
-    'assets/data/ddi/journal.json',
-  ];
+  static const List<String> ddiAssetPaths = ValenceDrugAssets.ddiAssets;
 
   final ValenceEngine _engine = ValenceEngine();
   final Expando<String> _searchIndexCache = Expando<String>();
@@ -277,17 +274,13 @@ class EngineStore extends ChangeNotifier {
         final assetFutures = <Future<dynamic>>[
           loadDdi ? _loadDdiConfig() : Future.value(null),
           loadDrugs
-              ? rootBundle.loadString('assets/data/hrtDrugs.json')
+              ? rootBundle.loadString(ValenceDrugAssets.hrtDrugs)
               : Future.value(null),
           loadDrugs
-              ? rootBundle.loadString(
-                  'assets/data/general/general_otc_supplements.json',
-                )
+              ? rootBundle.loadString(ValenceDrugAssets.generalOtcSupplements)
               : Future.value(null),
           loadDrugs
-              ? rootBundle.loadString(
-                  'assets/data/general/general_prescription.json',
-                )
+              ? rootBundle.loadString(ValenceDrugAssets.generalPrescription)
               : Future.value(null),
           loadDrugs
               ? _loadJournalAssets(journalGroups ?? JournalGroup.values.toSet())
