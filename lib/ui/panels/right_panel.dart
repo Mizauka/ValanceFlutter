@@ -46,13 +46,14 @@ const Map<String, ({String zh, String en, String unit})> _kDefaultGroupMeta = {
 
 List<LabGroupOption> buildLabGroupOptions(ValenceAppController ctrl) {
   final loc = ctrl.locale.locale;
-  final isEn = loc == VlLocale.en;
+  final clinical = ctrl.messages.clinical;
   final map = <String, LabGroupOption>{};
 
   _kDefaultGroupMeta.forEach((id, meta) {
     map[id] = LabGroupOption(
       id: id,
-      label: isEn ? meta.en : meta.zh,
+      label: clinical.defaultLabGroupLabels[id] ??
+          clinical.pickZhOrEn(zh: meta.zh, en: meta.en),
       sub: id,
       defaultUnit: meta.unit,
     );
@@ -63,7 +64,7 @@ List<LabGroupOption> buildLabGroupOptions(ValenceAppController ctrl) {
     if (id.isEmpty || map.containsKey(id)) continue;
     map[id] = LabGroupOption(
       id: id,
-      label: isEn ? r.drugName : (r.zhName ?? r.drugName),
+      label: clinical.pickZhOrEn(zh: r.zhName ?? r.drugName, en: r.drugName),
       sub: id,
       defaultUnit: r.displayUnit.isNotEmpty ? r.displayUnit : 'ng/mL',
     );
@@ -448,12 +449,7 @@ class _RightPanelState extends State<RightPanel> {
           const SizedBox(height: 6),
           VlAccordion(
             key: ValueKey('hrt-bands-${target.mode.name}'),
-            title: switch (loc) {
-              VlLocale.zhTW => '目標區間設定',
-              VlLocale.ja => '目標範囲設定',
-              VlLocale.en => 'Target Range Settings',
-              VlLocale.zhCN => '目标区间设置',
-            },
+            title: ctrl.messages.dashboard.targetRangeSettingsTitle,
             defaultOpen: false,
             transparent: true,
             bordered: false,

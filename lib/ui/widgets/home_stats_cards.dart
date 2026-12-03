@@ -221,27 +221,14 @@ class _MonthlyUsagePreviewCard extends StatelessWidget {
   final bool showEyebrow;
   final VoidCallback onTap;
 
-  String _eyebrow() => switch (loc) {
-    VlLocale.en => 'Substance Usage · Past 30 Days',
-    VlLocale.zhTW => '物質使用分佈 · 近 30 天',
-    VlLocale.ja => '物質使用グラフ · 過去 30 日',
-    VlLocale.zhCN => '物质使用分布 · 近 30 天',
-  };
-
-  String _emptyTitle() => switch (loc) {
-    VlLocale.en => 'No recent doses',
-    VlLocale.zhTW => '近一個月暫無記錄',
-    VlLocale.ja => '直近1ヶ月の記録なし',
-    VlLocale.zhCN => '近一个月暂无记录',
-  };
-
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
     final scale = context.vlScale;
+    final ts = getTvpMessages(loc).toleranceStats;
     final headline = substances.isNotEmpty
         ? substances.first.name
-        : _emptyTitle();
+        : ts.homeUsageEmptyTitle;
 
     final eyebrowStyle = TextStyle(
       color: t.textMuted,
@@ -267,7 +254,7 @@ class _MonthlyUsagePreviewCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    _eyebrow(),
+                    ts.homeUsageEyebrow,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: eyebrowStyle,
@@ -394,24 +381,11 @@ class _TolerancePreviewCard extends StatelessWidget {
   final bool showEyebrow;
   final VoidCallback onTap;
 
-  String _eyebrow() => switch (loc) {
-    VlLocale.en => 'Current Tolerance',
-    VlLocale.zhTW => '目前耐受性',
-    VlLocale.ja => '現在の耐性',
-    VlLocale.zhCN => '目前耐受性',
-  };
-
-  String _windowMeta() => switch (loc) {
-    VlLocale.en => 'Past 2 months',
-    VlLocale.zhTW => '過去 2 個月',
-    VlLocale.ja => '過去 2 ヶ月',
-    VlLocale.zhCN => '过去 2 个月',
-  };
-
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
     final scale = context.vlScale;
+    final ts = getTvpMessages(loc).toleranceStats;
     final top = states.first;
     final headline = getDrugPrimaryNameFromParts(
       drugId: top.drugId,
@@ -444,7 +418,7 @@ class _TolerancePreviewCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    '${_eyebrow()} · ${_windowMeta()}',
+                    '${ts.homeToleranceEyebrow} · ${ts.homeToleranceWindowMeta}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: eyebrowStyle,

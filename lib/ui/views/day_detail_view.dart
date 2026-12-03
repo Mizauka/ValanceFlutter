@@ -27,70 +27,31 @@ class DayDetailView extends StatelessWidget {
   final String dayKey;
   final bool inSheet;
 
-  String _pkTitle(VlLocale loc) => switch (loc) {
-    VlLocale.en => 'Blood Concentration',
-    VlLocale.zhTW => '當日血藥濃度曲線',
-    VlLocale.ja => '当日の血中濃度曲線',
-    VlLocale.zhCN => '当日血药浓度曲线',
-  };
+  String _pkTitle(VlLocale loc) => getTvpMessages(loc).toleranceStats.dayPkTitle;
 
-  String _effectTitle(VlLocale loc) => switch (loc) {
-    VlLocale.en => 'Subjective Effect Curve',
-    VlLocale.zhTW => '當日主觀藥效曲線',
-    VlLocale.ja => '当日の主観薬効曲線',
-    VlLocale.zhCN => '当日主观药效曲线',
-  };
+  String _effectTitle(VlLocale loc) =>
+      getTvpMessages(loc).toleranceStats.dayEffectTitle;
 
-  String _occupancyTitle(VlLocale loc) => switch (loc) {
-    VlLocale.en => 'Target Occupancy',
-    VlLocale.zhTW => '當日靶點佔有率',
-    VlLocale.ja => '当日の標的占有率',
-    VlLocale.zhCN => '当日靶点占有率',
-  };
+  String _occupancyTitle(VlLocale loc) =>
+      getTvpMessages(loc).toleranceStats.dayOccupancyTitle;
 
-  String _dosesTitle(VlLocale loc) => switch (loc) {
-    VlLocale.en => 'Recorded Doses',
-    VlLocale.zhTW => '當日用藥記錄',
-    VlLocale.ja => '当日の服用記録',
-    VlLocale.zhCN => '当日用药记录',
-  };
+  String _dosesTitle(VlLocale loc) =>
+      getTvpMessages(loc).toleranceStats.dayRecordedDosesTitle;
 
   String _dayPeakSub(VlLocale loc, String peakTime, String avgText) =>
-      switch (loc) {
-        VlLocale.en => 'Peak $peakTime · Avg $avgText',
-        VlLocale.zhTW => '峰值 $peakTime · 均濃 $avgText',
-        VlLocale.ja => 'ピーク $peakTime · 平均 $avgText',
-        VlLocale.zhCN => '峰值 $peakTime · 均浓 $avgText',
-      };
+      getTvpMessages(loc).toleranceStats.dayPkSub(peakTime, avgText);
 
   String _dayEffectSub(VlLocale loc, String peakTime, int doseCount) =>
-      switch (loc) {
-        VlLocale.en => 'Peak $peakTime · $doseCount dose(s)',
-        VlLocale.zhTW => '峰值 $peakTime · $doseCount 次用藥',
-        VlLocale.ja => 'ピーク $peakTime · $doseCount 回',
-        VlLocale.zhCN => '峰值 $peakTime · $doseCount 次用药',
-      };
+      getTvpMessages(loc).toleranceStats.dayEffectSub(peakTime, doseCount);
 
-  String _peakBadge(VlLocale loc) => switch (loc) {
-    VlLocale.en => 'Peak',
-    VlLocale.zhTW => '當日峰值',
-    VlLocale.ja => '当日ピーク',
-    VlLocale.zhCN => '当日峰值',
-  };
+  String _peakBadge(VlLocale loc) =>
+      getTvpMessages(loc).toleranceStats.dayPeakLabel;
 
-  String _accumToleranceTitle(VlLocale loc) => switch (loc) {
-    VlLocale.en => 'Accumulated Tolerance',
-    VlLocale.zhTW => '截至此處累積的耐受性',
-    VlLocale.ja => 'この時点までの累積耐性',
-    VlLocale.zhCN => '截至此处累积的耐受性',
-  };
+  String _accumToleranceTitle(VlLocale loc) =>
+      getTvpMessages(loc).toleranceStats.dayAccumulatedToleranceTitle;
 
-  String _pastMonthMeta(VlLocale loc) => switch (loc) {
-    VlLocale.en => 'Past 1 month',
-    VlLocale.zhTW => '過去 1 個月',
-    VlLocale.ja => '過去 1 ヶ月',
-    VlLocale.zhCN => '过去 1 个月',
-  };
+  String _pastMonthMeta(VlLocale loc) =>
+      getTvpMessages(loc).toleranceStats.dayPast1MonthMeta;
 
   @override
   Widget build(BuildContext context) {
@@ -294,20 +255,7 @@ class DayDetailView extends StatelessWidget {
               low: s.therapeuticLow ?? kSertTherapeuticLow,
               high: s.therapeuticHigh ?? kSertTherapeuticHigh,
             );
-            final zLabel = switch ((zone, loc)) {
-              (TherapeuticZoneStatus.inRange, VlLocale.en) => 'In Window',
-              (TherapeuticZoneStatus.inRange, VlLocale.zhTW) => '治療窗內',
-              (TherapeuticZoneStatus.inRange, VlLocale.ja) => '治療域内',
-              (TherapeuticZoneStatus.inRange, VlLocale.zhCN) => '治疗窗内',
-              (TherapeuticZoneStatus.below, VlLocale.en) => 'Below Window',
-              (TherapeuticZoneStatus.below, VlLocale.zhTW) => '低於治療窗',
-              (TherapeuticZoneStatus.below, VlLocale.ja) => '治療域未満',
-              (TherapeuticZoneStatus.below, VlLocale.zhCN) => '低于治疗窗',
-              (TherapeuticZoneStatus.above, VlLocale.en) => 'Above Window',
-              (TherapeuticZoneStatus.above, VlLocale.zhTW) => '高於治療窗',
-              (TherapeuticZoneStatus.above, VlLocale.ja) => '治療域超過',
-              (TherapeuticZoneStatus.above, VlLocale.zhCN) => '高于治疗窗',
-            };
+            final zLabel = msg.clinical.therapeuticZoneLabel(zone);
             occEffTiles.add((
               drugId: s.drugId,
               color: ctrl.colors.getSubstanceFlutterColor(colorKey),

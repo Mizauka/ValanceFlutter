@@ -3,7 +3,6 @@ import 'package:valance_ui/valance_ui.dart';
 import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
-import 'journal_library_settings.dart' show JournalCategoryCopy;
 
 typedef DrugCategoryBucket = ({String id, String label, List<DrugRecord> drugs});
 
@@ -12,34 +11,14 @@ String resolveDrugSourceLabel(
   VlLocale loc,
   TvpMessages msg,
 ) {
-  final zh = loc == VlLocale.zhCN || loc == VlLocale.zhTW;
-  if (id == 'hrt') {
-    return zh
-        ? '一般'
-        : loc == VlLocale.ja
-        ? '一般'
-        : 'General';
-  }
-  if (id == 'journal') {
-    return zh
-        ? '精神类'
-        : loc == VlLocale.ja
-        ? '精神'
-        : 'Psychoactive';
-  }
+  final ls = msg.librarySafety;
+  if (id == 'hrt') return ls.sourceGeneralLabel;
+  if (id == 'journal') return ls.sourceJournalLabel;
   return msg.drugSources[id] ?? id;
 }
 
-String resolveJournalGroupShortLabel(JournalGroup group, VlLocale loc) {
-  final zh = loc == VlLocale.zhCN || loc == VlLocale.zhTW;
-  return switch (group) {
-    JournalGroup.common => zh ? '一般' : 'General',
-    JournalGroup.prescription => zh ? '一般处方' : 'Prescription',
-    JournalGroup.chinaClass2 => zh ? '二类' : 'Class II',
-    JournalGroup.chinaClass1 => zh ? '一类' : 'Class I',
-    JournalGroup.blackZone => JournalCategoryCopy.forLocale(loc, group).label,
-  };
-}
+String resolveJournalGroupShortLabel(JournalGroup group, VlLocale loc) =>
+    getTvpMessages(loc).librarySafety.journalShortLabel(group);
 
 List<DrugCategoryBucket> resolveDrugCategories({
   required ValenceAppController ctrl,
@@ -49,8 +28,7 @@ List<DrugCategoryBucket> resolveDrugCategories({
   required VlLocale loc,
   required TvpMessages msg,
 }) {
-  final zh = loc == VlLocale.zhCN || loc == VlLocale.zhTW;
-  final ja = loc == VlLocale.ja;
+  final ls = msg.librarySafety;
 
   final filtered = ctrl.engine.allDrugs.where((d) {
     if (d.source == DrugSource.journal &&
@@ -95,22 +73,14 @@ List<DrugCategoryBucket> resolveDrugCategories({
     if (generalOtc.isNotEmpty) {
       categories.add((
         id: 'general:otc',
-        label: zh
-            ? '一般非处方与补剂'
-            : ja
-            ? '一般OTC・サプリメント'
-            : 'General OTC & Supplements',
+        label: ls.generalOtcCategory,
         drugs: generalOtc,
       ));
     }
     if (generalRx.isNotEmpty) {
       categories.add((
         id: 'general:prescription',
-        label: zh
-            ? '一般处方药'
-            : ja
-            ? '一般処方薬'
-            : 'General Prescriptions',
+        label: ls.generalRxCategory,
         drugs: generalRx,
       ));
     }

@@ -12,133 +12,13 @@ import '../../state/substance_colors_store.dart';
 
 /// Shared localization helpers for tolerance profile metadata.
 String formatToleranceBuildSpeed(ToleranceBuildSpeed speed, VlLocale loc) =>
-    switch (loc) {
-      VlLocale.en => switch (speed) {
-        ToleranceBuildSpeed.immediate => 'Almost immediately after ingestion',
-        ToleranceBuildSpeed.fewDays => 'Within a few days of continuous use',
-        ToleranceBuildSpeed.oneWeek => 'Within a week of continuous use',
-        ToleranceBuildSpeed.prolonged => 'Develops with prolonged repeated use',
-        ToleranceBuildSpeed.rapidRepeated => 'Develops rapidly with redosing',
-      },
-      VlLocale.zhTW => switch (speed) {
-        ToleranceBuildSpeed.immediate => '單次使用後幾乎立即形成',
-        ToleranceBuildSpeed.fewDays => '連續使用數天內',
-        ToleranceBuildSpeed.oneWeek => '連續使用一週內',
-        ToleranceBuildSpeed.prolonged => '隨長期及反覆使用而形成',
-        ToleranceBuildSpeed.rapidRepeated => '隨反覆使用迅速形成',
-      },
-      VlLocale.ja => switch (speed) {
-        ToleranceBuildSpeed.immediate => '単回使用直後にほぼ完全に形成',
-        ToleranceBuildSpeed.fewDays => '数日間の連続使用で形成',
-        ToleranceBuildSpeed.oneWeek => '1週間の連続使用で形成',
-        ToleranceBuildSpeed.prolonged => '長期・反復使用に伴い形成',
-        ToleranceBuildSpeed.rapidRepeated => '反復使用で急速に形成',
-      },
-      VlLocale.zhCN => switch (speed) {
-        ToleranceBuildSpeed.immediate => '单次使用后几乎立即形成',
-        ToleranceBuildSpeed.fewDays => '连续使用数天内',
-        ToleranceBuildSpeed.oneWeek => '连续使用一周内',
-        ToleranceBuildSpeed.prolonged => '随长期及反复使用而形成',
-        ToleranceBuildSpeed.rapidRepeated => '随反复使用迅速形成',
-      },
-    };
+    getTvpMessages(loc).toleranceStats.buildSpeedLabel(speed);
 
-String formatToleranceDaysRange((double, double) range, VlLocale loc) {
-  final lo = range.$1;
-  final hi = range.$2;
-  if (lo >= 7 && hi >= 7 && lo % 7 == 0 && hi % 7 == 0) {
-    final wLo = (lo / 7).round();
-    final wHi = (hi / 7).round();
-    final unit = switch (loc) {
-      VlLocale.en => wHi > 1 ? 'weeks' : 'week',
-      VlLocale.zhTW => '週',
-      VlLocale.ja => '週間',
-      VlLocale.zhCN => '周',
-    };
-    return wLo == wHi ? '$wLo $unit' : '$wLo - $wHi $unit';
-  }
-  final dLo = lo.round();
-  final dHi = hi.round();
-  final unit = switch (loc) {
-    VlLocale.en => 'days',
-    VlLocale.zhTW => '天',
-    VlLocale.ja => '日',
-    VlLocale.zhCN => '天',
-  };
-  return dLo == dHi ? '$dLo $unit' : '$dLo - $dHi $unit';
-}
+String formatToleranceDaysRange((double, double) range, VlLocale loc) =>
+    getTvpMessages(loc).toleranceStats.formatDaysRange(range);
 
 String formatCrossToleranceGroupLabel(String group, VlLocale loc) =>
-    switch (loc) {
-      VlLocale.en => switch (group) {
-        'dissociatives' => 'Dissociatives',
-        'benzodiazepines' => 'Benzodiazepines',
-        'psychedelics' => 'Psychedelics',
-        'opioids' => 'Opioids',
-        'stimulants' => 'Dopaminergic stimulants',
-        'empathogens' => 'Empathogens / Serotonergics',
-        'cannabinoids' => 'Cannabinoids',
-        'gabapentinoids' => 'Gabapentinoids',
-        'antipsychotics' => 'Antipsychotics',
-        'antidepressants' => 'Antidepressants',
-        'gabaergics' => 'GABAergic depressants',
-        'xanthines' => 'Xanthines',
-        'nicotinics' => 'Nicotinic agonists',
-        'deliriants' => 'Deliriants',
-        _ => group,
-      },
-      VlLocale.zhTW => switch (group) {
-        'dissociatives' => '解離劑',
-        'benzodiazepines' => '苯二氮平類',
-        'psychedelics' => '致幻劑',
-        'opioids' => '阿片類',
-        'stimulants' => '興奮劑',
-        'empathogens' => '共情劑',
-        'cannabinoids' => '大麻素類',
-        'gabapentinoids' => '加巴噴丁類',
-        'antipsychotics' => '抗精神病藥',
-        'antidepressants' => '抗憂鬱藥',
-        'gabaergics' => 'GABA 能抑制劑',
-        'xanthines' => '黃嘌呤類',
-        'nicotinics' => '尼古丁受體激動劑',
-        'deliriants' => '譫妄劑',
-        _ => group,
-      },
-      VlLocale.ja => switch (group) {
-        'dissociatives' => '解離性物質',
-        'benzodiazepines' => 'ベンゾジアゼピン系',
-        'psychedelics' => 'サイケデリックス',
-        'opioids' => 'オピオイド',
-        'stimulants' => '精神刺激薬',
-        'empathogens' => 'エンパソゲン',
-        'cannabinoids' => 'カンナビノイド',
-        'gabapentinoids' => 'ガバペンチノイド',
-        'antipsychotics' => '抗精神病薬',
-        'antidepressants' => '抗うつ薬',
-        'gabaergics' => 'GABA作動性抑制薬',
-        'xanthines' => 'キサンチン系',
-        'nicotinics' => 'ニコチン受容体作動薬',
-        'deliriants' => 'せん妄誘発薬',
-        _ => group,
-      },
-      VlLocale.zhCN => switch (group) {
-        'dissociatives' => '解离剂',
-        'benzodiazepines' => '苯二氮䓬类',
-        'psychedelics' => '致幻剂',
-        'opioids' => '阿片类',
-        'stimulants' => '兴奋剂',
-        'empathogens' => '共情剂',
-        'cannabinoids' => '大麻素类',
-        'gabapentinoids' => '加巴喷丁类',
-        'antipsychotics' => '抗精神病药',
-        'antidepressants' => '抗抑郁药',
-        'gabaergics' => 'GABA 能抑制剂',
-        'xanthines' => '黄嘌呤类',
-        'nicotinics' => '尼古丁受体激动剂',
-        'deliriants' => '谵妄剂',
-        _ => group,
-      },
-    };
+    getTvpMessages(loc).toleranceStats.crossGroupLabel(group);
 
 class _ToleranceLane {
   const _ToleranceLane({
@@ -177,19 +57,10 @@ class ToleranceTimelineChart extends StatelessWidget {
   final bool compact;
   final double compactHeight;
 
-  String _nowLabel(VlLocale loc) => switch (loc) {
-    VlLocale.en => 'Now',
-    VlLocale.zhTW => '現在',
-    VlLocale.ja => '現在',
-    VlLocale.zhCN => '现在',
-  };
+  String _nowLabel(VlLocale loc) => getTvpMessages(loc).toleranceStats.nowLabel;
 
-  String _hereLabel(VlLocale loc) => switch (loc) {
-    VlLocale.en => 'Here',
-    VlLocale.zhTW => '這裡',
-    VlLocale.ja => 'ここ',
-    VlLocale.zhCN => '这里',
-  };
+  String _hereLabel(VlLocale loc) =>
+      getTvpMessages(loc).toleranceStats.hereLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -309,7 +180,8 @@ class _ToleranceChartPainter extends CustomPainter {
 
       // Date grid ticks with collision avoidance so end labels never touch
       final tickCount = plotW < 240 ? 3 : 4;
-      final useCompactDate = plotW < 340 || loc == VlLocale.en;
+      final ts = getTvpMessages(loc).toleranceStats;
+      final useCompactDate = plotW < 340 || ts.useCompactDatesOnly;
       final ticks = <({double x, double dx, TextPainter tp})>[];
       for (var i = 0; i <= tickCount; i++) {
         final frac = i / tickCount;
@@ -318,9 +190,11 @@ class _ToleranceChartPainter extends CustomPainter {
         _drawDashedVLine(canvas, x, topPad, plotBottom, gridPaint);
 
         final dt = DateTime.fromMillisecondsSinceEpoch((th * 3600000.0).round());
-        final label = useCompactDate
-            ? '${dt.month}/${dt.day}'
-            : '${dt.month}月${dt.day}日';
+        final label = ts.monthDayLabel(
+          dt.month,
+          dt.day,
+          compact: useCompactDate,
+        );
         final tp = TextPainter(
           text: TextSpan(
             text: label,
@@ -569,12 +443,7 @@ class _ReceptorToleranceCurveChartState
     super.dispose();
   }
 
-  String _nowLabel(VlLocale loc) => switch (loc) {
-    VlLocale.en => 'Now',
-    VlLocale.zhTW => '現在',
-    VlLocale.ja => '現在',
-    VlLocale.zhCN => '现在',
-  };
+  String _nowLabel(VlLocale loc) => getTvpMessages(loc).toleranceStats.nowLabel;
 
   @override
   Widget build(BuildContext context) {

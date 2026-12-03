@@ -146,7 +146,7 @@ computeSubstanceUsageStats({
       for (var i = 0; i < 12; i++) {
         final s = DateTime(rangeStart.year, rangeStart.month + i, 1);
         final e = DateTime(s.year, s.month + 1, 1);
-        final lbl = loc == VlLocale.en ? '${s.month}' : '${s.month}月';
+        final lbl = getTvpMessages(loc).toleranceStats.monthLabel(s.month);
         slots.add((start: s, end: e, label: lbl));
       }
   }
@@ -293,76 +293,36 @@ class _SubstanceStatsViewState extends State<SubstanceStatsView> {
   StatsTimeWindow _window = StatsTimeWindow.d30;
   int? _hoveredBucket;
 
-  String _title(VlLocale loc) => switch (loc) {
-    VlLocale.en => 'My Statistics',
-    VlLocale.zhTW => '我的統計資料',
-    VlLocale.ja => '統計データ',
-    VlLocale.zhCN => '我的统计资料',
-  };
+  String _title(VlLocale loc) => getTvpMessages(loc).dashboard.myStatsTitle;
 
-  String _metricLabel(StatsMetricMode m, VlLocale loc) => switch (loc) {
-    VlLocale.en => m == StatsMetricMode.count ? 'Ingestions' : 'Doses (cd)',
-    VlLocale.zhTW => m == StatsMetricMode.count ? '使用紀錄' : '劑量',
-    VlLocale.ja => m == StatsMetricMode.count ? '使用回数' : '用量',
-    VlLocale.zhCN => m == StatsMetricMode.count ? '使用记录' : '剂量',
-  };
+  String _metricLabel(StatsMetricMode m, VlLocale loc) {
+    final ts = getTvpMessages(loc).toleranceStats;
+    return m == StatsMetricMode.count
+        ? ts.metricCountLabel
+        : ts.metricCommonDoseLabel;
+  }
 
-  String _windowLabel(StatsTimeWindow w, VlLocale loc) => switch (loc) {
-    VlLocale.en => switch (w) {
-      StatsTimeWindow.d14 => '14d',
-      StatsTimeWindow.d30 => '30d',
-      StatsTimeWindow.w8 => '8w',
-      StatsTimeWindow.w26 => '26w',
-      StatsTimeWindow.m12 => '12m',
-    },
-    VlLocale.zhTW => switch (w) {
-      StatsTimeWindow.d14 => '14天',
-      StatsTimeWindow.d30 => '30天',
-      StatsTimeWindow.w8 => '8週',
-      StatsTimeWindow.w26 => '26週',
-      StatsTimeWindow.m12 => '12個月',
-    },
-    VlLocale.ja => switch (w) {
-      StatsTimeWindow.d14 => '14日',
-      StatsTimeWindow.d30 => '30日',
-      StatsTimeWindow.w8 => '8週',
-      StatsTimeWindow.w26 => '26週',
-      StatsTimeWindow.m12 => '12ヶ月',
-    },
-    VlLocale.zhCN => switch (w) {
-      StatsTimeWindow.d14 => '14天',
-      StatsTimeWindow.d30 => '30天',
-      StatsTimeWindow.w8 => '8周',
-      StatsTimeWindow.w26 => '26周',
-      StatsTimeWindow.m12 => '12个月',
-    },
-  };
-
-  String _sinceLabel(VlLocale loc, DateTime start) {
-    final metricText = _metricLabel(_metric, loc);
-    return switch (loc) {
-      VlLocale.en => '$metricText since ${start.year}-${start.month}-${start.day}',
-      VlLocale.zhTW => '$metricText 自 ${start.year}年${start.month}月${start.day}日',
-      VlLocale.ja => '$metricText ${start.year}年${start.month}月${start.day}日〜',
-      VlLocale.zhCN => '$metricText 自 ${start.year}年${start.month}月${start.day}日',
+  String _windowLabel(StatsTimeWindow w, VlLocale loc) {
+    final ts = getTvpMessages(loc).toleranceStats;
+    return switch (w) {
+      StatsTimeWindow.d14 => ts.statsWin14d,
+      StatsTimeWindow.d30 => ts.statsWin30d,
+      StatsTimeWindow.w8 => ts.statsWin8w,
+      StatsTimeWindow.w26 => ts.statsWin26w,
+      StatsTimeWindow.m12 => ts.statsWin12m,
     };
   }
 
-  String _emptyTitle(VlLocale loc) => switch (loc) {
-    VlLocale.en => 'No records in this window',
-    VlLocale.zhTW => '此時段尚無用藥紀錄',
-    VlLocale.ja => 'この期間の記録がありません',
-    VlLocale.zhCN => '此时段尚无用药记录',
-  };
+  String _sinceLabel(VlLocale loc, DateTime start) => getTvpMessages(
+    loc,
+  ).toleranceStats.statsSinceText(_metricLabel(_metric, loc), start);
+
+  String _emptyTitle(VlLocale loc) =>
+      getTvpMessages(loc).toleranceStats.statsEmptyTitle;
 
   String _formatRowValue(StatsSubstanceSummary s, VlLocale loc) {
     if (_metric == StatsMetricMode.count) {
-      return switch (loc) {
-        VlLocale.en => '${s.count}x',
-        VlLocale.zhTW => '${s.count} 次',
-        VlLocale.ja => '${s.count} 回',
-        VlLocale.zhCN => '${s.count} 次',
-      };
+      return getTvpMessages(loc).toleranceStats.statsCountValue(s.count);
     }
     final cdStr = s.commonDoses >= 10
         ? s.commonDoses.toStringAsFixed(1)

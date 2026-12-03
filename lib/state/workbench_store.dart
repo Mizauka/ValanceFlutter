@@ -667,12 +667,7 @@ class WorkbenchStore extends ChangeNotifier {
   }
 
   void openSubstanceStats(VlLocale locale) {
-    final title = switch (locale) {
-      VlLocale.en => 'My Statistics',
-      VlLocale.zhTW => '我的統計資料',
-      VlLocale.ja => '統計データ',
-      VlLocale.zhCN => '我的统计资料',
-    };
+    final title = getTvpMessages(locale).dashboard.myStatsTitle;
     if (isMobile) {
       _mobileDrawerOpen = false;
       _pushMobileSheet(
@@ -696,12 +691,7 @@ class WorkbenchStore extends ChangeNotifier {
   }
 
   void openToleranceDetail(VlLocale locale) {
-    final title = switch (locale) {
-      VlLocale.en => 'Tolerance',
-      VlLocale.zhTW => '耐受性預測',
-      VlLocale.ja => '耐性予測',
-      VlLocale.zhCN => '耐受性预测',
-    };
+    final title = getTvpMessages(locale).dashboard.toleranceTitle;
     if (isMobile) {
       _mobileDrawerOpen = false;
       _pushMobileSheet(

@@ -263,11 +263,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
 
                       // Color Palette (independent collapsible section, collapsed by default)
                       _SettingSection(
-                        label: loc == VlLocale.zhCN || loc == VlLocale.zhTW
-                            ? '配色'
-                            : loc == VlLocale.ja
-                            ? 'カラーパレット'
-                            : 'Color Palette',
+                        label: ctrl.messages.librarySafety.colorPaletteLabel,
                         defaultOpen: false,
                         child: VlPalettePicker(
                           themeController: ctrl.theme,
@@ -285,12 +281,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
 
                       // Charts & Pharmacodynamic Effect Curve Settings
                       _SettingSection(
-                        label: switch (loc) {
-                          VlLocale.zhCN => '图表与药效曲线',
-                          VlLocale.zhTW => '圖表與藥效曲線',
-                          VlLocale.ja => 'チャートと薬効曲線',
-                          VlLocale.en => 'Charts & Effect Curves',
-                        },
+                        label: ctrl
+                            .messages
+                            .librarySafety
+                            .chartsEffectSectionLabel,
                         defaultOpen: true,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -299,13 +293,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    switch (loc) {
-                                      VlLocale.zhCN => '展示主观药效曲线',
-                                      VlLocale.zhTW => '顯示主觀藥效曲線',
-                                      VlLocale.ja => '主観薬効曲線を表示',
-                                      VlLocale.en =>
-                                        'Show subjective effect curve',
-                                    },
+                                    ctrl
+                                        .messages
+                                        .librarySafety
+                                        .showEffectCurveTitle,
                                     style: TextStyle(
                                       color: t.textPrimary,
                                       fontSize: scale.isPhone
@@ -327,16 +318,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              switch (loc) {
-                                VlLocale.zhCN =>
-                                  '在首页和单日详情中展示精神活性物质的主观药效曲线与状态卡片。',
-                                VlLocale.zhTW =>
-                                  '在首頁與單日詳情中顯示精神活性物質的主觀藥效曲線與狀態卡片。',
-                                VlLocale.ja =>
-                                  'ホームと日別詳細に向精神性物質の主観薬効曲線と状態カードを表示します。',
-                                VlLocale.en =>
-                                  'Show subjective effect curves and status cards on Home and Day Detail views.',
-                              },
+                              ctrl.messages.librarySafety.showEffectCurveDesc,
                               style: TextStyle(
                                 color: t.textMuted,
                                 fontSize: scale.isPhone ? scale.fontSm : 12,
@@ -348,13 +330,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    switch (loc) {
-                                      VlLocale.zhCN => '耐受联动药效折损',
-                                      VlLocale.zhTW => '耐受聯動藥效折損',
-                                      VlLocale.ja => '耐性連動の薬効減衰',
-                                      VlLocale.en =>
-                                        'Tolerance-linked effect attenuation',
-                                    },
+                                    ctrl
+                                        .messages
+                                        .librarySafety
+                                        .toleranceAttenuationTitle,
                                     style: TextStyle(
                                       color: t.textPrimary,
                                       fontSize: scale.isPhone
@@ -377,16 +356,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              switch (loc) {
-                                VlLocale.zhCN =>
-                                  '默认开启：通过 EC50/R(t) 右移联动 PK/PD Hill 主观药效曲线，并以淡虚线对比未耐受基准药效。',
-                                VlLocale.zhTW =>
-                                  '預設開啟：透過 EC50/R(t) 右移聯動 PK/PD Hill 主觀藥效曲線，並以淡虛線對比未耐受基準藥效。',
-                                VlLocale.ja =>
-                                  'デフォルト有効：EC50/R(t) のシフトにより PK/PD Hill 主観薬効曲線へ連動し、点線で基準薬効を比較表示します。',
-                                VlLocale.en =>
-                                  'Enabled by default: shifts EC50 by 1/R(t) in the PK/PD Hill effect curve with a dashed naive baseline.',
-                              },
+                              ctrl
+                                  .messages
+                                  .librarySafety
+                                  .toleranceAttenuationDesc,
                               style: TextStyle(
                                 color: t.textMuted,
                                 fontSize: scale.isPhone ? scale.fontSm : 12,
@@ -501,11 +474,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
 
                       // Data management
                       _SettingSection(
-                        label: switch (loc) {
-                          VlLocale.zhCN || VlLocale.zhTW => '数据管理',
-                          VlLocale.ja => 'データ管理',
-                          _ => 'Data management',
-                        },
+                        label: ctrl.messages.librarySafety.dataManagementLabel,
                         meta: sMsg.clearAllCount(ctrl.engine.doses.length),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -773,12 +742,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
             icon: 'heart',
             onPressed: () =>
                 ctrl.workbench.openCreditsTab(ctrl.locale.locale),
-            child: Text(switch (ctrl.locale.locale) {
-              VlLocale.zhCN => '详细开源信息',
-              VlLocale.zhTW => '詳細開源資訊',
-              VlLocale.ja => '詳細なオープンソース情報',
-              VlLocale.en => 'Detailed Open-Source Credits',
-            }),
+            child: Text(ctrl.messages.librarySafety.detailedCreditsBtnLabel),
           ),
           const SizedBox(height: 6),
         ],

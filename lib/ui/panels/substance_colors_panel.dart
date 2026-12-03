@@ -295,7 +295,7 @@ Future<void> openSubstanceColorDialog({
     builder: (dialogContext) => StatefulBuilder(
       builder: (dialogContext, setS) {
         final t = dialogContext.vl;
-        final isEn = ctrl.locale.locale == VlLocale.en;
+        final clinical = ctrl.messages.clinical;
         final activeHex = ctrl.colors.getSubstanceColor(substanceKey);
         final q = search.trim().toLowerCase();
 
@@ -358,7 +358,10 @@ Future<void> openSubstanceColorDialog({
                                 SizedBox(
                                   width: 64,
                                   child: Text(
-                                    isEn ? fam.en : fam.zh,
+                                    clinical.pickZhOrEn(
+                                      zh: fam.zh,
+                                      en: fam.en,
+                                    ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -381,7 +384,7 @@ Future<void> openSubstanceColorDialog({
                                         Expanded(
                                           child: Tooltip(
                                             message:
-                                                '${isEn ? fam.swatches[i].en : fam.swatches[i].zh} (${fam.swatches[i].hex})',
+                                                '${clinical.pickZhOrEn(zh: fam.swatches[i].zh, en: fam.swatches[i].en)} (${fam.swatches[i].hex})',
                                             child: GestureDetector(
                                               onTap: () {
                                                 ctrl.colors.setSubstanceColor(

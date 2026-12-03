@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
+import 'i18n/i18n.dart';
 import 'services/window_bridge.dart';
 import 'state/app_preferences_store.dart' show VlFontScalePreference;
 import 'state/app_scope.dart';
@@ -174,12 +175,7 @@ class ValenceRootApp extends StatelessWidget {
               const fontStyle = TextStyle(
                 fontFamilyFallback: _deviceFontFallback,
               );
-              final doneLabel = switch (controller.locale.locale) {
-                VlLocale.en => 'Done',
-                VlLocale.zhTW => '完成',
-                VlLocale.ja => '完了',
-                VlLocale.zhCN => '完成',
-              };
+              final doneLabel = controller.messages.dashboard.doneLabel;
               return MediaQuery(
                 data: media.copyWith(textScaler: scaler),
                 child: DefaultTextStyle.merge(

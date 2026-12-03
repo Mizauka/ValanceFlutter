@@ -1,0 +1,132 @@
+import 'package:valance_ui/valance_ui.dart';
+
+import '../../engine/index.dart';
+
+/// Localized pharmacological / clinical chart badges, target-window labels,
+/// and lab biomarker group names.
+class ClinicalUiMessages {
+  const ClinicalUiMessages({
+    required this.isZh,
+    required this.isEn,
+    required this.occupancyShortLabel,
+    required this.therapeuticWindowLabel,
+    required this.cautionThresholdLabel,
+    required this.highRiskBadgeLabel,
+    required this.inWindowBadge,
+    required this.belowWindowBadge,
+    required this.aboveWindowBadge,
+    required this.steadyOnsetPeakSub,
+    required this.defaultLabGroupLabels,
+  });
+
+  final bool isZh;
+  final bool isEn;
+  final String occupancyShortLabel;
+  final String therapeuticWindowLabel;
+  final String Function(int pct) cautionThresholdLabel;
+  final String highRiskBadgeLabel;
+  final String inWindowBadge;
+  final String belowWindowBadge;
+  final String aboveWindowBadge;
+  final String Function(int peakPct, String peakTime, int onsetPct)
+  steadyOnsetPeakSub;
+  final Map<String, String> defaultLabGroupLabels;
+
+  String therapeuticZoneLabel(TherapeuticZoneStatus zone) => switch (zone) {
+    TherapeuticZoneStatus.inRange => inWindowBadge,
+    TherapeuticZoneStatus.below => belowWindowBadge,
+    TherapeuticZoneStatus.above => aboveWindowBadge,
+  };
+
+  String targetGroupLabel(PdTargetGroup group) =>
+      targetGroupDisplayName(group, isZh: isZh);
+
+  String pickZhOrEn({required String zh, required String en}) =>
+      isEn ? en : zh;
+}
+
+final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
+  VlLocale.en: ClinicalUiMessages(
+    isZh: false,
+    isEn: true,
+    occupancyShortLabel: 'Occ.',
+    therapeuticWindowLabel: 'Therapeutic',
+    cautionThresholdLabel: (pct) => 'Caution $pct%',
+    highRiskBadgeLabel: 'High Risk',
+    inWindowBadge: 'In Window',
+    belowWindowBadge: 'Below Window',
+    aboveWindowBadge: 'Above Window',
+    steadyOnsetPeakSub: (peakPct, peakTime, onsetPct) =>
+        'Peak $peakPct% ($peakTime) · Steady $onsetPct%',
+    defaultLabGroupLabels: const {
+      'E2': 'Estradiol (E2)',
+      'T': 'Testosterone (T)',
+      'CPA': 'Cyproterone Acetate (CPA)',
+      'BICA': 'Bicalutamide (BICA)',
+      'P4': 'Progesterone (P4)',
+    },
+  ),
+  VlLocale.zhTW: ClinicalUiMessages(
+    isZh: true,
+    isEn: false,
+    occupancyShortLabel: '佔有率',
+    therapeuticWindowLabel: '治療窗',
+    cautionThresholdLabel: (pct) => '高風險警戒 $pct%',
+    highRiskBadgeLabel: '過度鎮靜',
+    inWindowBadge: '治療窗內',
+    belowWindowBadge: '低於治療窗',
+    aboveWindowBadge: '高於治療窗',
+    steadyOnsetPeakSub: (peakPct, peakTime, onsetPct) =>
+        '峰值 $peakPct% ($peakTime) · 穩態起效 $onsetPct%',
+    defaultLabGroupLabels: const {
+      'E2': '雌二醇 (E2)',
+      'T': '睾酮 (T)',
+      'CPA': '醋酸環丙孕酮 (CPA)',
+      'BICA': '比卡魯胺 (BICA)',
+      'P4': '黃體酮 (P4)',
+    },
+  ),
+  VlLocale.ja: ClinicalUiMessages(
+    isZh: false,
+    isEn: false,
+    occupancyShortLabel: '占有率',
+    therapeuticWindowLabel: '治療域',
+    cautionThresholdLabel: (pct) => '過鎮静警戒 $pct%',
+    highRiskBadgeLabel: '過鎮静警戒',
+    inWindowBadge: '治療域内',
+    belowWindowBadge: '治療域未満',
+    aboveWindowBadge: '治療域超過',
+    steadyOnsetPeakSub: (peakPct, peakTime, onsetPct) =>
+        'ピーク $peakPct% ($peakTime) · 定常 $onsetPct%',
+    defaultLabGroupLabels: const {
+      'E2': 'エストラジオール (E2)',
+      'T': 'テストステロン (T)',
+      'CPA': '酢酸シプロテロン (CPA)',
+      'BICA': 'ビカルタミド (BICA)',
+      'P4': 'プロゲステロン (P4)',
+    },
+  ),
+  VlLocale.zhCN: ClinicalUiMessages(
+    isZh: true,
+    isEn: false,
+    occupancyShortLabel: '占有率',
+    therapeuticWindowLabel: '治疗窗',
+    cautionThresholdLabel: (pct) => '高风险警戒 $pct%',
+    highRiskBadgeLabel: '过度镇静',
+    inWindowBadge: '治疗窗内',
+    belowWindowBadge: '低于治疗窗',
+    aboveWindowBadge: '高于治疗窗',
+    steadyOnsetPeakSub: (peakPct, peakTime, onsetPct) =>
+        '峰值 $peakPct% ($peakTime) · 稳态起效 $onsetPct%',
+    defaultLabGroupLabels: const {
+      'E2': '雌二醇 (E2)',
+      'T': '睾酮 (T)',
+      'CPA': '醋酸环丙孕酮 (CPA)',
+      'BICA': '比卡鲁胺 (BICA)',
+      'P4': '黄体酮 (P4)',
+    },
+  ),
+};
+
+ClinicalUiMessages getClinicalUiMessages(VlLocale locale) =>
+    kClinicalUiMessages[locale] ?? kClinicalUiMessages[VlLocale.zhCN]!;
