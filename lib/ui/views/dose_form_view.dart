@@ -582,28 +582,13 @@ class _DoseFormViewState extends State<DoseFormView> {
             weightKg: ctrl.engine.weight,
           )
         : 1.0;
-    final alerts = ctrl.filterVisibleDdiWarnings(
-      evaluateCandidateInteractions(
-        candidateDrug: drug,
-        candidateTimeH: dateTimeToEpochHours(_dateTime),
-        candidateRoute: _selectedRoute,
-        candidateDoseMg: candMg,
-        candidateExtras: _doseExtras,
-        existingDoses: [
-          for (final d in ctrl.engine.doses)
-            DoseRecord(
-              doseId: d.doseId,
-              drugId: d.drugId,
-              doseAmount: d.doseAmount,
-              timestamp: d.timeH,
-              route: d.routeOfAdministration,
-              inputUnit: d.displayUnit,
-              extras: d.extras,
-            ),
-        ],
-        getDrug: ctrl.engine.getDrug,
-        config: ctrl.engine.ddiConfig,
-      ),
+    final alerts = evaluateCandidateDdiAlerts(
+      ctrl: ctrl,
+      candidateDrug: drug,
+      candidateTimeH: dateTimeToEpochHours(_dateTime),
+      candidateRoute: _selectedRoute,
+      candidateDoseMg: candMg,
+      candidateExtras: _doseExtras,
     );
 
     final formFields = Column(
@@ -795,55 +780,6 @@ class _DoseFormViewState extends State<DoseFormView> {
     );
   }
 
-  Future<bool> _confirmHighRiskDdiIfNeeded(
-    BuildContext context,
-    ValenceAppController ctrl,
-    List<ActiveDdiWarning> alerts,
-  ) async {
-    final highRisk = alerts.where((a) => isHighRiskDdi(a.severity)).toList();
-    if (highRisk.isEmpty) return true;
-    final msg = ctrl.messages;
-    final df = msg.doseForm;
-    final loc = ctrl.locale.locale;
-    final confirmed = await showVlDialog<bool>(
-      context: context,
-      title: df.highRiskDialogTitle,
-      description: df.highRiskDialogDesc,
-      tone: VlDialogTone.danger,
-      maxWidth: 480,
-      builder: (dlgCtx) => SingleChildScrollView(
-        child: DdiAlertsBlock(
-          alerts: highRisk,
-          localeName: loc.name,
-          headerForAlert: (w) =>
-              '${resolveDisplayDrugName(w.drugAId, w.drugAName, ctrl.engine.allDrugs, loc)} + ${resolveDisplayDrugName(w.drugBId, w.drugBName, ctrl.engine.allDrugs, loc)}',
-          msg: msg,
-        ),
-      ),
-      footerBuilder: (dlgCtx) => Wrap(
-        alignment: WrapAlignment.end,
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          VlButton(
-            variant: VlButtonVariant.neutral,
-            shape: VlButtonShape.morph,
-            onPressed: () => Navigator.of(dlgCtx).pop(false),
-            child: Text(df.highRiskCancelBtn),
-          ),
-          VlButton(
-            variant: VlButtonVariant.danger,
-            shape: VlButtonShape.morph,
-            icon: 'warning',
-            onPressed: () => Navigator.of(dlgCtx).pop(true),
-            child: Text(df.highRiskConfirmBtn),
-          ),
-        ],
-      ),
-    );
-    return confirmed == true;
-  }
-
   Future<void> _handleSaveSingle({
     required ValenceAppController ctrl,
     required DrugRecord drug,
@@ -870,33 +806,18 @@ class _DoseFormViewState extends State<DoseFormView> {
       extrasPayload = extrasPayload.copyWith(releaseRateUgDay: amount);
     }
 
-    final candidateAlerts = ctrl.filterVisibleDdiWarnings(
-      evaluateCandidateInteractions(
-        candidateDrug: drug,
-        candidateTimeH: dateTimeToEpochHours(_dateTime),
-        candidateRoute: _selectedRoute,
-        candidateDoseMg: amountMg > 0 ? amountMg : 1.0,
-        candidateExtras: extrasPayload,
-        existingDoses: [
-          for (final d in ctrl.engine.doses)
-            DoseRecord(
-              doseId: d.doseId,
-              drugId: d.drugId,
-              doseAmount: d.doseAmount,
-              timestamp: d.timeH,
-              route: d.routeOfAdministration,
-              inputUnit: d.displayUnit,
-              extras: d.extras,
-            ),
-        ],
-        getDrug: ctrl.engine.getDrug,
-        config: ctrl.engine.ddiConfig,
-      ),
+    final candidateAlerts = evaluateCandidateDdiAlerts(
+      ctrl: ctrl,
+      candidateDrug: drug,
+      candidateTimeH: dateTimeToEpochHours(_dateTime),
+      candidateRoute: _selectedRoute,
+      candidateDoseMg: amountMg,
+      candidateExtras: extrasPayload,
     );
-    final proceed = await _confirmHighRiskDdiIfNeeded(
-      context,
-      ctrl,
-      candidateAlerts,
+    final proceed = await confirmHighRiskDdiIfNeeded(
+      context: context,
+      ctrl: ctrl,
+      alerts: candidateAlerts,
     );
     if (!proceed || !mounted) return;
 

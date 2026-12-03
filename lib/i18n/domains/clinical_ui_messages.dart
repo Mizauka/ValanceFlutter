@@ -16,6 +16,7 @@ class ClinicalUiMessages {
     required this.belowWindowBadge,
     required this.aboveWindowBadge,
     required this.steadyOnsetPeakSub,
+    required this.planTodayAdherenceBadge,
     required this.defaultLabGroupLabels,
   });
 
@@ -30,6 +31,7 @@ class ClinicalUiMessages {
   final String aboveWindowBadge;
   final String Function(int peakPct, String peakTime, int onsetPct)
   steadyOnsetPeakSub;
+  final String Function(int taken, int total) planTodayAdherenceBadge;
   final Map<String, String> defaultLabGroupLabels;
 
   String therapeuticZoneLabel(TherapeuticZoneStatus zone) => switch (zone) {
@@ -58,6 +60,7 @@ final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
     aboveWindowBadge: 'Above Window',
     steadyOnsetPeakSub: (peakPct, peakTime, onsetPct) =>
         'Peak $peakPct% ($peakTime) · Steady $onsetPct%',
+    planTodayAdherenceBadge: (taken, total) => 'Today $taken/$total',
     defaultLabGroupLabels: const {
       'E2': 'Estradiol (E2)',
       'T': 'Testosterone (T)',
@@ -78,6 +81,7 @@ final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
     aboveWindowBadge: '高於治療窗',
     steadyOnsetPeakSub: (peakPct, peakTime, onsetPct) =>
         '峰值 $peakPct% ($peakTime) · 穩態起效 $onsetPct%',
+    planTodayAdherenceBadge: (taken, total) => '今日 $taken/$total',
     defaultLabGroupLabels: const {
       'E2': '雌二醇 (E2)',
       'T': '睾酮 (T)',
@@ -98,6 +102,7 @@ final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
     aboveWindowBadge: '治療域超過',
     steadyOnsetPeakSub: (peakPct, peakTime, onsetPct) =>
         'ピーク $peakPct% ($peakTime) · 定常 $onsetPct%',
+    planTodayAdherenceBadge: (taken, total) => '今日 $taken/$total',
     defaultLabGroupLabels: const {
       'E2': 'エストラジオール (E2)',
       'T': 'テストステロン (T)',
@@ -118,6 +123,7 @@ final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
     aboveWindowBadge: '高于治疗窗',
     steadyOnsetPeakSub: (peakPct, peakTime, onsetPct) =>
         '峰值 $peakPct% ($peakTime) · 稳态起效 $onsetPct%',
+    planTodayAdherenceBadge: (taken, total) => '今日 $taken/$total',
     defaultLabGroupLabels: const {
       'E2': '雌二醇 (E2)',
       'T': '睾酮 (T)',

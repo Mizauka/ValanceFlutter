@@ -19,6 +19,34 @@ class EnginePersistence {
   static const String plansStorageKey = 'valence_plans_json';
   static const String weightCacheKey = 'valence-weight-kg';
 
+  /// Reserved top-level keys owned by the core medication backup envelope.
+  ///
+  /// Future modules (Mood/Feelings, Multiplicity/Plurality) attach their own
+  /// top-level sections via `extraSections` without colliding with core data.
+  static const Set<String> coreBackupKeys = {
+    'meta',
+    'weight',
+    'events',
+    'customDrugs',
+    'calibration',
+    'plans',
+  };
+
+  /// Extracts non-core modular backup sections (e.g. future `feelings` or
+  /// `plurality` slices) from a decoded backup envelope while preserving full
+  /// backward compatibility with v1/v2 medication-only backups.
+  static Map<String, dynamic> extractExternalBackupSections(
+    Map<String, dynamic> decoded,
+  ) {
+    final external = <String, dynamic>{};
+    decoded.forEach((key, value) {
+      if (!coreBackupKeys.contains(key)) {
+        external[key] = value;
+      }
+    });
+    return external;
+  }
+
   static DoseExtras? parseDoseExtras(dynamic raw) {
     if (raw is! Map) return null;
     final m = Map<String, dynamic>.from(raw);
@@ -147,6 +175,7 @@ class EnginePersistence {
     required ValenceEngine engine,
     required List<Plan> plans,
     required bool includeExtras,
+    Map<String, dynamic>? extraSections,
   }) {
     final allDrugs = engine.getAllDrugs();
     final nameMap = {for (final d in allDrugs) d.drugId: d.name};
@@ -190,6 +219,13 @@ class EnginePersistence {
       };
       if (plans.isNotEmpty) {
         payload['plans'] = plans.map((p) => p.toJson()).toList();
+      }
+      if (extraSections != null && extraSections.isNotEmpty) {
+        extraSections.forEach((key, value) {
+          if (!coreBackupKeys.contains(key)) {
+            payload[key] = value;
+          }
+        });
       }
     }
     return payload;

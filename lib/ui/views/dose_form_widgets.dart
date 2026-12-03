@@ -5,8 +5,102 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
+import '../../state/app_scope.dart';
 import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
+
+/// Evaluates visible candidate DDI warnings for a single proposed or edited
+/// dose against all other logged doses in [ctrl.engine].
+///
+/// Pass [excludeDoseId] when editing an existing dose so it does not collide
+/// with its own previous record.
+List<ActiveDdiWarning> evaluateCandidateDdiAlerts({
+  required ValenceAppController ctrl,
+  required DrugRecord candidateDrug,
+  required double candidateTimeH,
+  required String candidateRoute,
+  required double candidateDoseMg,
+  DoseExtras? candidateExtras,
+  String? excludeDoseId,
+}) {
+  return ctrl.filterVisibleDdiWarnings(
+    evaluateCandidateInteractions(
+      candidateDrug: candidateDrug,
+      candidateTimeH: candidateTimeH,
+      candidateRoute: candidateRoute,
+      candidateDoseMg: candidateDoseMg > 0 ? candidateDoseMg : 1.0,
+      candidateExtras: candidateExtras,
+      existingDoses: [
+        for (final d in ctrl.engine.doses)
+          if (excludeDoseId == null || d.doseId != excludeDoseId)
+            DoseRecord(
+              doseId: d.doseId,
+              drugId: d.drugId,
+              doseAmount: d.doseAmount,
+              timestamp: d.timeH,
+              route: d.routeOfAdministration,
+              inputUnit: d.displayUnit,
+              extras: d.extras,
+              memberId: d.memberId,
+            ),
+      ],
+      getDrug: ctrl.engine.getDrug,
+      config: ctrl.engine.ddiConfig,
+    ),
+  );
+}
+
+/// Shows a danger confirmation dialog whenever [alerts] contains at least one
+/// high-risk (`danger` or `unsafe`) interaction. Returns `true` when safe to
+/// proceed or explicitly confirmed by the user.
+Future<bool> confirmHighRiskDdiIfNeeded({
+  required BuildContext context,
+  required ValenceAppController ctrl,
+  required List<ActiveDdiWarning> alerts,
+}) async {
+  final highRisk = alerts.where((a) => isHighRiskDdi(a.severity)).toList();
+  if (highRisk.isEmpty) return true;
+  final msg = ctrl.messages;
+  final df = msg.doseForm;
+  final loc = ctrl.locale.locale;
+  final confirmed = await showVlDialog<bool>(
+    context: context,
+    title: df.highRiskDialogTitle,
+    description: df.highRiskDialogDesc,
+    tone: VlDialogTone.danger,
+    maxWidth: 480,
+    builder: (dlgCtx) => SingleChildScrollView(
+      child: DdiAlertsBlock(
+        alerts: highRisk,
+        localeName: loc.name,
+        headerForAlert: (w) =>
+            '${resolveDisplayDrugName(w.drugAId, w.drugAName, ctrl.engine.allDrugs, loc)} + ${resolveDisplayDrugName(w.drugBId, w.drugBName, ctrl.engine.allDrugs, loc)}',
+        msg: msg,
+      ),
+    ),
+    footerBuilder: (dlgCtx) => Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        VlButton(
+          variant: VlButtonVariant.neutral,
+          shape: VlButtonShape.morph,
+          onPressed: () => Navigator.of(dlgCtx).pop(false),
+          child: Text(df.highRiskCancelBtn),
+        ),
+        VlButton(
+          variant: VlButtonVariant.danger,
+          shape: VlButtonShape.morph,
+          icon: 'warning',
+          onPressed: () => Navigator.of(dlgCtx).pop(true),
+          child: Text(df.highRiskConfirmBtn),
+        ),
+      ],
+    ),
+  );
+  return confirmed == true;
+}
 
 class RecentDoseRow extends StatefulWidget {
   const RecentDoseRow({

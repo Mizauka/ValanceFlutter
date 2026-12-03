@@ -6,6 +6,7 @@ import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/date_time_utils.dart';
 import '../widgets/drug_picker_panel.dart';
+import 'dose_form_widgets.dart';
 import 'dose_route_extras_fields.dart';
 
 class DoseEditView extends StatefulWidget {
@@ -68,7 +69,9 @@ class _DoseEditViewState extends State<DoseEditView> {
     return ListenableBuilder(
       listenable: Listenable.merge([ctrl.engine, ctrl.workbench, ctrl.locale]),
       builder: (context, _) {
-        final msg = ctrl.messages.doseEdit;
+        final fullMsg = ctrl.messages;
+        final msg = fullMsg.doseEdit;
+        final df = fullMsg.doseForm;
         final loc = ctrl.locale.locale;
         final doseId = ctrl.workbench.editingDoseId;
         final dose = ctrl.engine.doses
@@ -117,6 +120,46 @@ class _DoseEditViewState extends State<DoseEditView> {
           ctrl.engine.allDrugs,
           loc,
         );
+        final density = drug?.parameters['density_g_per_ml'] ?? 1.0;
+        final tiers = (drug != null && isEffectJournalDrug(drug))
+            ? getDosageTiers(drug, _route)
+            : null;
+        DoseSeverityEvaluation? liveEval;
+        if (tiers != null && rawAmt != null && rawAmt > 0) {
+          final weightKg = ctrl.engine.weight;
+          final mg = doseToMg(
+            rawAmt,
+            activeUnit,
+            densityGPerMl: density,
+            weightKg: weightKg,
+          );
+          final inTierUnit = mgToDoseUnit(
+            mg,
+            tiers.unit,
+            densityGPerMl: density,
+            weightKg: weightKg,
+          );
+          liveEval = evaluateDoseSeverity(inTierUnit, tiers);
+        }
+        final candMg = (!isPatchRemove && rawAmt != null && rawAmt > 0)
+            ? doseToMg(
+                rawAmt,
+                activeUnit,
+                densityGPerMl: density,
+                weightKg: ctrl.engine.weight,
+              )
+            : 1.0;
+        final alerts = drug != null
+            ? evaluateCandidateDdiAlerts(
+                ctrl: ctrl,
+                candidateDrug: drug,
+                candidateTimeH: dateTimeToEpochHours(_dateTime),
+                candidateRoute: _route,
+                candidateDoseMg: candMg,
+                candidateExtras: _extras,
+                excludeDoseId: dose.doseId,
+              )
+            : const <ActiveDdiWarning>[];
 
         final formBody = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -133,6 +176,26 @@ class _DoseEditViewState extends State<DoseEditView> {
               child: Text(drugDisplayName),
             ),
             const SizedBox(height: 12),
+            if (tiers != null) ...[
+              DosageTiersBox(tiers: tiers, liveEval: liveEval, msg: fullMsg),
+              const SizedBox(height: 10),
+            ],
+            if (alerts.isNotEmpty) ...[
+              DdiAlertsBlock(
+                alerts: alerts,
+                localeName: loc.name,
+                headerForAlert: (w) => df.ddiAlertWith(
+                  resolveDisplayDrugName(
+                    w.drugBId,
+                    w.drugBName,
+                    ctrl.engine.allDrugs,
+                    loc,
+                  ),
+                ),
+                msg: fullMsg,
+              ),
+              const SizedBox(height: 8),
+            ],
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -215,8 +278,6 @@ class _DoseEditViewState extends State<DoseEditView> {
                     icon: 'check',
                     disabled: !canSave,
                     onPressed: () async {
-                      final density =
-                          drug?.parameters['density_g_per_ml'] ?? 1.0;
                       final amt = isPatchRemove || rawAmt == null ? 0.0 : rawAmt;
                       final amountMg = isPatchRemove
                           ? 0.0
@@ -226,6 +287,24 @@ class _DoseEditViewState extends State<DoseEditView> {
                               densityGPerMl: density,
                               weightKg: ctrl.engine.weight,
                             );
+                      final saveAlerts = drug != null
+                          ? evaluateCandidateDdiAlerts(
+                              ctrl: ctrl,
+                              candidateDrug: drug,
+                              candidateTimeH: dateTimeToEpochHours(_dateTime),
+                              candidateRoute: _route,
+                              candidateDoseMg: amountMg,
+                              candidateExtras: _extras,
+                              excludeDoseId: dose.doseId,
+                            )
+                          : const <ActiveDdiWarning>[];
+                      final proceed = await confirmHighRiskDdiIfNeeded(
+                        context: context,
+                        ctrl: ctrl,
+                        alerts: saveAlerts,
+                      );
+                      if (!proceed || !mounted) return;
+
                       await ctrl.engine.updateDose(
                         DoseRecord(
                           doseId: dose.doseId,
@@ -235,6 +314,7 @@ class _DoseEditViewState extends State<DoseEditView> {
                           route: _route,
                           inputUnit: activeUnit,
                           extras: _extras,
+                          memberId: dose.memberId,
                         ),
                       );
                       ctrl.toast.show(

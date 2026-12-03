@@ -5,7 +5,10 @@ import 'package:valance_ui/valance_ui.dart';
 import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
+import '../../state/date_time_utils.dart';
+import '../../state/engine_store.dart' show DisplayDose;
 import '../../state/workbench_store.dart';
+import '../views/dose_form_widgets.dart';
 import '../widgets/flat_ui.dart';
 import '../widgets/plan_slot_picker_dialog.dart';
 
@@ -40,7 +43,9 @@ class _PlanListPanelState extends State<PlanListPanel> {
       listenable: Listenable.merge([ctrl.engine, ctrl.workbench, ctrl.locale]),
       builder: (context, _) {
         final msg = ctrl.messages;
+        final clinicalMsg = getClinicalUiMessages(ctrl.locale.locale);
         final plans = ctrl.engine.plans;
+        final now = DateTime.now();
 
         Widget wrapBody(Widget child) =>
             widget.embedded ? child : Expanded(child: child);
@@ -117,12 +122,33 @@ class _PlanListPanelState extends State<PlanListPanel> {
                               if (i > 0) const VlDivider(),
                               () {
                                 final p = plans[i];
+                                final todaySlotCount = p
+                                    .slotsForWeekday(now.weekday)
+                                    .length;
+                                final takenToday = todaySlotCount > 0
+                                    ? _countTodayPlanDoses(
+                                        p,
+                                        ctrl.engine.doses,
+                                        now,
+                                      )
+                                    : 0;
                                 return _PlanRow(
                                   plan: p,
                                   unnamed: msg.plans.unnamed,
                                   subtitle: p.description.isNotEmpty
                                       ? p.description
                                       : _planSummary(p, ctrl, msg),
+                                  adherenceLabel: todaySlotCount > 0
+                                      ? clinicalMsg.planTodayAdherenceBadge(
+                                          takenToday,
+                                          todaySlotCount,
+                                        )
+                                      : null,
+                                  adherenceComplete:
+                                      todaySlotCount > 0 &&
+                                      takenToday >= todaySlotCount,
+                                  applyTooltip: msg.plans.applyTitle,
+                                  canApply: p.isConfigured,
                                   active: ctrl.workbench.isMobile
                                       ? (ctrl.workbench.mobileSheet?.kind ==
                                                 MobileSheetKind.planEditor &&
@@ -143,6 +169,60 @@ class _PlanListPanelState extends State<PlanListPanel> {
                                             plan: p,
                                           );
                                       if (chosenSlot == null) return;
+                                    }
+                                    final applyNow = DateTime.now();
+                                    final targetSlot =
+                                        chosenSlot ??
+                                        p.nearestSlotForTime(applyNow);
+                                    if (targetSlot != null) {
+                                      final drug = ctrl.engine.getDrug(
+                                        p.drugId,
+                                      );
+                                      if (drug != null) {
+                                        final slotRoute = p.routeForSlot(
+                                          targetSlot,
+                                        );
+                                        final slotUnit = p.doseUnitForSlot(
+                                          targetSlot,
+                                        );
+                                        final density =
+                                            drug.parameters[
+                                                'density_g_per_ml'] ??
+                                            1.0;
+                                        final candMg =
+                                            slotRoute.toLowerCase() ==
+                                                'patchremove'
+                                            ? 0.0
+                                            : doseToMg(
+                                                targetSlot.doseAmount,
+                                                slotUnit.isNotEmpty
+                                                    ? slotUnit
+                                                    : 'mg',
+                                                densityGPerMl: density,
+                                                weightKg: ctrl.engine.weight,
+                                              );
+                                        final alerts =
+                                            evaluateCandidateDdiAlerts(
+                                              ctrl: ctrl,
+                                              candidateDrug: drug,
+                                              candidateTimeH:
+                                                  dateTimeToEpochHours(
+                                                    applyNow,
+                                                  ),
+                                              candidateRoute: slotRoute,
+                                              candidateDoseMg: candMg,
+                                            );
+                                        if (!context.mounted) return;
+                                        final proceed =
+                                            await confirmHighRiskDdiIfNeeded(
+                                              context: context,
+                                              ctrl: ctrl,
+                                              alerts: alerts,
+                                            );
+                                        if (!proceed || !context.mounted) {
+                                          return;
+                                        }
+                                      }
                                     }
                                     final count = await ctrl.engine.applyPlan(
                                       p.id,
@@ -194,6 +274,10 @@ class _PlanRow extends StatefulWidget {
     required this.plan,
     required this.unnamed,
     required this.subtitle,
+    this.adherenceLabel,
+    this.adherenceComplete = false,
+    required this.applyTooltip,
+    required this.canApply,
     required this.active,
     required this.onTap,
     required this.onApply,
@@ -203,6 +287,10 @@ class _PlanRow extends StatefulWidget {
   final Plan plan;
   final String unnamed;
   final String subtitle;
+  final String? adherenceLabel;
+  final bool adherenceComplete;
+  final String applyTooltip;
+  final bool canApply;
   final bool active;
   final VoidCallback onTap;
   final VoidCallback onApply;
@@ -257,17 +345,40 @@ class _PlanRowState extends State<_PlanRow> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          widget.plan.name.isNotEmpty
-                              ? widget.plan.name
-                              : widget.unnamed,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: t.textPrimary,
-                            fontSize: scale.fontMd,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                widget.plan.name.isNotEmpty
+                                    ? widget.plan.name
+                                    : widget.unnamed,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: t.textPrimary,
+                                  fontSize: scale.fontMd,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (widget.adherenceLabel != null) ...[
+                              const SizedBox(width: 6),
+                              VlPillBadge(
+                                label: widget.adherenceLabel!,
+                                backgroundColor: widget.adherenceComplete
+                                    ? t.secondary.soft
+                                    : t.bgChip,
+                                textColor: widget.adherenceComplete
+                                    ? t.secondary.text
+                                    : t.textSecondary,
+                                fontSize: scale.fontXs,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1.5,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -283,7 +394,17 @@ class _PlanRowState extends State<_PlanRow> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  if (widget.canApply) ...[
+                    const SizedBox(width: 6),
+                    VlIconButton(
+                      icon: 'check',
+                      size: VlIconButtonSize.sm,
+                      tone: VlIconButtonTone.primary,
+                      tooltip: widget.applyTooltip,
+                      onPressed: widget.onApply,
+                    ),
+                  ],
+                  const SizedBox(width: 6),
                   VlIcon('chevron-right', size: 12, color: t.textMuted),
                 ],
               ),
@@ -293,6 +414,23 @@ class _PlanRowState extends State<_PlanRow> {
       ),
     );
   }
+}
+
+int _countTodayPlanDoses(Plan plan, List<DisplayDose> doses, DateTime now) {
+  if (plan.drugId.isEmpty) return 0;
+  final dayStart = DateTime(now.year, now.month, now.day);
+  final dayEnd = dayStart.add(const Duration(days: 1));
+  final startS = dayStart.millisecondsSinceEpoch / 1000.0;
+  final endS = dayEnd.millisecondsSinceEpoch / 1000.0;
+  var count = 0;
+  for (final d in doses) {
+    if (d.drugId == plan.drugId &&
+        d.timestamp >= startS &&
+        d.timestamp < endS) {
+      count++;
+    }
+  }
+  return count;
 }
 
 String _planSummary(Plan plan, ValenceAppController ctrl, TvpMessages msg) {

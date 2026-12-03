@@ -228,6 +228,7 @@ class EngineStore extends ChangeNotifier {
     allDoses: _engine.getAllDoses(),
     resolveDrug: _engine.getDrug,
     ddiConfig: _ddiConfig,
+    weightKg: _engine.getWeight(),
     applyTolerance: applyTolerance,
   );
 
@@ -952,13 +953,15 @@ class EngineStore extends ChangeNotifier {
     return 1;
   }
 
-  String exportAllDataJson() => const JsonEncoder.withIndent('  ').convert(
-    EnginePersistence.buildExportPayload(
-      engine: _engine,
-      plans: _plans,
-      includeExtras: true,
-    ),
-  );
+  String exportAllDataJson({Map<String, dynamic>? extraSections}) =>
+      const JsonEncoder.withIndent('  ').convert(
+        EnginePersistence.buildExportPayload(
+          engine: _engine,
+          plans: _plans,
+          includeExtras: true,
+          extraSections: extraSections,
+        ),
+      );
 
   Future<({int doses, int drugs, int labs})> importAllDataJson(
     String jsonStr,
