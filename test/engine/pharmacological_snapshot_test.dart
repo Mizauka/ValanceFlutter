@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valence_app/engine/index.dart';
+import 'package:valence_app/state/engine_persistence.dart';
 import 'package:valence_app/state/engine_store.dart';
 
 void main() {
@@ -129,6 +130,162 @@ void main() {
           (d) => d.doseId == 'dose-clonaz-1',
         );
         expect(restoredClonaz.memberId, 'member_host');
+      },
+    );
+
+    test(
+      'surfaces M1 24h cumulative overdose loads, Lithium+LSD danger DDI, Risperidone+Alcohol unsafe DDI, and Carbamazepine occupancy',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final store = EngineStore();
+        await store.init();
+        expect(store.isReady, isTrue);
+
+        // Verify dataset fixes flow all the way from ValenceDrugDataList -> EngineStore
+        final carb = store.getDrug('journal_carbamazepin');
+        expect(carb, isNotNull);
+        expect(carb!.ddiClass, isNot('benzodiazepine'));
+        expect(resolvePdMode(carb), PdMode.occupancy);
+
+        final lithium = store.getDrug('journal_lithium');
+        final risperidone = store.getDrug('journal_risperidone');
+        expect(lithium?.ddiClass, 'lithium');
+        expect(risperidone?.ddiClass, 'antipsychotic');
+
+        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+        await store.addDose(
+          DoseRecord(
+            doseId: 'd-li',
+            drugId: 'journal_lithium',
+            doseAmount: 900.0,
+            timestamp: nowH - 2.0,
+            route: 'oral',
+            memberId: 'alter_a',
+          ),
+        );
+        await store.addDose(
+          DoseRecord(
+            doseId: 'd-lsd',
+            drugId: 'journal_lsd',
+            doseAmount: 0.15,
+            timestamp: nowH - 1.0,
+            route: 'oral',
+            memberId: 'alter_b',
+          ),
+        );
+        // Heavy 24h clonazepam cumulative load -> danger overdose tier
+        await store.addDose(
+          DoseRecord(
+            doseId: 'd-clz-heavy',
+            drugId: 'journal_clonazepam',
+            doseAmount: 6.0,
+            timestamp: nowH - 0.5,
+            route: 'oral',
+            memberId: 'alter_a',
+          ),
+        );
+
+        final snap = store.snapshotAt(nowH);
+        expect(
+          snap.activeDdiWarnings.any(
+            (w) =>
+                w.severity == DdiSeverity.danger &&
+                ((w.classA == 'lithium' && w.classB == 'psychedelic') ||
+                    (w.classA == 'psychedelic' && w.classB == 'lithium')),
+          ),
+          isTrue,
+        );
+        expect(snap.hasDangerDose, isTrue);
+        expect(snap.hasElevatedHarmRisk, isTrue);
+        expect(
+          snap.dangerDoseLoads.any((p) => p.drugId == 'journal_clonazepam'),
+          isTrue,
+        );
+        expect(snap.doseLoadFor('journal_clonazepam')?.totalInTierUnit, closeTo(6.0, 1e-6));
+        expect(snap.recentDosesForMember('alter_a').length, 2);
+        expect(snap.recentDosesForMember('alter_b').length, 1);
+
+        // Verify Antipsychotic + Alcohol triggers unsafe DDI
+        await store.clearAllDoses();
+        await store.addDose(
+          DoseRecord(
+            doseId: 'd-risp',
+            drugId: 'journal_risperidone',
+            doseAmount: 2.0,
+            timestamp: nowH - 1.0,
+            route: 'oral',
+          ),
+        );
+        await store.addDose(
+          DoseRecord(
+            doseId: 'd-alc',
+            drugId: 'journal_alcohol',
+            doseAmount: 25000.0,
+            timestamp: nowH - 0.5,
+            route: 'oral',
+          ),
+        );
+        final rispSnap = store.snapshotAt(nowH);
+        expect(
+          rispSnap.activeDdiWarnings.any(
+            (w) =>
+                w.severity == DdiSeverity.unsafe &&
+                ((w.classA == 'antipsychotic' && w.classB == 'alcohol_ghb') ||
+                    (w.classA == 'alcohol_ghb' && w.classB == 'antipsychotic')),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'EnginePersistence modular backup envelope supports extra sections without breaking core keys or import',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final store = EngineStore();
+        await store.init();
+        await store.addDose(
+          DoseRecord(
+            doseId: 'd-core-1',
+            drugId: 'journal_caffeine',
+            doseAmount: 100.0,
+            timestamp: 500000.0,
+            route: 'oral',
+          ),
+        );
+
+        final exported = store.exportAllDataJson(
+          extraSections: {
+            'feelings': [
+              {'id': 'f-1', 'valence': 0.4},
+            ],
+            'plurality': {
+              'members': [
+                {'id': 'm-1', 'name': 'Host'},
+              ],
+            },
+            // Attempted overwrite of reserved core key must be ignored
+            'events': 'CORRUPTED',
+          },
+        );
+
+        final decoded = jsonDecode(exported) as Map<String, dynamic>;
+        expect(decoded['events'], isA<List>());
+        expect((decoded['events'] as List).length, 1);
+
+        final external = EnginePersistence.extractExternalBackupSections(
+          decoded,
+        );
+        expect(external.keys, containsAll(['feelings', 'plurality']));
+        expect(external.containsKey('events'), isFalse);
+        expect(external.containsKey('meta'), isFalse);
+
+        // Fresh EngineStore imports core medication backup cleanly ignoring extra sections
+        SharedPreferences.setMockInitialValues({});
+        final fresh = EngineStore();
+        await fresh.init();
+        final counts = await fresh.importAllDataJson(exported);
+        expect(counts.doses, 1);
       },
     );
   });
