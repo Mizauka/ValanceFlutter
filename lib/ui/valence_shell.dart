@@ -831,11 +831,15 @@ class _ValenceShellState extends State<ValenceShell>
               color: t.bgSurface,
               child: Padding(
                 padding: EdgeInsets.only(top: safeTop, bottom: drawerIme),
-                child: VlTransitionSwitcher(
-                  activeKey: wb.mobileDrawerSection.name,
-                  preset: VlTransitionPreset.slideFadeV,
-                  direction: wb.mobileDrawerDirection,
-                  child: content,
+                child: MediaQuery.removeViewInsets(
+                  context: context,
+                  removeBottom: true,
+                  child: VlTransitionSwitcher(
+                    activeKey: wb.mobileDrawerSection.name,
+                    preset: VlTransitionPreset.slideFadeV,
+                    direction: wb.mobileDrawerDirection,
+                    child: content,
+                  ),
                 ),
               ),
             ),

@@ -364,7 +364,6 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
       ].join(' ').toLowerCase().contains(q);
     }).toList();
 
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     widget.onCountChanged?.call(filtered.length);
 
     Widget buildCard(int i) {
@@ -444,30 +443,28 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
       );
     }
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          controls,
-          Expanded(
-            child: VlScrollArea.scrollable(
-              builder: (_, controller) => ListView.builder(
-                controller: controller,
-                primary: false,
-                padding: EdgeInsets.fromLTRB(
-                  12,
-                  0,
-                  12,
-                  18 + MediaQuery.paddingOf(context).bottom,
-                ),
-                itemCount: filtered.length,
-                itemBuilder: (context, i) => buildCard(i),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        controls,
+        Expanded(
+          child: VlScrollArea.scrollable(
+            builder: (_, controller) => ListView.builder(
+              controller: controller,
+              primary: false,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                12,
+                0,
+                12,
+                18 + MediaQuery.paddingOf(context).bottom,
               ),
+              itemCount: filtered.length,
+              itemBuilder: (context, i) => buildCard(i),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

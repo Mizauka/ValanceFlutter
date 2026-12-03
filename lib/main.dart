@@ -174,6 +174,12 @@ class ValenceRootApp extends StatelessWidget {
               const fontStyle = TextStyle(
                 fontFamilyFallback: _deviceFontFallback,
               );
+              final doneLabel = switch (controller.locale.locale) {
+                VlLocale.en => 'Done',
+                VlLocale.zhTW => '完成',
+                VlLocale.ja => '完了',
+                VlLocale.zhCN => '完成',
+              };
               return MediaQuery(
                 data: media.copyWith(textScaler: scaler),
                 child: DefaultTextStyle.merge(
@@ -181,7 +187,10 @@ class ValenceRootApp extends StatelessWidget {
                   child: VlThemeRippleHost(
                     key: const ValueKey('vl-root-theme-ripple'),
                     controller: controller.theme,
-                    child: child ?? const SizedBox.shrink(),
+                    child: VlIosKeyboardAccessoryHost(
+                      doneLabel: doneLabel,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               );

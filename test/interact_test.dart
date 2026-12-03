@@ -1373,6 +1373,136 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'iOS numeric keyboard shows Done bar, dock sheet clears keyboard+bar so Save is reachable, and DDI avoids double viewInsets',
+    (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(393, 852);
+      t.view.padding = const FakeViewPadding(top: 59, bottom: 34);
+      t.view.viewPadding = const FakeViewPadding(top: 59, bottom: 34);
+      addTearDown(t.view.reset);
+
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      });
+      final hrt = jsonDecode(
+        File('assets/data/hrtDrugs.json').readAsStringSync(),
+      );
+      final c = ValenceAppController();
+      await t.runAsync(
+        () => c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        ),
+      );
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pumpAndSettle();
+
+      // 1. Open Record dock sheet with a preset drug and focus the decimal dose input.
+      final firstDrug = c.engine.allDrugs.first;
+      c.workbench.openAddDoseTab(
+        presetDrugId: firstDrug.drugId,
+        locale: c.locale.locale,
+      );
+      await t.pumpAndSettle();
+
+      final doseField = find
+          .descendant(
+            of: find.byType(VlDockSheet),
+            matching: find.byType(TextField),
+          )
+          .first;
+      await t.tap(doseField);
+      await t.pump();
+      final doseFocus = FocusManager.instance.primaryFocus;
+      expect(doseFocus, isNotNull);
+      expect(doseFocus!.hasFocus, isTrue);
+
+      // Simulate iOS numeric keyboard opening (336px height).
+      t.view.viewInsets = const FakeViewPadding(bottom: 336);
+      t.view.padding = const FakeViewPadding(top: 59, bottom: 0);
+      await t.pumpAndSettle();
+
+      // iOS Done accessory bar must appear docked directly above the 336px keyboard.
+      final doneBtn = find.byKey(const ValueKey('vl-ios-keyboard-done-btn'));
+      expect(doneBtn, findsOneWidget);
+      final doneRect = t.getRect(doneBtn);
+      expect(doneRect.bottom, lessThanOrEqualTo(852.0 - 336.0 + 1.0));
+      expect(doneRect.top, greaterThanOrEqualTo(852.0 - 336.0 - 41.0));
+
+      // Scroll the dock sheet to its bottom while keyboard + Done bar are open:
+      // the primary Save button MUST stay completely above the Done bar (y <= 852 - 336 - 40 = 476).
+      final dockScroll = t
+          .widget<SingleChildScrollView>(
+            find
+                .descendant(
+                  of: find.byType(VlDockSheet),
+                  matching: find.byType(SingleChildScrollView),
+                )
+                .first,
+          )
+          .controller!;
+      dockScroll.jumpTo(dockScroll.position.maxScrollExtent);
+      await t.pumpAndSettle();
+
+      final saveBtn = find.descendant(
+        of: find.byType(VlDockSheet),
+        matching: find.text(c.messages.doseForm.saveAndViewBtn),
+      );
+      expect(saveBtn, findsOneWidget);
+      final saveRect = t.getRect(saveBtn);
+      expect(saveRect.bottom, lessThanOrEqualTo(852.0 - 336.0 - 40.0 + 1.0));
+
+      // Tapping iOS Done button dismisses focus and hides the accessory bar cleanly.
+      await t.tap(doneBtn);
+      await t.pump();
+      expect(doseFocus.hasFocus, isFalse);
+      expect(find.byKey(const ValueKey('vl-ios-keyboard-done-btn')), findsNothing);
+
+      // Close keyboard and collapse dock sheet.
+      t.view.viewInsets = FakeViewPadding.zero;
+      t.view.padding = const FakeViewPadding(top: 59, bottom: 34);
+      c.workbench.setMobileDockDetent(VlDockDetent.docked);
+      await t.pumpAndSettle();
+
+      // 2. Open DDI Interactions list VlPushPage and open keyboard in search input.
+      c.workbench.openInteractionsSheet(
+        c.messages.help.interactionsTitle(c.visibleDdiInteractions.length),
+      );
+      await t.pumpAndSettle();
+
+      final ddiSearch = find
+          .descendant(
+            of: find.byType(VlPushPage),
+            matching: find.byType(TextField),
+          )
+          .first;
+      await t.tap(ddiSearch);
+      await t.pump();
+
+      t.view.viewInsets = const FakeViewPadding(bottom: 336);
+      t.view.padding = const FakeViewPadding(top: 59, bottom: 0);
+      await t.pumpAndSettle();
+
+      // Standard single-line text search already has iOS native Done key -> no extra numeric Done bar.
+      expect(find.byKey(const ValueKey('vl-ios-keyboard-done-btn')), findsNothing);
+
+      // DDI ListView MUST NOT be double-padded by viewInsets.bottom: it keeps generous height above the keyboard.
+      final ddiList = find.descendant(
+        of: find.byType(VlPushPage),
+        matching: find.byType(ListView),
+      );
+      expect(ddiList, findsOneWidget);
+      final ddiListRect = t.getRect(ddiList);
+      expect(ddiListRect.height, greaterThan(220.0));
+      expect(ddiListRect.bottom, closeTo(852.0 - 336.0, 2.0));
+      expect(t.takeException(), isNull);
+    },
+  );
 }
 
 Object? tester(WidgetTester t) => t.takeException();
