@@ -401,6 +401,7 @@ class DoseRecord {
     required this.route,
     this.inputUnit,
     this.extras,
+    this.memberId,
   });
 
   final String doseId;
@@ -411,17 +412,25 @@ class DoseRecord {
   final String? inputUnit;
   final DoseExtras? extras;
 
-  factory DoseRecord.fromJson(Map<String, dynamic> json) => DoseRecord(
-    doseId: json['dose_id']?.toString() ?? '',
-    drugId: json['drug_id']?.toString() ?? '',
-    doseAmount: (json['dose_amount'] as num?)?.toDouble() ?? 0.0,
-    timestamp: (json['timestamp'] as num?)?.toDouble() ?? 0.0,
-    route: json['route']?.toString() ?? 'oral',
-    inputUnit: json['input_unit']?.toString(),
-    extras: json['extras'] is Map
-        ? DoseExtras.fromJson(Map<String, dynamic>.from(json['extras'] as Map))
-        : null,
-  );
+  /// Optional system member / alter ID for future Multiplicity/Plurality
+  /// attribution. Omitted from serialized JSON when null or empty.
+  final String? memberId;
+
+  factory DoseRecord.fromJson(Map<String, dynamic> json) {
+    final rawMember = json['member_id']?.toString().trim();
+    return DoseRecord(
+      doseId: json['dose_id']?.toString() ?? '',
+      drugId: json['drug_id']?.toString() ?? '',
+      doseAmount: (json['dose_amount'] as num?)?.toDouble() ?? 0.0,
+      timestamp: (json['timestamp'] as num?)?.toDouble() ?? 0.0,
+      route: json['route']?.toString() ?? 'oral',
+      inputUnit: json['input_unit']?.toString(),
+      extras: json['extras'] is Map
+          ? DoseExtras.fromJson(Map<String, dynamic>.from(json['extras'] as Map))
+          : null,
+      memberId: (rawMember != null && rawMember.isNotEmpty) ? rawMember : null,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'dose_id': doseId,
@@ -431,6 +440,7 @@ class DoseRecord {
     'route': route,
     if (inputUnit != null) 'input_unit': inputUnit,
     if (extras != null) 'extras': extras!.toJson(),
+    if (memberId != null && memberId!.isNotEmpty) 'member_id': memberId,
   };
 }
 

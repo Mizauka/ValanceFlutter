@@ -6,7 +6,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/index.dart';
-import '../services/platform_bridge.dart';
+import 'engine_persistence.dart';
 
 List<DrugRecord> _parseDrugTexts(List<String> texts) {
   final records = <DrugRecord>[];
@@ -34,6 +34,7 @@ class DisplayDose {
     required this.routeOfAdministration,
     required this.drugName,
     this.extras,
+    this.memberId,
   });
 
   final String doseId;
@@ -46,6 +47,7 @@ class DisplayDose {
   final String routeOfAdministration;
   final String drugName;
   final DoseExtras? extras;
+  final String? memberId;
 }
 
 class SubstanceSummary {
@@ -125,13 +127,14 @@ class EffectSummary {
 }
 
 class EngineStore extends ChangeNotifier {
-  static const String userStorageKey = 'valence_user_json';
-  static const String customDrugsStorageKey = 'valence_custom_drugs_json';
+  static const String userStorageKey = EnginePersistence.userStorageKey;
+  static const String customDrugsStorageKey =
+      EnginePersistence.customDrugsStorageKey;
   static const String customDrugSetsStorageKey =
-      'valence_custom_drug_sets_json';
-  static const String dosesStorageKey = 'valence_doses_json';
-  static const String plansStorageKey = 'valence_plans_json';
-  static const String weightCacheKey = 'valence-weight-kg';
+      EnginePersistence.customDrugSetsStorageKey;
+  static const String dosesStorageKey = EnginePersistence.dosesStorageKey;
+  static const String plansStorageKey = EnginePersistence.plansStorageKey;
+  static const String weightCacheKey = EnginePersistence.weightCacheKey;
 
   static const Map<JournalGroup, String> journalAssetPaths = {
     JournalGroup.common: 'assets/data/journal/common_psychoactive.json',
@@ -210,6 +213,26 @@ class EngineStore extends ChangeNotifier {
   }
   DdiConfig get ddiConfig => _ddiConfig;
   List<ActiveDdiWarning> get activeDdiWarnings => _activeDdiWarnings;
+
+  /// Read-only cross-domain snapshot of concentrations, PD effects, target
+  /// occupancy, receptor tolerance, active DDIs, and 24h doses at [epochH].
+  ///
+  /// Designed as the stable anti-corruption port for future Mood/Feelings and
+  /// Multiplicity/Plurality modules.
+  PharmacologicalSnapshot snapshotAt(
+    double epochH, {
+    bool applyTolerance = true,
+  }) => buildPharmacologicalSnapshotAt(
+    epochH: epochH,
+    pkResults: _rawResults,
+    calibrationBands: _calibrationBands,
+    effectSeries: _effectSeries,
+    toleranceStates: _toleranceStates,
+    allDoses: _engine.getAllDoses(),
+    resolveDrug: _engine.getDrug,
+    ddiConfig: _ddiConfig,
+    applyTolerance: applyTolerance,
+  );
 
   DrugRecord? getDrug(String id) => _engine.getDrug(id);
 
@@ -341,7 +364,7 @@ class EngineStore extends ChangeNotifier {
 
       final dosesRaw = _prefs?.getString(dosesStorageKey);
       if (dosesRaw != null && dosesRaw.isNotEmpty) {
-        _ingestDosesJson(dosesRaw);
+        EnginePersistence.ingestDosesJson(dosesRaw, _engine);
       }
 
       final plansRaw = _prefs?.getString(plansStorageKey);
@@ -366,110 +389,6 @@ class EngineStore extends ChangeNotifier {
     } finally {
       _loading = false;
     }
-  }
-
-  static DoseExtras? _extractDoseExtras(dynamic raw) {
-    if (raw is! Map) return null;
-    final m = Map<String, dynamic>.from(raw);
-    SublingualTier? slTier = SublingualTier.fromId(
-      m['sublingual_tier']?.toString(),
-    );
-    if (slTier == null && m['sublingualTier'] != null) {
-      final v = m['sublingualTier'];
-      if (v is num) {
-        final idx = v.round().clamp(0, SublingualTier.values.length - 1);
-        slTier = SublingualTier.values[idx];
-      } else {
-        slTier = SublingualTier.fromId(v.toString());
-      }
-    }
-
-    GelSite? gelSite = GelSite.fromId(m['gel_site']?.toString());
-    if (gelSite == null && m['gelSite'] != null) {
-      final v = m['gelSite'];
-      if (v is num) {
-        final idx = v.round().clamp(0, GelSite.values.length - 1);
-        gelSite = GelSite.values[idx];
-      } else {
-        gelSite = GelSite.fromId(v.toString());
-      }
-    }
-
-    final holdMin = (m['sublingual_hold_min'] as num?)?.toDouble();
-    final theta = ((m['sublingual_theta'] ?? m['sublingualTheta']) as num?)
-        ?.toDouble();
-    final rate =
-        ((m['release_rate_ug_day'] ?? m['releaseRateUGPerDay']) as num?)
-            ?.toDouble();
-    final wear = ((m['patch_wear_h'] ?? m['patchWearH']) as num?)?.toDouble();
-
-    if (slTier == null &&
-        holdMin == null &&
-        theta == null &&
-        gelSite == null &&
-        (rate == null || rate <= 0) &&
-        (wear == null || wear <= 0)) {
-      return null;
-    }
-
-    return DoseExtras(
-      sublingualTier: slTier,
-      sublingualHoldMin: (holdMin != null && holdMin > 0) ? holdMin : null,
-      sublingualTheta: theta,
-      gelSite: gelSite,
-      releaseRateUgDay: (rate != null && rate > 0) ? rate : null,
-      patchWearH: (wear != null && wear > 0) ? wear : null,
-    );
-  }
-
-  String? _resolveEventDrugId(Map<String, dynamic> ev) {
-    final extras = ev['extras'];
-    if (extras is Map && extras['drug_id'] != null) {
-      final id = extras['drug_id'].toString();
-      if (id.isNotEmpty) return id;
-    }
-    final ester = ev['ester']?.toString();
-    if (ester != null && ester.isNotEmpty) {
-      return _engine.resolveDrugId(ester);
-    }
-    return null;
-  }
-
-  void _ingestDosesJson(String raw) {
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) return;
-      final data = Map<String, dynamic>.from(decoded);
-      final w = (data['weight'] as num?)?.toDouble();
-      if (w != null && w > 0) {
-        _engine.setWeight(w);
-      }
-      final events = data['events'];
-      if (events is! List) return;
-      for (final rawEv in events) {
-        if (rawEv is! Map) continue;
-        final ev = Map<String, dynamic>.from(rawEv);
-        final drugId = _resolveEventDrugId(ev);
-        if (drugId == null) continue;
-        final extras = _extractDoseExtras(ev['extras']);
-        final inputUnit = ev['extras'] is Map
-            ? (ev['extras'] as Map)['input_unit']?.toString()
-            : null;
-        _engine.addDose(
-          DoseRecord(
-            doseId: (ev['id']?.toString().isNotEmpty == true)
-                ? ev['id'].toString()
-                : generateUuid(),
-            drugId: drugId,
-            doseAmount: (ev['doseMG'] as num?)?.toDouble() ?? 0.0,
-            timestamp: (ev['timeH'] as num?)?.toDouble() ?? 0.0,
-            route: ev['route']?.toString() ?? 'oral',
-            inputUnit: inputUnit,
-            extras: extras,
-          ),
-        );
-      }
-    } catch (_) {}
   }
 
   List<DisplayDose> _buildDisplayDoses() {
@@ -514,6 +433,7 @@ class EngineStore extends ChangeNotifier {
             ? drug.zhName!
             : (drug?.name ?? d.drugId),
         extras: d.extras,
+        memberId: d.memberId,
       );
     }).toList();
   }
@@ -701,78 +621,15 @@ class EngineStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Map<String, dynamic> _buildExportPayload({required bool includeExtras}) {
-    final allDrugs = _engine.getAllDrugs();
-    final nameMap = {for (final d in allDrugs) d.drugId: d.name};
-
-    final events = _engine.getAllDoses().map((d) {
-      final extrasMap = <String, dynamic>{
-        'drug_id': d.drugId,
-        if (d.inputUnit != null) 'input_unit': d.inputUnit,
-        if (d.extras != null) ...d.extras!.toJson(),
-      };
-      return {
-        'id': d.doseId,
-        'route': d.route.isNotEmpty ? d.route : 'oral',
-        'ester': nameMap[d.drugId] ?? d.drugId,
-        'timeH': d.timestamp,
-        'doseMG': d.doseAmount,
-        'extras': extrasMap,
-      };
-    }).toList();
-
-    final payload = <String, dynamic>{
-      'meta': {
-        'version': 2,
-        'exportedAt': DateTime.now().toUtc().toIso8601String(),
-      },
-      'weight': _engine.getWeight(),
-      'events': events,
-    };
-
-    if (includeExtras) {
-      final customDrugs = allDrugs
-          .where((d) => d.source == DrugSource.custom)
-          .map((d) => d.toRawJson())
-          .toList();
-      if (customDrugs.isNotEmpty) payload['customDrugs'] = customDrugs;
-      payload['calibration'] = {
-        'model': _engine.getCalibrationModel().id,
-        'labResults': _engine.getLabResults().map((l) => l.toJson()).toList(),
-      };
-      if (_plans.isNotEmpty) {
-        payload['plans'] = _plans.map((p) => p.toJson()).toList();
-      }
-    }
-    return payload;
-  }
-
   /// Snapshot written to a user-selected sync folder, matching the original
   /// browser build's `data/` layout.
   /// Flushes pending state, including an attached external sync folder.
   Future<void> flush() => _persistAll();
 
-  Map<String, String> exportFolderFiles() {
-    final customDrugs = _engine
-        .getAllDrugs()
-        .where((d) => d.source == DrugSource.custom)
-        .map((d) => d.toRawJson())
-        .toList();
-    return {
-      'custom_drugs.json': jsonEncode(customDrugs),
-      'doses.json': jsonEncode(_buildExportPayload(includeExtras: false)),
-      'user.json': _engine.serializeUserData(),
-    };
-  }
+  Map<String, String> exportFolderFiles() =>
+      EnginePersistence.exportFolderFiles(engine: _engine, plans: _plans);
 
-  Future<void> _persistUser() async {
-    try {
-      final prefs = _prefs ?? await SharedPreferences.getInstance();
-      _prefs = prefs;
-      await prefs.setDouble(weightCacheKey, _engine.getWeight());
-      await prefs.setString(userStorageKey, _engine.serializeUserData());
-    } catch (_) {}
-  }
+  Future<void> _persistUser() => _persistSlices(user: true);
 
   Future<DdiConfig?> _loadDdiConfig() async {
     try {
@@ -916,53 +773,18 @@ class EngineStore extends ChangeNotifier {
     bool plans = false,
     bool syncFolder = false,
   }) async {
-    try {
-      final prefs = _prefs ?? await SharedPreferences.getInstance();
-      _prefs = prefs;
-      final writes = <Future<bool>>[];
-      if (user) {
-        writes.add(prefs.setDouble(weightCacheKey, _engine.getWeight()));
-        writes.add(prefs.setString(userStorageKey, _engine.serializeUserData()));
-      }
-      if (customDrugs) {
-        final list = _engine
-            .getAllDrugs()
-            .where((d) => d.source == DrugSource.custom)
-            .map((d) => d.toRawJson())
-            .toList();
-        writes.add(prefs.setString(customDrugsStorageKey, jsonEncode(list)));
-      }
-      if (customDrugSets) {
-        writes.add(
-          prefs.setString(customDrugSetsStorageKey, jsonEncode(_customDrugSets)),
-        );
-      }
-      if (doses) {
-        writes.add(
-          prefs.setString(
-            dosesStorageKey,
-            jsonEncode(_buildExportPayload(includeExtras: false)),
-          ),
-        );
-      }
-      if (plans) {
-        writes.add(
-          prefs.setString(
-            plansStorageKey,
-            jsonEncode(_plans.map((p) => p.toJson()).toList()),
-          ),
-        );
-      }
-      if (writes.isNotEmpty) {
-        await Future.wait(writes);
-      }
-      if (syncFolder) {
-        final bridge = PlatformBridge.instance;
-        if (bridge.supportsFolderSync && bridge.folderPermissionGranted) {
-          await bridge.writeFolderFiles(exportFolderFiles());
-        }
-      }
-    } catch (_) {}
+    _prefs = await EnginePersistence.persistSlices(
+      existingPrefs: _prefs,
+      engine: _engine,
+      customDrugSets: _customDrugSets,
+      plans: _plans,
+      user: user,
+      doses: doses,
+      customDrugs: customDrugs,
+      customDrugSetsFlag: customDrugSets,
+      plansFlag: plans,
+      syncFolder: syncFolder,
+    );
   }
 
   Future<void> _persistAll() => _persistSlices(
@@ -1137,9 +959,13 @@ class EngineStore extends ChangeNotifier {
     return 1;
   }
 
-  String exportAllDataJson() =>
-      const JsonEncoder.withIndent('  ')
-          .convert(_buildExportPayload(includeExtras: true));
+  String exportAllDataJson() => const JsonEncoder.withIndent('  ').convert(
+    EnginePersistence.buildExportPayload(
+      engine: _engine,
+      plans: _plans,
+      includeExtras: true,
+    ),
+  );
 
   Future<({int doses, int drugs, int labs})> importAllDataJson(
     String jsonStr,
@@ -1162,30 +988,10 @@ class EngineStore extends ChangeNotifier {
 
     var dosesImported = 0;
     if (data['events'] is List) {
-      for (final rawEv in data['events'] as List) {
-        if (rawEv is! Map) continue;
-        final ev = Map<String, dynamic>.from(rawEv);
-        final drugId = _resolveEventDrugId(ev);
-        if (drugId == null) continue;
-        final extras = _extractDoseExtras(ev['extras']);
-        final inputUnit = ev['extras'] is Map
-            ? (ev['extras'] as Map)['input_unit']?.toString()
-            : null;
-        _engine.addDose(
-          DoseRecord(
-            doseId: (ev['id']?.toString().isNotEmpty == true)
-                ? ev['id'].toString()
-                : generateUuid(),
-            drugId: drugId,
-            doseAmount: (ev['doseMG'] as num?)?.toDouble() ?? 0.0,
-            timestamp: (ev['timeH'] as num?)?.toDouble() ?? 0.0,
-            route: ev['route']?.toString() ?? 'oral',
-            inputUnit: inputUnit,
-            extras: extras,
-          ),
-        );
-        dosesImported++;
-      }
+      dosesImported = EnginePersistence.ingestDoseEventsList(
+        data['events'] as List,
+        _engine,
+      );
     }
 
     final w = (data['weight'] as num?)?.toDouble();
