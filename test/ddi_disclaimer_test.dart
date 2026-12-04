@@ -31,9 +31,7 @@ Future<ValenceAppController> _bootWithAssets({
     return j is List ? j : j['drugs'] as List;
   }
 
-  final ddiJson = jsonDecode(
-    File('test/fixtures/ddiConfig.json').readAsStringSync(),
-  ) as Map<String, dynamic>;
+  final ddiJson = loadBundledDdiConfigJsonSync();
   final c = ValenceAppController();
   await c.init(
     presetDrugs: [

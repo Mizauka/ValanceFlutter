@@ -589,9 +589,7 @@ void main() {
       expect(classifyDrugDdiGroup(mdma), 'mdma_empathogen');
       expect(classifyDrugDdiGroup(alp), 'benzodiazepine');
 
-      final ddiJson = jsonDecode(
-        File('test/fixtures/ddiConfig.json').readAsStringSync(),
-      ) as Map<String, dynamic>;
+      final ddiJson = loadBundledDdiConfigJsonSync();
       final ddiConfig = DdiConfig.fromJson(ddiJson);
       expect(ddiConfig.lookupInteraction('dxm', 'mdma_empathogen')?.severity, DdiSeverity.danger);
       expect(ddiConfig.visibleClasses(includeJournal: false).any((c) => c.id == 'dxm'), isFalse);

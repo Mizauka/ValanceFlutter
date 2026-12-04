@@ -131,6 +131,20 @@ void main() {
         final config = DdiConfig.fromJson(mergedJson, strict: true);
         expect(config.classes.length, greaterThanOrEqualTo(16));
         expect(config.interactions.length, greaterThanOrEqualTo(54));
+        for (final interaction in config.interactions) {
+          expect(
+            interaction.sources,
+            isNotEmpty,
+            reason:
+                'DDI ${interaction.a} + ${interaction.b} missing clinical sources[]',
+          );
+          expect(
+            interaction.reviewedAt,
+            matches(RegExp(r'^\d{4}-\d{2}(-\d{2})?$')),
+            reason:
+                'DDI ${interaction.a} + ${interaction.b} missing valid reviewed_at',
+          );
+        }
 
         final knownClasses = {for (final c in config.classes) c.id};
         for (final assetPath in [

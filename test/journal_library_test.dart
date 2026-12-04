@@ -17,9 +17,7 @@ void main() {
     final journal = jsonDecode(
       File('test/fixtures/journalDrugs.json').readAsStringSync(),
     ) as List<dynamic>;
-    final ddi = jsonDecode(
-      File('test/fixtures/ddiConfig.json').readAsStringSync(),
-    ) as Map<String, dynamic>;
+    final ddi = loadBundledDdiConfigJsonSync();
     final controller = ValenceAppController();
     await controller.init(
       presetDrugs: [...hrt, ...journal],

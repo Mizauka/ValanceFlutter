@@ -1,0 +1,210 @@
+{
+  "meta": {
+    "version": 2,
+    "exportedAt": "2026-12-03T10:15:00.000Z"
+  },
+  "weight": 58.5,
+  "customDrugs": [
+    {
+      "drug_id": "custom_melatonin_sr",
+      "name": "Melatonin SR",
+      "zh_name": "褪黑素缓释片",
+      "model_type": "one_compartment",
+      "group_id": "custom_melatonin_sr",
+      "dose_unit": "mg",
+      "routes": [
+        {
+          "route": "oral",
+          "unit": "mg"
+        }
+      ],
+      "display_unit": "ng/mL",
+      "molecular_weight": 232.28,
+      "depot_model": false,
+      "parameters": {
+        "half_life": 3.5,
+        "ka": 0.9,
+        "bioavailability": 0.15,
+        "volume_of_distribution": 35.0
+      }
+    },
+    {
+      "drug_id": "custom_theanine_legacy",
+      "name": "L-Theanine",
+      "zh_name": "L-茶氨酸（旧版自定义）",
+      "parameters": {
+        "half_life": 3.0,
+        "ka": 1.2,
+        "bioavailability": 0.9,
+        "volume_of_distribution": 60.0
+      }
+    },
+    {
+      "drug_id": "custom_herbal_stub",
+      "name": "Chamomile Extract"
+    },
+    {
+      "broken": true,
+      "parameters": {
+        "half_life": -5
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "a8-dose-ev-im-1",
+      "route": "injection",
+      "ester": "Estradiol Valerate",
+      "timeH": 498900.0,
+      "doseMG": 5.0,
+      "extras": {
+        "drug_id": "hrt_ev",
+        "input_unit": "mg"
+      }
+    },
+    {
+      "id": "a8-dose-e2-sl-2",
+      "route": "sublingual",
+      "ester": "Estradiol",
+      "timeH": 498924.0,
+      "doseMG": 2.0,
+      "extras": {
+        "drug_id": "hrt_e2",
+        "input_unit": "mg",
+        "sublingualTier": 2,
+        "sublingualTheta": 0.11
+      }
+    },
+    {
+      "id": "a8-dose-e2-patch-3",
+      "route": "patchApply",
+      "ester": "Estradiol",
+      "timeH": 498936.0,
+      "doseMG": 3.9,
+      "extras": {
+        "drug_id": "hrt_e2",
+        "input_unit": "mg",
+        "releaseRateUGPerDay": 100.0,
+        "patchWearH": 84.0
+      }
+    },
+    {
+      "id": "a8-dose-ev-alias-4",
+      "route": "injection",
+      "ester": "EV",
+      "timeH": 498960.0,
+      "doseMG": 4.0
+    },
+    {
+      "id": "a8-dose-sertraline-5",
+      "route": "oral",
+      "ester": "Sertraline",
+      "timeH": 498972.0,
+      "doseMG": 50.0,
+      "extras": {
+        "drug_id": "journal_sertraline",
+        "input_unit": "mg"
+      }
+    },
+    {
+      "id": "a8-dose-clonazepam-6",
+      "route": "oral",
+      "ester": "Clonazepam",
+      "timeH": 498984.0,
+      "doseMG": 0.5,
+      "extras": {
+        "drug_id": "journal_clonazepam",
+        "input_unit": "mg"
+      }
+    },
+    {
+      "id": "a8-dose-legacy-custom-7",
+      "route": "oral",
+      "ester": "L-Theanine",
+      "timeH": 498990.0,
+      "doseMG": 200.0,
+      "extras": {
+        "drug_id": "custom_theanine_legacy",
+        "input_unit": "mg"
+      }
+    },
+    {
+      "id": "a8-dose-stub-custom-8",
+      "route": "oral",
+      "ester": "Chamomile Extract",
+      "timeH": 498996.0,
+      "doseMG": 300.0,
+      "extras": {
+        "drug_id": "custom_herbal_stub",
+        "input_unit": "mg"
+      }
+    },
+    {
+      "id": "a8-dose-corrupt-9",
+      "route": "oral",
+      "timeH": 499000.0,
+      "doseMG": 10.0
+    }
+  ],
+  "calibration": {
+    "model": "ou-kalman",
+    "labResults": [
+      {
+        "id": "a8-lab-e2-1",
+        "time_h": 498950.0,
+        "conc_value": 182.5,
+        "unit": "pg/mL",
+        "group_id": "E2"
+      }
+    ]
+  },
+  "plans": [
+    {
+      "id": "plan-e2-weekly",
+      "name": "EV Weekly IM",
+      "description": "Every Monday & Thursday",
+      "createdAt": "2026-11-20T08:00:00.000Z",
+      "updatedAt": "2026-12-01T09:00:00.000Z",
+      "drugId": "hrt_ev",
+      "drugName": "Estradiol Valerate",
+      "route": "injection",
+      "doseUnit": "mg",
+      "weekdays": [1, 4],
+      "slots": [
+        {
+          "id": "slot-mon",
+          "weekday": 1,
+          "time": "09:00",
+          "doseAmount": 4.0
+        },
+        {
+          "id": "slot-thu",
+          "weekday": 4,
+          "time": "21:00",
+          "doseAmount": 4.0
+        }
+      ],
+      "reminderEnabled": true
+    },
+    {
+      "id": "plan-legacy-v1",
+      "name": "Legacy Daily Sertraline",
+      "description": "Migrated from old multi-dose format",
+      "createdAt": "2026-10-01T08:00:00.000Z",
+      "updatedAt": "2026-10-01T08:00:00.000Z",
+      "doses": [
+        {
+          "drug_id": "journal_sertraline",
+          "drugName": "Sertraline",
+          "route": "oral",
+          "dose_amount": 50.0,
+          "dose_unit": "mg"
+        }
+      ],
+      "reminder": {
+        "enabled": true,
+        "time": "08:30"
+      }
+    }
+  ]
+}
