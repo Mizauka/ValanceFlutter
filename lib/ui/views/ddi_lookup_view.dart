@@ -167,6 +167,28 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (widget.ctrl.engine.hasDdiLoadError) ...[
+            VlCalloutBanner(
+              accentColor: context.vl.danger.base,
+              backgroundAlpha: 0.14,
+              icon: 'warning',
+              title: msg.clinical.ddiLoadErrorTitle,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(11, 0, 11, 8),
+                  child: Text(
+                    '${msg.clinical.ddiLoadErrorPrefix}${widget.ctrl.engine.ddiLoadError!}',
+                    style: TextStyle(
+                      color: context.vl.danger.text,
+                      fontSize: context.vlScale.fontXs,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
           VlInput(
             value: _search,
             shape: VlInputShape.pill,

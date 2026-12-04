@@ -642,6 +642,11 @@ class _ValenceShellState extends State<ValenceShell>
                       prefix: msg.errors.engineInitPrefix,
                       error: ctrl.engine.error!,
                     ),
+                  if (ctrl.engine.hasDdiLoadError)
+                    EngineInitErrorBanner(
+                      prefix: msg.clinical.ddiLoadErrorPrefix,
+                      error: ctrl.engine.ddiLoadError!,
+                    ),
                 ],
               );
             },
@@ -827,16 +832,24 @@ class _ValenceShellState extends State<ValenceShell>
           ),
         );
 
-        final body = ctrl.engine.error == null
+        final body =
+            (ctrl.engine.error == null && !ctrl.engine.hasDdiLoadError)
             ? pager
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  EngineInitErrorBanner(
-                    prefix: msg.errors.engineInitPrefix,
-                    error: ctrl.engine.error!,
-                    horizontalPadding: 12,
-                  ),
+                  if (ctrl.engine.error != null)
+                    EngineInitErrorBanner(
+                      prefix: msg.errors.engineInitPrefix,
+                      error: ctrl.engine.error!,
+                      horizontalPadding: 12,
+                    ),
+                  if (ctrl.engine.hasDdiLoadError)
+                    EngineInitErrorBanner(
+                      prefix: msg.clinical.ddiLoadErrorPrefix,
+                      error: ctrl.engine.ddiLoadError!,
+                      horizontalPadding: 12,
+                    ),
                   Expanded(child: pager),
                 ],
               );

@@ -17,6 +17,8 @@ class ClinicalUiMessages {
     required this.aboveWindowBadge,
     required this.steadyOnsetPeakSub,
     required this.planTodayAdherenceBadge,
+    required this.ddiLoadErrorTitle,
+    required this.ddiLoadErrorPrefix,
     required this.defaultLabGroupLabels,
   });
 
@@ -32,6 +34,8 @@ class ClinicalUiMessages {
   final String Function(int peakPct, String peakTime, int onsetPct)
   steadyOnsetPeakSub;
   final String Function(int taken, int total) planTodayAdherenceBadge;
+  final String ddiLoadErrorTitle;
+  final String ddiLoadErrorPrefix;
   final Map<String, String> defaultLabGroupLabels;
 
   String therapeuticZoneLabel(TherapeuticZoneStatus zone) => switch (zone) {
@@ -61,6 +65,9 @@ final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
     steadyOnsetPeakSub: (peakPct, peakTime, onsetPct) =>
         'Peak $peakPct% ($peakTime) · Steady $onsetPct%',
     planTodayAdherenceBadge: (taken, total) => 'Today $taken/$total',
+    ddiLoadErrorTitle: 'Interaction Safety Rules Unavailable',
+    ddiLoadErrorPrefix:
+        'DDI safety database failed to load (warnings inactive): ',
     defaultLabGroupLabels: const {
       'E2': 'Estradiol (E2)',
       'T': 'Testosterone (T)',
@@ -82,6 +89,8 @@ final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
     steadyOnsetPeakSub: (peakPct, peakTime, onsetPct) =>
         '峰值 $peakPct% ($peakTime) · 穩態起效 $onsetPct%',
     planTodayAdherenceBadge: (taken, total) => '今日 $taken/$total',
+    ddiLoadErrorTitle: '藥物交互作用安全規則載入失敗',
+    ddiLoadErrorPrefix: '交互作用安全資料庫載入失敗（目前無法提供高危聯用警告）：',
     defaultLabGroupLabels: const {
       'E2': '雌二醇 (E2)',
       'T': '睾酮 (T)',
@@ -103,6 +112,8 @@ final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
     steadyOnsetPeakSub: (peakPct, peakTime, onsetPct) =>
         'ピーク $peakPct% ($peakTime) · 定常 $onsetPct%',
     planTodayAdherenceBadge: (taken, total) => '今日 $taken/$total',
+    ddiLoadErrorTitle: '併用相互作用の安全ルールを読み込めませんでした',
+    ddiLoadErrorPrefix: '相互作用データベースの読み込みに失敗しました（併用警告が無効）：',
     defaultLabGroupLabels: const {
       'E2': 'エストラジオール (E2)',
       'T': 'テストステロン (T)',
@@ -124,6 +135,8 @@ final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
     steadyOnsetPeakSub: (peakPct, peakTime, onsetPct) =>
         '峰值 $peakPct% ($peakTime) · 稳态起效 $onsetPct%',
     planTodayAdherenceBadge: (taken, total) => '今日 $taken/$total',
+    ddiLoadErrorTitle: '药物联用安全规则加载失败',
+    ddiLoadErrorPrefix: '药物联用安全库加载失败（当前无法提供高危联用警告）：',
     defaultLabGroupLabels: const {
       'E2': '雌二醇 (E2)',
       'T': '睾酮 (T)',

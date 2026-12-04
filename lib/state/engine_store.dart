@@ -160,7 +160,14 @@ class EngineStore extends ChangeNotifier {
   bool _ready = false;
   bool _loading = false;
   String? _error;
+  String? _ddiLoadError;
   int _revision = 0;
+  int _lastRecomputedGroupCount = 0;
+
+  static const Duration defaultDebounce = Duration(milliseconds: 150);
+  Timer? _recomputeTimer;
+  final Set<String> _pendingDirtyGroups = {};
+  bool _pendingFullRecompute = false;
 
   List<DrugRecord> _allDrugs = const [];
   List<DisplayDose> _doses = const [];
@@ -175,13 +182,17 @@ class EngineStore extends ChangeNotifier {
   List<EffectSeries> _chartEffectSeries = const [];
   List<EffectSummary> _effectSummaries = const [];
   List<SubstanceToleranceState> _toleranceStates = const [];
-  DdiConfig _ddiConfig = DdiConfig.defaultConfig;
+  DdiConfig _ddiConfig = DdiConfig.empty;
   List<ActiveDdiWarning> _activeDdiWarnings = const [];
 
   bool get isReady => _ready;
   bool get isLoading => _loading;
   String? get error => _error;
+  String? get ddiLoadError => _ddiLoadError;
+  bool get hasDdiLoadError => _ddiLoadError != null;
   int get revision => _revision;
+  int get lastRecomputedGroupCount => _lastRecomputedGroupCount;
+  bool get hasPendingRecompute => _recomputeTimer?.isActive ?? false;
 
   double get weight => _engine.getWeight();
   List<DrugRecord> get allDrugs => _allDrugs;
@@ -265,6 +276,7 @@ class EngineStore extends ChangeNotifier {
     if (_ready || _loading) return;
     _loading = true;
     _error = null;
+    _ddiLoadError = null;
     try {
       _prefs = prefs ?? await SharedPreferences.getInstance();
       _bundledAssetsEnabled = loadBundledAssets;
@@ -273,7 +285,7 @@ class EngineStore extends ChangeNotifier {
 
       if (loadDdi || loadDrugs) {
         final assetFutures = <Future<dynamic>>[
-          loadDdi ? _loadDdiConfig() : Future.value(null),
+          loadDdi ? _loadDdiConfigResult() : Future.value(null),
           loadDrugs
               ? rootBundle.loadString(ValenceDrugAssets.hrtDrugs)
               : Future.value(null),
@@ -290,7 +302,15 @@ class EngineStore extends ChangeNotifier {
         final loaded = await Future.wait<dynamic>(assetFutures);
 
         if (loadDdi) {
-          _ddiConfig = loaded[0] as DdiConfig? ?? DdiConfig.defaultConfig;
+          final ddiResult = loaded[0] as ({DdiConfig? config, String? error});
+          if (ddiResult.config != null) {
+            _ddiConfig = ddiResult.config!;
+            _ddiLoadError = null;
+          } else {
+            _ddiConfig = DdiConfig.empty;
+            _ddiLoadError =
+                ddiResult.error ?? 'Empty or unreadable DDI dataset';
+          }
         }
         if (loadDrugs) {
           final texts = <String>[
@@ -305,7 +325,13 @@ class EngineStore extends ChangeNotifier {
       }
 
       if (ddiConfigJson != null) {
-        _ddiConfig = DdiConfig.fromJson(ddiConfigJson);
+        try {
+          _ddiConfig = DdiConfig.fromJson(ddiConfigJson, strict: true);
+          _ddiLoadError = null;
+        } catch (e) {
+          _ddiConfig = DdiConfig.empty;
+          _ddiLoadError = e.toString();
+        }
       }
       if (presetDrugs != null) {
         _engine.registerDrugs(presetDrugs);
@@ -432,20 +458,104 @@ class EngineStore extends ChangeNotifier {
     }).toList();
   }
 
-  void _recompute() {
+  Set<String>? _dirtyGroupSetForDrug(String drugId) {
+    final drug = _engine.getDrug(drugId);
+    if (drug == null) return null;
+    return {resolveDrugGroupId(drug)};
+  }
+
+  /// Schedules a coalesced recompute after [delay] (default 150 ms) to keep
+  /// burst edits (e.g., weight adjustments or rapid multi-dose tweaks) smooth
+  /// on mobile devices.
+  void scheduleRecompute({
+    Duration delay = defaultDebounce,
+    Set<String>? dirtyGroups,
+  }) {
+    if (dirtyGroups == null || dirtyGroups.isEmpty) {
+      _pendingFullRecompute = true;
+      _pendingDirtyGroups.clear();
+    } else if (!_pendingFullRecompute) {
+      _pendingDirtyGroups.addAll(dirtyGroups);
+    }
+    _recomputeTimer?.cancel();
+    _recomputeTimer = Timer(delay, flushPendingRecompute);
+  }
+
+  /// Immediately executes any debounced recompute queued via [scheduleRecompute].
+  void flushPendingRecompute() {
+    _recomputeTimer?.cancel();
+    _recomputeTimer = null;
+    final full = _pendingFullRecompute;
+    final groups = full || _pendingDirtyGroups.isEmpty
+        ? null
+        : Set<String>.of(_pendingDirtyGroups);
+    _pendingFullRecompute = false;
+    _pendingDirtyGroups.clear();
+    _recompute(dirtyGroups: groups);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _recomputeTimer?.cancel();
+    _recomputeTimer = null;
+    super.dispose();
+  }
+
+  void _recompute({Set<String>? dirtyGroups}) {
+    _recomputeTimer?.cancel();
+    _recomputeTimer = null;
+    _pendingFullRecompute = false;
+    _pendingDirtyGroups.clear();
+
     _revision += 1;
     _allDrugs = _engine.getAllDrugs();
     _doses = _buildDisplayDoses();
     _labResults = _engine.getLabResults();
     _calibModel = _engine.getCalibrationModel();
 
-    final simList = _engine.runSimulation();
-    final bands = <String, CalibrationBand>{};
-    for (final s in simList) {
-      if (s.drugName.isEmpty || s.timeH.isEmpty) continue;
-      final b = _engine.getCalibrationBand(s);
-      if (b != null) bands[s.drugName] = b;
+    final useSelective =
+        dirtyGroups != null &&
+        dirtyGroups.isNotEmpty &&
+        _rawResults.isNotEmpty;
+
+    final List<SimulationOutput> simList;
+    final Map<String, CalibrationBand> bands;
+
+    if (useSelective) {
+      final updated = _engine.runSimulation(onlyGroupIds: dirtyGroups);
+      _lastRecomputedGroupCount = dirtyGroups.length;
+      final merged = <String, SimulationOutput>{
+        for (final existing in _rawResults)
+          if (!dirtyGroups.contains(existing.groupId))
+            existing.groupId: existing,
+        for (final next in updated) next.groupId: next,
+      };
+      final sortedIds = merged.keys.toList()..sort();
+      simList = [for (final id in sortedIds) merged[id]!];
+
+      bands = <String, CalibrationBand>{};
+      for (final s in simList) {
+        if (s.drugName.isEmpty || s.timeH.isEmpty) continue;
+        if (dirtyGroups.contains(s.groupId)) {
+          final b = _engine.getCalibrationBand(s);
+          if (b != null) bands[s.drugName] = b;
+        } else {
+          final cached = _calibrationBands[s.drugName];
+          if (cached != null) bands[s.drugName] = cached;
+        }
+      }
+    } else {
+      simList = _engine.runSimulation();
+      _lastRecomputedGroupCount = simList.length;
+      bands = <String, CalibrationBand>{};
+      for (final s in simList) {
+        if (s.drugName.isEmpty || s.timeH.isEmpty) continue;
+        final b = _engine.getCalibrationBand(s);
+        if (b != null) bands[s.drugName] = b;
+      }
     }
+
     _rawResults = simList;
     _calibrationBands = bands;
 
@@ -625,7 +735,7 @@ class EngineStore extends ChangeNotifier {
 
   Future<void> _persistUser() => _persistSlices(user: true);
 
-  Future<DdiConfig?> _loadDdiConfig() async {
+  Future<({DdiConfig? config, String? error})> _loadDdiConfigResult() async {
     try {
       final raw = await Future.wait(ddiAssetPaths.map(rootBundle.loadString));
       final journalOnly = <String>{};
@@ -633,7 +743,9 @@ class EngineStore extends ChangeNotifier {
       final interactions = <dynamic>[];
       for (final text in raw) {
         final decoded = jsonDecode(text);
-        if (decoded is! Map) continue;
+        if (decoded is! Map) {
+          throw const FormatException('DDI asset root must be a JSON object');
+        }
         journalOnly.addAll(
           (decoded['journal_only_classes'] as List? ?? const []).map(
             (value) => value.toString(),
@@ -642,13 +754,14 @@ class EngineStore extends ChangeNotifier {
         classes.addAll(decoded['classes'] as List? ?? const []);
         interactions.addAll(decoded['interactions'] as List? ?? const []);
       }
-      return DdiConfig.fromJson({
+      final config = DdiConfig.fromJson({
         'journal_only_classes': journalOnly.toList(),
         'classes': classes,
         'interactions': interactions,
-      });
-    } catch (_) {
-      return null;
+      }, strict: true);
+      return (config: config, error: null);
+    } catch (e) {
+      return (config: null, error: e.toString());
     }
   }
 
@@ -790,55 +903,85 @@ class EngineStore extends ChangeNotifier {
     syncFolder: true,
   );
 
-  Future<void> setWeight(double kg) async {
+  Future<void> setWeight(double kg, {bool debounce = false}) async {
     _engine.setWeight(kg);
-    _recompute();
-    notifyListeners();
+    if (debounce) {
+      scheduleRecompute();
+    } else {
+      _recompute();
+      notifyListeners();
+    }
     await _persistUser();
   }
 
   Future<DrugRecord> addDrug(Map<String, dynamic> rawDrug) async {
     final rec = _engine.registerDrug(rawDrug);
-    _recompute();
+    _recompute(dirtyGroups: {resolveDrugGroupId(rec)});
     notifyListeners();
     unawaited(_persistSlices(customDrugs: true, syncFolder: true));
     return rec;
   }
 
   Future<void> deleteDrug(String drugId) async {
+    final prevGroup = _dirtyGroupSetForDrug(drugId);
     _engine.removeDrug(drugId);
-    _recompute();
+    _recompute(dirtyGroups: prevGroup);
     notifyListeners();
     unawaited(_persistSlices(customDrugs: true, syncFolder: true));
   }
 
   Future<void> addDose(DoseRecord dose) async {
     _engine.addDose(dose);
-    _recompute();
+    _recompute(dirtyGroups: _dirtyGroupSetForDrug(dose.drugId));
     notifyListeners();
     unawaited(_persistSlices(doses: true, syncFolder: true));
   }
 
   Future<void> addDosesBatch(List<DoseRecord> list) async {
     if (list.isEmpty) return;
+    final dirty = <String>{};
+    var unknownDrug = false;
     for (final d in list) {
       _engine.addDose(d);
+      final g = _dirtyGroupSetForDrug(d.drugId);
+      if (g == null) {
+        unknownDrug = true;
+      } else {
+        dirty.addAll(g);
+      }
     }
-    _recompute();
+    _recompute(dirtyGroups: unknownDrug ? null : dirty);
     notifyListeners();
     unawaited(_persistSlices(doses: true, syncFolder: true));
   }
 
   Future<void> updateDose(DoseRecord dose) async {
+    final dirty = <String>{};
+    for (final prev in _doses) {
+      if (prev.doseId == dose.doseId) {
+        final pg = _dirtyGroupSetForDrug(prev.drugId);
+        if (pg != null) dirty.addAll(pg);
+        break;
+      }
+    }
+    final ng = _dirtyGroupSetForDrug(dose.drugId);
+    if (ng != null) dirty.addAll(ng);
     _engine.updateDose(dose);
-    _recompute();
+    _recompute(dirtyGroups: dirty.isEmpty ? null : dirty);
     notifyListeners();
     unawaited(_persistSlices(doses: true, syncFolder: true));
   }
 
   Future<void> removeDose(String doseId) async {
+    Set<String>? dirty;
+    for (final prev in _doses) {
+      if (prev.doseId == doseId) {
+        dirty = _dirtyGroupSetForDrug(prev.drugId);
+        break;
+      }
+    }
     _engine.removeDose(doseId);
-    _recompute();
+    _recompute(dirtyGroups: dirty);
     notifyListeners();
     unawaited(_persistSlices(doses: true, syncFolder: true));
   }
@@ -862,14 +1005,22 @@ class EngineStore extends ChangeNotifier {
 
   Future<void> addLabResult(LabResult lab) async {
     _engine.addLabResult(lab);
-    _recompute();
+    final dirty = lab.groupId.trim().isNotEmpty ? {lab.groupId.trim()} : null;
+    _recompute(dirtyGroups: dirty);
     notifyListeners();
     unawaited(_persistUser());
   }
 
   Future<void> removeLabResult(String id) async {
+    Set<String>? dirty;
+    for (final l in _labResults) {
+      if (l.id == id && l.groupId.trim().isNotEmpty) {
+        dirty = {l.groupId.trim()};
+        break;
+      }
+    }
     _engine.removeLabResult(id);
-    _recompute();
+    _recompute(dirtyGroups: dirty);
     notifyListeners();
     unawaited(_persistUser());
   }
@@ -990,36 +1141,23 @@ class EngineStore extends ChangeNotifier {
       );
     }
 
-    final w = (data['weight'] as num?)?.toDouble();
-    if (w != null && w > 0) _engine.setWeight(w);
-
+    final userSlice = ValenceUserData.fromJson(
+      {
+        if (data['weight'] != null) 'weight_kg': data['weight'],
+        if (data['calibration'] != null) 'calibration': data['calibration'],
+      },
+      fallbackWeightKg: _engine.getWeight(),
+      fallbackModel: _engine.getCalibrationModel(),
+    );
+    if (data['weight'] != null && userSlice.weightKg > 0) {
+      _engine.setWeight(userSlice.weightKg);
+    }
     var labsImported = 0;
-    if (data['calibration'] is Map) {
-      final calib = Map<String, dynamic>.from(data['calibration'] as Map);
-      if (calib['model'] == 'ou-kalman' || calib['model'] == 'ratio') {
-        _engine.setCalibrationModel(
-          CalibrationModelType.fromId(calib['model']?.toString()),
-        );
-      }
-      if (calib['labResults'] is List) {
-        for (final rawLab in calib['labResults'] as List) {
-          if (rawLab is! Map) continue;
-          final m = Map<String, dynamic>.from(rawLab);
-          _engine.addLabResult(
-            LabResult(
-              id: (m['id']?.toString().isNotEmpty == true)
-                  ? m['id'].toString()
-                  : generateUuid(),
-              timeH: (m['time_h'] as num?)?.toDouble() ?? 0.0,
-              concValue: (m['conc_value'] as num?)?.toDouble() ?? 0.0,
-              unit: m['unit']?.toString().isNotEmpty == true
-                  ? m['unit'].toString()
-                  : 'pg/mL',
-              groupId: m['group_id']?.toString() ?? '',
-            ),
-          );
-          labsImported++;
-        }
+    if (data['calibration'] is Map || data['calibration'] is String) {
+      _engine.setCalibrationModel(userSlice.calibrationModel);
+      for (final lab in userSlice.labResults) {
+        _engine.addLabResult(lab);
+        labsImported++;
       }
     }
 
