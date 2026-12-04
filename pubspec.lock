@@ -639,14 +639,14 @@ packages:
       path: "../ValenceDrugDataList"
       relative: true
     source: path
-    version: "0.2.0-alpha.1"
+    version: "0.2.0-alpha.2"
   valence_pkpd:
     dependency: "direct main"
     description:
       path: "../ValencePKPD"
       relative: true
     source: path
-    version: "0.2.0-alpha.1"
+    version: "0.2.0-alpha.2"
   vector_math:
     dependency: transitive
     description:
