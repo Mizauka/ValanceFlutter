@@ -204,7 +204,7 @@ class EmergencyHotlinesView extends StatelessWidget {
                               : VlButtonVariant.primary,
                           active: regions[rIdx].entries[i].isEmergency,
                           shape: VlButtonShape.pill,
-                          size: VlButtonSize.sm,
+                          size: VlButtonSize.md,
                           icon: 'phone',
                           onPressed: () =>
                               _dialOrCopy(context, regions[rIdx].entries[i].number),

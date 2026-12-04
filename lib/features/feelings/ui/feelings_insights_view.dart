@@ -197,7 +197,7 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
               key: const ValueKey('feelings-copy-prompt-btn'),
               variant: VlButtonVariant.secondary,
               shape: VlButtonShape.morph,
-              size: scale.isPhone ? VlButtonSize.md : VlButtonSize.sm,
+              size: VlButtonSize.md,
               block: true,
               icon: 'copy',
               onPressed: () => _copyWeeklyPrompt(ctrl),
@@ -323,7 +323,7 @@ class FeelingsSidebarPanel extends StatelessWidget {
                       VlButton(
                         variant: VlButtonVariant.secondary,
                         shape: VlButtonShape.morph,
-                        size: VlButtonSize.sm,
+                        size: VlButtonSize.md,
                         block: true,
                         icon: 'sparkles',
                         onPressed: () => ctrl.workbench.openFeelingsWorkspace(

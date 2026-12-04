@@ -348,7 +348,7 @@ class _DrugDetailViewState extends State<DrugDetailView> {
                   ),
                   const SizedBox(width: 10),
                   VlButton(
-                    size: VlButtonSize.sm,
+                    size: VlButtonSize.md,
                     variant: VlButtonVariant.neutral,
                     icon: 'book',
                     onPressed: () => ctrl.workbench.openCreditsTab(loc),

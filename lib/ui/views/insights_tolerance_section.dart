@@ -219,7 +219,7 @@ class InsightsToleranceSection extends StatelessWidget {
           const SizedBox(height: 10),
           VlButton(
             key: const ValueKey('insights-open-tolerance-detail-btn'),
-            size: scale.isPhone ? VlButtonSize.md : VlButtonSize.sm,
+            size: VlButtonSize.md,
             variant: VlButtonVariant.secondary,
             shape: VlButtonShape.morph,
             block: true,

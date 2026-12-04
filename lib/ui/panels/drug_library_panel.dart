@@ -121,7 +121,7 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                 PanelHeader(
                   title: msg.library.title,
                   action: VlButton(
-                    size: VlButtonSize.md,
+                    size: scale.isPhone ? VlButtonSize.sm : VlButtonSize.md,
                     variant: VlButtonVariant.secondary,
                     shape: VlButtonShape.pill,
                     icon: 'plus',

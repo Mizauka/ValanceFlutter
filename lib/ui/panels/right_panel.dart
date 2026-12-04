@@ -502,7 +502,7 @@ class _RightPanelState extends State<RightPanel> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: VlButton(
-                      size: VlButtonSize.sm,
+                      size: VlButtonSize.md,
                       variant: VlButtonVariant.ghost,
                       onPressed: () {
                         ctrl.prefs.resetHrtTargetBands(target.mode);

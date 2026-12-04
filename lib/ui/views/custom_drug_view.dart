@@ -253,14 +253,14 @@ class _CustomDrugViewState extends State<CustomDrugView> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 VlButton(
-                  size: VlButtonSize.sm,
+                  size: VlButtonSize.md,
                   variant: VlButtonVariant.neutral,
                   onPressed: () => ctrl.workbench.closeTab('custom-drug'),
                   child: Text(cd.cancel),
                 ),
                 const SizedBox(width: 8),
                 VlButton(
-                  size: VlButtonSize.sm,
+                  size: VlButtonSize.md,
                   variant: VlButtonVariant.primary,
                   icon: 'check',
                   disabled: !_canSave,
@@ -507,7 +507,7 @@ class _CustomDrugViewState extends State<CustomDrugView> {
                         ),
                         const SizedBox(width: 8),
                         VlButton(
-                          size: VlButtonSize.sm,
+                          size: VlButtonSize.md,
                           variant: _journalTag
                               ? VlButtonVariant.secondary
                               : VlButtonVariant.neutral,
