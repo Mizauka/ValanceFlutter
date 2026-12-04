@@ -997,8 +997,6 @@ class _ValenceShellState extends State<ValenceShell>
       progressNotifier: _progressForLevel(level),
       parallaxProgress: _progressForLevel(level + 1),
       cornerRadius: _deviceCornerRadius,
-      sourceRect: sheet.sourceRect,
-      sharedTitle: sheet.sharedTitle,
       title: sheetTitle,
       onClose: closeSheet,
       onClosed: () {

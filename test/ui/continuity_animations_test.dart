@@ -67,7 +67,7 @@ void main() {
     );
 
     testWidgets(
-      'Item #6 & #8: Home monthly stats card expands cleanly from sourceRect (no mismatched title flight) and Day row flies sharedTitle cleanly',
+      'Item #6 & #8: Home monthly stats card and Day row open cleanly via standard horizontal VlPushPage',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -95,7 +95,7 @@ void main() {
           ctrl.workbench.mobileSheet?.kind,
           MobileSheetKind.substanceStats,
         );
-        expect(ctrl.workbench.mobileSheet?.sourceRect, isNotNull);
+        expect(ctrl.workbench.mobileSheet?.sourceRect, isNull);
         expect(ctrl.workbench.mobileSheet?.sharedTitle, isNull);
 
         // Mid-animation close & rapid reopen (interruptibility check).
@@ -120,11 +120,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.dayDetail);
-        expect(ctrl.workbench.mobileSheet?.sharedTitle, isNotNull);
-        expect(
-          ctrl.workbench.mobileSheet?.sharedTitle?.backLabel,
-          isNotEmpty,
-        );
+        expect(ctrl.workbench.mobileSheet?.sourceRect, isNull);
+        expect(ctrl.workbench.mobileSheet?.sharedTitle, isNull);
       },
     );
 
@@ -161,7 +158,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.feelingCanvas);
-        expect(ctrl.workbench.mobileSheet?.sourceRect, isNotNull);
+        expect(ctrl.workbench.mobileSheet?.sourceRect, isNull);
         expect(
           find.byKey(const ValueKey('feeling-fullscreen-canvas')),
           findsOneWidget,

@@ -370,61 +370,54 @@ class _SubstanceStatsViewState extends State<SubstanceStatsView> {
               ),
             ),
             const SizedBox(height: 16),
-            VlPushPageDelayedContent(
-              child: Column(
+            FlatSectionHeader(
+              title: _sinceLabel(loc, stats.rangeStart),
+              meta: '${stats.substances.length}',
+            ),
+            const SizedBox(height: 6),
+            if (stats.substances.isEmpty)
+              Container(
+                color: t.bgSurface,
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                child: VlEmptyState(
+                  compact: true,
+                  shape: M3ShapeName.clover4,
+                  icon: 'curve',
+                  title: _emptyTitle(loc),
+                ),
+              )
+            else
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  FlatSectionHeader(
-                    title: _sinceLabel(loc, stats.rangeStart),
-                    meta: '${stats.substances.length}',
-                  ),
-                  const SizedBox(height: 6),
-                  if (stats.substances.isEmpty)
-                    Container(
-                      color: t.bgSurface,
-                      padding: const EdgeInsets.symmetric(vertical: 20),
-                      child: VlEmptyState(
-                        compact: true,
-                        shape: M3ShapeName.clover4,
-                        icon: 'curve',
-                        title: _emptyTitle(loc),
+                  for (var i = 0; i < stats.substances.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 4),
+                    StatsSubstanceRow(
+                      summary: stats.substances[i],
+                      valueText: _formatRowValue(
+                        stats.substances[i],
+                        loc,
                       ),
-                    )
-                  else
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < stats.substances.length; i++) ...[
-                          if (i > 0) const SizedBox(height: 4),
-                          StatsSubstanceRow(
-                            summary: stats.substances[i],
-                            valueText: _formatRowValue(
-                              stats.substances[i],
-                              loc,
-                            ),
-                            ratio: maxSubVal > 0
-                                ? ((_metric == StatsMetricMode.count
-                                              ? stats.substances[i].count
-                                                    .toDouble()
-                                              : stats.substances[i].commonDoses) /
-                                          maxSubVal)
-                                      .clamp(0.0, 1.0)
-                                : 0.0,
-                            onTap: () {
-                              final rec = ctrl.engine.getDrug(
-                                stats.substances[i].drugId,
-                              );
-                              if (rec != null) {
-                                ctrl.workbench.openDrugDetailTab(rec, loc);
-                              }
-                            },
-                          ),
-                        ],
-                      ],
+                      ratio: maxSubVal > 0
+                          ? ((_metric == StatsMetricMode.count
+                                        ? stats.substances[i].count
+                                              .toDouble()
+                                        : stats.substances[i].commonDoses) /
+                                    maxSubVal)
+                                .clamp(0.0, 1.0)
+                          : 0.0,
+                      onTap: () {
+                        final rec = ctrl.engine.getDrug(
+                          stats.substances[i].drugId,
+                        );
+                        if (rec != null) {
+                          ctrl.workbench.openDrugDetailTab(rec, loc);
+                        }
+                      },
                     ),
+                  ],
                 ],
               ),
-            ),
           ],
         );
       },

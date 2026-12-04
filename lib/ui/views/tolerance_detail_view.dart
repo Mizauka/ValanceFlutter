@@ -231,31 +231,24 @@ class _ToleranceDetailViewState extends State<ToleranceDetailView> {
                 ),
               ),
               const SizedBox(height: 16),
-              // 3. Per-substance borderless breakdown cards (fade in after container expand)
-              VlPushPageDelayedContent(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < states.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 14),
-                      _buildSubstanceCard(
-                        context: context,
-                        ctrl: ctrl,
-                        loc: loc,
-                        state: states[i],
-                        nowH: nowH,
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    Text(
-                      _disclaimerText(loc),
-                      style: TextStyle(
-                        color: t.textMuted,
-                        fontSize: scale.fontXs,
-                        height: 1.45,
-                      ),
-                    ),
-                  ],
+              // 3. Per-substance borderless breakdown cards
+              for (var i = 0; i < states.length; i++) ...[
+                if (i > 0) const SizedBox(height: 14),
+                _buildSubstanceCard(
+                  context: context,
+                  ctrl: ctrl,
+                  loc: loc,
+                  state: states[i],
+                  nowH: nowH,
+                ),
+              ],
+              const SizedBox(height: 14),
+              Text(
+                _disclaimerText(loc),
+                style: TextStyle(
+                  color: t.textMuted,
+                  fontSize: scale.fontXs,
+                  height: 1.45,
                 ),
               ),
             ],

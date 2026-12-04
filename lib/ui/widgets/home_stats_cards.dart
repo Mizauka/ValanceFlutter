@@ -49,10 +49,7 @@ class HomeMonthlyUsageCard extends StatelessWidget {
           buckets: stats30.buckets,
           substances: stats30.substances,
           showEyebrow: showEyebrow,
-          onTapWithRect: (cardRect, _) => ctrl.workbench.openSubstanceStats(
-            loc,
-            sourceRect: cardRect,
-          ),
+          onTapWithRect: (_, _) => ctrl.workbench.openSubstanceStats(loc),
         );
       },
     );
@@ -91,10 +88,7 @@ class HomeTolerancePreviewCard extends StatelessWidget {
           windowEndH: tolEndH,
           nowH: nowH,
           showEyebrow: showEyebrow,
-          onTapWithRect: (cardRect, _) => ctrl.workbench.openToleranceDetail(
-            loc,
-            sourceRect: cardRect,
-          ),
+          onTapWithRect: (_, _) => ctrl.workbench.openToleranceDetail(loc),
         );
       },
     );

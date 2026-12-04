@@ -269,19 +269,6 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                   setState(() => _selectedId = visible[i].drugId);
                   ctrl.workbench.openDrugDetailTab(visible[i], loc);
                 },
-                onTapWithTitleRect: (rect) {
-                  final scale = context.vlScale;
-                  setState(() => _selectedId = visible[i].drugId);
-                  ctrl.workbench.openDrugDetailTab(
-                    visible[i],
-                    loc,
-                    sharedTitle: VlSharedTitleSource(
-                      rect: rect,
-                      fontSize: scale.isPhone ? scale.fontBase : 14,
-                      backLabel: msg.nav.activity.library,
-                    ),
-                  );
-                },
               ),
             ),
           ],
@@ -310,7 +297,6 @@ class _DrugFileRow extends StatelessWidget {
     required this.secondaryName,
     required this.active,
     required this.onTap,
-    this.onTapWithTitleRect,
   });
 
   final DrugRecord drug;
@@ -318,7 +304,6 @@ class _DrugFileRow extends StatelessWidget {
   final String secondaryName;
   final bool active;
   final VoidCallback onTap;
-  final ValueChanged<Rect>? onTapWithTitleRect;
 
   @override
   Widget build(BuildContext context) {
@@ -331,7 +316,6 @@ class _DrugFileRow extends StatelessWidget {
       icon: 'pill',
       active: active,
       onTap: onTap,
-      onTapWithTitleRect: onTapWithTitleRect,
       trailing: [
         if (drug.tags.isNotEmpty)
           VlPillBadge(

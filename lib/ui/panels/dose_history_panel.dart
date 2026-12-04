@@ -341,15 +341,6 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                   entryActionTooltip: msg.tabs.editDose,
                   onTapGroup: () =>
                       ctrl.workbench.openDayDetail(item.dayDate, loc),
-                  onTapGroupWithRect: (rect) => ctrl.workbench.openDayDetail(
-                    item.dayDate,
-                    loc,
-                    sharedTitle: VlSharedTitleSource(
-                      rect: rect,
-                      fontSize: scale.fontSm,
-                      backLabel: msg.nav.mobileDock.records,
-                    ),
-                  ),
                   onEntryAction: (entry) {
                     switch (entry) {
                       case _DoseEntry():
