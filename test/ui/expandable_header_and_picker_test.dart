@@ -40,19 +40,13 @@ void main() {
       await t.pumpWidget(ValenceRootApp(controller: c));
       await t.pumpAndSettle();
 
-      // 1. Mobile Home header: starts collapsed, divider hidden (opacity 0.0)
+      // 1. Mobile Home header: starts collapsed, not scrolled
       final homeBarFinder = find.byType(VlCollapsibleMobileBar).first;
       expect(homeBarFinder, findsOneWidget);
       final collapsedH = t.getSize(homeBarFinder).height;
-      AnimatedOpacity homeDivider() => t.widget<AnimatedOpacity>(
-        find
-            .descendant(
-              of: homeBarFinder,
-              matching: find.byType(AnimatedOpacity),
-            )
-            .first,
-      );
-      expect(homeDivider().opacity, equals(0.0));
+      bool homeScrolled() =>
+          t.widget<VlCollapsibleMobileBar>(homeBarFinder).controller!.scrolled;
+      expect(homeScrolled(), isFalse);
 
       final titleFinder = find
           .descendant(of: homeBarFinder, matching: find.byType(Text))
@@ -70,7 +64,7 @@ void main() {
       final expandedTitlePos = t.getTopLeft(titleFinder);
       expect(expandedTitlePos.dy, greaterThan(collapsedTitlePos.dy + 35.0));
       expect(expandedTitlePos.dx, lessThan(collapsedTitlePos.dx - 16.0));
-      expect(homeDivider().opacity, equals(0.0));
+      expect(homeScrolled(), isFalse);
 
       // Scroll down via mouse wheel -> collapses back to single-row height
       await t.sendEventToBinding(wheelPointer.scroll(const Offset(0, 48)));
@@ -95,37 +89,31 @@ void main() {
           )
           .first;
       final viewportHBefore = t.getSize(pushScrollFinder).height;
-      AnimatedOpacity pushDivider() => t.widget<AnimatedOpacity>(
-        find
-            .descendant(
-              of: pushBarFinder,
-              matching: find.byType(AnimatedOpacity),
-            )
-            .first,
-      );
-      expect(pushDivider().opacity, equals(0.0));
+      bool pushScrolled() =>
+          t.widget<VlCollapsibleMobileBar>(pushBarFinder).controller!.scrolled;
+      expect(pushScrolled(), isFalse);
 
       // Pull down at top on Settings push page -> expands header cleanly while ScrollView viewport height stays invariant
       await t.drag(find.byType(VlPushPage), const Offset(0, 90));
       await t.pumpAndSettle();
       expect(t.getSize(pushBarFinder).height, greaterThan(pushCollapsedH + 70.0));
       expect(t.getSize(pushScrollFinder).height, closeTo(viewportHBefore, 0.5));
-      expect(pushDivider().opacity, equals(0.0));
+      expect(pushScrolled(), isFalse);
 
       // First quick swipe up while expanded -> ONLY collapses header; scroll stays pinned at top (zero double-scroll)
       await t.drag(find.byType(VlPushPage), const Offset(0, -120));
       await t.pumpAndSettle();
       expect(t.getSize(pushBarFinder).height, closeTo(pushCollapsedH, 0.5));
       expect(t.getSize(pushScrollFinder).height, closeTo(viewportHBefore, 0.5));
-      expect(pushDivider().opacity, equals(0.0));
+      expect(pushScrolled(), isFalse);
 
       // Immediately pulling down again at top -> re-expands cleanly every time
       await t.drag(find.byType(VlPushPage), const Offset(0, 90));
       await t.pumpAndSettle();
       expect(t.getSize(pushBarFinder).height, greaterThan(pushCollapsedH + 70.0));
-      expect(pushDivider().opacity, equals(0.0));
+      expect(pushScrolled(), isFalse);
 
-      // Collapse once more, then scroll down into Settings -> reveals hairline divider
+      // Collapse once more, then scroll down into Settings -> marks header scrolled
       await t.drag(find.byType(VlPushPage), const Offset(0, -120));
       await t.pumpAndSettle();
       expect(t.getSize(pushBarFinder).height, closeTo(pushCollapsedH, 0.5));
@@ -133,7 +121,7 @@ void main() {
       await t.pumpAndSettle();
       expect(t.getSize(pushBarFinder).height, closeTo(pushCollapsedH, 0.5));
       expect(t.getSize(pushScrollFinder).height, closeTo(viewportHBefore, 0.5));
-      expect(pushDivider().opacity, equals(1.0));
+      expect(pushScrolled(), isTrue);
       expect(t.takeException(), isNull);
     },
   );

@@ -737,15 +737,10 @@ void main() {
       expect(identical(insightsScrollCtrl(), insightsScBefore), isTrue);
       expect(insightsScBefore.offset, closeTo(insightsTarget, 0.5));
 
-      final homeDivider = t.widget<AnimatedOpacity>(
-        find
-            .descendant(
-              of: find.byType(VlCollapsibleMobileBar).first,
-              matching: find.byType(AnimatedOpacity),
-            )
-            .first,
+      final homeBar = t.widget<VlCollapsibleMobileBar>(
+        find.byType(VlCollapsibleMobileBar).first,
       );
-      expect(homeDivider.opacity, equals(1.0));
+      expect(homeBar.controller!.scrolled, isTrue);
       expect(t.takeException(), isNull);
     },
   );
