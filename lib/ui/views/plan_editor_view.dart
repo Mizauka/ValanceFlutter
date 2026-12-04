@@ -10,6 +10,7 @@ import '../../state/app_scope.dart';
 import '../widgets/android_keep_alive_dialog.dart';
 import '../widgets/drug_picker_panel.dart';
 import '../widgets/flat_ui.dart';
+import 'plan/plan_editor_schedule_section.dart';
 
 class PlanEditorView extends StatefulWidget {
   const PlanEditorView({
@@ -412,10 +413,51 @@ class _PlanEditorViewState extends State<PlanEditorView> {
               displayDrugName: displayDrugName,
             );
 
-            final scheduleCard = _buildWeeklyScheduleCard(
-              context: context,
+            final scheduleCard = PlanEditorWeeklyScheduleCard(
               ctrl: ctrl,
-              pe: pe,
+              drugId: _drugId,
+              defaultRoute: _route,
+              weekdays: _weekdays,
+              slots: _slots,
+              reminderEnabled: _reminderEnabled,
+              doseCtrlForSlot: _doseCtrlForSlot,
+              unitForRoute: _unitForRoute,
+              routeOptionsFor: _routeOptionsFor,
+              onToggleWeekday: _toggleWeekday,
+              onOpenSlotDialog: (weekday, {existing}) => _openSlotDialog(
+                context: context,
+                ctrl: ctrl,
+                weekday: weekday,
+                existing: existing,
+              ),
+              onChangeSlotRoute: (slot, nextRoute, nextUnit) {
+                setState(() {
+                  final idx = _slots.indexWhere((s) => s.id == slot.id);
+                  if (idx >= 0) {
+                    _slots[idx] = _slots[idx].copyWith(
+                      route: nextRoute,
+                      doseUnit: nextUnit,
+                    );
+                  }
+                  _route = nextRoute;
+                  _doseUnit = nextUnit;
+                });
+              },
+              onChangeSlotDose: (slot, parsed) {
+                setState(() {
+                  final idx = _slots.indexWhere((s) => s.id == slot.id);
+                  if (idx >= 0) {
+                    _slots[idx] = _slots[idx].copyWith(
+                      doseAmount: parsed > 0 ? parsed : 0,
+                    );
+                  }
+                  if (parsed > 0) {
+                    _lastSlotDose = formatDoseAmount(parsed);
+                  }
+                });
+              },
+              onRemoveSlot: (id) => setState(() => _removeSlotById(id)),
+              onToggleReminder: (next) => _toggleReminder(context, ctrl, next),
             );
 
             return Column(
@@ -605,496 +647,6 @@ class _PlanEditorViewState extends State<PlanEditorView> {
       padding: const EdgeInsets.all(12),
       color: t.bgSurface,
       child: content,
-    );
-  }
-
-  Widget _buildWeeklyScheduleCard({
-    required BuildContext context,
-    required ValenceAppController ctrl,
-    required PlanEditorMessages pe,
-  }) {
-    final t = context.vl;
-    final scale = context.vlScale;
-    const sunToSat = [7, 1, 2, 3, 4, 5, 6];
-    final sortedDays = [
-      for (final wd in sunToSat)
-        if (_weekdays.contains(wd)) wd,
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          pe.weekdaysLabel,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: t.textSecondary,
-            fontSize: scale.fontSm,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Center(
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final wd in sunToSat)
-                () {
-                  final selected = _weekdays.contains(wd);
-                  return MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: () => _toggleWeekday(wd),
-                      child: AnimatedContainer(
-                        duration: VlMotion.morph,
-                        curve: VlMotion.standard,
-                        width: 38,
-                        height: 38,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: selected ? t.primary.base : t.bgElevated,
-                          borderRadius: BorderRadius.circular(
-                            selected ? 19 : 0,
-                          ),
-                          border: selected
-                              ? null
-                              : Border.all(color: t.dividerHairline),
-                        ),
-                        child: Text(
-                          pe.weekdaysSunToSat[wd % 7],
-                          style: TextStyle(
-                            color: selected ? t.primary.ink : t.textPrimary,
-                            fontSize: scale.fontSm,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }(),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        if (sortedDays.isEmpty)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-            decoration: BoxDecoration(
-              color: t.bgElevated,
-              border: Border.all(color: t.dividerHairline),
-            ),
-            child: Text(
-              pe.noDaysSelectedHint,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: t.textMuted, fontSize: scale.fontSm),
-            ),
-          )
-        else
-          for (var i = 0; i < sortedDays.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
-            _buildDayScheduleSection(
-              context: context,
-              ctrl: ctrl,
-              pe: pe,
-              weekday: sortedDays[i],
-            ),
-          ],
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: t.bgElevated,
-            border: Border.all(color: t.dividerHairline),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  VlIcon('bell', size: 14, color: t.primary.text),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      pe.reminderTitle,
-                      style: TextStyle(
-                        color: t.textPrimary,
-                        fontSize: scale.fontSm,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  VlSwitch(
-                    value: _reminderEnabled,
-                    onChanged: (next) => _toggleReminder(context, ctrl, next),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                pe.reminderNativeHint,
-                style: TextStyle(
-                  color: t.textMuted,
-                  fontSize: scale.fontXs,
-                  height: 1.4,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDayScheduleSection({
-    required BuildContext context,
-    required ValenceAppController ctrl,
-    required PlanEditorMessages pe,
-    required int weekday,
-  }) {
-    final t = context.vl;
-    final scale = context.vlScale;
-    final loc = ctrl.locale.locale;
-    final daySlots = _slots.where((s) => s.weekday == weekday).toList()
-      ..sort((a, b) => a.minutesFromMidnight.compareTo(b.minutesFromMidnight));
-    final dotColor = _drugId.isNotEmpty
-        ? ctrl.colors.getSubstanceFlutterColor(_drugId)
-        : t.primary.base;
-    final selectedDrug = _drugId.isNotEmpty
-        ? ctrl.engine.getDrug(_drugId)
-        : null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: VlTimelineDateRow(
-                date: pe.weekdaysFull[weekday - 1],
-                count: daySlots.length,
-                isFirst: true,
-                isLast: daySlots.isEmpty,
-              ),
-            ),
-            const SizedBox(width: 8),
-            VlButton(
-              size: VlButtonSize.md,
-              variant: VlButtonVariant.outline,
-              shape: VlButtonShape.pill,
-              icon: 'plus',
-              onPressed: () => _openSlotDialog(
-                context: context,
-                ctrl: ctrl,
-                weekday: weekday,
-              ),
-              child: Text(pe.addSlotBtn),
-            ),
-          ],
-        ),
-        if (daySlots.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: SizedBox(
-              width: 16,
-              height: 6,
-              child: Center(
-                child: Container(width: 2, height: 6, color: t.dividerStrong),
-              ),
-            ),
-          ),
-        if (daySlots.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(30, 4, 0, 8),
-            child: Text(
-              pe.dayEmptySlotsHint,
-              style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
-            ),
-          )
-        else
-          for (var i = 0; i < daySlots.length; i++)
-            _buildSlotTimelineRow(
-              context: context,
-              ctrl: ctrl,
-              weekday: weekday,
-              slot: daySlots[i],
-              dotColor: dotColor,
-              selectedDrug: selectedDrug,
-              locale: loc,
-              isLast: i == daySlots.length - 1,
-            ),
-      ],
-    );
-  }
-
-  Widget _buildSlotTimelineRow({
-    required BuildContext context,
-    required ValenceAppController ctrl,
-    required int weekday,
-    required PlanScheduleSlot slot,
-    required Color dotColor,
-    required DrugRecord? selectedDrug,
-    required VlLocale locale,
-    required bool isLast,
-  }) {
-    final t = context.vl;
-    final scale = context.vlScale;
-    final pe = ctrl.messages.planEditor;
-    final doseCtrl = _doseCtrlForSlot(slot);
-    final slotRoute =
-        slot.route != null && slot.route!.isNotEmpty ? slot.route! : _route;
-    final slotUnit = slot.doseUnit != null && slot.doseUnit!.isNotEmpty
-        ? slot.doseUnit!
-        : _unitForRoute(slotRoute, selectedDrug);
-    final slotRouteOptions = _routeOptionsFor(
-      selectedDrug: selectedDrug,
-      currentRoute: slotRoute,
-      locale: locale,
-    );
-
-    final timeTrigger = MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _openSlotDialog(
-          context: context,
-          ctrl: ctrl,
-          weekday: weekday,
-          existing: slot,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Text(
-            slot.time,
-            maxLines: 1,
-            softWrap: false,
-            style: TextStyle(
-              color: t.secondary.text,
-              fontSize: scale.fontSm,
-              fontWeight: FontWeight.w700,
-              fontFamily: 'Consolas',
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    final controlsRow = Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Flexible(
-          flex: 5,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 140),
-            child: VlSelect<String>(
-              value: slotRoute,
-              options: slotRouteOptions,
-              onChanged: (nextRoute) {
-                final nextUnit = _unitForRoute(nextRoute, selectedDrug);
-                setState(() {
-                  final idx = _slots.indexWhere((s) => s.id == slot.id);
-                  if (idx >= 0) {
-                    _slots[idx] = _slots[idx].copyWith(
-                      route: nextRoute,
-                      doseUnit: nextUnit,
-                    );
-                  }
-                  _route = nextRoute;
-                  _doseUnit = nextUnit;
-                });
-              },
-            ),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Flexible(
-          flex: 5,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 140),
-            child: VlInput(
-              controller: doseCtrl,
-              placeholder: pe.amountPlaceholder,
-              textAlign: TextAlign.right,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              suffix: Text(
-                slotUnit,
-                style: TextStyle(
-                  color: t.textMuted,
-                  fontSize: scale.fontSm,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              onChanged: (raw) {
-                final parsed = double.tryParse(raw.trim()) ?? 0;
-                setState(() {
-                  final idx = _slots.indexWhere((s) => s.id == slot.id);
-                  if (idx >= 0) {
-                    _slots[idx] = _slots[idx].copyWith(
-                      doseAmount: parsed > 0 ? parsed : 0,
-                    );
-                  }
-                  if (parsed > 0) {
-                    _lastSlotDose = formatDoseAmount(parsed);
-                  }
-                });
-              },
-            ),
-          ),
-        ),
-        const SizedBox(width: 6),
-        VlIconButton(
-          size: VlIconButtonSize.md,
-          icon: 'clock',
-          onPressed: () => _openSlotDialog(
-            context: context,
-            ctrl: ctrl,
-            weekday: weekday,
-            existing: slot,
-          ),
-        ),
-        const SizedBox(width: 4),
-        VlIconButton(
-          size: VlIconButtonSize.md,
-          tone: VlIconButtonTone.danger,
-          icon: 'close',
-          onPressed: () => setState(() => _removeSlotById(slot.id)),
-        ),
-      ],
-    );
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final rowW = constraints.maxWidth.isFinite
-            ? constraints.maxWidth
-            : MediaQuery.sizeOf(context).width;
-        final inlineTime = rowW >= (scale.isPhone ? 448.0 : 436.0);
-
-        if (inlineTime) {
-          return IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 16,
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: Container(width: 2, color: t.dividerStrong),
-                      ),
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: dotColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      Expanded(
-                        child: Container(
-                          width: 2,
-                          color: isLast
-                              ? t.dividerStrong.withValues(alpha: 0)
-                              : t.dividerStrong,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 4, bottom: isLast ? 4 : 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        timeTrigger,
-                        const SizedBox(width: 12),
-                        Expanded(child: controlsRow),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: 16,
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: Container(width: 2, color: t.dividerStrong),
-                        ),
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: dotColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        Expanded(
-                          child: Container(
-                            width: 2,
-                            color: isLast
-                                ? t.dividerStrong.withValues(alpha: 0)
-                                : t.dividerStrong,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: timeTrigger,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: 16,
-                    child: Center(
-                      child: Container(
-                        width: 2,
-                        color: isLast
-                            ? t.dividerStrong.withValues(alpha: 0)
-                            : t.dividerStrong,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(top: 4, bottom: isLast ? 4 : 10),
-                      child: controlsRow,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-      },
     );
   }
 }
