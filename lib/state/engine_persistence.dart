@@ -5,12 +5,73 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../engine/index.dart';
 import '../services/platform_bridge.dart';
 
+/// Thrown when an imported backup declares a `meta.version` newer than this
+/// client understands, preventing silent data loss or partial misparsing.
+class UnsupportedBackupVersionException implements FormatException {
+  const UnsupportedBackupVersionException({
+    required this.foundVersion,
+    required this.maxSupportedVersion,
+  });
+
+  final int foundVersion;
+  final int maxSupportedVersion;
+
+  @override
+  String get message =>
+      'Backup data format v$foundVersion is newer than max supported v$maxSupportedVersion';
+
+  @override
+  int? get offset => null;
+
+  @override
+  Object? get source => foundVersion;
+
+  @override
+  String toString() => 'UnsupportedBackupVersionException: $message';
+}
+
+/// Result summary returned by [EngineStore.importAllDataJson], exposing both
+/// imported record counts and any trust-boundary repairs or skipped entries.
+class BackupImportReport {
+  const BackupImportReport({
+    required this.doses,
+    required this.drugs,
+    required this.labs,
+    this.repairedDrugs = 0,
+    this.skippedDrugs = 0,
+    this.skippedDoses = 0,
+    this.sourceVersion = EnginePersistence.currentBackupVersion,
+    this.warnings = const [],
+  });
+
+  final int doses;
+  final int drugs;
+  final int labs;
+  final int repairedDrugs;
+  final int skippedDrugs;
+  final int skippedDoses;
+  final int sourceVersion;
+  final List<String> warnings;
+
+  bool get hasDiagnostics =>
+      repairedDrugs > 0 ||
+      skippedDrugs > 0 ||
+      skippedDoses > 0 ||
+      warnings.isNotEmpty;
+}
+
 /// Persistence & backup serialization helpers extracted from [EngineStore].
 ///
-/// Keeps JSON payload encoding/decoding (including legacy camelCase keys and
-/// forward-compatible `member_id` attribution) and `SharedPreferences` /
-/// sync-folder I/O isolated from live simulation state management.
+/// Keeps JSON payload encoding/decoding (including `meta.version` contract
+/// validation, explicit v1 -> v2 migration, lenient user-drug recovery, legacy
+/// camelCase keys, and forward-compatible `member_id` attribution) isolated
+/// from live simulation state management.
 class EnginePersistence {
+  /// Independent data-envelope schema contract (decoupled from app semver).
+  static const int minSupportedBackupVersion = 1;
+  static const int currentBackupVersion = 2;
+  static const int maxSupportedBackupVersion = 2;
+
   static const String userStorageKey = 'valence_user_json';
   static const String customDrugsStorageKey = 'valence_custom_drugs_json';
   static const String customDrugSetsStorageKey =
@@ -45,6 +106,152 @@ class EnginePersistence {
       }
     });
     return external;
+  }
+
+  /// Validates the backup envelope's `meta.version` contract and migrates v1
+  /// payloads (including legacy Vue / early 2.0 exports without `meta`) into
+  /// canonical v2 shape.
+  ///
+  /// - Accepts v1 (or absent `meta` treated as v1) and v2.
+  /// - Explicitly rejects `version > maxSupportedBackupVersion` with
+  ///   [UnsupportedBackupVersionException].
+  static ({int sourceVersion, Map<String, dynamic> data})
+  validateAndMigrateBackup(Map<String, dynamic> raw) {
+    var version = 1;
+    final metaRaw = raw['meta'];
+    if (metaRaw is Map && metaRaw.containsKey('version')) {
+      final vRaw = metaRaw['version'];
+      if (vRaw is int) {
+        version = vRaw;
+      } else if (vRaw is num && vRaw == vRaw.roundToDouble()) {
+        version = vRaw.round();
+      } else {
+        throw FormatException('Invalid backup meta.version: $vRaw');
+      }
+    } else if (raw.containsKey('version')) {
+      final vRaw = raw['version'];
+      if (vRaw is int) {
+        version = vRaw;
+      } else if (vRaw is num && vRaw == vRaw.roundToDouble()) {
+        version = vRaw.round();
+      }
+    }
+
+    if (version < minSupportedBackupVersion) {
+      throw FormatException('Invalid backup meta.version: $version');
+    }
+    if (version > maxSupportedBackupVersion) {
+      throw UnsupportedBackupVersionException(
+        foundVersion: version,
+        maxSupportedVersion: maxSupportedBackupVersion,
+      );
+    }
+
+    if (version == 1) {
+      return (sourceVersion: 1, data: _migrateV1ToV2(raw));
+    }
+    return (sourceVersion: version, data: raw);
+  }
+
+  static Map<String, dynamic> _migrateV1ToV2(Map<String, dynamic> raw) {
+    final migrated = Map<String, dynamic>.from(raw);
+    // Normalize legacy `weight_kg` -> `weight`
+    if (migrated['weight'] == null && migrated['weight_kg'] != null) {
+      migrated['weight'] = migrated['weight_kg'];
+    }
+    // Normalize v1 string-encoded `calibration` JSON or root `lab_results` into v2 map
+    if (migrated['calibration'] is String ||
+        (migrated['calibration'] == null &&
+            (migrated['lab_results'] is List ||
+                migrated['calib_model'] != null))) {
+      final user = ValenceUserData.fromJson(migrated);
+      migrated['calibration'] = {
+        'model': user.calibrationModel.id,
+        'labResults': user.labResults.map((l) => l.toJson()).toList(),
+      };
+    }
+    final existingMeta = migrated['meta'] is Map
+        ? Map<String, dynamic>.from(migrated['meta'] as Map)
+        : <String, dynamic>{};
+    migrated['meta'] = {
+      ...existingMeta,
+      'version': currentBackupVersion,
+      'migratedFromVersion': 1,
+    };
+    return migrated;
+  }
+
+  /// Trust-boundary parser for user-supplied / historical custom drugs.
+  ///
+  /// Unlike built-in datasets (which fail loudly via strict parsing), user
+  /// backups and legacy custom drug entries are first validated strictly, then
+  /// recovered leniently when incomplete (e.g. missing `model_type`/`routes`
+  /// from Vue or early 2.0 exports), or skipped with a warning if unrecoverable.
+  static ({DrugRecord? record, bool repaired, String? warning})
+  parseUserDrugSafely(dynamic raw) {
+    if (raw is! Map) {
+      return (
+        record: null,
+        repaired: false,
+        warning: 'Skipped non-object custom drug entry',
+      );
+    }
+    final map = Map<String, dynamic>.from(raw);
+    try {
+      final strictRec = DrugRecord.fromRawJson(map, strict: true);
+      return (record: strictRec, repaired: false, warning: null);
+    } on FormatException catch (strictErr) {
+      final rawId = map['drug_id']?.toString().trim() ?? '';
+      final rawName = map['name']?.toString().trim() ?? '';
+      if (rawId.isEmpty && rawName.isEmpty) {
+        return (
+          record: null,
+          repaired: false,
+          warning:
+              'Skipped unrecoverable custom drug (missing both drug_id and name)',
+        );
+      }
+      try {
+        final patched = Map<String, dynamic>.from(map);
+        if (rawId.isEmpty) {
+          final slug = rawName
+              .toLowerCase()
+              .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+              .replaceAll(RegExp(r'^_+|_+$'), '');
+          patched['drug_id'] =
+              'custom_recovered_${slug.isEmpty ? generateUuid() : slug}';
+        }
+        if (rawName.isEmpty) {
+          patched['name'] = rawId;
+        }
+        final rawParams = patched['parameters'];
+        final hasNumericParams =
+            rawParams is Map &&
+            rawParams.values.any((v) => v is num && v.isFinite);
+        if (!hasNumericParams && patched['tracked_only'] != true) {
+          patched['tracked_only'] = true;
+          patched['model_type'] = 'tracked_only';
+        }
+        final rec = DrugRecord.fromRawJson(patched, strict: false);
+        return (
+          record: rec,
+          repaired: true,
+          warning: 'Repaired legacy custom drug "${rec.drugId}": ${strictErr.message}',
+        );
+      } catch (e) {
+        return (
+          record: null,
+          repaired: false,
+          warning: 'Skipped corrupted custom drug "$rawId": $e',
+        );
+      }
+    } catch (e) {
+      return (
+        record: null,
+        repaired: false,
+        warning: 'Skipped corrupted custom drug entry: $e',
+      );
+    }
   }
 
   static DoseExtras? parseDoseExtras(dynamic raw) {
@@ -142,18 +349,37 @@ class EnginePersistence {
     );
   }
 
-  static int ingestDoseEventsList(List<dynamic> events, ValenceEngine engine) {
-    var count = 0;
-    for (final rawEv in events) {
-      if (rawEv is! Map) continue;
-      final dose = parseDoseEvent(Map<String, dynamic>.from(rawEv), engine);
-      if (dose != null) {
-        engine.addDose(dose);
-        count++;
+  static ({int imported, int skipped, List<String> warnings})
+  ingestDoseEventsSafely(List<dynamic> events, ValenceEngine engine) {
+    var imported = 0;
+    var skipped = 0;
+    final warnings = <String>[];
+    for (var i = 0; i < events.length; i++) {
+      final rawEv = events[i];
+      if (rawEv is! Map) {
+        skipped++;
+        warnings.add('Skipped non-object dose event at index $i');
+        continue;
+      }
+      try {
+        final dose = parseDoseEvent(Map<String, dynamic>.from(rawEv), engine);
+        if (dose != null) {
+          engine.addDose(dose);
+          imported++;
+        } else {
+          skipped++;
+          warnings.add('Skipped unresolvable dose event at index $i');
+        }
+      } catch (e) {
+        skipped++;
+        warnings.add('Skipped corrupted dose event at index $i: $e');
       }
     }
-    return count;
+    return (imported: imported, skipped: skipped, warnings: warnings);
   }
+
+  static int ingestDoseEventsList(List<dynamic> events, ValenceEngine engine) =>
+      ingestDoseEventsSafely(events, engine).imported;
 
   static void ingestDosesJson(String raw, ValenceEngine engine) {
     try {
@@ -200,7 +426,7 @@ class EnginePersistence {
 
     final payload = <String, dynamic>{
       'meta': {
-        'version': 2,
+        'version': currentBackupVersion,
         'exportedAt': DateTime.now().toUtc().toIso8601String(),
       },
       'weight': engine.getWeight(),

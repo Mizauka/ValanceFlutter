@@ -356,7 +356,12 @@ class EngineStore extends ChangeNotifier {
         try {
           final parsed = jsonDecode(customRaw);
           if (parsed is List) {
-            _engine.registerDrugs(parsed);
+            for (final item in parsed) {
+              final res = EnginePersistence.parseUserDrugSafely(item);
+              if (res.record != null) {
+                _engine.registerDrugRecord(res.record!);
+              }
+            }
           }
         } catch (_) {}
       }
@@ -376,7 +381,12 @@ class EngineStore extends ChangeNotifier {
               }
             });
             for (final drugs in _customDrugSets.values) {
-              _engine.registerDrugs(drugs);
+              for (final item in drugs) {
+                final res = EnginePersistence.parseUserDrugSafely(item);
+                if (res.record != null) {
+                  _engine.registerDrugRecord(res.record!);
+                }
+              }
             }
           }
         } catch (_) {}
@@ -848,14 +858,22 @@ class EngineStore extends ChangeNotifier {
           'custom_set_${slug.isEmpty ? 'import' : slug}_${rawId.replaceFirst(RegExp(r'^(journal|custom)_'), '')}';
       prepared.add(copy);
     }
-    _customDrugSets[setKey] = prepared;
+    final registered = <Map<String, dynamic>>[];
     for (final raw in prepared) {
-      _engine.registerDrug(raw);
+      final res = EnginePersistence.parseUserDrugSafely(raw);
+      if (res.record != null) {
+        _engine.registerDrugRecord(res.record!);
+        registered.add(res.record!.toRawJson());
+      }
     }
+    if (registered.isEmpty) {
+      throw const FormatException('No valid drugs found');
+    }
+    _customDrugSets[setKey] = registered;
     _recompute();
     notifyListeners();
     await _persistAll();
-    return prepared.length;
+    return registered.length;
   }
 
   Future<void> deleteCustomDrugSet(String name, {bool notify = true}) async {
@@ -1114,31 +1132,46 @@ class EngineStore extends ChangeNotifier {
         ),
       );
 
-  Future<({int doses, int drugs, int labs})> importAllDataJson(
-    String jsonStr,
-  ) async {
+  Future<BackupImportReport> importAllDataJson(String jsonStr) async {
     final decoded = jsonDecode(jsonStr);
     if (decoded is! Map) {
       throw const FormatException('Invalid JSON backup format');
     }
-    final data = Map<String, dynamic>.from(decoded);
+    final validated = EnginePersistence.validateAndMigrateBackup(
+      Map<String, dynamic>.from(decoded),
+    );
+    final data = validated.data;
+    final warnings = <String>[];
 
+    // Trust boundary: user/historical custom drugs are parsed leniently with
+    // per-entry isolation so a malformed drug NEVER aborts dose history import.
     var drugsImported = 0;
+    var repairedDrugs = 0;
+    var skippedDrugs = 0;
     if (data['customDrugs'] is List) {
       for (final raw in data['customDrugs'] as List) {
-        if (raw is Map && raw['drug_id'] != null && raw['name'] != null) {
-          _engine.registerDrug(Map<String, dynamic>.from(raw));
+        final res = EnginePersistence.parseUserDrugSafely(raw);
+        if (res.record != null) {
+          _engine.registerDrugRecord(res.record!);
           drugsImported++;
+          if (res.repaired) repairedDrugs++;
+        } else {
+          skippedDrugs++;
         }
+        if (res.warning != null) warnings.add(res.warning!);
       }
     }
 
     var dosesImported = 0;
+    var skippedDoses = 0;
     if (data['events'] is List) {
-      dosesImported = EnginePersistence.ingestDoseEventsList(
+      final doseRes = EnginePersistence.ingestDoseEventsSafely(
         data['events'] as List,
         _engine,
       );
+      dosesImported = doseRes.imported;
+      skippedDoses = doseRes.skipped;
+      warnings.addAll(doseRes.warnings);
     }
 
     final userSlice = ValenceUserData.fromJson(
@@ -1164,9 +1197,12 @@ class EngineStore extends ChangeNotifier {
     if (data['plans'] is List && (data['plans'] as List).isNotEmpty) {
       final merged = <String, Plan>{for (final p in _plans) p.id: p};
       for (final rawPlan in data['plans'] as List) {
-        if (rawPlan is Map) {
+        if (rawPlan is! Map) continue;
+        try {
           final p = Plan.fromJson(Map<String, dynamic>.from(rawPlan));
           if (p.id.isNotEmpty) merged[p.id] = p;
+        } catch (e) {
+          warnings.add('Skipped invalid plan entry: $e');
         }
       }
       _plans = merged.values.toList();
@@ -1175,6 +1211,15 @@ class EngineStore extends ChangeNotifier {
     _recompute();
     notifyListeners();
     await _persistAll();
-    return (doses: dosesImported, drugs: drugsImported, labs: labsImported);
+    return BackupImportReport(
+      doses: dosesImported,
+      drugs: drugsImported,
+      labs: labsImported,
+      repairedDrugs: repairedDrugs,
+      skippedDrugs: skippedDrugs,
+      skippedDoses: skippedDoses,
+      sourceVersion: validated.sourceVersion,
+      warnings: List.unmodifiable(warnings),
+    );
   }
 }

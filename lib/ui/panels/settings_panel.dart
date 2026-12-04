@@ -9,6 +9,8 @@ import '../../i18n/i18n.dart';
 import '../../services/platform_bridge.dart';
 import '../../state/app_preferences_store.dart' show VlFontScalePreference;
 import '../../state/app_scope.dart';
+import '../../state/engine_persistence.dart'
+    show UnsupportedBackupVersionException;
 import '../widgets/android_keep_alive_dialog.dart';
 import '../widgets/disclaimer_dialogs.dart';
 import '../widgets/emergency_help_sheet.dart';
@@ -939,20 +941,36 @@ class _SettingsPanelState extends State<SettingsPanel> {
 
   Future<void> _importText(ValenceAppController ctrl, String text) async {
     final sMsg = ctrl.messages.settings;
+    final cMsg = ctrl.messages.clinical;
     try {
       final stats = await ctrl.engine.importAllDataJson(text);
       if (!mounted) return;
-      setState(
-        () => _syncMessage = sMsg.toasts.importedStats(
-          stats.doses,
-          stats.drugs,
-          stats.labs,
-        ),
+      final baseSummary = sMsg.toasts.importedStats(
+        stats.doses,
+        stats.drugs,
+        stats.labs,
       );
+      final diagSuffix = cMsg.importDiagnosticsSuffix(
+        stats.repairedDrugs,
+        stats.skippedDrugs,
+        stats.skippedDoses,
+      );
+      final summary = '$baseSummary$diagSuffix';
+      setState(() => _syncMessage = summary);
       ctrl.toast.show(
-        sMsg.toasts.importedStats(stats.doses, stats.drugs, stats.labs),
-        tone: VlToastTone.success,
+        summary,
+        tone: (stats.skippedDrugs > 0 || stats.skippedDoses > 0)
+            ? VlToastTone.warning
+            : VlToastTone.success,
       );
+    } on UnsupportedBackupVersionException catch (e) {
+      if (!mounted) return;
+      final msg = cMsg.unsupportedBackupVersionError(
+        e.foundVersion,
+        e.maxSupportedVersion,
+      );
+      setState(() => _syncMessage = msg);
+      ctrl.toast.show(msg, tone: VlToastTone.error);
     } catch (e) {
       if (!mounted) return;
       ctrl.toast.show(
