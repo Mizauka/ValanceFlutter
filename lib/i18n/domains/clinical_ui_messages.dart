@@ -19,6 +19,10 @@ class ClinicalUiMessages {
     required this.planTodayAdherenceBadge,
     required this.ddiLoadErrorTitle,
     required this.ddiLoadErrorPrefix,
+    required this.ddiReviewedAtLabel,
+    required this.ddiSourcesLabel,
+    required this.unsupportedBackupVersionError,
+    required this.importDiagnosticsSuffix,
     required this.defaultLabGroupLabels,
   });
 
@@ -36,6 +40,12 @@ class ClinicalUiMessages {
   final String Function(int taken, int total) planTodayAdherenceBadge;
   final String ddiLoadErrorTitle;
   final String ddiLoadErrorPrefix;
+  final String Function(String date) ddiReviewedAtLabel;
+  final String ddiSourcesLabel;
+  final String Function(int foundVersion, int maxSupportedVersion)
+  unsupportedBackupVersionError;
+  final String Function(int repairedDrugs, int skippedDrugs, int skippedDoses)
+  importDiagnosticsSuffix;
   final Map<String, String> defaultLabGroupLabels;
 
   String therapeuticZoneLabel(TherapeuticZoneStatus zone) => switch (zone) {
@@ -68,6 +78,18 @@ final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
     ddiLoadErrorTitle: 'Interaction Safety Rules Unavailable',
     ddiLoadErrorPrefix:
         'DDI safety database failed to load (warnings inactive): ',
+    ddiReviewedAtLabel: (date) => 'Last reviewed: $date',
+    ddiSourcesLabel: 'References',
+    unsupportedBackupVersionError: (found, max) =>
+        'This backup uses a newer data format (v$found; max supported v$max). Please upgrade the app before importing.',
+    importDiagnosticsSuffix: (repairedDrugs, skippedDrugs, skippedDoses) {
+      final parts = <String>[
+        if (repairedDrugs > 0) '$repairedDrugs legacy drug(s) auto-repaired',
+        if (skippedDrugs > 0) '$skippedDrugs invalid drug(s) skipped',
+        if (skippedDoses > 0) '$skippedDoses invalid dose(s) skipped',
+      ];
+      return parts.isEmpty ? '' : ' (${parts.join(', ')})';
+    },
     defaultLabGroupLabels: const {
       'E2': 'Estradiol (E2)',
       'T': 'Testosterone (T)',
@@ -91,6 +113,18 @@ final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
     planTodayAdherenceBadge: (taken, total) => '今日 $taken/$total',
     ddiLoadErrorTitle: '藥物交互作用安全規則載入失敗',
     ddiLoadErrorPrefix: '交互作用安全資料庫載入失敗（目前無法提供高危聯用警告）：',
+    ddiReviewedAtLabel: (date) => '最後覆核：$date',
+    ddiSourcesLabel: '參考來源',
+    unsupportedBackupVersionError: (found, max) =>
+        '此備份來自更新的資料格式版本（v$found，目前最高支援 v$max），請升級應用程式後再匯入。',
+    importDiagnosticsSuffix: (repairedDrugs, skippedDrugs, skippedDoses) {
+      final parts = <String>[
+        if (repairedDrugs > 0) '$repairedDrugs 種舊版自訂藥已自動相容修復',
+        if (skippedDrugs > 0) '$skippedDrugs 條損壞藥物已略過',
+        if (skippedDoses > 0) '$skippedDoses 條損壞記錄已略過',
+      ];
+      return parts.isEmpty ? '' : '（${parts.join('、')}）';
+    },
     defaultLabGroupLabels: const {
       'E2': '雌二醇 (E2)',
       'T': '睾酮 (T)',
@@ -114,6 +148,18 @@ final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
     planTodayAdherenceBadge: (taken, total) => '今日 $taken/$total',
     ddiLoadErrorTitle: '併用相互作用の安全ルールを読み込めませんでした',
     ddiLoadErrorPrefix: '相互作用データベースの読み込みに失敗しました（併用警告が無効）：',
+    ddiReviewedAtLabel: (date) => '最終確認：$date',
+    ddiSourcesLabel: '参照元',
+    unsupportedBackupVersionError: (found, max) =>
+        'このバックアップはより新しいデータ形式（v$found、対応上限 v$max）です。アプリを更新してからインポートしてください。',
+    importDiagnosticsSuffix: (repairedDrugs, skippedDrugs, skippedDoses) {
+      final parts = <String>[
+        if (repairedDrugs > 0) '旧形式の薬剤 $repairedDrugs 件を自動修復',
+        if (skippedDrugs > 0) '破損した薬剤 $skippedDrugs 件をスキップ',
+        if (skippedDoses > 0) '破損した記録 $skippedDoses 件をスキップ',
+      ];
+      return parts.isEmpty ? '' : '（${parts.join('・')}）';
+    },
     defaultLabGroupLabels: const {
       'E2': 'エストラジオール (E2)',
       'T': 'テストステロン (T)',
@@ -137,6 +183,18 @@ final Map<VlLocale, ClinicalUiMessages> kClinicalUiMessages = {
     planTodayAdherenceBadge: (taken, total) => '今日 $taken/$total',
     ddiLoadErrorTitle: '药物联用安全规则加载失败',
     ddiLoadErrorPrefix: '药物联用安全库加载失败（当前无法提供高危联用警告）：',
+    ddiReviewedAtLabel: (date) => '最后复核：$date',
+    ddiSourcesLabel: '参考来源',
+    unsupportedBackupVersionError: (found, max) =>
+        '此备份来自更新的数据格式版本（v$found，当前最高支持 v$max），请升级应用后再导入。',
+    importDiagnosticsSuffix: (repairedDrugs, skippedDrugs, skippedDoses) {
+      final parts = <String>[
+        if (repairedDrugs > 0) '$repairedDrugs 种旧版自定义药已自动兼容修复',
+        if (skippedDrugs > 0) '$skippedDrugs 条损坏药物已跳过',
+        if (skippedDoses > 0) '$skippedDoses 条损坏记录已跳过',
+      ];
+      return parts.isEmpty ? '' : '（${parts.join('、')}）';
+    },
     defaultLabGroupLabels: const {
       'E2': '雌二醇 (E2)',
       'T': '睾酮 (T)',

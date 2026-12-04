@@ -444,13 +444,30 @@ class DdiAlertsBlock extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(11, 0, 11, 8),
-                child: Text(
-                  alerts[i].summaryForCode(localeName),
-                  style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: scale.fontXs,
-                    height: 1.45,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      alerts[i].summaryForCode(localeName),
+                      style: TextStyle(
+                        color: t.textSecondary,
+                        fontSize: scale.fontXs,
+                        height: 1.45,
+                      ),
+                    ),
+                    if (alerts[i].reviewedAt != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        msg.clinical.ddiReviewedAtLabel(alerts[i].reviewedAt!),
+                        style: TextStyle(
+                          color: t.textMuted,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
+import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
@@ -166,6 +167,13 @@ class _HelpViewState extends State<HelpView> {
                   ),
                   severityColor: ddiSeverityColor(pairInteraction.severity),
                   description: pairInteraction.summaryForCode(locName),
+                  sources: pairInteraction.sources,
+                  sourcesLabel: msg.clinical.ddiSourcesLabel,
+                  reviewedAtLabel: pairInteraction.reviewedAt != null
+                      ? msg.clinical.ddiReviewedAtLabel(
+                          pairInteraction.reviewedAt!,
+                        )
+                      : null,
                   tintedBg: true,
                   showMedicalPrompt: isHighRiskDdi(pairInteraction.severity),
                 )
@@ -244,6 +252,9 @@ class _DdiCard extends StatelessWidget {
     required this.severityLabel,
     required this.severityColor,
     this.description,
+    this.sources = const [],
+    this.sourcesLabel = '',
+    this.reviewedAtLabel,
     this.tintedBg = false,
     this.showMedicalPrompt = false,
   });
@@ -252,6 +263,9 @@ class _DdiCard extends StatelessWidget {
   final String severityLabel;
   final Color severityColor;
   final String? description;
+  final List<String> sources;
+  final String sourcesLabel;
+  final String? reviewedAtLabel;
   final bool tintedBg;
   final bool showMedicalPrompt;
 
@@ -320,6 +334,30 @@ class _DdiCard extends StatelessWidget {
                           height: 1.5,
                         ),
                       ),
+                    ],
+                    if (sources.isNotEmpty || reviewedAtLabel != null) ...[
+                      const SizedBox(height: 6),
+                      if (sources.isNotEmpty)
+                        Text(
+                          '$sourcesLabel: ${sources.join(' · ')}',
+                          style: TextStyle(
+                            color: t.textMuted,
+                            fontSize: scale.isPhone ? scale.fontXs : 10.5,
+                            height: 1.4,
+                          ),
+                        ),
+                      if (reviewedAtLabel != null) ...[
+                        if (sources.isNotEmpty) const SizedBox(height: 2),
+                        Text(
+                          reviewedAtLabel!,
+                          style: TextStyle(
+                            color: t.textMuted,
+                            fontSize: scale.isPhone ? scale.fontXs : 10.5,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ],
                     if (showMedicalPrompt) ...[
                       const SizedBox(height: 8),

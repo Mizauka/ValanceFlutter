@@ -148,6 +148,11 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
         drugsA: drugsA,
         drugsB: drugsB,
         exampleDrugsLabel: hMsg.exampleDrugsLabel,
+        sources: item.sources,
+        sourcesLabel: msg.clinical.ddiSourcesLabel,
+        reviewedAtLabel: item.reviewedAt != null
+            ? msg.clinical.ddiReviewedAtLabel(item.reviewedAt!)
+            : null,
         tintedBg: i.isOdd,
         expanded: expanded,
         onToggle: () => setState(() {
@@ -268,6 +273,9 @@ class _AccordionDdiCard extends StatelessWidget {
     required this.drugsA,
     required this.drugsB,
     required this.exampleDrugsLabel,
+    required this.sources,
+    required this.sourcesLabel,
+    this.reviewedAtLabel,
     required this.tintedBg,
     required this.expanded,
     required this.onToggle,
@@ -282,6 +290,9 @@ class _AccordionDdiCard extends StatelessWidget {
   final List<String> drugsA;
   final List<String> drugsB;
   final String exampleDrugsLabel;
+  final List<String> sources;
+  final String sourcesLabel;
+  final String? reviewedAtLabel;
   final bool tintedBg;
   final bool expanded;
   final VoidCallback onToggle;
@@ -378,6 +389,53 @@ class _AccordionDdiCard extends StatelessWidget {
                                   title: '$classBLabel ($exampleDrugsLabel)',
                                   drugs: drugsB,
                                 ),
+                              if (sources.isNotEmpty ||
+                                  reviewedAtLabel != null) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.only(top: 6),
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      top: BorderSide(color: t.dividerHairline),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (sources.isNotEmpty)
+                                        Text(
+                                          '$sourcesLabel: ${sources.join(' · ')}',
+                                          style: TextStyle(
+                                            color: t.textMuted,
+                                            fontSize: scale.isPhone
+                                                ? scale.fontXs
+                                                : 10.5,
+                                            height: 1.45,
+                                          ),
+                                        ),
+                                      if (reviewedAtLabel != null) ...[
+                                        if (sources.isNotEmpty)
+                                          const SizedBox(height: 2),
+                                        Text(
+                                          reviewedAtLabel!,
+                                          style: TextStyle(
+                                            color: t.textMuted,
+                                            fontSize: scale.isPhone
+                                                ? scale.fontXs
+                                                : 10.5,
+                                            fontWeight: FontWeight.w600,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
