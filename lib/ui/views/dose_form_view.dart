@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
+import '../../features/feelings/ui/feeling_composer.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/date_time_utils.dart';
@@ -209,7 +210,7 @@ class _DoseFormViewState extends State<DoseFormView> {
                   direction: _entryDirection,
                   preset: VlTransitionPreset.slideFadeH,
                   child: (!widget.inSheet && _entryMode == 'mood')
-                      ? DoseFormMoodPlaceholder(df: df)
+                      ? const FeelingComposer(expanded: true)
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

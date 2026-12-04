@@ -13,6 +13,140 @@ import '../domain/feeling_correlator.dart';
 import '../domain/feeling_models.dart';
 import '../domain/feeling_prompt_builder.dart';
 
+enum _DraftActionKind { point, stroke }
+
+/// Shared reactive draft for composing a feeling entry seamlessly across
+/// Dock-to-Sheet, Full-Screen Canvas PushPage, Note Editor PushPage, and
+/// desktop sidebar/workspace views without losing state.
+class FeelingDraft extends ChangeNotifier {
+  final List<VlQuadrantPoint> _points = [];
+  final List<VlQuadrantStroke> _strokes = [];
+  final List<_DraftActionKind> _history = [];
+  final Set<String> _selectedTags = {};
+
+  VlQuadrantPoint? _overrideCentroid;
+  double? _overrideSpread;
+  String _note = '';
+  DateTime _timestamp = DateTime.now();
+
+  List<VlQuadrantPoint> get points => List.unmodifiable(_points);
+  List<VlQuadrantStroke> get strokes => List.unmodifiable(_strokes);
+  Set<String> get selectedTags => Set.unmodifiable(_selectedTags);
+  VlQuadrantPoint? get overrideCentroid => _overrideCentroid;
+  double? get overrideSpread => _overrideSpread;
+  String get note => _note;
+  DateTime get timestamp => _timestamp;
+
+  VlQuadrantMetrics get computed =>
+      computeVlQuadrantMetrics(points: _points, strokes: _strokes);
+
+  bool get hasSelection => computed.isNotEmpty || _overrideCentroid != null;
+
+  double get effectiveValence =>
+      _overrideCentroid != null ? _overrideCentroid!.x : computed.valence;
+
+  double get effectiveArousal =>
+      _overrideCentroid != null ? _overrideCentroid!.y : computed.arousal;
+
+  double get effectiveSpread =>
+      (_overrideSpread ?? computed.spread).clamp(0.0, 1.0);
+
+  double get targetTimeH => _timestamp.millisecondsSinceEpoch / 3600000.0;
+
+  void addPoint(VlQuadrantPoint pt) {
+    _points.add(pt);
+    _history.add(_DraftActionKind.point);
+    _overrideCentroid = null;
+    _overrideSpread = null;
+    notifyListeners();
+  }
+
+  void addStroke(VlQuadrantStroke stroke) {
+    _strokes.add(stroke);
+    _history.add(_DraftActionKind.stroke);
+    _overrideCentroid = null;
+    _overrideSpread = null;
+    notifyListeners();
+  }
+
+  void undo() {
+    if (_history.isEmpty) {
+      if (_overrideCentroid != null || _overrideSpread != null) {
+        _overrideCentroid = null;
+        _overrideSpread = null;
+        notifyListeners();
+      }
+      return;
+    }
+    final last = _history.removeLast();
+    if (last == _DraftActionKind.point && _points.isNotEmpty) {
+      _points.removeLast();
+    } else if (last == _DraftActionKind.stroke && _strokes.isNotEmpty) {
+      _strokes.removeLast();
+    }
+    _overrideCentroid = null;
+    _overrideSpread = null;
+    notifyListeners();
+  }
+
+  void clearCanvas() {
+    _points.clear();
+    _strokes.clear();
+    _history.clear();
+    _overrideCentroid = null;
+    _overrideSpread = null;
+    notifyListeners();
+  }
+
+  void setValence(double v) {
+    _overrideCentroid = VlQuadrantPoint(v.clamp(-1.0, 1.0), effectiveArousal);
+    notifyListeners();
+  }
+
+  void setArousal(double a) {
+    _overrideCentroid = VlQuadrantPoint(effectiveValence, a.clamp(-1.0, 1.0));
+    notifyListeners();
+  }
+
+  void setSpread(double s) {
+    _overrideCentroid ??= VlQuadrantPoint(effectiveValence, effectiveArousal);
+    _overrideSpread = s.clamp(0.0, 1.0);
+    notifyListeners();
+  }
+
+  void toggleTag(String tagId) {
+    if (_selectedTags.contains(tagId)) {
+      _selectedTags.remove(tagId);
+    } else {
+      _selectedTags.add(tagId);
+    }
+    notifyListeners();
+  }
+
+  void setNote(String text) {
+    if (_note == text) return;
+    _note = text;
+    notifyListeners();
+  }
+
+  void setTimestamp(DateTime dt) {
+    _timestamp = dt;
+    notifyListeners();
+  }
+
+  void reset() {
+    _points.clear();
+    _strokes.clear();
+    _history.clear();
+    _selectedTags.clear();
+    _overrideCentroid = null;
+    _overrideSpread = null;
+    _note = '';
+    _timestamp = DateTime.now();
+    notifyListeners();
+  }
+}
+
 /// Reactive store for subjective feelings & mood entries (M2).
 ///
 /// Coupling is strictly one-way: [FeelingsStore] observes [EngineStore] via the
@@ -26,6 +160,7 @@ class FeelingsStore extends ChangeNotifier {
   static const String storageKey = 'valence_feelings_json';
 
   final EngineStore engine;
+  final FeelingDraft draft = FeelingDraft();
   SharedPreferences? _prefs;
 
   final List<FeelingEntry> _entries = [];
@@ -77,6 +212,23 @@ class FeelingsStore extends ChangeNotifier {
       } catch (_) {}
     }
     _markDirtyAndNotify();
+  }
+
+  /// Persists the current shared [draft] and resets it cleanly.
+  Future<FeelingEntry> saveDraft({String? memberId}) async {
+    final saved = await addFeeling(
+      valence: draft.effectiveValence,
+      arousal: draft.effectiveArousal,
+      spread: draft.effectiveSpread,
+      points: draft.points,
+      strokes: draft.strokes,
+      tags: draft.selectedTags.toList(growable: false),
+      note: draft.note,
+      timeH: draft.targetTimeH,
+      memberId: memberId,
+    );
+    draft.reset();
+    return saved;
   }
 
   Future<FeelingEntry> addFeeling({
@@ -254,6 +406,7 @@ class FeelingsStore extends ChangeNotifier {
   @override
   void dispose() {
     engine.removeListener(_onEngineChanged);
+    draft.dispose();
     super.dispose();
   }
 }

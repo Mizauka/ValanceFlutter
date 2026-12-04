@@ -72,6 +72,11 @@ class FeelingsMessages {
     required this.adviceCopy,
     required this.sampleCountBadge,
     required this.deltaVsBaseline,
+    required this.fullCanvasTitle,
+    required this.noteEditorTitle,
+    required this.addNoteBtnPlaceholder,
+    required this.doneBtn,
+    required this.ddiNavLabel,
   });
 
   final String dockModeDose;
@@ -142,6 +147,11 @@ class FeelingsMessages {
   adviceCopy;
   final String Function(int count) sampleCountBadge;
   final String Function(String deltaV, String deltaA) deltaVsBaseline;
+  final String fullCanvasTitle;
+  final String noteEditorTitle;
+  final String addNoteBtnPlaceholder;
+  final String doneBtn;
+  final String ddiNavLabel;
 
   String tagLabel(String id) => tags[id] ?? id;
 
@@ -609,7 +619,7 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
   dockModeFeeling: '记感受',
   sectionTitle: '感受与关联',
   quickLogTitle: '此刻感受',
-  expandFullTooltip: '展开全屏细记',
+  expandFullTooltip: '全屏画布',
   collapseHalfTooltip: '收起至半屏',
   quadTopRight: '兴奋 · 愉悦',
   quadBottomRight: '平静 · 松弛',
@@ -637,7 +647,7 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
   trajectoryTitle: '四象限用药轨迹',
   trajectorySubtitle: '按基线 → 上升 → 峰值 → 回落连接单次用药前后的感受漂移',
   trajectoryEmptyHint: '在某次用药前后累计记录至少 2 条感受后，这里会自动绘出情绪漂移轨迹。',
-  phaseStatsTitle: '分阶段情绪偏移',
+  phaseStatsTitle: '阶段情绪偏移',
   phaseStatsEmptyHint: '随着记录增加，这里会按药代阶段自动统计平均效价与唤醒度偏移。',
   adviceTitle: '本地确定性建议',
   adviceEmptyHint: '记录至少一条感受后，系统会结合当前 PK/PD 状态生成本地规则提示（零联网、无大模型幻觉）。',
@@ -698,7 +708,12 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
       '3. 给出克制、可执行的日常节律与减害观察建议（请勿做临床诊断或开具处方）。',
   adviceCopy: _adviceZhCn,
   sampleCountBadge: (count) => '$count 次',
-  deltaVsBaseline: (dv, da) => '较基线 效价 $dv · 唤醒 $da',
+  deltaVsBaseline: (dv, da) => '效价 $dv · 唤醒 $da',
+  fullCanvasTitle: '全屏感受画布',
+  noteEditorTitle: '描述此刻感受',
+  addNoteBtnPlaceholder: '添加感受文字描述（可选）',
+  doneBtn: '完成',
+  ddiNavLabel: '联用查询',
 );
 
 final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
@@ -706,7 +721,7 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
   dockModeFeeling: '記感受',
   sectionTitle: '感受與關聯',
   quickLogTitle: '此刻感受',
-  expandFullTooltip: '展開全螢幕細記',
+  expandFullTooltip: '全螢幕畫布',
   collapseHalfTooltip: '收起至半螢幕',
   quadTopRight: '興奮 · 愉悅',
   quadBottomRight: '平靜 · 鬆弛',
@@ -734,7 +749,7 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
   trajectoryTitle: '四象限用藥軌跡',
   trajectorySubtitle: '按基線 → 上升 → 峰值 → 回落連接單次用藥前後的情緒漂移',
   trajectoryEmptyHint: '在某次用藥前後累計記錄至少 2 條感受後，這裡會自動繪出情緒漂移軌跡。',
-  phaseStatsTitle: '分階段情緒偏移',
+  phaseStatsTitle: '階段情緒偏移',
   phaseStatsEmptyHint: '隨著記錄增加，這裡會依藥代階段自動統計平均效價與喚醒度偏移。',
   adviceTitle: '本地確定性建議',
   adviceEmptyHint: '記錄至少一條感受後，系統會結合目前 PK/PD 狀態產生本地規則提示（零聯網、無幻覺）。',
@@ -795,7 +810,12 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
       '3. 提供克制、可執行的日常節律與減害觀察建議（請勿做臨床診斷或開立處方）。',
   adviceCopy: _adviceZhTw,
   sampleCountBadge: (count) => '$count 次',
-  deltaVsBaseline: (dv, da) => '較基線 效價 $dv · 喚醒 $da',
+  deltaVsBaseline: (dv, da) => '效價 $dv · 喚醒 $da',
+  fullCanvasTitle: '全螢幕感受畫布',
+  noteEditorTitle: '描述此刻感受',
+  addNoteBtnPlaceholder: '新增感受文字描述（選填）',
+  doneBtn: '完成',
+  ddiNavLabel: '聯用查詢',
 );
 
 final FeelingsMessages kFeelingsEn = FeelingsMessages(
@@ -803,7 +823,7 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
   dockModeFeeling: 'Log Feeling',
   sectionTitle: 'Feelings & Insights',
   quickLogTitle: 'Current Feeling',
-  expandFullTooltip: 'Expand full canvas',
+  expandFullTooltip: 'Full-screen canvas',
   collapseHalfTooltip: 'Collapse to half',
   quadTopRight: 'Energized · Pleasant',
   quadBottomRight: 'Calm · Grounded',
@@ -831,7 +851,7 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
   trajectoryTitle: '4-Quadrant Dose Trajectory',
   trajectorySubtitle: 'Connects feelings from baseline → onset → peak → comedown around a dose',
   trajectoryEmptyHint: 'Log at least 2 feelings before/after a dose to visualize its affect trajectory.',
-  phaseStatsTitle: 'Phase-Bucketed Shifts',
+  phaseStatsTitle: 'Phase Shifts',
   phaseStatsEmptyHint: 'As entries accumulate, mean valence and arousal shifts per drug phase appear here.',
   adviceTitle: 'Deterministic Local Insights',
   adviceEmptyHint: 'Log at least one feeling to generate offline rule-based harm-reduction notes.',
@@ -892,7 +912,12 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
       '3. Offer practical, restrained pacing and harm-reduction observations (do not diagnose or prescribe).',
   adviceCopy: _adviceEn,
   sampleCountBadge: (count) => 'n=$count',
-  deltaVsBaseline: (dv, da) => 'vs base V $dv · A $da',
+  deltaVsBaseline: (dv, da) => 'V $dv · A $da',
+  fullCanvasTitle: 'Full-Screen Canvas',
+  noteEditorTitle: 'Describe Feeling',
+  addNoteBtnPlaceholder: 'Add feeling description (optional)',
+  doneBtn: 'Done',
+  ddiNavLabel: 'Interactions',
 );
 
 final FeelingsMessages kFeelingsJa = FeelingsMessages(
@@ -900,7 +925,7 @@ final FeelingsMessages kFeelingsJa = FeelingsMessages(
   dockModeFeeling: '気分記録',
   sectionTitle: '気分と薬理相関',
   quickLogTitle: 'いまの感覚',
-  expandFullTooltip: '全画面で詳しく記録',
+  expandFullTooltip: '全画面キャンバス',
   collapseHalfTooltip: '半画面に戻す',
   quadTopRight: '高揚 · 快',
   quadBottomRight: '穏やか · 安定',
@@ -928,7 +953,7 @@ final FeelingsMessages kFeelingsJa = FeelingsMessages(
   trajectoryTitle: '四象限・服薬軌跡マップ',
   trajectorySubtitle: 'ベースライン → 上昇 → ピーク → 下降の感情移動を矢印で可視化',
   trajectoryEmptyHint: '服薬前後に2件以上の気分を記録すると、ここに感情の軌跡が描かれます。',
-  phaseStatsTitle: 'フェーズ別シフト統計',
+  phaseStatsTitle: 'フェーズ別変化',
   phaseStatsEmptyHint: '記録が増えると、薬理フェーズごとの感情価・覚醒度変化が表示されます。',
   adviceTitle: 'ローカル決定論アドバイス',
   adviceEmptyHint: '気分を1件以上記録すると、オフラインのルールベース助言が表示されます。',
@@ -989,7 +1014,12 @@ final FeelingsMessages kFeelingsJa = FeelingsMessages(
       '3. 日常ペース配分とハームリダクション観点の控えめな観察ポイント（診断や処方は行わないでください）。',
   adviceCopy: _adviceJa,
   sampleCountBadge: (count) => '$count 件',
-  deltaVsBaseline: (dv, da) => '基準比 V $dv · A $da',
+  deltaVsBaseline: (dv, da) => 'V $dv · A $da',
+  fullCanvasTitle: '全画面キャンバス',
+  noteEditorTitle: '感覚を記述',
+  addNoteBtnPlaceholder: '感覚のメモを追加（任意）',
+  doneBtn: '完了',
+  ddiNavLabel: '相互作用',
 );
 
 FeelingsMessages getFeelingsMessages(VlLocale locale) => switch (locale) {

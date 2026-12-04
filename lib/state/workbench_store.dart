@@ -15,6 +15,7 @@ enum ActivitySection {
   library,
   plans,
   colors,
+  interactions,
   help,
   credits,
   settings,
@@ -28,7 +29,7 @@ enum MobileTab { curve, records, calibration, help }
 
 enum MobileRecordsSubTab { history, plans }
 
-enum MobileDrawerSection { library, colors }
+enum MobileDrawerSection { library, colors, interactions }
 
 enum MobileSheetKind {
   addDose,
@@ -44,6 +45,8 @@ enum MobileSheetKind {
   credits,
   emergencyHotlines,
   interactions,
+  feelingCanvas,
+  feelingNote,
 }
 
 class MobileSheetState {
@@ -73,6 +76,8 @@ enum WorkspaceTabKind {
   help,
   ddiLookup,
   feelings,
+  feelingCanvas,
+  feelingNote,
   emergencyHotlines,
 }
 
@@ -892,6 +897,54 @@ class WorkbenchStore extends ChangeNotifier {
         id: 'feelings-workspace',
         kind: WorkspaceTabKind.feelings,
         title: fMsg.sectionTitle,
+        subtitle: 'VALENCE',
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openFeelingCanvasPage(VlLocale locale) {
+    final fMsg = getTvpMessages(locale).feelings;
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _pushMobileSheet(
+        MobileSheetState(
+          kind: MobileSheetKind.feelingCanvas,
+          title: fMsg.fullCanvasTitle,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'feeling-canvas',
+        kind: WorkspaceTabKind.feelingCanvas,
+        title: fMsg.fullCanvasTitle,
+        subtitle: 'VALENCE',
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openFeelingNotePage(VlLocale locale) {
+    final fMsg = getTvpMessages(locale).feelings;
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _pushMobileSheet(
+        MobileSheetState(
+          kind: MobileSheetKind.feelingNote,
+          title: fMsg.noteEditorTitle,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'feeling-note',
+        kind: WorkspaceTabKind.feelingNote,
+        title: fMsg.noteEditorTitle,
         subtitle: 'VALENCE',
       ),
     );

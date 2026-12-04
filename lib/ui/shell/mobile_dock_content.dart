@@ -104,9 +104,6 @@ class DockEntrySheetContentState extends State<DockEntrySheetContent> {
                       key: const ValueKey('dock-feeling-composer'),
                       inDockSheet: true,
                       expanded: isFull,
-                      onToggleExpanded: () => wb.setMobileDockDetent(
-                        isFull ? VlDockDetent.half : VlDockDetent.full,
-                      ),
                       onSaved: (_) =>
                           wb.setMobileDockDetent(VlDockDetent.docked),
                     ),
