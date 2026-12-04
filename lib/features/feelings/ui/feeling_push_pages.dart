@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
@@ -40,75 +38,66 @@ class FeelingFullCanvasPage extends StatelessWidget {
           t,
         );
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final safeBottom = MediaQuery.paddingOf(context).bottom;
-            final availW = constraints.maxWidth.isFinite
-                ? constraints.maxWidth
-                : MediaQuery.sizeOf(context).width;
-            final availH = constraints.maxHeight.isFinite
-                ? constraints.maxHeight
-                : MediaQuery.sizeOf(context).height;
-            final canvasH = math.min(
-              math.max(260.0, availH * 0.46),
-              math.max(260.0, availW - 32),
-            );
+        final safeBottom = MediaQuery.paddingOf(context).bottom;
 
-            return VlScrollArea(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + safeBottom),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        return VlScrollArea(
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + safeBottom),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        color: draft.hasSelection ? accent : t.textMuted,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          draft.hasSelection
-                              ? '${fMsg.zoneLabel(zone)}  ·  '
-                                    '${fMsg.valenceLabel} ${_signed(draft.effectiveValence)}  '
-                                    '${fMsg.arousalLabel} ${_signed(draft.effectiveArousal)}  '
-                                    '${fMsg.spreadLabel} ${(draft.effectiveSpread * 100).round()}%'
-                              : fMsg.quickLogTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: draft.hasSelection
-                                ? t.textPrimary
-                                : t.textSecondary,
-                            fontSize: scale.fontSm,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                      if (draft.hasSelection) ...[
-                        VlIconButton(
-                          icon: 'reset',
-                          size: VlIconButtonSize.sm,
-                          tooltip: fMsg.undoBtn,
-                          onPressed: draft.undo,
-                        ),
-                        const SizedBox(width: 2),
-                        VlIconButton(
-                          icon: 'trash',
-                          size: VlIconButtonSize.sm,
-                          tooltip: fMsg.clearBtn,
-                          onPressed: draft.clearCanvas,
-                        ),
-                      ],
-                    ],
+                  Container(
+                    width: 8,
+                    height: 8,
+                    color: draft.hasSelection ? accent : t.textMuted,
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      draft.hasSelection
+                          ? '${fMsg.zoneLabel(zone)}  ·  '
+                                'V ${_signed(draft.effectiveValence)}  '
+                                'A ${_signed(draft.effectiveArousal)}'
+                          : fMsg.quickLogTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: draft.hasSelection
+                            ? t.textPrimary
+                            : t.textSecondary,
+                        fontSize: scale.fontSm,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  if (draft.hasSelection) ...[
+                    const SizedBox(width: 8),
+                    VlIconButton(
+                      icon: 'undo',
+                      size: VlIconButtonSize.md,
+                      tooltip: fMsg.undoBtn,
+                      onPressed: draft.undo,
+                    ),
+                    const SizedBox(width: 8),
+                    VlIconButton(
+                      icon: 'trash',
+                      size: VlIconButtonSize.md,
+                      tooltip: fMsg.clearBtn,
+                      onPressed: draft.clearCanvas,
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 10),
 
-                  // Flat, borderless full-width Affect Circumplex canvas
-                  SizedBox(
-                    height: canvasH,
+              // True 1:1 square flat, borderless Affect Circumplex canvas
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: AspectRatio(
+                    aspectRatio: 1.0,
                     child: VlQuadrantCanvas(
                       key: const ValueKey('feeling-fullscreen-canvas'),
                       points: draft.points,
@@ -126,57 +115,57 @@ class FeelingFullCanvasPage extends StatelessWidget {
                       onStrokeAdded: draft.addStroke,
                     ),
                   ),
-                  const SizedBox(height: 14),
-
-                  VlSlider(
-                    label: fMsg.valenceLabel,
-                    value: (draft.effectiveValence * 100).roundToDouble(),
-                    min: -100,
-                    max: 100,
-                    step: 5,
-                    unit: '%',
-                    tone: draft.effectiveValence >= 0
-                        ? VlTone.success
-                        : VlTone.danger,
-                    onChanged: (v) => draft.setValence(v / 100.0),
-                  ),
-                  const SizedBox(height: 6),
-                  VlSlider(
-                    label: fMsg.arousalLabel,
-                    value: (draft.effectiveArousal * 100).roundToDouble(),
-                    min: -100,
-                    max: 100,
-                    step: 5,
-                    unit: '%',
-                    tone: VlTone.primary,
-                    onChanged: (v) => draft.setArousal(v / 100.0),
-                  ),
-                  const SizedBox(height: 6),
-                  VlSlider(
-                    label: fMsg.spreadLabel,
-                    value: (draft.effectiveSpread * 100).roundToDouble(),
-                    min: 0,
-                    max: 100,
-                    step: 5,
-                    unit: '%',
-                    tone: VlTone.warning,
-                    onChanged: (v) => draft.setSpread(v / 100.0),
-                  ),
-                  const SizedBox(height: 16),
-
-                  VlButton(
-                    key: const ValueKey('feeling-fullscreen-done-btn'),
-                    variant: VlButtonVariant.primary,
-                    shape: VlButtonShape.morph,
-                    block: true,
-                    icon: 'check',
-                    onPressed: onDone,
-                    child: Text(fMsg.doneBtn),
-                  ),
-                ],
+                ),
               ),
-            );
-          },
+              const SizedBox(height: 14),
+
+              VlSlider(
+                label: fMsg.valenceLabel,
+                value: (draft.effectiveValence * 100).roundToDouble(),
+                min: -100,
+                max: 100,
+                step: 5,
+                unit: '%',
+                tone: draft.effectiveValence >= 0
+                    ? VlTone.success
+                    : VlTone.danger,
+                onChanged: (v) => draft.setValence(v / 100.0),
+              ),
+              const SizedBox(height: 6),
+              VlSlider(
+                label: fMsg.arousalLabel,
+                value: (draft.effectiveArousal * 100).roundToDouble(),
+                min: -100,
+                max: 100,
+                step: 5,
+                unit: '%',
+                tone: VlTone.primary,
+                onChanged: (v) => draft.setArousal(v / 100.0),
+              ),
+              const SizedBox(height: 6),
+              VlSlider(
+                label: fMsg.spreadLabel,
+                value: (draft.effectiveSpread * 100).roundToDouble(),
+                min: 0,
+                max: 100,
+                step: 5,
+                unit: '%',
+                tone: VlTone.warning,
+                onChanged: (v) => draft.setSpread(v / 100.0),
+              ),
+              const SizedBox(height: 16),
+
+              VlButton(
+                key: const ValueKey('feeling-fullscreen-done-btn'),
+                variant: VlButtonVariant.primary,
+                shape: VlButtonShape.morph,
+                block: true,
+                icon: 'check',
+                onPressed: onDone,
+                child: Text(fMsg.doneBtn),
+              ),
+            ],
+          ),
         );
       },
     );

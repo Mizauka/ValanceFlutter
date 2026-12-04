@@ -118,7 +118,6 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
               key: const ValueKey('feelings-copy-prompt-btn'),
               variant: VlButtonVariant.secondary,
               shape: VlButtonShape.morph,
-              size: scale.isPhone ? VlButtonSize.md : VlButtonSize.sm,
               block: true,
               icon: 'copy',
               onPressed: () => _copyWeeklyPrompt(ctrl),
@@ -148,32 +147,26 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
                 const SizedBox(height: 6),
               ],
               if (overflowAdvice.isNotEmpty) ...[
-                AnimatedSize(
-                  duration: VlMotion.medium,
-                  curve: VlMotion.decel,
-                  alignment: Alignment.topCenter,
-                  child: AnimatedOpacity(
-                    duration: VlMotion.fast,
-                    opacity: _expandAllAdvice ? 1.0 : 0.0,
-                    child: _expandAllAdvice
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (final item in overflowAdvice) ...[
-                                _AdviceBanner(item: item, msg: fMsg),
-                                const SizedBox(height: 6),
-                              ],
-                            ],
-                          )
-                        : const SizedBox.shrink(),
+                VlAnimatedCollapse(
+                  expanded: _expandAllAdvice,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final item in overflowAdvice) ...[
+                        _AdviceBanner(item: item, msg: fMsg),
+                        const SizedBox(height: 6),
+                      ],
+                    ],
                   ),
                 ),
                 VlButton(
                   key: const ValueKey('feelings-advice-expand-btn'),
-                  variant: VlButtonVariant.ghost,
-                  size: VlButtonSize.sm,
+                  variant: VlButtonVariant.neutral,
+                  shape: VlButtonShape.morph,
+                  size: VlButtonSize.md,
                   block: true,
-                  icon: _expandAllAdvice ? 'chevron-up' : 'chevron-down',
+                  icon: 'chevron-down',
+                  iconTurns: _expandAllAdvice ? 0.5 : 0.0,
                   onPressed: () =>
                       setState(() => _expandAllAdvice = !_expandAllAdvice),
                   child: Text(
@@ -236,27 +229,32 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
                 ),
               ),
               const SizedBox(height: 8),
-              SizedBox(
-                height: 230,
-                child: VlQuadrantCanvas(
-                  key: const ValueKey('feelings-trajectory-canvas'),
-                  interactive: false,
-                  labels: VlQuadrantLabels(
-                    topRight: fMsg.quadTopRight,
-                    bottomRight: fMsg.quadBottomRight,
-                    topLeft: fMsg.quadTopLeft,
-                    bottomLeft: fMsg.quadBottomLeft,
-                  ),
-                  trajectoryNodes: [
-                    for (final wp in activeTrajectory.waypoints)
-                      VlQuadrantTrajectoryNode(
-                        valence: wp.valence,
-                        arousal: wp.arousal,
-                        spread: wp.spread,
-                        label:
-                            '${fMsg.phaseLabel(wp.phase)} · ${_formatClockOnly(wp.timeH)}',
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: AspectRatio(
+                    aspectRatio: 1.0,
+                    child: VlQuadrantCanvas(
+                      key: const ValueKey('feelings-trajectory-canvas'),
+                      interactive: false,
+                      labels: VlQuadrantLabels(
+                        topRight: fMsg.quadTopRight,
+                        bottomRight: fMsg.quadBottomRight,
+                        topLeft: fMsg.quadTopLeft,
+                        bottomLeft: fMsg.quadBottomLeft,
                       ),
-                  ],
+                      trajectoryNodes: [
+                        for (final wp in activeTrajectory.waypoints)
+                          VlQuadrantTrajectoryNode(
+                            valence: wp.valence,
+                            arousal: wp.arousal,
+                            spread: wp.spread,
+                            label:
+                                '${fMsg.phaseLabel(wp.phase)} · ${_formatClockOnly(wp.timeH)}',
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -289,8 +287,8 @@ class FeelingsSidebarPanel extends StatelessWidget {
               PanelHeader(
                 title: fMsg.sectionTitle,
                 action: VlIconButton(
-                  icon: 'expand',
-                  size: VlIconButtonSize.sm,
+                  icon: 'maximize',
+                  size: VlIconButtonSize.md,
                   tooltip: fMsg.insightsSectionTitle,
                   onPressed: () =>
                       ctrl.workbench.openFeelingsWorkspace(ctrl.locale.locale),
@@ -307,7 +305,6 @@ class FeelingsSidebarPanel extends StatelessWidget {
                       VlButton(
                         variant: VlButtonVariant.secondary,
                         shape: VlButtonShape.morph,
-                        size: VlButtonSize.sm,
                         block: true,
                         icon: 'sparkles',
                         onPressed: () => ctrl.workbench.openFeelingsWorkspace(

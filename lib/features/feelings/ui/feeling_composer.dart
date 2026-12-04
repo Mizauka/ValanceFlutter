@@ -78,7 +78,7 @@ class _FeelingComposerState extends State<FeelingComposer> {
           draft.effectiveArousal,
           t,
         );
-        final canvasHeight = widget.expanded ? 256.0 : 216.0;
+        final maxCanvasSide = widget.expanded ? 460.0 : 400.0;
         final contextualTags = FeelingTagCatalog.contextualTagsFor(zone);
         final visibleTags = _showAllTags
             ? FeelingTagCatalog.allTags
@@ -90,7 +90,7 @@ class _FeelingComposerState extends State<FeelingComposer> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Quiet top bar: live state readout + compact time capsule + undo/clear + full-screen PushPage
+            // Uncrowded readout header: full width for state label + V/A without truncation
             Row(
               children: [
                 Container(
@@ -98,7 +98,7 @@ class _FeelingComposerState extends State<FeelingComposer> {
                   height: 8,
                   color: draft.hasSelection ? accent : t.textMuted,
                 ),
-                const SizedBox(width: 7),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     draft.hasSelection
@@ -118,7 +118,40 @@ class _FeelingComposerState extends State<FeelingComposer> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            // True 1:1 square Affect Circumplex Canvas even before entering full-screen
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxCanvasSide),
+                child: AspectRatio(
+                  aspectRatio: 1.0,
+                  child: VlQuadrantCanvas(
+                    key: const ValueKey('feeling-quadrant-canvas'),
+                    points: draft.points,
+                    strokes: draft.strokes,
+                    overrideCentroid: draft.overrideCentroid,
+                    overrideSpread: draft.overrideSpread,
+                    labels: VlQuadrantLabels(
+                      topRight: fMsg.quadTopRight,
+                      bottomRight: fMsg.quadBottomRight,
+                      topLeft: fMsg.quadTopLeft,
+                      bottomLeft: fMsg.quadBottomLeft,
+                      emptyHint: fMsg.canvasEmptyHint,
+                    ),
+                    onPointAdded: draft.addPoint,
+                    onStrokeAdded: draft.addStroke,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Spacious standard-size action bar: time capsule on left, md icon buttons on right
+            Row(
+              children: [
                 VlDateTimePicker(
                   key: const ValueKey('feeling-datetime-picker'),
                   compact: true,
@@ -126,100 +159,69 @@ class _FeelingComposerState extends State<FeelingComposer> {
                   value: draft.timestamp,
                   onChanged: draft.setTimestamp,
                 ),
+                const Spacer(),
                 if (draft.hasSelection) ...[
-                  const SizedBox(width: 2),
                   VlIconButton(
-                    icon: 'reset',
-                    size: VlIconButtonSize.sm,
+                    icon: 'undo',
+                    size: VlIconButtonSize.md,
                     tooltip: fMsg.undoBtn,
                     onPressed: draft.undo,
                   ),
+                  const SizedBox(width: 8),
                   VlIconButton(
                     icon: 'trash',
-                    size: VlIconButtonSize.sm,
+                    size: VlIconButtonSize.md,
                     tooltip: fMsg.clearBtn,
                     onPressed: draft.clearCanvas,
                   ),
+                  const SizedBox(width: 8),
                 ],
-                const SizedBox(width: 2),
                 VlIconButton(
                   key: const ValueKey('feeling-canvas-fullscreen-btn'),
-                  icon: 'expand',
-                  size: VlIconButtonSize.sm,
+                  icon: 'maximize',
+                  size: VlIconButtonSize.md,
                   tooltip: fMsg.expandFullTooltip,
                   onPressed: () => ctrl.workbench.openFeelingCanvasPage(loc),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
 
-            // Soft atmospheric flat Affect Circumplex Canvas (ValanceUI)
-            AnimatedContainer(
-              duration: VlMotion.medium,
-              curve: VlMotion.decel,
-              height: canvasHeight,
-              child: VlQuadrantCanvas(
-                key: const ValueKey('feeling-quadrant-canvas'),
-                points: draft.points,
-                strokes: draft.strokes,
-                overrideCentroid: draft.overrideCentroid,
-                overrideSpread: draft.overrideSpread,
-                labels: VlQuadrantLabels(
-                  topRight: fMsg.quadTopRight,
-                  bottomRight: fMsg.quadBottomRight,
-                  topLeft: fMsg.quadTopLeft,
-                  bottomLeft: fMsg.quadBottomLeft,
-                  emptyHint: fMsg.canvasEmptyHint,
+            // Dynamic contextual tags: hidden until the user touches the canvas, smooth clip-fade collapse
+            VlAnimatedCollapse(
+              expanded: draft.hasSelection,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final tagId in visibleTags)
+                      VlTag(
+                        size: VlTagSize.sm,
+                        clickable: true,
+                        active: draft.selectedTags.contains(tagId),
+                        tone: draft.selectedTags.contains(tagId)
+                            ? VlTone.primary
+                            : VlTone.neutral,
+                        onTap: () => draft.toggleTag(tagId),
+                        child: Text(fMsg.tagLabel(tagId)),
+                      ),
+                    VlTag(
+                      key: const ValueKey('feeling-tags-more-chip'),
+                      size: VlTagSize.sm,
+                      clickable: true,
+                      tone: VlTone.neutral,
+                      onTap: () => setState(
+                        () => _showAllTags = !_showAllTags,
+                      ),
+                      child: Text(
+                        _showAllTags
+                            ? fMsg.collapseAdvice
+                            : '+ ${fMsg.moreTagsBtn}',
+                      ),
+                    ),
+                  ],
                 ),
-                onPointAdded: draft.addPoint,
-                onStrokeAdded: draft.addStroke,
-              ),
-            ),
-
-            // Dynamic contextual tags: hidden until the user touches the canvas!
-            AnimatedSize(
-              duration: VlMotion.medium,
-              curve: VlMotion.decel,
-              alignment: Alignment.topCenter,
-              child: AnimatedOpacity(
-                duration: VlMotion.fast,
-                opacity: draft.hasSelection ? 1.0 : 0.0,
-                child: draft.hasSelection
-                    ? Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final tagId in visibleTags)
-                              VlTag(
-                                size: VlTagSize.sm,
-                                clickable: true,
-                                active: draft.selectedTags.contains(tagId),
-                                tone: draft.selectedTags.contains(tagId)
-                                    ? VlTone.primary
-                                    : VlTone.neutral,
-                                onTap: () => draft.toggleTag(tagId),
-                                child: Text(fMsg.tagLabel(tagId)),
-                              ),
-                            VlTag(
-                              key: const ValueKey('feeling-tags-more-chip'),
-                              size: VlTagSize.sm,
-                              clickable: true,
-                              tone: VlTone.neutral,
-                              onTap: () => setState(
-                                () => _showAllTags = !_showAllTags,
-                              ),
-                              child: Text(
-                                _showAllTags
-                                    ? fMsg.collapseAdvice
-                                    : '+ ${fMsg.moreTagsBtn}',
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : const SizedBox.shrink(),
               ),
             ),
             const SizedBox(height: 12),

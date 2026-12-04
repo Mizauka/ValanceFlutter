@@ -553,16 +553,12 @@ class _CompactPhaseShiftStrip extends StatelessWidget {
                 ),
                 if (hasMore) ...[
                   const SizedBox(width: 10),
-                  AnimatedRotation(
-                    turns: expanded ? 0.5 : 0.0,
-                    duration: VlMotion.medium,
-                    curve: VlMotion.decel,
-                    child: VlIconButton(
-                      icon: 'chevron-down',
-                      size: VlIconButtonSize.sm,
-                      tooltip: expanded ? msg.collapseAdvice : msg.moreTagsBtn,
-                      onPressed: onToggleExpand,
-                    ),
+                  VlIconButton(
+                    icon: 'chevron-down',
+                    iconTurns: expanded ? 0.5 : 0.0,
+                    size: VlIconButtonSize.md,
+                    tooltip: expanded ? msg.collapseAdvice : msg.moreTagsBtn,
+                    onPressed: onToggleExpand,
                   ),
                 ],
               ],
@@ -580,34 +576,26 @@ class _CompactPhaseShiftStrip extends StatelessWidget {
             ),
           ],
           if (hasMore)
-            AnimatedSize(
-              duration: VlMotion.medium,
-              curve: VlMotion.decel,
-              alignment: Alignment.topCenter,
-              child: AnimatedOpacity(
-                duration: VlMotion.fast,
-                opacity: expanded ? 1.0 : 0.0,
-                child: expanded
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final b in extraRows) ...[
-                            Divider(
-                              height: 1,
-                              thickness: 1,
-                              color: t.dividerHairline,
-                            ),
-                            _CompactPhaseShiftRow(
-                              bucket: b,
-                              ctrl: ctrl,
-                              loc: loc,
-                              msg: msg,
-                              scale: scale,
-                            ),
-                          ],
-                        ],
-                      )
-                    : const SizedBox.shrink(),
+            VlAnimatedCollapse(
+              expanded: expanded,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final b in extraRows) ...[
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: t.dividerHairline,
+                    ),
+                    _CompactPhaseShiftRow(
+                      bucket: b,
+                      ctrl: ctrl,
+                      loc: loc,
+                      msg: msg,
+                      scale: scale,
+                    ),
+                  ],
+                ],
               ),
             ),
           const FlatSectionDivider(),

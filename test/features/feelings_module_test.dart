@@ -344,6 +344,9 @@ void main() {
 
         final canvasFinder = find.byKey(const ValueKey('feeling-quadrant-canvas'));
         expect(canvasFinder, findsOneWidget);
+        // Even before entering full-screen, quadrant canvas is a true 1:1 square
+        final dockCanvasSize = tester.getSize(canvasFinder);
+        expect(dockCanvasSize.width, closeTo(dockCanvasSize.height, 1.0));
         expect(
           find.byKey(const ValueKey('feeling-datetime-picker')),
           findsOneWidget,
@@ -358,16 +361,21 @@ void main() {
         expect(find.text('专注清晰'), findsOneWidget);
 
         // 2. Tap Full-Screen button -> opens VlPushPage with full canvas preserving mark!
-        await tester.tap(
-          find.byKey(const ValueKey('feeling-canvas-fullscreen-btn')),
+        final fullBtn = find.byKey(
+          const ValueKey('feeling-canvas-fullscreen-btn'),
         );
+        await tester.ensureVisible(fullBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(fullBtn);
         await tester.pumpAndSettle();
 
         expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.feelingCanvas);
-        expect(
-          find.byKey(const ValueKey('feeling-fullscreen-canvas')),
-          findsOneWidget,
+        final fullCanvasFinder = find.byKey(
+          const ValueKey('feeling-fullscreen-canvas'),
         );
+        expect(fullCanvasFinder, findsOneWidget);
+        final fullCanvasSize = tester.getSize(fullCanvasFinder);
+        expect(fullCanvasSize.width, closeTo(fullCanvasSize.height, 1.0));
         expect(find.textContaining('兴奋 / 愉悦'), findsWidgets);
         await tester.ensureVisible(
           find.byKey(const ValueKey('feeling-fullscreen-done-btn')),
