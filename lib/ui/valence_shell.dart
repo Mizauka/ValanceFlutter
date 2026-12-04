@@ -702,6 +702,8 @@ class _ValenceShellState extends State<ValenceShell>
         content = const DrugLibraryPanel();
       case MobileDrawerSection.colors:
         content = const SubstanceColorsPanel();
+      case MobileDrawerSection.interactions:
+        content = DdiLookupSidebarPanel(ctrl: ctrl);
     }
 
     return ColoredBox(

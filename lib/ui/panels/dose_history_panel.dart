@@ -2,13 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
+import '../../features/feelings/domain/feeling_correlator.dart';
+import '../../features/feelings/domain/feeling_models.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/date_time_utils.dart';
 import '../../state/engine_store.dart';
 import '../../state/substance_colors_store.dart';
 import '../../state/workbench_store.dart';
-import '../widgets/dose_day_timeline_block.dart';
 import '../widgets/flat_ui.dart';
 
 class DoseHistoryPanel extends StatefulWidget {
@@ -20,11 +21,17 @@ class DoseHistoryPanel extends StatefulWidget {
   State<DoseHistoryPanel> createState() => _DoseHistoryPanelState();
 }
 
-sealed class _HistoryItem {
-  const _HistoryItem();
+sealed class _HistoryListItem {
+  const _HistoryListItem();
 }
 
-class _HistoryDayGroup extends _HistoryItem {
+class _HistoryPhaseStripItem extends _HistoryListItem {
+  const _HistoryPhaseStripItem(this.buckets);
+
+  final List<FeelingPhaseBucket> buckets;
+}
+
+class _HistoryDayGroup extends _HistoryListItem {
   const _HistoryDayGroup({
     required this.dayDate,
     required this.dayKey,
@@ -35,16 +42,29 @@ class _HistoryDayGroup extends _HistoryItem {
   final DateTime dayDate;
   final String dayKey;
   final String dateLabel;
-  final List<_HistoryDoseEntry> entries;
+  final List<_UnifiedEntry> entries;
 }
 
-class _HistoryDoseEntry {
-  const _HistoryDoseEntry({
+class _HistoryLoadMore extends _HistoryListItem {
+  const _HistoryLoadMore(this.remainingCount);
+
+  final int remainingCount;
+}
+
+sealed class _UnifiedEntry {
+  const _UnifiedEntry({required this.timestampSec});
+
+  /// Seconds since Unix epoch used for unified chronological sorting.
+  final double timestampSec;
+}
+
+class _DoseEntry extends _UnifiedEntry {
+  _DoseEntry({
     required this.dose,
     required this.title,
     required this.subtitle,
     required this.colorKey,
-  });
+  }) : super(timestampSec: dose.timestamp);
 
   final DisplayDose dose;
   final String title;
@@ -52,22 +72,31 @@ class _HistoryDoseEntry {
   final String colorKey;
 }
 
-class _HistoryLoadMore extends _HistoryItem {
-  const _HistoryLoadMore(this.remainingCount);
+class _FeelingTimelineEntry extends _UnifiedEntry {
+  _FeelingTimelineEntry({
+    required this.feeling,
+    required this.title,
+    required this.subtitle,
+  }) : super(timestampSec: feeling.timeH * 3600.0);
 
-  final int remainingCount;
+  final FeelingEntry feeling;
+  final String title;
+  final String subtitle;
 }
 
 class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
   static const int _pageSize = 80;
   String _searchQuery = '';
   int _visibleLimit = _pageSize;
+  bool _expandAllShifts = false;
 
-  int _cachedRevision = -1;
+  int _cachedEngineRev = -1;
+  int _cachedFeelingsCount = -1;
+  String _cachedFeelingsHash = '';
   String _cachedQuery = '';
   VlLocale? _cachedLocale;
   int _cachedLimit = -1;
-  List<_HistoryItem> _cachedItems = const [];
+  List<_HistoryListItem> _cachedItems = const [];
 
   String _resolveDoseDrugName(
     EngineStore engine,
@@ -83,109 +112,145 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
     return d.drugName.isNotEmpty ? d.drugName : d.drugId;
   }
 
-  List<_HistoryItem> _buildItems(ValenceAppController ctrl, VlLocale loc) {
+  List<_HistoryListItem> _buildItems(ValenceAppController ctrl, VlLocale loc) {
     final rev = ctrl.engine.revision;
+    final feelings = ctrl.feelings.entries;
+    final fHash = feelings.isEmpty
+        ? ''
+        : '${feelings.first.id}:${feelings.last.id}:${ctrl.feelings.analytics.phaseBuckets.length}';
     final q = _searchQuery.trim().toLowerCase();
-    if (_cachedRevision == rev &&
+    if (_cachedEngineRev == rev &&
+        _cachedFeelingsCount == feelings.length &&
+        _cachedFeelingsHash == fHash &&
         _cachedQuery == q &&
         _cachedLocale == loc &&
         _cachedLimit == _visibleLimit) {
       return _cachedItems;
     }
 
-    final allDoses = ctrl.engine.doses;
-    final filtered = q.isEmpty
-        ? allDoses
-        : allDoses.where((d) {
-            final dispName = _resolveDoseDrugName(
-              ctrl.engine,
-              d,
-              loc,
-            ).toLowerCase();
-            final routeLoc = getLocalizedRouteLabel(
-              d.routeOfAdministration,
-              loc,
-            ).toLowerCase();
-            return dispName.contains(q) ||
-                d.drugName.toLowerCase().contains(q) ||
-                d.drugId.toLowerCase().contains(q) ||
-                routeLoc.contains(q) ||
-                d.routeOfAdministration.toLowerCase().contains(q);
-          }).toList();
+    final fMsg = ctrl.messages.feelings;
+    final unified = <_UnifiedEntry>[];
 
-    final map = <String, List<DisplayDose>>{};
-    for (final d in filtered) {
-      final date = formatDateGroup(d.timestamp);
-      map.putIfAbsent(date, () => []).add(d);
+    // 1. Doses
+    for (final d in ctrl.engine.doses) {
+      final dispName = _resolveDoseDrugName(ctrl.engine, d, loc);
+      final routeLabel = getLocalizedRouteLabel(d.routeOfAdministration, loc);
+      if (q.isNotEmpty) {
+        final matched =
+            dispName.toLowerCase().contains(q) ||
+            d.drugName.toLowerCase().contains(q) ||
+            d.drugId.toLowerCase().contains(q) ||
+            routeLabel.toLowerCase().contains(q) ||
+            d.routeOfAdministration.toLowerCase().contains(q);
+        if (!matched) continue;
+      }
+      final rec = ctrl.engine.getDrug(d.drugId);
+      final colorKey = resolveSubstanceColorKey(
+        groupId: rec?.groupId,
+        drugId: d.drugId,
+        name: d.drugName,
+      );
+      unified.add(
+        _DoseEntry(
+          dose: d,
+          title: dispName,
+          subtitle:
+              '${formatDoseAmount(d.displayAmount)} ${d.displayUnit} · $routeLabel',
+          colorKey: colorKey,
+        ),
+      );
     }
+
+    // 2. Subjective feelings merged onto the exact same timeline
+    for (final f in feelings) {
+      final zoneLabel = fMsg.zoneLabel(f.zone);
+      final tagLabels = [for (final id in f.tags) fMsg.tagLabel(id)];
+      if (q.isNotEmpty) {
+        final haystack = [
+          zoneLabel,
+          ...tagLabels,
+          f.note,
+          fMsg.dockModeFeeling,
+        ].join(' ').toLowerCase();
+        if (!haystack.contains(q)) continue;
+      }
+      final title = tagLabels.isEmpty
+          ? zoneLabel
+          : '$zoneLabel · ${tagLabels.take(2).join(' / ')}';
+      final metrics =
+          '${fMsg.valenceLabel} ${_signed(f.valence)} · '
+          '${fMsg.arousalLabel} ${_signed(f.arousal)} · '
+          '${fMsg.spreadLabel} ${(f.spread * 100).round()}%';
+      final subtitle = f.note.isNotEmpty ? '$metrics · ${f.note}' : metrics;
+      unified.add(
+        _FeelingTimelineEntry(
+          feeling: f,
+          title: title,
+          subtitle: subtitle,
+        ),
+      );
+    }
+
+    // 3. Group unified entries by calendar day, newest-first
+    final map = <String, List<_UnifiedEntry>>{};
+    for (final entry in unified) {
+      final date = formatDateGroup(entry.timestampSec);
+      map.putIfAbsent(date, () => []).add(entry);
+    }
+
     final groups = map.entries.map((e) {
       final sorted = [...e.value]
-        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+        ..sort((a, b) => b.timestampSec.compareTo(a.timestampSec));
       final firstDt = DateTime.fromMillisecondsSinceEpoch(
-        (sorted.first.timestamp * 1000.0).round(),
+        (sorted.first.timestampSec * 1000.0).round(),
       );
       final dayDate = DateTime(firstDt.year, firstDt.month, firstDt.day);
       return (
         dateLabel: e.key,
         dayDate: dayDate,
         dayKey: formatDayKey(dayDate),
-        ts: sorted.first.timestamp,
-        doses: sorted,
+        ts: sorted.first.timestampSec,
+        entries: sorted,
       );
     }).toList()..sort((a, b) => b.ts.compareTo(a.ts));
 
+    final items = <_HistoryListItem>[];
+
+    // Sleek compact phase-shift summary strip inside Records page when available
+    final phaseBuckets = ctrl.feelings.analytics.phaseBuckets;
+    if (q.isEmpty && phaseBuckets.isNotEmpty) {
+      items.add(_HistoryPhaseStripItem(phaseBuckets));
+    }
+
     var count = 0;
-    final items = <_HistoryItem>[];
     for (final g in groups) {
       if (count >= _visibleLimit) break;
       final rem = _visibleLimit - count;
-      final visibleDoses = g.doses.length <= rem
-          ? g.doses
-          : g.doses.sublist(0, rem);
-      count += visibleDoses.length;
-
-      final entries = <_HistoryDoseEntry>[
-        for (final d in visibleDoses)
-          () {
-            final matched = ctrl.engine.getDrug(d.drugId);
-            final colorKey = resolveSubstanceColorKey(
-              groupId: matched?.groupId,
-              drugId: d.drugId,
-              name: d.drugName,
-            );
-            final routeLabel = getLocalizedRouteLabel(
-              d.routeOfAdministration,
-              loc,
-            );
-            return _HistoryDoseEntry(
-              dose: d,
-              title: _resolveDoseDrugName(ctrl.engine, d, loc),
-              subtitle:
-                  '${formatDoseAmount(d.displayAmount)} ${d.displayUnit} · $routeLabel',
-              colorKey: colorKey,
-            );
-          }(),
-      ];
-
+      final visibleEntries = g.entries.length <= rem
+          ? g.entries
+          : g.entries.sublist(0, rem);
+      count += visibleEntries.length;
       items.add(
         _HistoryDayGroup(
           dayDate: g.dayDate,
           dayKey: g.dayKey,
           dateLabel: g.dateLabel,
-          entries: entries,
+          entries: visibleEntries,
         ),
       );
     }
 
-    final remainingCount = (filtered.length - _visibleLimit).clamp(
+    final remainingCount = (unified.length - _visibleLimit).clamp(
       0,
-      filtered.length,
+      unified.length,
     );
     if (remainingCount > 0) {
       items.add(_HistoryLoadMore(remainingCount));
     }
 
-    _cachedRevision = rev;
+    _cachedEngineRev = rev;
+    _cachedFeelingsCount = feelings.length;
+    _cachedFeelingsHash = fHash;
     _cachedQuery = q;
     _cachedLocale = loc;
     _cachedLimit = _visibleLimit;
@@ -202,14 +267,17 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
     return ListenableBuilder(
       listenable: Listenable.merge([
         ctrl.engine,
+        ctrl.feelings,
         ctrl.colors,
         ctrl.workbench,
         ctrl.locale,
       ]),
       builder: (context, _) {
         final msg = ctrl.messages;
+        final fMsg = msg.feelings;
         final loc = ctrl.locale.locale;
-        final allDoses = ctrl.engine.doses;
+        final totalCount =
+            ctrl.engine.doses.length + ctrl.feelings.entries.length;
         final editingDoseId = ctrl.workbench.editingDoseId;
         final activeDayKey = ctrl.workbench.isMobile
             ? (ctrl.workbench.mobileSheet?.kind == MobileSheetKind.dayDetail
@@ -220,7 +288,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                   : null);
         final items = _buildItems(ctrl, loc);
 
-        return Container(
+        return ColoredBox(
           color: widget.hideHeader ? t.bgBase : t.bgSurface,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -266,13 +334,13 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                   ),
                   child: FlatSectionHeader(
                     title: msg.history.timelineLabel,
-                    meta: msg.history.countText(allDoses.length),
+                    meta: msg.history.countText(totalCount),
                   ),
                 )
               else
                 ContextBar(
                   label: msg.history.timelineLabel,
-                  meta: msg.history.countText(allDoses.length),
+                  meta: msg.history.countText(totalCount),
                 ),
               Expanded(
                 child: items.isEmpty
@@ -309,43 +377,95 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                           itemBuilder: (context, index) {
                             final item = items[index];
                             switch (item) {
+                              case _HistoryPhaseStripItem():
+                                return _CompactPhaseShiftStrip(
+                                  buckets: item.buckets,
+                                  ctrl: ctrl,
+                                  msg: fMsg,
+                                  expanded: _expandAllShifts,
+                                  onToggleExpand: () => setState(
+                                    () => _expandAllShifts = !_expandAllShifts,
+                                  ),
+                                );
                               case _HistoryDayGroup():
+                                final hasPrevDay =
+                                    index > 0 &&
+                                    items[index - 1] is _HistoryDayGroup;
                                 final hasNextDay =
                                     index + 1 < items.length &&
                                     items[index + 1] is _HistoryDayGroup;
-                                return DoseDayTimelineBlock(
+                                return VlDayTimelineGroup<_UnifiedEntry>(
                                   key: ValueKey('history-day-${item.dayKey}'),
                                   dateLabel: item.dateLabel,
-                                  isFirstGroup: index == 0,
+                                  isFirstGroup: !hasPrevDay,
                                   isLastGroup: !hasNextDay,
                                   active: activeDayKey == item.dayKey,
-                                  editTooltip: msg.tabs.editDose,
-                                  onOpenDayDetail: () => ctrl.workbench
+                                  entryActionIcon: 'edit',
+                                  entryActionTooltip: msg.tabs.editDose,
+                                  onTapGroup: () => ctrl.workbench
                                       .openDayDetail(item.dayDate, loc),
-                                  onEditDose: (d) => ctrl.workbench
-                                      .openDoseInspector(d.doseId, loc),
+                                  onEntryAction: (entry) async {
+                                    switch (entry) {
+                                      case _DoseEntry():
+                                        ctrl.workbench.openDoseInspector(
+                                          entry.dose.doseId,
+                                          loc,
+                                        );
+                                      case _FeelingTimelineEntry():
+                                        await ctrl.feelings.deleteFeeling(
+                                          entry.feeling.id,
+                                        );
+                                        if (!context.mounted) return;
+                                        ctrl.toast.show(
+                                          fMsg.deletedToast,
+                                          tone: VlToastTone.info,
+                                        );
+                                    }
+                                  },
                                   entries: [
                                     for (final e in item.entries)
-                                      DoseDayTimelineEntry(
-                                        dose: e.dose,
-                                        timeText: formatTimeHM(
-                                          e.dose.timestamp,
-                                        ),
-                                        dotColor: ctrl.colors
-                                            .getSubstanceFlutterColor(
-                                              e.colorKey,
+                                      switch (e) {
+                                        _DoseEntry() =>
+                                          VlDayTimelineEntry<_UnifiedEntry>(
+                                            item: e,
+                                            timeText: formatTimeHM(
+                                              e.dose.timestamp,
                                             ),
-                                        title: e.title,
-                                        subtitle: e.subtitle,
-                                        isEditing:
-                                            (!ctrl.workbench.isMobile ||
-                                                ctrl
-                                                        .workbench
-                                                        .mobileSheet
-                                                        ?.kind ==
-                                                    MobileSheetKind.editDose) &&
-                                            editingDoseId == e.dose.doseId,
-                                      ),
+                                            dotColor: ctrl.colors
+                                                .getSubstanceFlutterColor(
+                                                  e.colorKey,
+                                                ),
+                                            title: e.title,
+                                            subtitle: e.subtitle,
+                                            actionIcon: 'edit',
+                                            actionTooltip: msg.tabs.editDose,
+                                            isActive:
+                                                (!ctrl.workbench.isMobile ||
+                                                    ctrl
+                                                            .workbench
+                                                            .mobileSheet
+                                                            ?.kind ==
+                                                        MobileSheetKind
+                                                            .editDose) &&
+                                                editingDoseId == e.dose.doseId,
+                                          ),
+                                        _FeelingTimelineEntry() =>
+                                          VlDayTimelineEntry<_UnifiedEntry>(
+                                            item: e,
+                                            timeText: formatTimeHM(
+                                              e.timestampSec,
+                                            ),
+                                            dotColor: vlQuadrantColor(
+                                              e.feeling.valence,
+                                              e.feeling.arousal,
+                                              t,
+                                            ),
+                                            title: e.title,
+                                            subtitle: e.subtitle,
+                                            actionIcon: 'trash',
+                                            actionTooltip: fMsg.deleteBtn,
+                                          ),
+                                      },
                                   ],
                                 );
                               case _HistoryLoadMore():
@@ -374,4 +494,143 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
       },
     );
   }
+}
+
+/// Ultra-compact, flat, borderless phase-bucketed emotional shift strip placed
+/// at the top of the unified Records / History page.
+class _CompactPhaseShiftStrip extends StatelessWidget {
+  const _CompactPhaseShiftStrip({
+    required this.buckets,
+    required this.ctrl,
+    required this.msg,
+    required this.expanded,
+    required this.onToggleExpand,
+  });
+
+  final List<FeelingPhaseBucket> buckets;
+  final ValenceAppController ctrl;
+  final FeelingsMessages msg;
+  final bool expanded;
+  final VoidCallback onToggleExpand;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final scale = context.vlScale;
+    final loc = ctrl.locale.locale;
+    final shown = expanded ? buckets.take(10).toList() : buckets.take(3).toList();
+    final hasMore = buckets.length > 3;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: FlatSectionHeader(
+                  title: msg.phaseStatsTitle,
+                  meta: msg.sampleCountBadge(buckets.length),
+                ),
+              ),
+              if (hasMore)
+                VlIconButton(
+                  icon: expanded ? 'chevron-up' : 'chevron-down',
+                  size: VlIconButtonSize.sm,
+                  onPressed: onToggleExpand,
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          for (var i = 0; i < shown.length; i++) ...[
+            if (i > 0) Divider(height: 1, thickness: 1, color: t.dividerHairline),
+            _CompactPhaseShiftRow(
+              bucket: shown[i],
+              ctrl: ctrl,
+              loc: loc,
+              msg: msg,
+              scale: scale,
+            ),
+          ],
+          const FlatSectionDivider(),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactPhaseShiftRow extends StatelessWidget {
+  const _CompactPhaseShiftRow({
+    required this.bucket,
+    required this.ctrl,
+    required this.loc,
+    required this.msg,
+    required this.scale,
+  });
+
+  final FeelingPhaseBucket bucket;
+  final ValenceAppController ctrl;
+  final VlLocale loc;
+  final FeelingsMessages msg;
+  final VlScaleMetrics scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final drug = ctrl.engine.getDrug(bucket.drugId);
+    final name = drug != null ? getDrugPrimaryName(drug, loc) : bucket.drugName;
+    final dotColor = vlQuadrantColor(bucket.meanValence, bucket.meanArousal, t);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Container(width: 6, height: 6, color: dotColor),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              '$name · ${msg.phaseLabel(bucket.phase)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: t.textPrimary,
+                fontSize: scale.fontXs,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            msg.deltaVsBaseline(
+              _signedPct(bucket.deltaValence),
+              _signedPct(bucket.deltaArousal),
+            ),
+            style: TextStyle(
+              color: t.textSecondary,
+              fontSize: scale.fontXs,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '×${bucket.sampleCount}',
+            style: TextStyle(
+              color: t.textMuted,
+              fontSize: scale.fontXs,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _signed(double v) =>
+    v >= 0 ? '+${v.toStringAsFixed(2)}' : v.toStringAsFixed(2);
+
+String _signedPct(double v) {
+  final p = (v * 100).round();
+  return p >= 0 ? '+$p%' : '$p%';
 }

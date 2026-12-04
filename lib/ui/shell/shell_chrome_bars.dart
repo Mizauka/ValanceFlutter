@@ -432,6 +432,11 @@ class ShellActivityBar extends StatelessWidget {
                   icon: 'palette',
                   label: nav.colors,
                 ),
+                VlActivityItem(
+                  id: ActivitySection.interactions.name,
+                  icon: 'warning',
+                  label: ctrl.messages.feelings.ddiNavLabel,
+                ),
               ]
             : <VlActivityItem>[
                 VlActivityItem(
@@ -458,6 +463,11 @@ class ShellActivityBar extends StatelessWidget {
                   id: ActivitySection.colors.name,
                   icon: 'palette',
                   label: nav.colors,
+                ),
+                VlActivityItem(
+                  id: ActivitySection.interactions.name,
+                  icon: 'warning',
+                  label: ctrl.messages.feelings.ddiNavLabel,
                 ),
                 VlActivityItem(
                   id: ActivitySection.help.name,
@@ -688,6 +698,10 @@ String localizedWorkspaceTabTitle(WorkspaceTab tab, ValenceAppController ctrl) {
       return msg.dashboard.toleranceTitle;
     case WorkspaceTabKind.emergencyHotlines:
       return msg.emergency.sheetTitle;
+    case WorkspaceTabKind.feelingCanvas:
+      return msg.feelings.fullCanvasTitle;
+    case WorkspaceTabKind.feelingNote:
+      return msg.feelings.noteEditorTitle;
   }
 }
 
@@ -719,9 +733,13 @@ String workspaceTabIcon(WorkspaceTabKind kind) {
     case WorkspaceTabKind.help:
       return 'help-circle';
     case WorkspaceTabKind.ddiLookup:
-      return 'alert-triangle';
+      return 'warning';
     case WorkspaceTabKind.feelings:
       return 'compass';
+    case WorkspaceTabKind.feelingCanvas:
+      return 'expand';
+    case WorkspaceTabKind.feelingNote:
+      return 'comment';
     case WorkspaceTabKind.emergencyHotlines:
       return 'phone';
   }

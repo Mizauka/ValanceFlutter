@@ -7,16 +7,17 @@ import '../../../state/app_scope.dart';
 import '../../../ui/widgets/flat_ui.dart';
 import '../domain/feeling_advice_engine.dart';
 import '../domain/feeling_correlator.dart';
-import '../domain/feeling_models.dart';
 import '../domain/feeling_prompt_builder.dart';
 import 'feeling_composer.dart';
 
-/// Full-featured Feelings × Pharmacology insights section:
+/// Flat, borderless Feelings × Pharmacology insights section placed at the top
+/// of Insights (above Tolerance):
 /// - 1-click zero-cost 7-day anonymized Markdown Prompt copy button
-/// - 26-rule deterministic local advice cards
-/// - 4-quadrant dose trajectory map (baseline -> onset -> peak -> comedown)
-/// - Phase-bucketed emotional offset statistics
-/// - Recent feelings log with live/frozen PK context & delete action
+/// - 26-rule deterministic local advice cards (`VlCalloutBanner`)
+/// - 4-quadrant dose trajectory map (`VlQuadrantCanvas` in trajectory mode)
+///
+/// Phase-bucketed shifts and recent feeling logs live unified on the Records /
+/// History timeline page ([DoseHistoryPanel]).
 class FeelingsInsightsSection extends StatefulWidget {
   const FeelingsInsightsSection({
     super.key,
@@ -60,8 +61,6 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
         final analytics = ctrl.feelings.analytics;
         final advice = ctrl.feelings.advice;
         final trajectories = analytics.trajectories;
-        final buckets = analytics.phaseBuckets;
-        final recent = analytics.contexts.reversed.take(15).toList();
 
         FeelingDoseTrajectory? activeTrajectory;
         if (trajectories.isNotEmpty) {
@@ -78,31 +77,14 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (widget.showComposer) ...[
-              FeelingComposer(expanded: true),
+              const FeelingComposer(expanded: true),
               const FlatSectionDivider(),
             ],
 
-            // Section header + Zero-cost AI Prompt button
-            Row(
-              children: [
-                VlIcon('compass', size: 15, color: t.primary.text),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    fMsg.insightsSectionTitle,
-                    style: TextStyle(
-                      color: t.textPrimary,
-                      fontSize: scale.fontMd,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                VlTag(
-                  size: VlTagSize.sm,
-                  tone: VlTone.neutral,
-                  child: Text(fMsg.sampleCountBadge(ctrl.feelings.entries.length)),
-                ),
-              ],
+            // Flat flush section header + zero-cost AI Prompt export button
+            FlatSectionHeader(
+              title: fMsg.insightsSectionTitle,
+              meta: fMsg.sampleCountBadge(ctrl.feelings.entries.length),
             ),
             const SizedBox(height: 10),
             VlButton(
@@ -117,31 +99,49 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
             ),
             const SizedBox(height: 14),
 
-            // 1. Deterministic Local Advice Cards
-            _SectionHeader(title: fMsg.adviceTitle),
+            // 1. Deterministic Local Advice Cards (flat VlCalloutBanner)
+            FlatSectionHeader(title: fMsg.adviceTitle),
             const SizedBox(height: 8),
             if (advice.isEmpty)
-              _EmptyHintBox(text: fMsg.adviceEmptyHint)
+              VlEmptyState(
+                compact: true,
+                shape: M3ShapeName.clover4,
+                icon: 'compass',
+                title: fMsg.adviceTitle,
+                description: fMsg.adviceEmptyHint,
+              )
             else
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final item in advice) ...[
-                    _AdviceCard(item: item, msg: fMsg),
-                    const SizedBox(height: 8),
+                    _AdviceBanner(item: item, msg: fMsg),
+                    const SizedBox(height: 6),
                   ],
                 ],
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
 
-            // 2. 4-Quadrant Dose Trajectory Map
-            _SectionHeader(
-              title: fMsg.trajectoryTitle,
-              subtitle: fMsg.trajectorySubtitle,
+            // 2. 4-Quadrant Dose Trajectory Map (flat borderless VlQuadrantCanvas)
+            FlatSectionHeader(title: fMsg.trajectoryTitle),
+            const SizedBox(height: 2),
+            Text(
+              fMsg.trajectorySubtitle,
+              style: TextStyle(
+                color: t.textMuted,
+                fontSize: scale.fontXs,
+                height: 1.4,
+              ),
             ),
             const SizedBox(height: 8),
             if (activeTrajectory == null)
-              _EmptyHintBox(text: fMsg.trajectoryEmptyHint)
+              VlEmptyState(
+                compact: true,
+                shape: M3ShapeName.softBurst,
+                icon: 'curve',
+                title: fMsg.trajectoryTitle,
+                description: fMsg.trajectoryEmptyHint,
+              )
             else ...[
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -195,52 +195,6 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
                 ),
               ),
             ],
-            const SizedBox(height: 14),
-
-            // 3. Phase-Bucketed Emotional Shifts
-            _SectionHeader(title: fMsg.phaseStatsTitle),
-            const SizedBox(height: 8),
-            if (buckets.isEmpty)
-              _EmptyHintBox(text: fMsg.phaseStatsEmptyHint)
-            else
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final b in buckets.take(8)) ...[
-                    _PhaseBucketCard(bucket: b, ctrl: ctrl, msg: fMsg),
-                    const SizedBox(height: 6),
-                  ],
-                ],
-              ),
-            const SizedBox(height: 14),
-
-            // 4. Recent Feelings Timeline
-            _SectionHeader(title: fMsg.recentLogsTitle),
-            const SizedBox(height: 8),
-            if (recent.isEmpty)
-              _EmptyHintBox(text: fMsg.recentLogsEmptyHint)
-            else
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final ctx in recent) ...[
-                    _FeelingLogCard(
-                      ctx: ctx,
-                      ctrl: ctrl,
-                      msg: fMsg,
-                      onDelete: () async {
-                        await ctrl.feelings.deleteFeeling(ctx.entry.id);
-                        if (!context.mounted) return;
-                        ctrl.toast.show(
-                          fMsg.deletedToast,
-                          tone: VlToastTone.info,
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                ],
-              ),
           ],
         );
       },
@@ -248,8 +202,7 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
   }
 }
 
-/// Desktop left-sidebar Feelings panel (quick quadrant composer + button to
-/// open the full Feelings × Pharmacology workspace tab + top advice preview).
+/// Desktop left-sidebar Feelings panel (flat borderless ValanceUI).
 class FeelingsSidebarPanel extends StatelessWidget {
   const FeelingsSidebarPanel({super.key});
 
@@ -257,59 +210,58 @@ class FeelingsSidebarPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final ctrl = ValenceScope.of(context);
     final t = context.vl;
-    final scale = context.vlScale;
 
     return ListenableBuilder(
       listenable: Listenable.merge([ctrl.feelings, ctrl.locale]),
       builder: (context, _) {
         final fMsg = ctrl.messages.feelings;
-        return VlScrollArea(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+        return ColoredBox(
+          color: t.bgSurface,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  VlIcon('compass', size: 15, color: t.primary.text),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      fMsg.sectionTitle,
-                      style: TextStyle(
-                        color: t.textPrimary,
-                        fontSize: scale.fontMd,
-                        fontWeight: FontWeight.w600,
+              PanelHeader(
+                title: fMsg.sectionTitle,
+                action: VlIconButton(
+                  icon: 'expand',
+                  size: VlIconButtonSize.sm,
+                  tooltip: fMsg.insightsSectionTitle,
+                  onPressed: () =>
+                      ctrl.workbench.openFeelingsWorkspace(ctrl.locale.locale),
+                ),
+              ),
+              Expanded(
+                child: VlScrollArea(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const FeelingComposer(expanded: false),
+                      const SizedBox(height: 10),
+                      VlButton(
+                        variant: VlButtonVariant.secondary,
+                        shape: VlButtonShape.morph,
+                        size: VlButtonSize.sm,
+                        block: true,
+                        icon: 'sparkles',
+                        onPressed: () => ctrl.workbench.openFeelingsWorkspace(
+                          ctrl.locale.locale,
+                        ),
+                        child: Text(fMsg.insightsSectionTitle),
                       ),
-                    ),
+                      if (ctrl.feelings.advice.isNotEmpty) ...[
+                        const FlatSectionDivider(),
+                        FlatSectionHeader(title: fMsg.adviceTitle),
+                        const SizedBox(height: 8),
+                        for (final item in ctrl.feelings.advice.take(2)) ...[
+                          _AdviceBanner(item: item, msg: fMsg),
+                          const SizedBox(height: 6),
+                        ],
+                      ],
+                    ],
                   ),
-                ],
+                ),
               ),
-              const SizedBox(height: 10),
-              FeelingComposer(
-                expanded: false,
-                onToggleExpanded: () =>
-                    ctrl.workbench.openFeelingsWorkspace(ctrl.locale.locale),
-              ),
-              const SizedBox(height: 10),
-              VlButton(
-                variant: VlButtonVariant.secondary,
-                shape: VlButtonShape.morph,
-                size: VlButtonSize.sm,
-                block: true,
-                icon: 'sparkles',
-                onPressed: () =>
-                    ctrl.workbench.openFeelingsWorkspace(ctrl.locale.locale),
-                child: Text(fMsg.insightsSectionTitle),
-              ),
-              if (ctrl.feelings.advice.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                _SectionHeader(title: fMsg.adviceTitle),
-                const SizedBox(height: 8),
-                for (final item in ctrl.feelings.advice.take(2)) ...[
-                  _AdviceCard(item: item, msg: fMsg),
-                  const SizedBox(height: 6),
-                ],
-              ],
             ],
           ),
         );
@@ -318,8 +270,7 @@ class FeelingsSidebarPanel extends StatelessWidget {
   }
 }
 
-/// Desktop workspace tab view hosting full expanded composer + complete
-/// Feelings × Pharmacology insights dashboard.
+/// Desktop workspace tab view hosting full composer + Feelings insights.
 class FeelingsWorkspaceView extends StatelessWidget {
   const FeelingsWorkspaceView({super.key});
 
@@ -343,73 +294,8 @@ class FeelingsWorkspaceView extends StatelessWidget {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.subtitle});
-
-  final String title;
-  final String? subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.vl;
-    final scale = context.vlScale;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            color: t.textPrimary,
-            fontSize: scale.fontSm,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        if (subtitle != null && subtitle!.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          Text(
-            subtitle!,
-            style: TextStyle(
-              color: t.textMuted,
-              fontSize: scale.fontXs,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _EmptyHintBox extends StatelessWidget {
-  const _EmptyHintBox({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.vl;
-    final scale = context.vlScale;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: t.bgActivity,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: t.dividerHairline),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: t.textMuted,
-          fontSize: scale.fontXs,
-          height: 1.5,
-        ),
-      ),
-    );
-  }
-}
-
-class _AdviceCard extends StatelessWidget {
-  const _AdviceCard({required this.item, required this.msg});
+class _AdviceBanner extends StatelessWidget {
+  const _AdviceBanner({required this.item, required this.msg});
 
   final FeelingAdviceItem item;
   final FeelingsMessages msg;
@@ -452,211 +338,6 @@ class _AdviceCard extends StatelessWidget {
       ],
     );
   }
-}
-
-class _PhaseBucketCard extends StatelessWidget {
-  const _PhaseBucketCard({
-    required this.bucket,
-    required this.ctrl,
-    required this.msg,
-  });
-
-  final FeelingPhaseBucket bucket;
-  final ValenceAppController ctrl;
-  final FeelingsMessages msg;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.vl;
-    final scale = context.vlScale;
-    final loc = ctrl.locale.locale;
-    final drug = ctrl.engine.getDrug(bucket.drugId);
-    final name = drug != null ? getDrugPrimaryName(drug, loc) : bucket.drugName;
-    final dotColor = vlQuadrantColor(bucket.meanValence, bucket.meanArousal, t);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: t.dividerHairline),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$name · ${msg.phaseLabel(bucket.phase)}',
-                  style: TextStyle(
-                    color: t.textPrimary,
-                    fontSize: scale.fontSm,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  msg.deltaVsBaseline(
-                    _signedPct(bucket.deltaValence),
-                    _signedPct(bucket.deltaArousal),
-                  ),
-                  style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: scale.fontXs,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          VlTag(
-            size: VlTagSize.sm,
-            tone: VlTone.neutral,
-            child: Text(msg.sampleCountBadge(bucket.sampleCount)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FeelingLogCard extends StatelessWidget {
-  const _FeelingLogCard({
-    required this.ctx,
-    required this.ctrl,
-    required this.msg,
-    required this.onDelete,
-  });
-
-  final ResolvedFeelingContext ctx;
-  final ValenceAppController ctrl;
-  final FeelingsMessages msg;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.vl;
-    final scale = context.vlScale;
-    final loc = ctrl.locale.locale;
-    final e = ctx.entry;
-    final color = vlQuadrantColor(e.valence, e.arousal, t);
-    final subs = ctx.effectiveSubstances.where((s) => s.isActive).toList();
-
-    return Container(
-      padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: t.dividerHairline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 9,
-                height: 9,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  '${msg.zoneLabel(e.zone)} · ${_formatShortTime(e.timeH)}',
-                  style: TextStyle(
-                    color: t.textPrimary,
-                    fontSize: scale.fontSm,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              VlTag(
-                size: VlTagSize.sm,
-                tone: ctx.usedLiveEngine ? VlTone.info : VlTone.neutral,
-                child: Text(
-                  ctx.usedLiveEngine
-                      ? msg.liveSyncedBadge
-                      : msg.frozenSnapshotBadge,
-                ),
-              ),
-              const SizedBox(width: 4),
-              VlIconButton(
-                icon: 'trash',
-                size: VlIconButtonSize.sm,
-                tooltip: msg.deleteBtn,
-                onPressed: onDelete,
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${msg.valenceLabel} ${_signed(e.valence)} · '
-            '${msg.arousalLabel} ${_signed(e.arousal)} · '
-            '${msg.spreadLabel} ${(e.spread * 100).round()}%',
-            style: TextStyle(
-              color: t.textMuted,
-              fontSize: scale.fontXs,
-            ),
-          ),
-          if (subs.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              '${msg.activeContextPrefix}${subs.take(3).map((s) {
-                final d = ctrl.engine.getDrug(s.drugId);
-                final label = d != null ? getDrugPrimaryName(d, loc) : s.drugName;
-                final phase = s.phase != null ? ' (${getLocalizedEffectPhaseLabel(s.phase!, loc)})' : '';
-                return '$label$phase';
-              }).join(', ')}',
-              style: TextStyle(
-                color: t.textSecondary,
-                fontSize: scale.fontXs,
-              ),
-            ),
-          ],
-          if (e.tags.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                for (final tag in e.tags)
-                  VlTag(
-                    size: VlTagSize.sm,
-                    tone: VlTone.neutral,
-                    child: Text(msg.tagLabel(tag)),
-                  ),
-              ],
-            ),
-          ],
-          if (e.note.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              e.note,
-              style: TextStyle(
-                color: t.textSecondary,
-                fontSize: scale.fontXs,
-                height: 1.45,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-String _signed(double v) =>
-    v >= 0 ? '+${v.toStringAsFixed(2)}' : v.toStringAsFixed(2);
-
-String _signedPct(double v) {
-  final p = (v * 100).round();
-  return p >= 0 ? '+$p%' : '$p%';
 }
 
 String _formatShortTime(double timeH) {

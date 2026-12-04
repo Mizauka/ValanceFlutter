@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
+import '../../features/feelings/ui/feeling_push_pages.dart';
 import '../../features/feelings/ui/feelings_insights_view.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
@@ -93,6 +94,7 @@ Widget buildLeftSidebarPanel(ValenceAppController ctrl) {
       onEditPlan: (p) => wb.startEditPlan(p, loc),
     ),
     ActivitySection.colors => const SubstanceColorsPanel(),
+    ActivitySection.interactions => DdiLookupSidebarPanel(ctrl: ctrl),
     ActivitySection.help => const HelpView(inSidebar: true),
     ActivitySection.credits => const CreditsView(inSidebar: true),
     ActivitySection.settings => const SettingsPanel(),
@@ -129,6 +131,12 @@ Widget buildWorkspaceTabBody(
     WorkspaceTabKind.help => const HelpView(),
     WorkspaceTabKind.ddiLookup => InteractionsLookupView(ctrl: ctrl),
     WorkspaceTabKind.feelings => const FeelingsWorkspaceView(),
+    WorkspaceTabKind.feelingCanvas => FeelingFullCanvasPage(
+      onDone: () => wb.closeTab('feeling-canvas'),
+    ),
+    WorkspaceTabKind.feelingNote => FeelingNoteEditorPage(
+      onDone: () => wb.closeTab('feeling-note'),
+    ),
     WorkspaceTabKind.customDrug => const CustomDrugView(),
     WorkspaceTabKind.emergencyHotlines => const EmergencyHotlinesView(),
   };
@@ -167,6 +175,8 @@ String resolveMobileSheetTitle(
     MobileSheetKind.planEditor => sheet.title,
     MobileSheetKind.emergencyHotlines => msg.emergency.sheetTitle,
     MobileSheetKind.interactions => sheet.title,
+    MobileSheetKind.feelingCanvas => msg.feelings.fullCanvasTitle,
+    MobileSheetKind.feelingNote => msg.feelings.noteEditorTitle,
   };
 }
 
@@ -208,12 +218,17 @@ Widget buildMobileSheetBody(
       inSheet: true,
     ),
     MobileSheetKind.interactions => InteractionsLookupSheet(ctrl: ctrl),
+    MobileSheetKind.feelingCanvas => FeelingFullCanvasPage(onDone: onClose),
+    MobileSheetKind.feelingNote => FeelingNoteEditorPage(onDone: onClose),
   };
 }
 
 /// Whether [kind] manages its own internal scroll area inside `VlPushPage`.
 bool mobileSheetSelfScrolls(MobileSheetKind kind) =>
-    kind == MobileSheetKind.interactions || kind == MobileSheetKind.settings;
+    kind == MobileSheetKind.interactions ||
+    kind == MobileSheetKind.settings ||
+    kind == MobileSheetKind.feelingCanvas ||
+    kind == MobileSheetKind.feelingNote;
 
 Widget _buildPlanEditor(
   WorkbenchStore wb, {
