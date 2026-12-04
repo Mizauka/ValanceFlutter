@@ -438,6 +438,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
           return ColoredBox(
             color: t.bgBase,
             child: VlFlipListScope(
+              filterKey: _searchQuery,
               child: VlScrollArea.scrollable(
                 builder: (context, controller) => CustomScrollView(
                 controller: controller,
@@ -530,6 +531,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                         ),
                       )
                     : VlFlipListScope(
+                        filterKey: _searchQuery,
                         child: VlScrollArea.scrollable(
                           builder: (context, controller) => ListView.builder(
                             controller: controller,

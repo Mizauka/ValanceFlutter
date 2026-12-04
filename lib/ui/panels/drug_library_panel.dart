@@ -189,6 +189,7 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                           ),
                         )
                       : VlFlipListScope(
+                          filterKey: '$_search|$_activeSource',
                           child: VlScrollArea(
                             padding: EdgeInsets.fromLTRB(
                               scale.panePad,

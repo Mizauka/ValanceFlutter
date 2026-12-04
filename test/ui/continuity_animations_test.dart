@@ -67,7 +67,7 @@ void main() {
     );
 
     testWidgets(
-      'Item #6 & #8: Home monthly stats card expands with sourceRect + sharedTitle and Day row flies sharedTitle cleanly',
+      'Item #6 & #8: Home monthly stats card expands cleanly from sourceRect (no mismatched title flight) and Day row flies sharedTitle cleanly',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -96,7 +96,7 @@ void main() {
           MobileSheetKind.substanceStats,
         );
         expect(ctrl.workbench.mobileSheet?.sourceRect, isNotNull);
-        expect(ctrl.workbench.mobileSheet?.sharedTitle, isNotNull);
+        expect(ctrl.workbench.mobileSheet?.sharedTitle, isNull);
 
         // Mid-animation close & rapid reopen (interruptibility check).
         ctrl.workbench.closeMobileSheet();
@@ -196,6 +196,21 @@ void main() {
         await tester.pump(const Duration(milliseconds: 40));
         ctrl.workbench.setActivitySection(ActivitySection.history);
         await tester.pumpAndSettle();
+
+        // Verify desktop activity rail icons stay centered and bottom items stay pinned.
+        final railRect = tester.getRect(find.byType(VlActivityBar));
+        final railIcons = find.descendant(
+          of: find.byType(VlActivityBar),
+          matching: find.byType(VlIcon),
+        );
+        expect(
+          tester.getRect(railIcons.first).center.dx,
+          closeTo(railRect.center.dx, 1.5),
+        );
+        expect(
+          tester.getRect(railIcons.last).bottom,
+          greaterThan(railRect.bottom - 50.0),
+        );
 
         // Open desktop workspace tabs and switch rapidly -> VlTabBar + AnimatedTabLayer glide.
         ctrl.workbench.openSubstanceStats(ctrl.locale.locale);

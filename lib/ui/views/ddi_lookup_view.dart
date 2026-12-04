@@ -398,6 +398,7 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
 
         if (widget.inDesktopTab) {
           return VlFlipListScope(
+            filterKey: '$_search|$_sevFilter',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -420,6 +421,7 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
             searchBar,
             Expanded(
               child: VlFlipListScope(
+                filterKey: '$_search|$_sevFilter',
                 child: VlScrollArea.scrollable(
                   builder: (_, controller) => ListView.builder(
                     controller: controller,
