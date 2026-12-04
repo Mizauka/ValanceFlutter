@@ -366,6 +366,36 @@ void main() {
         final fullSheetCanvasSize = tester.getSize(canvasFinder);
         expect(fullSheetCanvasSize.width, closeTo(fullSheetCanvasSize.height, 1.0));
 
+        // Verify tag tray stays flush-left aligned with time capsule in BOTH collapsed & expanded states
+        // and smoothly animates extra tags via VlCollapse when toggling "+ 更多" / "收起".
+        final pickerLeft = tester
+            .getTopLeft(find.byKey(const ValueKey('feeling-datetime-picker')))
+            .dx;
+        final firstPrimaryTag = find.ancestor(
+          of: find.text('专注清晰'),
+          matching: find.byType(VlTag),
+        );
+        expect(tester.getTopLeft(firstPrimaryTag).dx, closeTo(pickerLeft, 1.0));
+        final moreChip = find.byKey(const ValueKey('feeling-tags-more-chip'));
+        await tester.ensureVisible(moreChip);
+        await tester.pumpAndSettle();
+        await tester.tap(moreChip);
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(firstPrimaryTag).dx, closeTo(pickerLeft, 1.0));
+        final firstExtraTag = find.ancestor(
+          of: find.text('手抖'),
+          matching: find.byType(VlTag),
+        );
+        expect(tester.getTopLeft(firstExtraTag).dx, closeTo(pickerLeft, 1.0));
+        // Collapse extra tags: mid-way through VlCollapse (120ms), extra tag stays mounted while animating out
+        await tester.tap(moreChip);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(find.text('手抖'), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(find.text('手抖'), findsNothing);
+        expect(tester.getTopLeft(firstPrimaryTag).dx, closeTo(pickerLeft, 1.0));
+
         // 2. Tap Full-Screen button -> opens VlPushPage with full canvas preserving mark!
         final fullBtn = find.byKey(
           const ValueKey('feeling-canvas-fullscreen-btn'),

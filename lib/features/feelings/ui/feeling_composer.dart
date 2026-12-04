@@ -82,12 +82,17 @@ class _FeelingComposerState extends State<FeelingComposer> {
         );
         final maxCanvasSide = widget.expanded ? 440.0 : 380.0;
         final contextualTags = FeelingTagCatalog.contextualTagsFor(zone);
-        final visibleTags = _showAllTags
-            ? FeelingTagCatalog.allTags
+        final contextualSet = contextualTags.toSet();
+        final primaryTags = _showAllTags
+            ? contextualTags
             : {
                 ...contextualTags,
                 ...draft.selectedTags,
               }.toList(growable: false);
+        final extraTags = [
+          for (final id in FeelingTagCatalog.allTags)
+            if (!contextualSet.contains(id)) id,
+        ];
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -200,41 +205,78 @@ class _FeelingComposerState extends State<FeelingComposer> {
               ],
             ),
 
-            // Dynamic contextual tags: reuses ValanceUI's VlCollapse (.tree-collapse)
+            // Dynamic contextual tags: flush-left aligned in both collapsed & expanded
+            // states, and reusing VlCollapse (.tree-collapse) for both tray & "+ 更多".
             VlCollapse(
               open: draft.hasSelection,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final tagId in visibleTags)
-                      VlTag(
-                        size: VlTagSize.sm,
-                        clickable: true,
-                        active: draft.selectedTags.contains(tagId),
-                        tone: draft.selectedTags.contains(tagId)
-                            ? VlTone.primary
-                            : VlTone.neutral,
-                        onTap: () => draft.toggleTag(tagId),
-                        child: Text(fMsg.tagLabel(tagId)),
+              child: SizedBox(
+                width: double.infinity,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        alignment: WrapAlignment.start,
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final tagId in primaryTags)
+                            VlTag(
+                              size: VlTagSize.sm,
+                              clickable: true,
+                              active: draft.selectedTags.contains(tagId),
+                              tone: draft.selectedTags.contains(tagId)
+                                  ? VlTone.primary
+                                  : VlTone.neutral,
+                              onTap: () => draft.toggleTag(tagId),
+                              child: Text(fMsg.tagLabel(tagId)),
+                            ),
+                          VlTag(
+                            key: const ValueKey('feeling-tags-more-chip'),
+                            size: VlTagSize.sm,
+                            clickable: true,
+                            tone: VlTone.neutral,
+                            onTap: () => setState(
+                              () => _showAllTags = !_showAllTags,
+                            ),
+                            child: Text(
+                              _showAllTags
+                                  ? fMsg.collapseAdvice
+                                  : '+ ${fMsg.moreTagsBtn}',
+                            ),
+                          ),
+                        ],
                       ),
-                    VlTag(
-                      key: const ValueKey('feeling-tags-more-chip'),
-                      size: VlTagSize.sm,
-                      clickable: true,
-                      tone: VlTone.neutral,
-                      onTap: () => setState(
-                        () => _showAllTags = !_showAllTags,
+                      VlCollapse(
+                        open: _showAllTags,
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Wrap(
+                              alignment: WrapAlignment.start,
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final tagId in extraTags)
+                                  VlTag(
+                                    size: VlTagSize.sm,
+                                    clickable: true,
+                                    active: draft.selectedTags.contains(tagId),
+                                    tone: draft.selectedTags.contains(tagId)
+                                        ? VlTone.primary
+                                        : VlTone.neutral,
+                                    onTap: () => draft.toggleTag(tagId),
+                                    child: Text(fMsg.tagLabel(tagId)),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                      child: Text(
-                        _showAllTags
-                            ? fMsg.collapseAdvice
-                            : '+ ${fMsg.moreTagsBtn}',
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

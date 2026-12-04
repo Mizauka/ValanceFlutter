@@ -668,7 +668,7 @@ class _AccordionDdiCard extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               if (drugsA.isNotEmpty)
                                 _DrugChipGroup(
