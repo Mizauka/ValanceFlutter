@@ -1,0 +1,392 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:valance_ui/valance_ui.dart';
+import 'package:valence_app/engine/index.dart';
+import 'package:valence_app/features/feelings/domain/feeling_advice_engine.dart';
+import 'package:valence_app/features/feelings/domain/feeling_correlator.dart';
+import 'package:valence_app/features/feelings/domain/feeling_models.dart';
+import 'package:valence_app/features/feelings/domain/feeling_prompt_builder.dart';
+import 'package:valence_app/i18n/i18n.dart';
+import 'package:valence_app/main.dart';
+import 'package:valence_app/state/app_scope.dart';
+import 'package:valence_app/state/workbench_store.dart';
+
+import '../support/drug_data_test_loader.dart';
+
+List<dynamic> _presetDrugs() => [
+  ...loadDrugDataListSync(ValenceDrugAssets.hrtDrugs),
+  ...loadDrugDataListSync(ValenceDrugAssets.journalCommon),
+  ...loadDrugDataListSync(ValenceDrugAssets.journalPrescription),
+  ...loadDrugDataListSync(ValenceDrugAssets.journalChinaClass2),
+];
+
+Future<ValenceAppController> _bootController({bool accepted = true}) async {
+  SharedPreferences.setMockInitialValues({
+    if (accepted)
+      'valence-app-preferences-v1': jsonEncode({
+        'disclaimerAccepted': true,
+        'journalDisclaimerAccepted': true,
+        'showJournalDrugs': true,
+        'journalGroups': ['common', 'prescription', 'china_class2'],
+      }),
+  });
+  final ctrl = ValenceAppController();
+  await ctrl.init(
+    presetDrugs: _presetDrugs(),
+    ddiConfigJson: loadBundledDdiConfigJsonSync(),
+    loadBundledAssets: false,
+  );
+  ctrl.locale.setLocale(VlLocalePreference.zhCN);
+  return ctrl;
+}
+
+void main() {
+  group('M2 Feelings domain: hybrid PK/PD coupling, trajectories & advice', () {
+    test(
+      'retroactive dose logging automatically updates live PK/PD analytics and trajectories',
+      () async {
+        final ctrl = await _bootController();
+        addTearDown(ctrl.dispose);
+
+        const baseH = 500000.0;
+        // 1. Log feelings BEFORE any dose exists (all look like baseline initially)
+        await ctrl.feelings.addFeeling(
+          timeH: baseH - 1.0,
+          valence: 0.1,
+          arousal: -0.1,
+          spread: 0.1,
+          tags: const ['grounded'],
+        );
+        await ctrl.feelings.addFeeling(
+          timeH: baseH + 1.5,
+          valence: -0.45,
+          arousal: 0.78,
+          spread: 0.35,
+          tags: const ['palpitations', 'anxious'],
+        );
+        await ctrl.feelings.addFeeling(
+          timeH: baseH + 6.5,
+          valence: -0.55,
+          arousal: -0.35,
+          spread: 0.25,
+          tags: const ['body_heavy'],
+        );
+
+        expect(ctrl.feelings.analytics.trajectories, isEmpty);
+        expect(ctrl.feelings.analytics.phaseBuckets, isEmpty);
+
+        // 2. Retroactively log a caffeine dose at baseH -> live snapshotAt() joins automatically!
+        await ctrl.engine.addDose(
+          const DoseRecord(
+            doseId: 'retro-caff-1',
+            drugId: 'journal_caffeine',
+            doseAmount: 200.0,
+            timestamp: baseH,
+            route: 'oral',
+          ),
+        );
+
+        final analytics = ctrl.feelings.analytics;
+        expect(analytics.trajectories, isNotEmpty);
+        final traj = analytics.trajectories.first;
+        expect(traj.drugId, 'journal_caffeine');
+        expect(traj.waypoints.length, 3);
+        expect(traj.waypoints.first.phase, FeelingPhaseKind.baseline);
+        expect(analytics.phaseBuckets, isNotEmpty);
+        expect(
+          analytics.contexts.last.usedLiveEngine,
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'deterministic advice engine triggers accurate harm-reduction & clinical rules and all 26 rules localize in 4 languages',
+      () {
+        // Synthetic multi-substance + high-risk DDI + HRT trough + tolerance scenarios
+        const baseH = 500100.0;
+        final snap = PharmacologicalSnapshot(
+          epochH: baseH,
+          concentrations: const [
+            DrugConcentrationPoint(
+              drugName: 'Estradiol',
+              groupId: 'E2',
+              unit: 'pg/mL',
+              predicted: 55.0,
+            ),
+            DrugConcentrationPoint(
+              drugName: 'Caffeine',
+              groupId: 'caffeine',
+              unit: 'mg/L',
+              predicted: 3.2,
+            ),
+          ],
+          effects: const [
+            DrugEffectPoint(
+              drugId: 'journal_caffeine',
+              name: 'Caffeine',
+              pdMode: PdMode.acuteTolerance,
+              targetGroup: PdTargetGroup.stimulant,
+              intensity: 0.75,
+              rawIntensity: 0.85,
+              phase: EffectPhase.peak,
+              receptorR: 0.55,
+            ),
+          ],
+          tolerances: const [
+            DrugTolerancePoint(
+              drugId: 'journal_caffeine',
+              name: 'Caffeine',
+              groupId: 'caffeine',
+              receptorR: 0.55,
+              toleranceFraction: 0.45,
+            ),
+          ],
+          activeDdiWarnings: const [
+            ActiveDdiWarning(
+              id: 'ddi-test-1',
+              drugAId: 'a',
+              drugAName: 'A',
+              drugBId: 'b',
+              drugBName: 'B',
+              classA: 'dxm',
+              classB: 'ssri',
+              severity: DdiSeverity.danger,
+              zhCnSummary: '危险',
+              zhTwSummary: '危險',
+              enSummary: 'Danger',
+              jaSummary: '危険',
+              activeUntilH: baseH + 12.0,
+              sources: ['FDA'],
+              reviewedAt: '2026-12',
+            ),
+          ],
+          recentDosesWithin24h: const [],
+        );
+
+        final entry = FeelingEntry(
+          id: 'e1',
+          timeH: baseH,
+          valence: -0.6,
+          arousal: 0.8,
+          spread: 0.52,
+          tags: const ['palpitations', 'dissociation', 'insomnia'],
+        );
+
+        final summary = FeelingAnalyticsSummary(
+          contexts: [
+            ResolvedFeelingContext(
+              entry: entry,
+              liveSnapshot: snap,
+              usedLiveEngine: true,
+            ),
+          ],
+          baseline: FeelingBaselineStats.empty,
+          phaseBuckets: const [
+            FeelingPhaseBucket(
+              drugId: 'journal_caffeine',
+              drugName: 'Caffeine',
+              groupId: 'caffeine',
+              phase: FeelingPhaseKind.comedown,
+              sampleCount: 3,
+              meanValence: -0.4,
+              meanArousal: -0.2,
+              meanSpread: 0.3,
+              deltaValence: -0.35,
+              deltaArousal: -0.1,
+            ),
+          ],
+          trajectories: const [],
+          tagFrequencies: const {'palpitations': 1},
+        );
+
+        final advice = evaluateFeelingAdvice(analytics: summary, maxItems: 12);
+        final ids = {for (final a in advice) a.ruleId};
+        expect(ids, contains(FeelingAdviceRuleId.highRiskDdiActiveDistress));
+        expect(ids, contains(FeelingAdviceRuleId.stimulantOverstimulation));
+        expect(ids, contains(FeelingAdviceRuleId.multiSubstanceHighSpread));
+        expect(ids, contains(FeelingAdviceRuleId.dissociationActiveWarning));
+        expect(ids, contains(FeelingAdviceRuleId.highToleranceAttenuation));
+        expect(ids, contains(FeelingAdviceRuleId.insomniaLateStimulant));
+        expect(ids, contains(FeelingAdviceRuleId.statComedownPattern));
+        // Highest priority warning comes first
+        expect(advice.first.ruleId, FeelingAdviceRuleId.highRiskDdiActiveDistress);
+
+        // Verify ALL 26 rules produce non-empty title & body in ALL 4 locales
+        for (final loc in VlLocale.values) {
+          final msg = getFeelingsMessages(loc);
+          for (final ruleId in FeelingAdviceRuleId.values) {
+            final copy = msg.adviceCopy(
+              FeelingAdviceItem(
+                ruleId: ruleId,
+                severity: FeelingAdviceSeverity.info,
+                priority: 50,
+                subjectName: 'Caffeine',
+                metricPercent: 40,
+                sampleCount: 3,
+              ),
+            );
+            expect(copy.title, isNotEmpty, reason: '$loc $ruleId empty title');
+            expect(copy.body, isNotEmpty, reason: '$loc $ruleId empty body');
+          }
+        }
+      },
+    );
+
+    test(
+      'builds anonymized 7-day Markdown prompt and round-trips feelings inside v2 backup envelope',
+      () async {
+        final ctrl = await _bootController();
+        addTearDown(ctrl.dispose);
+
+        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+        await ctrl.engine.addDose(
+          DoseRecord(
+            doseId: 'd-e2-1',
+            drugId: 'hrt_ev',
+            doseAmount: 5.0,
+            timestamp: nowH - 4.0,
+            route: 'injection',
+          ),
+        );
+        await ctrl.feelings.addFeeling(
+          timeH: nowH - 1.0,
+          valence: 0.55,
+          arousal: -0.25,
+          spread: 0.18,
+          points: const [VlQuadrantPoint(0.55, -0.25)],
+          tags: const ['grounded', 'warmth'],
+          note: 'Calm afternoon after injection',
+          memberId: 'host-m3-preview',
+        );
+
+        final promptZh = buildWeeklyFeelingAnalysisPrompt(
+          analytics: ctrl.feelings.analytics,
+          msg: getFeelingsMessages(VlLocale.zhCN),
+          nowH: nowH,
+        );
+        expect(promptZh, contains('D1 '));
+        expect(promptZh, contains('+0.55'));
+        expect(promptZh, contains('安定踏实'));
+        expect(promptZh, contains('E2('));
+
+        // Backup v2 contract preserved (meta.version stays 2, feelings attached cleanly)
+        final backupJson = ctrl.exportFullBackupJson();
+        final decoded = jsonDecode(backupJson) as Map<String, dynamic>;
+        expect((decoded['meta'] as Map)['version'], 2);
+        expect(decoded['feelings'], isA<List>());
+        expect((decoded['feelings'] as List).length, 1);
+
+        final fresh = await _bootController();
+        addTearDown(fresh.dispose);
+        await fresh.importFullBackupJson(backupJson);
+
+        expect(fresh.feelings.entries.length, 1);
+        final restored = fresh.feelings.entries.first;
+        expect(restored.valence, closeTo(0.55, 1e-3));
+        expect(restored.arousal, closeTo(-0.25, 1e-3));
+        expect(restored.tags, containsAll(['grounded', 'warmth']));
+        expect(restored.note, 'Calm afternoon after injection');
+        expect(restored.memberId, 'host-m3-preview');
+      },
+    );
+  });
+
+  group('M2 Feelings UI: Dock-to-Sheet half<->full morph, PK overlay & Insights', () {
+    testWidgets(
+      'mobile Dock-to-Sheet switches to Log Feeling, preserves canvas marks across half->full morph, saves cleanly, and renders Insights + Prompt copy',
+      (tester) async {
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = const Size(390, 844);
+        addTearDown(tester.view.reset);
+
+        String? copiedClipboard;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+              if (call.method == 'Clipboard.setData') {
+                copiedClipboard = (call.arguments as Map)['text']?.toString();
+              }
+              return null;
+            });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, null);
+        });
+
+        final ctrl = await tester.runAsync(() => _bootController());
+        await tester.runAsync(() async {
+          final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+          await ctrl!.engine.addDose(
+            DoseRecord(
+              doseId: 'm2-dose-1',
+              drugId: 'hrt_ev',
+              doseAmount: 5.0,
+              timestamp: nowH - 3.0,
+              route: 'injection',
+            ),
+          );
+        });
+
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl!));
+        await tester.pumpAndSettle();
+
+        // 1. Open Dock-to-Sheet in half detent and switch to "记感受"
+        ctrl.workbench.setMobileDockDetent(VlDockDetent.half);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('记感受'));
+        await tester.pumpAndSettle();
+
+        final canvasFinder = find.byKey(const ValueKey('feeling-quadrant-canvas'));
+        expect(canvasFinder, findsOneWidget);
+
+        // Tap inside canvas in half mode
+        final canvasCenter = tester.getCenter(canvasFinder);
+        await tester.tapAt(canvasCenter + const Offset(45, -35));
+        await tester.pumpAndSettle();
+
+        // Sliders should NOT be visible yet in half mode
+        expect(find.byKey(const ValueKey('feeling-note-textarea')), findsNothing);
+
+        // 2. Expand seamlessly to full screen -> drawn mark preserved + note & sliders appear!
+        await tester.tap(find.byKey(const ValueKey('feeling-canvas-expand-btn')));
+        await tester.pumpAndSettle();
+
+        expect(ctrl.workbench.mobileDockDetent, VlDockDetent.full);
+        expect(find.byKey(const ValueKey('feeling-note-textarea')), findsOneWidget);
+        // Header readout still shows positive valence from the pre-expansion tap
+        expect(find.textContaining('兴奋 / 愉悦'), findsOneWidget);
+
+        // Toggle somatic tag & save
+        await tester.tap(find.text('专注清晰'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(const ValueKey('feeling-save-btn')));
+        await tester.tap(find.byKey(const ValueKey('feeling-save-btn')));
+        await tester.pumpAndSettle();
+
+        expect(ctrl.feelings.entries.length, 1);
+        expect(ctrl.feelings.entries.first.tags, contains('focused'));
+        expect(ctrl.workbench.mobileDockDetent, VlDockDetent.docked);
+
+        // 3. Switch to Insights tab (MobileTab.calibration hosts HelpView + FeelingsInsightsSection)
+        ctrl.workbench.setMobileTab(MobileTab.calibration);
+        await tester.pumpAndSettle();
+
+        final promptBtn = find.byKey(const ValueKey('feelings-copy-prompt-btn'));
+        await tester.ensureVisible(promptBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(promptBtn);
+        await tester.pumpAndSettle();
+
+        expect(copiedClipboard, isNotNull);
+        expect(copiedClipboard, contains('The Valence Project'));
+        expect(copiedClipboard, contains('专注清晰'));
+        // Drain the 2.4s toast auto-dismiss timer before test teardown
+        await tester.pump(const Duration(seconds: 3));
+      },
+    );
+  });
+}
