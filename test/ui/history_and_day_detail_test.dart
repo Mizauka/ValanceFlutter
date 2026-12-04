@@ -12,7 +12,6 @@ import 'package:valence_app/ui/views/curve_workspace.dart';
 import 'package:valence_app/ui/views/day_detail_view.dart';
 import 'package:valence_app/ui/views/substance_stats_view.dart';
 import 'package:valence_app/ui/views/tolerance_detail_view.dart';
-import 'package:valence_app/ui/widgets/dose_day_timeline_block.dart';
 import 'package:valence_app/ui/widgets/home_stats_cards.dart';
 import 'package:valence_app/ui/widgets/tolerance_timeline_chart.dart';
 
@@ -116,8 +115,8 @@ void main() {
         expect(todayBlockFinder, findsOneWidget);
         expect(prevBlockFinder, findsOneWidget);
 
-        final todayBlock = tester.widget<DoseDayTimelineBlock>(todayBlockFinder);
-        final prevBlock = tester.widget<DoseDayTimelineBlock>(prevBlockFinder);
+        final todayBlock = tester.widget<VlDayTimelineGroup>(todayBlockFinder);
+        final prevBlock = tester.widget<VlDayTimelineGroup>(prevBlockFinder);
         expect(todayBlock.isFirstGroup, isTrue);
         expect(todayBlock.isLastGroup, isFalse);
         expect(prevBlock.isFirstGroup, isFalse);
@@ -339,8 +338,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ValenceEffectChart), findsOneWidget);
 
-        // 2. DoseDayTimelineBlock rest AnimatedContainer uses alpha-0 bgHover (not black 0x00000000)
-        final firstDayBlock = find.byType(DoseDayTimelineBlock).first;
+        // 2. VlDayTimelineGroup rest AnimatedContainer uses alpha-0 bgHover (not black 0x00000000)
+        final firstDayBlock = find
+            .byWidgetPredicate((w) => w is VlDayTimelineGroup)
+            .first;
         final animContainers = tester.widgetList<AnimatedContainer>(
           find.descendant(
             of: firstDayBlock,

@@ -10,10 +10,12 @@ import 'package:valence_app/features/feelings/domain/feeling_advice_engine.dart'
 import 'package:valence_app/features/feelings/domain/feeling_correlator.dart';
 import 'package:valence_app/features/feelings/domain/feeling_models.dart';
 import 'package:valence_app/features/feelings/domain/feeling_prompt_builder.dart';
+import 'package:valence_app/features/feelings/ui/feelings_insights_view.dart';
 import 'package:valence_app/i18n/i18n.dart';
 import 'package:valence_app/main.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/workbench_store.dart';
+import 'package:valence_app/ui/views/insights_tolerance_section.dart';
 
 import '../support/drug_data_test_loader.dart';
 
@@ -342,25 +344,62 @@ void main() {
 
         final canvasFinder = find.byKey(const ValueKey('feeling-quadrant-canvas'));
         expect(canvasFinder, findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('feeling-datetime-picker')),
+          findsOneWidget,
+        );
 
-        // Tap inside canvas in half mode
+        // Tap inside canvas in Dock-to-Sheet
         final canvasCenter = tester.getCenter(canvasFinder);
         await tester.tapAt(canvasCenter + const Offset(45, -35));
         await tester.pumpAndSettle();
 
-        // Sliders should NOT be visible yet in half mode
-        expect(find.byKey(const ValueKey('feeling-note-textarea')), findsNothing);
-
-        // 2. Expand seamlessly to full screen -> drawn mark preserved + note & sliders appear!
-        await tester.tap(find.byKey(const ValueKey('feeling-canvas-expand-btn')));
+        // 2. Tap Full-Screen button -> opens VlPushPage with full canvas preserving mark!
+        await tester.tap(
+          find.byKey(const ValueKey('feeling-canvas-fullscreen-btn')),
+        );
         await tester.pumpAndSettle();
 
-        expect(ctrl.workbench.mobileDockDetent, VlDockDetent.full);
-        expect(find.byKey(const ValueKey('feeling-note-textarea')), findsOneWidget);
-        // Header readout still shows positive valence from the pre-expansion tap
-        expect(find.textContaining('兴奋 / 愉悦'), findsOneWidget);
+        expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.feelingCanvas);
+        expect(
+          find.byKey(const ValueKey('feeling-fullscreen-canvas')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('兴奋 / 愉悦'), findsWidgets);
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('feeling-fullscreen-done-btn')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('feeling-fullscreen-done-btn')),
+        );
+        await tester.pumpAndSettle();
+        expect(ctrl.workbench.mobileSheet, isNull);
 
-        // Toggle somatic tag & save
+        // 3. Tap Note selector button (matching drug selector style) -> opens Note Editor PushPage!
+        final noteBtn = find.byKey(const ValueKey('feeling-note-picker-btn'));
+        await tester.ensureVisible(noteBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(noteBtn);
+        await tester.pumpAndSettle();
+
+        expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.feelingNote);
+        final editor = find.byKey(
+          const ValueKey('feeling-note-editor-textarea'),
+        );
+        expect(editor, findsOneWidget);
+        await tester.enterText(
+          find.descendant(of: editor, matching: find.byType(EditableText)),
+          '午后精力充沛',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('feeling-note-done-btn')));
+        await tester.pumpAndSettle();
+
+        expect(ctrl.workbench.mobileSheet, isNull);
+        expect(find.textContaining('午后精力充沛'), findsOneWidget);
+
+        // 4. Toggle somatic tag & save -> folds Dock cleanly
+        await tester.ensureVisible(find.text('专注清晰'));
         await tester.tap(find.text('专注清晰'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.byKey(const ValueKey('feeling-save-btn')));
@@ -369,11 +408,27 @@ void main() {
 
         expect(ctrl.feelings.entries.length, 1);
         expect(ctrl.feelings.entries.first.tags, contains('focused'));
+        expect(ctrl.feelings.entries.first.note, '午后精力充沛');
         expect(ctrl.workbench.mobileDockDetent, VlDockDetent.docked);
 
-        // 3. Switch to Insights tab (MobileTab.calibration hosts HelpView + FeelingsInsightsSection)
+        // 5. Switch to unified Records tab -> feeling entry & compact phase shifts share the Dose timeline!
+        ctrl.workbench.setMobileTab(MobileTab.records);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('兴奋 / 愉悦'), findsWidgets);
+        expect(find.textContaining('午后精力充沛'), findsWidgets);
+        expect(find.text('阶段情绪偏移'), findsOneWidget);
+
+        // 6. Switch to Insights tab -> Feelings section sits ABOVE Tolerance section + Prompt copy works
         ctrl.workbench.setMobileTab(MobileTab.calibration);
         await tester.pumpAndSettle();
+
+        final feelingsTop = tester
+            .getTopLeft(find.byType(FeelingsInsightsSection))
+            .dy;
+        final toleranceTop = tester
+            .getTopLeft(find.byType(InsightsToleranceSection))
+            .dy;
+        expect(feelingsTop, lessThan(toleranceTop));
 
         final promptBtn = find.byKey(const ValueKey('feelings-copy-prompt-btn'));
         await tester.ensureVisible(promptBtn);

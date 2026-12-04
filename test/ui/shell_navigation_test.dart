@@ -258,7 +258,7 @@ void main() {
   });
 
 
-  testWidgets('mobile HelpView VlSelect dropdowns open and select cleanly', (
+  testWidgets('mobile sidebar DDI page VlSelect dropdowns and search work cleanly', (
     t,
   ) async {
     t.view.devicePixelRatio = 1.0;
@@ -286,10 +286,17 @@ void main() {
     await t.pumpWidget(ValenceRootApp(controller: c));
     await t.pump(const Duration(milliseconds: 400));
 
+    // Insights tab no longer embeds the manual DDI lookup button.
     c.workbench.setMobileTab(MobileTab.calibration);
     await t.pumpAndSettle();
+    expect(find.textContaining('查看全部相互作用风险'), findsNothing);
 
-    // When Journal mode is OFF, journal-only classes are hidden from HelpView.
+    // Open the dedicated DDI Lookup page inside the mobile left sidebar drawer.
+    c.workbench.setMobileDrawerOpen(true);
+    c.workbench.setMobileDrawerSection(MobileDrawerSection.interactions);
+    await t.pumpAndSettle();
+
+    // When Journal mode is OFF, journal-only classes are hidden.
     expect(find.textContaining('右美沙芬'), findsNothing);
     expect(find.textContaining('阿片类'), findsNothing);
 
@@ -310,23 +317,22 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('SSRI'), findsWidgets);
 
-    // Open the Interactions Lookup Sheet from inside the checker card.
-    final browseBtn = find.textContaining('查看全部相互作用风险');
-    expect(browseBtn, findsOneWidget);
-    await t.ensureVisible(browseBtn);
-    await t.tap(browseBtn);
-    await t.pumpAndSettle();
-
     // Search by a specific drug name -> matches its ddi_class interaction cards.
-    final searchField = find.byType(EditableText).last;
-    await t.enterText(searchField, '雌二醇');
+    final searchInput = find.byKey(const ValueKey('ddi-lookup-search-input'));
+    expect(searchInput, findsOneWidget);
+    await t.enterText(
+      find.descendant(of: searchInput, matching: find.byType(EditableText)),
+      '雌二醇',
+    );
     await t.pumpAndSettle();
 
-    // Tap the first interaction card to expand its accordion example drugs.
+    // Tap the first interaction card to expand its accordion example drugs & provenance.
     final cardFinder = find.textContaining('HRT').last;
+    await t.ensureVisible(cardFinder);
     await t.tap(cardFinder);
     await t.pumpAndSettle();
     expect(find.textContaining('包含药物'), findsWidgets);
+    expect(find.textContaining('最后复核：2026-12'), findsWidgets);
 
     expect(t.takeException(), isNull);
   });
