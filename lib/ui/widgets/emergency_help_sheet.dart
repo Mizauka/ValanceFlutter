@@ -109,67 +109,67 @@ class EmergencyHotlinesView extends StatelessWidget {
     final regions = buildLocalizedHotlineRegions(ctrl.locale.locale);
     const dangerColor = Color(0xFFDC2626);
 
-    final body = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.all(11),
-          decoration: BoxDecoration(
-            color: dangerColor.withValues(alpha: 0.09),
-            border: const Border(
-              left: BorderSide(color: dangerColor, width: 3),
+        VlCalloutBanner(
+          accentColor: dangerColor,
+          backgroundAlpha: 0.09,
+          icon: 'warning',
+          title: eMsg.promptTitle,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(11, 0, 11, 10),
+              child: Text(
+                eMsg.sheetBanner,
+                style: TextStyle(
+                  color: t.textPrimary,
+                  fontSize: scale.fontSm,
+                  height: 1.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ),
-          ),
-          child: Text(
-            eMsg.sheetBanner,
-            style: TextStyle(
-              color: t.textPrimary,
-              fontSize: scale.fontSm,
-              height: 1.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          ],
         ),
-        const SizedBox(height: 12),
-        for (final region in regions) ...[
-          Container(
-            decoration: BoxDecoration(
-              color: t.bgSurface,
-              border: Border.all(color: t.dividerHairline),
-            ),
+        const SizedBox(height: 14),
+        for (var rIdx = 0; rIdx < regions.length; rIdx++) ...[
+          if (rIdx > 0) const SizedBox(height: 14),
+          ColoredBox(
+            color: t.bgSurface,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 7,
+                    horizontal: 12,
+                    vertical: 8,
                   ),
                   color: t.bgActivity,
                   child: Row(
                     children: [
                       Container(width: 3, height: 12, color: t.primary.base),
-                      const SizedBox(width: 7),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          region.name,
+                          regions[rIdx].name,
                           style: TextStyle(
                             color: t.textPrimary,
                             fontSize: scale.fontSm,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                for (var i = 0; i < region.entries.length; i++) ...[
+                for (var i = 0; i < regions[rIdx].entries.length; i++) ...[
                   if (i > 0)
                     Divider(height: 1, thickness: 1, color: t.dividerHairline),
                   Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 9,
+                      horizontal: 12,
+                      vertical: 10,
                     ),
                     child: Row(
                       children: [
@@ -178,7 +178,7 @@ class EmergencyHotlinesView extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                region.entries[i].label,
+                                regions[rIdx].entries[i].label,
                                 style: TextStyle(
                                   color: t.textPrimary,
                                   fontSize: scale.fontSm,
@@ -187,7 +187,7 @@ class EmergencyHotlinesView extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                region.entries[i].note,
+                                regions[rIdx].entries[i].note,
                                 style: TextStyle(
                                   color: t.textMuted,
                                   fontSize: scale.fontXs,
@@ -197,42 +197,21 @@ class EmergencyHotlinesView extends StatelessWidget {
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        GestureDetector(
-                          onTap: () =>
-                              _dialOrCopy(context, region.entries[i].number),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: region.entries[i].isEmergency
-                                  ? dangerColor
-                                  : t.primary.base,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const VlIcon(
-                                  'phone',
-                                  size: 12,
-                                  color: Colors.white,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  region.entries[i].number,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: scale.fontXs,
-                                    fontWeight: FontWeight.w600,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                        const SizedBox(width: 10),
+                        VlButton(
+                          variant: regions[rIdx].entries[i].isEmergency
+                              ? VlButtonVariant.danger
+                              : VlButtonVariant.primary,
+                          active: regions[rIdx].entries[i].isEmergency,
+                          shape: VlButtonShape.pill,
+                          size: VlButtonSize.sm,
+                          icon: 'phone',
+                          onPressed: () =>
+                              _dialOrCopy(context, regions[rIdx].entries[i].number),
+                          child: Text(
+                            regions[rIdx].entries[i].number,
+                            style: const TextStyle(
+                              fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
                         ),
@@ -243,17 +222,8 @@ class EmergencyHotlinesView extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 10),
         ],
       ],
     );
-
-    if (inSheet) {
-      return VlScrollArea(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
-        child: body,
-      );
-    }
-    return body;
   }
 }

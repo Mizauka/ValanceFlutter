@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
+import '../../features/feelings/ui/feelings_insights_view.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_preferences_store.dart';
 import '../../state/app_scope.dart';
@@ -48,7 +49,11 @@ class CurveWorkspace extends StatelessWidget {
   ) {
     switch (bp) {
       case _CurveGridBreakpoint.compact:
-        if (_isChartCard(id) || id == HomeCardId.todayDoses) return 2;
+        if (_isChartCard(id) ||
+            id == HomeCardId.todayDoses ||
+            id == HomeCardId.stateNotes) {
+          return 2;
+        }
         return (span == HomeCardSpan.half || span == HomeCardSpan.third)
             ? 1
             : 2;
@@ -123,6 +128,7 @@ class CurveWorkspace extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([
         ctrl.engine,
+        ctrl.feelings,
         ctrl.colors,
         ctrl.prefs,
         ctrl.locale,
@@ -176,11 +182,13 @@ class CurveWorkspace extends StatelessWidget {
     final occupancyHeaderMeta = buildOccupancyHeaderMeta(occupancySummaries);
     final todayDoses = filterTodayDoses(ctrl.engine.doses, DateTime.now());
     final activeDdi = ctrl.engine.activeDdiWarnings;
+    final stateNotesCount = ctrl.feelings.advice.length;
 
     bool hasData(HomeCardId id) => switch (id) {
       HomeCardId.pk => showPk,
       HomeCardId.subjectiveEffect => showSubjective,
       HomeCardId.targetOccupancy => showOccupancy,
+      HomeCardId.stateNotes => true,
       HomeCardId.todayDoses => todayDoses.isNotEmpty,
       HomeCardId.usageStats => true,
       HomeCardId.tolerancePreview => hasTolerance,
@@ -191,6 +199,8 @@ class CurveWorkspace extends StatelessWidget {
       HomeCardId.subjectiveEffect => 'PD · 0%–100%',
       HomeCardId.targetOccupancy =>
         occupancyHeaderMeta.isNotEmpty ? occupancyHeaderMeta : null,
+      HomeCardId.stateNotes =>
+        stateNotesCount > 0 ? msg.feelings.groupCountBadge(stateNotesCount) : null,
       HomeCardId.todayDoses =>
         todayDoses.isNotEmpty ? msg.curve.recentCount(todayDoses.length) : null,
       HomeCardId.usageStats => msg.dashboard.usageMeta30d,
@@ -235,6 +245,9 @@ class CurveWorkspace extends StatelessWidget {
             compactStage: compactChart,
           ),
           kpiTiles: _effectKpiCards(occupancyTiles),
+        ),
+        HomeCardId.stateNotes => const RepaintBoundary(
+          child: FeelingStateNotesCardBody(),
         ),
         HomeCardId.todayDoses => TodayDosesTimelineCard(
           ctrl: ctrl,

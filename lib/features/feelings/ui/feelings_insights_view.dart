@@ -10,12 +10,121 @@ import '../domain/feeling_correlator.dart';
 import '../domain/feeling_prompt_builder.dart';
 import 'feeling_composer.dart';
 
+/// Flat, borderless State Notes (`状态留意`) card body mounted on the Home
+/// dashboard ([CurveWorkspace]) so users can reorder, resize, or hide it via
+/// Home layout customization:
+/// - Top-2 prioritized deterministic advice banners (`VlCalloutBanner`)
+/// - Smooth `VlCollapse` (.tree-collapse) expand/collapse for remaining items
+class FeelingStateNotesCardBody extends StatefulWidget {
+  const FeelingStateNotesCardBody({super.key});
+
+  @override
+  State<FeelingStateNotesCardBody> createState() =>
+      _FeelingStateNotesCardBodyState();
+}
+
+class _FeelingStateNotesCardBodyState extends State<FeelingStateNotesCardBody> {
+  bool _expandAllAdvice = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = ValenceScope.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([ctrl.feelings, ctrl.engine, ctrl.locale]),
+      builder: (context, _) {
+        final fMsg = ctrl.messages.feelings;
+        final loc = ctrl.locale.locale;
+        final allAdvice = [
+          for (final item in ctrl.feelings.advice)
+            _localizeAdviceSubject(item, ctrl, loc),
+        ];
+        final primaryAdvice = allAdvice.take(2).toList();
+        final overflowAdvice = allAdvice.skip(2).toList();
+
+        if (allAdvice.isEmpty) {
+          return VlEmptyState(
+            compact: true,
+            shape: M3ShapeName.clover4,
+            icon: 'compass',
+            title: fMsg.adviceEmptyHint,
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < primaryAdvice.length; i++) ...[
+              if (i > 0) const SizedBox(height: 6),
+              _AdviceBanner(item: primaryAdvice[i], msg: fMsg),
+            ],
+            if (overflowAdvice.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              VlCollapse(
+                open: _expandAllAdvice,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final item in overflowAdvice) ...[
+                      _AdviceBanner(item: item, msg: fMsg),
+                      const SizedBox(height: 6),
+                    ],
+                  ],
+                ),
+              ),
+              VlButton(
+                key: const ValueKey('feelings-advice-expand-btn'),
+                variant: VlButtonVariant.neutral,
+                shape: VlButtonShape.morph,
+                size: VlButtonSize.md,
+                block: true,
+                icon: 'chevron-down',
+                iconTurns: _expandAllAdvice ? 0.5 : 0.0,
+                onPressed: () =>
+                    setState(() => _expandAllAdvice = !_expandAllAdvice),
+                child: Text(
+                  _expandAllAdvice
+                      ? fMsg.collapseAdvice
+                      : fMsg.expandMoreAdvice(overflowAdvice.length),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+FeelingAdviceItem _localizeAdviceSubject(
+  FeelingAdviceItem item,
+  ValenceAppController ctrl,
+  VlLocale loc,
+) {
+  final id = item.subjectDrugId;
+  final rawName = item.subjectName;
+  if ((id == null || id.isEmpty) && (rawName == null || rawName.isEmpty)) {
+    return item;
+  }
+  final direct = id != null ? ctrl.engine.getDrug(id) : null;
+  if (direct != null) {
+    return item.withSubjectName(getDrugPrimaryName(direct, loc));
+  }
+  final resolved = resolveDisplayDrugName(
+    id ?? '',
+    rawName ?? '',
+    ctrl.engine.allDrugs,
+    loc,
+  );
+  return item.withSubjectName(resolved.isNotEmpty ? resolved : rawName);
+}
+
 /// Flat, borderless Feelings × Pharmacology insights section placed at the top
 /// of Insights (above Tolerance):
 /// - 1-click zero-cost 7-day anonymized Markdown Prompt copy button
-/// - Top-2 prioritized state notes (`VlCalloutBanner`) with smooth animated
-///   expand/collapse for overflow cards so the page never becomes a wall of text
 /// - 4-quadrant dose trajectory map (`VlQuadrantCanvas` in trajectory mode)
+///
+/// Prioritized State Notes (`状态留意`) now live on the Home dashboard via
+/// [FeelingStateNotesCardBody] (`HomeCardId.stateNotes`).
 class FeelingsInsightsSection extends StatefulWidget {
   const FeelingsInsightsSection({
     super.key,
@@ -31,7 +140,6 @@ class FeelingsInsightsSection extends StatefulWidget {
 
 class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
   String? _selectedDoseId;
-  bool _expandAllAdvice = false;
 
   Future<void> _copyWeeklyPrompt(ValenceAppController ctrl) async {
     final fMsg = ctrl.messages.feelings;
@@ -46,29 +154,6 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
     ctrl.toast.show(fMsg.promptCopiedToast, tone: VlToastTone.success);
   }
 
-  FeelingAdviceItem _localizeSubject(
-    FeelingAdviceItem item,
-    ValenceAppController ctrl,
-    VlLocale loc,
-  ) {
-    final id = item.subjectDrugId;
-    final rawName = item.subjectName;
-    if ((id == null || id.isEmpty) && (rawName == null || rawName.isEmpty)) {
-      return item;
-    }
-    final direct = id != null ? ctrl.engine.getDrug(id) : null;
-    if (direct != null) {
-      return item.withSubjectName(getDrugPrimaryName(direct, loc));
-    }
-    final resolved = resolveDisplayDrugName(
-      id ?? '',
-      rawName ?? '',
-      ctrl.engine.allDrugs,
-      loc,
-    );
-    return item.withSubjectName(resolved.isNotEmpty ? resolved : rawName);
-  }
-
   @override
   Widget build(BuildContext context) {
     final ctrl = ValenceScope.of(context);
@@ -81,12 +166,6 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
         final fMsg = ctrl.messages.feelings;
         final loc = ctrl.locale.locale;
         final analytics = ctrl.feelings.analytics;
-        final allAdvice = [
-          for (final item in ctrl.feelings.advice)
-            _localizeSubject(item, ctrl, loc),
-        ];
-        final primaryAdvice = allAdvice.take(2).toList();
-        final overflowAdvice = allAdvice.skip(2).toList();
         final trajectories = analytics.trajectories;
 
         FeelingDoseTrajectory? activeTrajectory;
@@ -126,61 +205,7 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
             ),
             const SizedBox(height: 14),
 
-            // 1. Prioritized State Notes (max 2 visible by default + smooth expand)
-            FlatSectionHeader(
-              title: fMsg.adviceTitle,
-              meta: allAdvice.isEmpty
-                  ? null
-                  : fMsg.groupCountBadge(allAdvice.length),
-            ),
-            const SizedBox(height: 8),
-            if (allAdvice.isEmpty)
-              VlEmptyState(
-                compact: true,
-                shape: M3ShapeName.clover4,
-                icon: 'compass',
-                title: fMsg.adviceTitle,
-                description: fMsg.adviceEmptyHint,
-              )
-            else ...[
-              for (final item in primaryAdvice) ...[
-                _AdviceBanner(item: item, msg: fMsg),
-                const SizedBox(height: 6),
-              ],
-              if (overflowAdvice.isNotEmpty) ...[
-                VlCollapse(
-                  open: _expandAllAdvice,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final item in overflowAdvice) ...[
-                        _AdviceBanner(item: item, msg: fMsg),
-                        const SizedBox(height: 6),
-                      ],
-                    ],
-                  ),
-                ),
-                VlButton(
-                  key: const ValueKey('feelings-advice-expand-btn'),
-                  variant: VlButtonVariant.neutral,
-                  shape: VlButtonShape.morph,
-                  size: VlButtonSize.md,
-                  block: true,
-                  icon: 'chevron-down',
-                  iconTurns: _expandAllAdvice ? 0.5 : 0.0,
-                  onPressed: () =>
-                      setState(() => _expandAllAdvice = !_expandAllAdvice),
-                  child: Text(
-                    _expandAllAdvice
-                        ? fMsg.collapseAdvice
-                        : fMsg.expandMoreAdvice(overflowAdvice.length),
-                  ),
-                ),
-              ],
-            ],
-            const SizedBox(height: 12),
-
-            // 2. 4-Quadrant Dose Trajectory Map (flat borderless VlQuadrantCanvas)
+            // 4-Quadrant Dose Trajectory Map (flat borderless VlQuadrantCanvas)
             FlatSectionHeader(title: fMsg.trajectoryTitle),
             const SizedBox(height: 2),
             Text(

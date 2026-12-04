@@ -206,6 +206,15 @@ void main() {
         expect(mobileLayoutBtn, findsOneWidget);
         expect(find.text('调整布局'), findsOneWidget);
         expect(find.byKey(const ValueKey('home-layout-edit-bar')), findsNothing);
+        // State Notes card is visible by default on Mobile Home dashboard
+        expect(
+          mobileCtrl.prefs.mobileHomeLayout.isHidden(HomeCardId.stateNotes),
+          isFalse,
+        );
+        expect(
+          find.byKey(const ValueKey('home-card-state_notes')),
+          findsOneWidget,
+        );
 
         // Tap "调整布局" -> enters edit mode, button flips to "完成"
         await tester.tap(mobileLayoutBtn);
@@ -334,6 +343,18 @@ void main() {
           find.descendant(
             of: find.byKey(const ValueKey('home-card-tolerance_preview')),
             matching: find.text('耐受性预测'),
+          ),
+          findsOneWidget,
+        );
+        // State Notes card is also enabled by default on Desktop Home dashboard
+        expect(
+          deskCtrl.prefs.desktopHomeLayout.isHidden(HomeCardId.stateNotes),
+          isFalse,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('home-card-state_notes')),
+            matching: find.text('状态留意'),
           ),
           findsOneWidget,
         );
