@@ -284,8 +284,8 @@ const HomeLayoutConfig kDefaultMobileHomeLayout = HomeLayoutConfig(
     HomeCardId.subjectiveEffect: HomeCardSpan.full,
     HomeCardId.targetOccupancy: HomeCardSpan.full,
     HomeCardId.todayDoses: HomeCardSpan.full,
-    HomeCardId.usageStats: HomeCardSpan.full,
-    HomeCardId.tolerancePreview: HomeCardSpan.full,
+    HomeCardId.usageStats: HomeCardSpan.half,
+    HomeCardId.tolerancePreview: HomeCardSpan.half,
   },
 );
 

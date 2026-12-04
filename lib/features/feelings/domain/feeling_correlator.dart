@@ -25,6 +25,7 @@ class FeelingPhaseBucket {
     required this.meanSpread,
     required this.deltaValence,
     required this.deltaArousal,
+    this.hasBaselineDelta = true,
   });
 
   final String drugId;
@@ -37,6 +38,10 @@ class FeelingPhaseBucket {
   final double meanSpread;
   final double deltaValence;
   final double deltaArousal;
+
+  /// `true` when [deltaValence]/[deltaArousal] compare against genuine
+  /// drug-free baseline entries; `false` when every entry had active drugs.
+  final bool hasBaselineDelta;
 }
 
 /// One chronological waypoint along a substance's 4-quadrant affect trajectory.
@@ -89,6 +94,7 @@ class FeelingBaselineStats {
     required this.meanValence,
     required this.meanArousal,
     required this.meanSpread,
+    this.hasDrugFreeBaseline = false,
   });
 
   static const FeelingBaselineStats empty = FeelingBaselineStats(
@@ -96,12 +102,14 @@ class FeelingBaselineStats {
     meanValence: 0.0,
     meanArousal: 0.0,
     meanSpread: 0.0,
+    hasDrugFreeBaseline: false,
   );
 
   final int sampleCount;
   final double meanValence;
   final double meanArousal;
   final double meanSpread;
+  final bool hasDrugFreeBaseline;
 }
 
 /// Complete computed analytics bundle for the Feelings module.
@@ -193,8 +201,12 @@ FeelingAnalyticsSummary analyzeFeelings({
       baselineEntries.add(ctx.entry);
     }
   }
-  final basePool = baselineEntries.isNotEmpty ? baselineEntries : sorted;
-  final baseline = _averageStats(basePool);
+  final hasDrugFreeBaseline = baselineEntries.isNotEmpty;
+  final basePool = hasDrugFreeBaseline ? baselineEntries : sorted;
+  final baseline = _averageStats(
+    basePool,
+    hasDrugFreeBaseline: hasDrugFreeBaseline,
+  );
 
   // 4. Phase-bucketed offsets per (drugId, phase)
   final bucketAccum = <String, _BucketAccumulator>{};
@@ -229,6 +241,7 @@ FeelingAnalyticsSummary analyzeFeelings({
         meanSpread: acc.meanSpread,
         deltaValence: acc.meanValence - baseline.meanValence,
         deltaArousal: acc.meanArousal - baseline.meanArousal,
+        hasBaselineDelta: hasDrugFreeBaseline,
       ),
   ]..sort((a, b) {
       final countCmp = b.sampleCount.compareTo(a.sampleCount);
@@ -313,7 +326,10 @@ FeelingAnalyticsSummary analyzeFeelings({
   );
 }
 
-FeelingBaselineStats _averageStats(List<FeelingEntry> list) {
+FeelingBaselineStats _averageStats(
+  List<FeelingEntry> list, {
+  bool hasDrugFreeBaseline = false,
+}) {
   if (list.isEmpty) return FeelingBaselineStats.empty;
   var sumV = 0.0;
   var sumA = 0.0;
@@ -329,6 +345,7 @@ FeelingBaselineStats _averageStats(List<FeelingEntry> list) {
     meanValence: sumV / n,
     meanArousal: sumA / n,
     meanSpread: sumS / n,
+    hasDrugFreeBaseline: hasDrugFreeBaseline,
   );
 }
 

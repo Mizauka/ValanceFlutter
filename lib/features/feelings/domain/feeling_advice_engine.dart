@@ -48,6 +48,7 @@ class FeelingAdviceItem {
     required this.ruleId,
     required this.severity,
     required this.priority,
+    this.subjectDrugId,
     this.subjectName,
     this.metricPercent,
     this.sampleCount,
@@ -58,9 +59,22 @@ class FeelingAdviceItem {
 
   /// Higher priority appears earlier in the insight feed.
   final int priority;
+
+  /// Optional drug/group ID used by UI to resolve localized drug names.
+  final String? subjectDrugId;
   final String? subjectName;
   final int? metricPercent;
   final int? sampleCount;
+
+  FeelingAdviceItem withSubjectName(String? name) => FeelingAdviceItem(
+    ruleId: ruleId,
+    severity: severity,
+    priority: priority,
+    subjectDrugId: subjectDrugId,
+    subjectName: name ?? subjectName,
+    metricPercent: metricPercent,
+    sampleCount: sampleCount,
+  );
 }
 
 bool _isStimulantGroup(PdTargetGroup? g, String name) {
@@ -143,14 +157,15 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
   // 2. 24h overdose / danger dose load + negative state or somatic tags
   if (latest.hasDangerDoseLoad) {
     final firstDanger = latest.liveSnapshot.dangerDoseLoads.isNotEmpty
-        ? latest.liveSnapshot.dangerDoseLoads.first.drugName
+        ? latest.liveSnapshot.dangerDoseLoads.first
         : null;
     emit(
       FeelingAdviceItem(
         ruleId: FeelingAdviceRuleId.overdoseLoadAlert,
         severity: FeelingAdviceSeverity.warning,
         priority: 98,
-        subjectName: firstDanger,
+        subjectDrugId: firstDanger?.drugId,
+        subjectName: firstDanger?.drugName,
       ),
     );
   }
@@ -178,6 +193,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.stimulantOverstimulation,
           severity: FeelingAdviceSeverity.caution,
           priority: 88,
+          subjectDrugId: sub.drugId,
           subjectName: sub.drugName,
         ),
       );
@@ -195,6 +211,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.stimulantComedownCrash,
           severity: FeelingAdviceSeverity.caution,
           priority: 84,
+          subjectDrugId: sub.drugId,
           subjectName: sub.drugName,
         ),
       );
@@ -211,6 +228,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.depressantSedationHeavy,
           severity: FeelingAdviceSeverity.caution,
           priority: 86,
+          subjectDrugId: sub.drugId,
           subjectName: sub.drugName,
         ),
       );
@@ -227,6 +245,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.depressantReboundAnxiety,
           severity: FeelingAdviceSeverity.caution,
           priority: 82,
+          subjectDrugId: sub.drugId,
           subjectName: sub.drugName,
         ),
       );
@@ -240,6 +259,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.dissociationActiveWarning,
           severity: FeelingAdviceSeverity.caution,
           priority: 85,
+          subjectDrugId: sub.drugId,
           subjectName: sub.drugName,
         ),
       );
@@ -254,6 +274,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.maintenanceTherapeuticBelow,
           severity: FeelingAdviceSeverity.info,
           priority: 72,
+          subjectDrugId: sub.drugId,
           subjectName: sub.drugName,
         ),
       );
@@ -266,6 +287,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.maintenanceAboveCaution,
           severity: FeelingAdviceSeverity.warning,
           priority: 92,
+          subjectDrugId: sub.drugId,
           subjectName: sub.drugName,
         ),
       );
@@ -281,6 +303,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
             ruleId: FeelingAdviceRuleId.hrtEstrogenTroughFatigue,
             severity: FeelingAdviceSeverity.info,
             priority: 76,
+            subjectDrugId: sub.drugId,
             subjectName: sub.drugName,
           ),
         );
@@ -291,6 +314,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
             ruleId: FeelingAdviceRuleId.hrtEstrogenPeakIrritability,
             severity: FeelingAdviceSeverity.info,
             priority: 75,
+            subjectDrugId: sub.drugId,
             subjectName: sub.drugName,
           ),
         );
@@ -304,6 +328,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.highToleranceAttenuation,
           severity: FeelingAdviceSeverity.info,
           priority: 74,
+          subjectDrugId: sub.drugId,
           subjectName: sub.drugName,
           metricPercent: (sub.toleranceFraction * 100).round(),
         ),
@@ -317,6 +342,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.insomniaLateStimulant,
           severity: FeelingAdviceSeverity.caution,
           priority: 79,
+          subjectDrugId: sub.drugId,
           subjectName: sub.drugName,
         ),
       );
@@ -334,6 +360,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.ssriEarlyOnsetAdjustment,
           severity: FeelingAdviceSeverity.info,
           priority: 77,
+          subjectDrugId: eff.drugId,
           subjectName: eff.name,
           metricPercent: (eff.clinicalOnset! * 100).round(),
         ),
@@ -423,6 +450,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.statComedownPattern,
           severity: FeelingAdviceSeverity.caution,
           priority: 73,
+          subjectDrugId: bucket.drugId,
           subjectName: bucket.drugName,
           metricPercent: (bucket.deltaValence.abs() * 100).round(),
           sampleCount: bucket.sampleCount,
@@ -437,6 +465,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.statArousalBoostPattern,
           severity: FeelingAdviceSeverity.info,
           priority: 69,
+          subjectDrugId: bucket.drugId,
           subjectName: bucket.drugName,
           metricPercent: (bucket.deltaArousal * 100).round(),
           sampleCount: bucket.sampleCount,
@@ -451,6 +480,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ruleId: FeelingAdviceRuleId.statCalmAnchorPattern,
           severity: FeelingAdviceSeverity.positive,
           priority: 58,
+          subjectDrugId: bucket.drugId,
           subjectName: bucket.drugName,
           sampleCount: bucket.sampleCount,
         ),

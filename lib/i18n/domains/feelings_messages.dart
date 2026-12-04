@@ -77,6 +77,11 @@ class FeelingsMessages {
     required this.addNoteBtnPlaceholder,
     required this.doneBtn,
     required this.ddiNavLabel,
+    required this.expandMoreAdvice,
+    required this.collapseAdvice,
+    required this.moreTagsBtn,
+    required this.groupCountBadge,
+    required this.nowShortLabel,
   });
 
   final String dockModeDose;
@@ -152,6 +157,11 @@ class FeelingsMessages {
   final String addNoteBtnPlaceholder;
   final String doneBtn;
   final String ddiNavLabel;
+  final String Function(int remaining) expandMoreAdvice;
+  final String collapseAdvice;
+  final String moreTagsBtn;
+  final String Function(int count) groupCountBadge;
+  final String nowShortLabel;
 
   String tagLabel(String id) => tags[id] ?? id;
 
@@ -649,7 +659,7 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
   trajectoryEmptyHint: '在某次用药前后累计记录至少 2 条感受后，这里会自动绘出情绪漂移轨迹。',
   phaseStatsTitle: '阶段情绪偏移',
   phaseStatsEmptyHint: '随着记录增加，这里会按药代阶段自动统计平均效价与唤醒度偏移。',
-  adviceTitle: '本地确定性建议',
+  adviceTitle: '状态留意',
   adviceEmptyHint: '记录至少一条感受后，系统会结合当前 PK/PD 状态生成本地规则提示（零联网、无大模型幻觉）。',
   recentLogsTitle: '近期感受记录',
   recentLogsEmptyHint: '还没有感受记录。上拉底部栏切换到「记感受」即可 3 秒完成记录。',
@@ -714,6 +724,11 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
   addNoteBtnPlaceholder: '添加感受文字描述（可选）',
   doneBtn: '完成',
   ddiNavLabel: '联用查询',
+  expandMoreAdvice: (n) => '展开其余 $n 条',
+  collapseAdvice: '收起',
+  moreTagsBtn: '更多',
+  groupCountBadge: (n) => '$n 项',
+  nowShortLabel: '此刻',
 );
 
 final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
@@ -751,7 +766,7 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
   trajectoryEmptyHint: '在某次用藥前後累計記錄至少 2 條感受後，這裡會自動繪出情緒漂移軌跡。',
   phaseStatsTitle: '階段情緒偏移',
   phaseStatsEmptyHint: '隨著記錄增加，這裡會依藥代階段自動統計平均效價與喚醒度偏移。',
-  adviceTitle: '本地確定性建議',
+  adviceTitle: '狀態留意',
   adviceEmptyHint: '記錄至少一條感受後，系統會結合目前 PK/PD 狀態產生本地規則提示（零聯網、無幻覺）。',
   recentLogsTitle: '近期感受記錄',
   recentLogsEmptyHint: '還沒有感受記錄。上拉底部欄切換至「記感受」即可 3 秒完成記錄。',
@@ -816,6 +831,11 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
   addNoteBtnPlaceholder: '新增感受文字描述（選填）',
   doneBtn: '完成',
   ddiNavLabel: '聯用查詢',
+  expandMoreAdvice: (n) => '展開其餘 $n 條',
+  collapseAdvice: '收起',
+  moreTagsBtn: '更多',
+  groupCountBadge: (n) => '$n 項',
+  nowShortLabel: '此刻',
 );
 
 final FeelingsMessages kFeelingsEn = FeelingsMessages(
@@ -853,7 +873,7 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
   trajectoryEmptyHint: 'Log at least 2 feelings before/after a dose to visualize its affect trajectory.',
   phaseStatsTitle: 'Phase Shifts',
   phaseStatsEmptyHint: 'As entries accumulate, mean valence and arousal shifts per drug phase appear here.',
-  adviceTitle: 'Deterministic Local Insights',
+  adviceTitle: 'State Notes',
   adviceEmptyHint: 'Log at least one feeling to generate offline rule-based harm-reduction notes.',
   recentLogsTitle: 'Recent Feelings',
   recentLogsEmptyHint: 'No feelings logged yet. Pull up the dock and switch to Log Feeling for a 3-second check-in.',
@@ -918,6 +938,11 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
   addNoteBtnPlaceholder: 'Add feeling description (optional)',
   doneBtn: 'Done',
   ddiNavLabel: 'Interactions',
+  expandMoreAdvice: (n) => 'Show $n more',
+  collapseAdvice: 'Show less',
+  moreTagsBtn: 'More',
+  groupCountBadge: (n) => '$n',
+  nowShortLabel: 'Now',
 );
 
 final FeelingsMessages kFeelingsJa = FeelingsMessages(
@@ -955,7 +980,7 @@ final FeelingsMessages kFeelingsJa = FeelingsMessages(
   trajectoryEmptyHint: '服薬前後に2件以上の気分を記録すると、ここに感情の軌跡が描かれます。',
   phaseStatsTitle: 'フェーズ別変化',
   phaseStatsEmptyHint: '記録が増えると、薬理フェーズごとの感情価・覚醒度変化が表示されます。',
-  adviceTitle: 'ローカル決定論アドバイス',
+  adviceTitle: '状態のメモ',
   adviceEmptyHint: '気分を1件以上記録すると、オフラインのルールベース助言が表示されます。',
   recentLogsTitle: '最近の気分記録',
   recentLogsEmptyHint: 'まだ記録がありません。下部ドックを引き上げて「気分記録」から3秒で記録できます。',
@@ -1020,6 +1045,11 @@ final FeelingsMessages kFeelingsJa = FeelingsMessages(
   addNoteBtnPlaceholder: '感覚のメモを追加（任意）',
   doneBtn: '完了',
   ddiNavLabel: '相互作用',
+  expandMoreAdvice: (n) => '残り $n 件を表示',
+  collapseAdvice: '折りたたむ',
+  moreTagsBtn: 'もっと',
+  groupCountBadge: (n) => '$n 件',
+  nowShortLabel: 'いま',
 );
 
 FeelingsMessages getFeelingsMessages(VlLocale locale) => switch (locale) {

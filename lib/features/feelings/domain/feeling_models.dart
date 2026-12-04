@@ -37,6 +37,41 @@ class FeelingTagCatalog {
     'euphoric',
     'grounded',
   ];
+
+  /// Contextually relevant 4-tag subset surfaced after the user touches a
+  /// quadrant, avoiding a wall of 16 medical symptoms on initial open.
+  static List<String> contextualTagsFor(VlQuadrantZone zone) => switch (zone) {
+    VlQuadrantZone.highNegative => const [
+      'anxious',
+      'palpitations',
+      'irritable',
+      'insomnia',
+    ],
+    VlQuadrantZone.highPositive => const [
+      'focused',
+      'euphoric',
+      'warmth',
+      'palpitations',
+    ],
+    VlQuadrantZone.lowPositive => const [
+      'grounded',
+      'warmth',
+      'focused',
+      'drowsy',
+    ],
+    VlQuadrantZone.lowNegative => const [
+      'drowsy',
+      'body_heavy',
+      'brain_fog',
+      'dissociation',
+    ],
+    VlQuadrantZone.neutral => const [
+      'grounded',
+      'focused',
+      'drowsy',
+      'anxious',
+    ],
+  };
 }
 
 /// Compact serializable substance state frozen at the moment a feeling is logged.
@@ -163,24 +198,39 @@ class FrozenPkSnapshot {
 
   factory FrozenPkSnapshot.fromLive(PharmacologicalSnapshot snap) {
     final byGroup = <String, DrugConcentrationPoint>{
-      for (final c in snap.concentrations) c.groupId: c,
+      for (final c in snap.concentrations) c.groupId.toLowerCase(): c,
+    };
+    final byName = <String, DrugConcentrationPoint>{
+      for (final c in snap.concentrations) c.drugName.toLowerCase(): c,
     };
     final tolByDrug = <String, DrugTolerancePoint>{
       for (final t in snap.tolerances) t.drugId: t,
     };
-    final seenGroups = <String>{};
+    final seenGroupKeys = <String>{};
+    final seenNames = <String>{};
+    final seenDrugIds = <String>{};
     final list = <FrozenSubstanceState>[];
 
     for (final eff in snap.effects) {
       final tol = tolByDrug[eff.drugId];
-      final conc = byGroup[tol?.groupId ?? ''];
-      if (conc != null) seenGroups.add(conc.groupId);
+      final conc =
+          (tol != null ? byGroup[tol.groupId.toLowerCase()] : null) ??
+          byGroup[eff.drugId.toLowerCase()] ??
+          byName[eff.name.toLowerCase()];
+      final resolvedGroupId = conc?.groupId ?? tol?.groupId ?? eff.drugId;
+      seenDrugIds.add(eff.drugId);
+      seenGroupKeys.add(resolvedGroupId.toLowerCase());
+      seenNames.add(eff.name.toLowerCase());
+      if (conc != null) {
+        seenGroupKeys.add(conc.groupId.toLowerCase());
+        seenNames.add(conc.drugName.toLowerCase());
+      }
       if (!eff.isActive && (conc == null || conc.effective <= 1e-4)) continue;
       list.add(
         FrozenSubstanceState(
           drugId: eff.drugId,
           drugName: eff.name,
-          groupId: tol?.groupId ?? conc?.groupId ?? eff.drugId,
+          groupId: resolvedGroupId,
           concentration: conc?.effective ?? 0.0,
           unit: conc?.unit ?? '',
           phase: eff.phase,
@@ -196,8 +246,16 @@ class FrozenPkSnapshot {
     }
 
     for (final conc in snap.concentrations) {
-      if (seenGroups.contains(conc.groupId)) continue;
+      final gk = conc.groupId.toLowerCase();
+      final nk = conc.drugName.toLowerCase();
+      if (seenGroupKeys.contains(gk) ||
+          seenNames.contains(nk) ||
+          seenDrugIds.contains(conc.groupId)) {
+        continue;
+      }
       if (conc.effective <= 1e-4) continue;
+      seenGroupKeys.add(gk);
+      seenNames.add(nk);
       list.add(
         FrozenSubstanceState(
           drugId: conc.groupId,
