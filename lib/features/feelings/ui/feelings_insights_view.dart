@@ -13,11 +13,9 @@ import 'feeling_composer.dart';
 /// Flat, borderless Feelings × Pharmacology insights section placed at the top
 /// of Insights (above Tolerance):
 /// - 1-click zero-cost 7-day anonymized Markdown Prompt copy button
-/// - 26-rule deterministic local advice cards (`VlCalloutBanner`)
+/// - Top-2 prioritized state notes (`VlCalloutBanner`) with smooth animated
+///   expand/collapse for overflow cards so the page never becomes a wall of text
 /// - 4-quadrant dose trajectory map (`VlQuadrantCanvas` in trajectory mode)
-///
-/// Phase-bucketed shifts and recent feeling logs live unified on the Records /
-/// History timeline page ([DoseHistoryPanel]).
 class FeelingsInsightsSection extends StatefulWidget {
   const FeelingsInsightsSection({
     super.key,
@@ -33,6 +31,7 @@ class FeelingsInsightsSection extends StatefulWidget {
 
 class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
   String? _selectedDoseId;
+  bool _expandAllAdvice = false;
 
   Future<void> _copyWeeklyPrompt(ValenceAppController ctrl) async {
     final fMsg = ctrl.messages.feelings;
@@ -47,6 +46,29 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
     ctrl.toast.show(fMsg.promptCopiedToast, tone: VlToastTone.success);
   }
 
+  FeelingAdviceItem _localizeSubject(
+    FeelingAdviceItem item,
+    ValenceAppController ctrl,
+    VlLocale loc,
+  ) {
+    final id = item.subjectDrugId;
+    final rawName = item.subjectName;
+    if ((id == null || id.isEmpty) && (rawName == null || rawName.isEmpty)) {
+      return item;
+    }
+    final direct = id != null ? ctrl.engine.getDrug(id) : null;
+    if (direct != null) {
+      return item.withSubjectName(getDrugPrimaryName(direct, loc));
+    }
+    final resolved = resolveDisplayDrugName(
+      id ?? '',
+      rawName ?? '',
+      ctrl.engine.allDrugs,
+      loc,
+    );
+    return item.withSubjectName(resolved.isNotEmpty ? resolved : rawName);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ctrl = ValenceScope.of(context);
@@ -59,7 +81,12 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
         final fMsg = ctrl.messages.feelings;
         final loc = ctrl.locale.locale;
         final analytics = ctrl.feelings.analytics;
-        final advice = ctrl.feelings.advice;
+        final allAdvice = [
+          for (final item in ctrl.feelings.advice)
+            _localizeSubject(item, ctrl, loc),
+        ];
+        final primaryAdvice = allAdvice.take(2).toList();
+        final overflowAdvice = allAdvice.skip(2).toList();
         final trajectories = analytics.trajectories;
 
         FeelingDoseTrajectory? activeTrajectory;
@@ -99,10 +126,15 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
             ),
             const SizedBox(height: 14),
 
-            // 1. Deterministic Local Advice Cards (flat VlCalloutBanner)
-            FlatSectionHeader(title: fMsg.adviceTitle),
+            // 1. Prioritized State Notes (max 2 visible by default + smooth expand)
+            FlatSectionHeader(
+              title: fMsg.adviceTitle,
+              meta: allAdvice.isEmpty
+                  ? null
+                  : fMsg.groupCountBadge(allAdvice.length),
+            ),
             const SizedBox(height: 8),
-            if (advice.isEmpty)
+            if (allAdvice.isEmpty)
               VlEmptyState(
                 compact: true,
                 shape: M3ShapeName.clover4,
@@ -110,16 +142,48 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
                 title: fMsg.adviceTitle,
                 description: fMsg.adviceEmptyHint,
               )
-            else
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final item in advice) ...[
-                    _AdviceBanner(item: item, msg: fMsg),
-                    const SizedBox(height: 6),
-                  ],
-                ],
-              ),
+            else ...[
+              for (final item in primaryAdvice) ...[
+                _AdviceBanner(item: item, msg: fMsg),
+                const SizedBox(height: 6),
+              ],
+              if (overflowAdvice.isNotEmpty) ...[
+                AnimatedSize(
+                  duration: VlMotion.medium,
+                  curve: VlMotion.decel,
+                  alignment: Alignment.topCenter,
+                  child: AnimatedOpacity(
+                    duration: VlMotion.fast,
+                    opacity: _expandAllAdvice ? 1.0 : 0.0,
+                    child: _expandAllAdvice
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final item in overflowAdvice) ...[
+                                _AdviceBanner(item: item, msg: fMsg),
+                                const SizedBox(height: 6),
+                              ],
+                            ],
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+                VlButton(
+                  key: const ValueKey('feelings-advice-expand-btn'),
+                  variant: VlButtonVariant.ghost,
+                  size: VlButtonSize.sm,
+                  block: true,
+                  icon: _expandAllAdvice ? 'chevron-up' : 'chevron-down',
+                  onPressed: () =>
+                      setState(() => _expandAllAdvice = !_expandAllAdvice),
+                  child: Text(
+                    _expandAllAdvice
+                        ? fMsg.collapseAdvice
+                        : fMsg.expandMoreAdvice(overflowAdvice.length),
+                  ),
+                ),
+              ],
+            ],
             const SizedBox(height: 12),
 
             // 2. 4-Quadrant Dose Trajectory Map (flat borderless VlQuadrantCanvas)
@@ -189,7 +253,8 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
                         valence: wp.valence,
                         arousal: wp.arousal,
                         spread: wp.spread,
-                        label: fMsg.phaseLabel(wp.phase),
+                        label:
+                            '${fMsg.phaseLabel(wp.phase)} · ${_formatClockOnly(wp.timeH)}',
                       ),
                   ],
                 ),
@@ -215,6 +280,7 @@ class FeelingsSidebarPanel extends StatelessWidget {
       listenable: Listenable.merge([ctrl.feelings, ctrl.locale]),
       builder: (context, _) {
         final fMsg = ctrl.messages.feelings;
+        final loc = ctrl.locale.locale;
         return ColoredBox(
           color: t.bgSurface,
           child: Column(
@@ -253,8 +319,21 @@ class FeelingsSidebarPanel extends StatelessWidget {
                         const FlatSectionDivider(),
                         FlatSectionHeader(title: fMsg.adviceTitle),
                         const SizedBox(height: 8),
-                        for (final item in ctrl.feelings.advice.take(2)) ...[
-                          _AdviceBanner(item: item, msg: fMsg),
+                        for (final raw in ctrl.feelings.advice.take(2)) ...[
+                          _AdviceBanner(
+                            item: () {
+                              final d = raw.subjectDrugId != null
+                                  ? ctrl.engine.getDrug(raw.subjectDrugId!)
+                                  : null;
+                              if (d != null) {
+                                return raw.withSubjectName(
+                                  getDrugPrimaryName(d, loc),
+                                );
+                              }
+                              return raw;
+                            }(),
+                            msg: fMsg,
+                          ),
                           const SizedBox(height: 6),
                         ],
                       ],
@@ -331,7 +410,7 @@ class _AdviceBanner extends StatelessWidget {
             style: TextStyle(
               color: t.textSecondary,
               fontSize: scale.fontXs,
-              height: 1.5,
+              height: 1.48,
             ),
           ),
         ),
@@ -345,4 +424,11 @@ String _formatShortTime(double timeH) {
   final hh = dt.hour.toString().padLeft(2, '0');
   final mm = dt.minute.toString().padLeft(2, '0');
   return '${dt.month}/${dt.day} $hh:$mm';
+}
+
+String _formatClockOnly(double timeH) {
+  final dt = DateTime.fromMillisecondsSinceEpoch((timeH * 3600000.0).round());
+  final hh = dt.hour.toString().padLeft(2, '0');
+  final mm = dt.minute.toString().padLeft(2, '0');
+  return '$hh:$mm';
 }

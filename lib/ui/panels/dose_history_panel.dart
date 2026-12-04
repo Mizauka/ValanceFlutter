@@ -178,10 +178,8 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
           ? zoneLabel
           : '$zoneLabel · ${tagLabels.take(2).join(' / ')}';
       final metrics =
-          '${fMsg.valenceLabel} ${_signed(f.valence)} · '
-          '${fMsg.arousalLabel} ${_signed(f.arousal)} · '
-          '${fMsg.spreadLabel} ${(f.spread * 100).round()}%';
-      final subtitle = f.note.isNotEmpty ? '$metrics · ${f.note}' : metrics;
+          'V ${_signed(f.valence)} · A ${_signed(f.arousal)} · ${(f.spread * 100).round()}%';
+      final subtitle = f.note.isNotEmpty ? '${f.note} · $metrics' : metrics;
       unified.add(
         _FeelingTimelineEntry(
           feeling: f,
@@ -496,8 +494,9 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
   }
 }
 
-/// Ultra-compact, flat, borderless phase-bucketed emotional shift strip placed
-/// at the top of the unified Records / History page.
+/// Flat, borderless phase-bucketed emotional shift section placed at the top
+/// of the unified Records / History page with generous row breathing room and
+/// smooth animated expand/collapse.
 class _CompactPhaseShiftStrip extends StatelessWidget {
   const _CompactPhaseShiftStrip({
     required this.buckets,
@@ -518,41 +517,99 @@ class _CompactPhaseShiftStrip extends StatelessWidget {
     final t = context.vl;
     final scale = context.vlScale;
     final loc = ctrl.locale.locale;
-    final shown = expanded ? buckets.take(10).toList() : buckets.take(3).toList();
-    final hasMore = buckets.length > 3;
+    final primaryRows = buckets.take(3).toList();
+    final extraRows = buckets.skip(3).take(7).toList();
+    final hasMore = extraRows.isNotEmpty;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: FlatSectionHeader(
-                  title: msg.phaseStatsTitle,
-                  meta: msg.sampleCountBadge(buckets.length),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text(
+                    msg.phaseStatsTitle,
+                    style: TextStyle(
+                      color: t.textPrimary,
+                      fontSize: scale.fontSm,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
                 ),
-              ),
-              if (hasMore)
-                VlIconButton(
-                  icon: expanded ? 'chevron-up' : 'chevron-down',
-                  size: VlIconButtonSize.sm,
-                  onPressed: onToggleExpand,
+                Text(
+                  msg.groupCountBadge(buckets.length),
+                  style: TextStyle(
+                    color: t.textMuted,
+                    fontSize: scale.fontXs,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-            ],
+                if (hasMore) ...[
+                  const SizedBox(width: 10),
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0.0,
+                    duration: VlMotion.medium,
+                    curve: VlMotion.decel,
+                    child: VlIconButton(
+                      icon: 'chevron-down',
+                      size: VlIconButtonSize.sm,
+                      tooltip: expanded ? msg.collapseAdvice : msg.moreTagsBtn,
+                      onPressed: onToggleExpand,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-          const SizedBox(height: 4),
-          for (var i = 0; i < shown.length; i++) ...[
-            if (i > 0) Divider(height: 1, thickness: 1, color: t.dividerHairline),
+          for (var i = 0; i < primaryRows.length; i++) ...[
+            if (i > 0)
+              Divider(height: 1, thickness: 1, color: t.dividerHairline),
             _CompactPhaseShiftRow(
-              bucket: shown[i],
+              bucket: primaryRows[i],
               ctrl: ctrl,
               loc: loc,
               msg: msg,
               scale: scale,
             ),
           ],
+          if (hasMore)
+            AnimatedSize(
+              duration: VlMotion.medium,
+              curve: VlMotion.decel,
+              alignment: Alignment.topCenter,
+              child: AnimatedOpacity(
+                duration: VlMotion.fast,
+                opacity: expanded ? 1.0 : 0.0,
+                child: expanded
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final b in extraRows) ...[
+                            Divider(
+                              height: 1,
+                              thickness: 1,
+                              color: t.dividerHairline,
+                            ),
+                            _CompactPhaseShiftRow(
+                              bucket: b,
+                              ctrl: ctrl,
+                              loc: loc,
+                              msg: msg,
+                              scale: scale,
+                            ),
+                          ],
+                        ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ),
           const FlatSectionDivider(),
         ],
       ),
@@ -579,15 +636,29 @@ class _CompactPhaseShiftRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.vl;
     final drug = ctrl.engine.getDrug(bucket.drugId);
-    final name = drug != null ? getDrugPrimaryName(drug, loc) : bucket.drugName;
+    final name = drug != null
+        ? getDrugPrimaryName(drug, loc)
+        : resolveDisplayDrugName(
+            bucket.drugId,
+            bucket.drugName,
+            ctrl.engine.allDrugs,
+            loc,
+          );
     final dotColor = vlQuadrantColor(bucket.meanValence, bucket.meanArousal, t);
+    final vMetric = bucket.hasBaselineDelta
+        ? _signedPct(bucket.deltaValence)
+        : _signedPct(bucket.meanValence);
+    final aMetric = bucket.hasBaselineDelta
+        ? _signedPct(bucket.deltaArousal)
+        : _signedPct(bucket.meanArousal);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(width: 6, height: 6, color: dotColor),
-          const SizedBox(width: 7),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               '$name · ${msg.phaseLabel(bucket.phase)}',
@@ -595,24 +666,21 @@ class _CompactPhaseShiftRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: t.textPrimary,
-                fontSize: scale.fontXs,
+                fontSize: scale.fontSm,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Text(
-            msg.deltaVsBaseline(
-              _signedPct(bucket.deltaValence),
-              _signedPct(bucket.deltaArousal),
-            ),
+            msg.deltaVsBaseline(vMetric, aMetric),
             style: TextStyle(
               color: t.textSecondary,
               fontSize: scale.fontXs,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           Text(
             '×${bucket.sampleCount}',
             style: TextStyle(

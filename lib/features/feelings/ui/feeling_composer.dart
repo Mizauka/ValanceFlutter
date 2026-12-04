@@ -3,15 +3,17 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../../../i18n/i18n.dart';
 import '../../../state/app_scope.dart';
-import '../../../ui/views/dose_form_widgets.dart';
 import '../domain/feeling_models.dart';
 
-/// Flat, borderless Affect Circumplex feeling composer built exclusively with
-/// `valance_ui` components.
-///
-/// Bound to [FeelingsStore.draft] so opening the full-screen Quadrant Canvas
-/// PushPage or the dedicated Note Editor PushPage preserves all drawn marks,
-/// coordinates, tags, timestamp, and text losslessly.
+/// Streamlined, flat, borderless Affect Circumplex feeling composer built
+/// exclusively with `valance_ui` components:
+/// - Compact top-right `VlDateTimePicker(compact: true)` capsule (no heavy
+///   bottom date form taking over the sheet)
+/// - Full-screen quadrant button opening [FeelingFullCanvasPage] (`VlPushPage`)
+/// - Contextual tags hidden on initial open; after touching the quadrant,
+///   smoothly surfaces 4 quadrant-relevant tags + a `+ 更多` toggle
+/// - Dedicated Note button styled identically to `DoseFormView`'s substance
+///   picker, opening [FeelingNoteEditorPage] (`VlPushPage`)
 class FeelingComposer extends StatefulWidget {
   const FeelingComposer({
     super.key,
@@ -20,13 +22,8 @@ class FeelingComposer extends StatefulWidget {
     this.inDockSheet = false,
   });
 
-  /// When `true` (e.g. dock sheet stretched to full detent or desktop tab),
-  /// shows the full 16-tag palette and slightly taller canvas.
   final bool expanded;
-
-  /// Optional callback invoked after saving a feeling entry.
   final ValueChanged<FeelingEntry>? onSaved;
-
   final bool inDockSheet;
 
   @override
@@ -35,6 +32,7 @@ class FeelingComposer extends StatefulWidget {
 
 class _FeelingComposerState extends State<FeelingComposer> {
   bool _saving = false;
+  bool _showAllTags = false;
 
   Future<void> _save(ValenceAppController ctrl) async {
     final fMsg = ctrl.messages.feelings;
@@ -47,6 +45,7 @@ class _FeelingComposerState extends State<FeelingComposer> {
     try {
       final entry = await ctrl.feelings.saveDraft();
       if (!mounted) return;
+      setState(() => _showAllTags = false);
       ctrl.toast.show(fMsg.savedToast, tone: VlToastTone.success);
       widget.onSaved?.call(entry);
     } finally {
@@ -63,19 +62,13 @@ class _FeelingComposerState extends State<FeelingComposer> {
     return ListenableBuilder(
       listenable: Listenable.merge([
         ctrl.locale,
-        ctrl.engine,
         ctrl.feelings.draft,
       ]),
       builder: (context, _) {
         final draft = ctrl.feelings.draft;
         final fMsg = ctrl.messages.feelings;
-        final df = ctrl.messages.doseForm;
         final loc = ctrl.locale.locale;
 
-        final liveSnap = ctrl.engine.snapshotAt(draft.targetTimeH);
-        final activeSubs = FrozenPkSnapshot.fromLive(
-          liveSnap,
-        ).substances.where((s) => s.isActive).toList();
         final zone = classifyVlQuadrantZone(
           draft.effectiveValence,
           draft.effectiveArousal,
@@ -85,15 +78,19 @@ class _FeelingComposerState extends State<FeelingComposer> {
           draft.effectiveArousal,
           t,
         );
-        final canvasHeight = widget.expanded ? 248.0 : 196.0;
-        final tagIds = widget.expanded
+        final canvasHeight = widget.expanded ? 256.0 : 216.0;
+        final contextualTags = FeelingTagCatalog.contextualTagsFor(zone);
+        final visibleTags = _showAllTags
             ? FeelingTagCatalog.allTags
-            : FeelingTagCatalog.quickTags;
+            : {
+                ...contextualTags,
+                ...draft.selectedTags,
+              }.toList(growable: false);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Precision readout bar + Undo / Clear / Full-Screen PushPage button
+            // Quiet top bar: live state readout + compact time capsule + undo/clear + full-screen PushPage
             Row(
               children: [
                 Container(
@@ -106,9 +103,8 @@ class _FeelingComposerState extends State<FeelingComposer> {
                   child: Text(
                     draft.hasSelection
                         ? '${fMsg.zoneLabel(zone)}  ·  '
-                              '${fMsg.valenceLabel} ${_signed(draft.effectiveValence)}  '
-                              '${fMsg.arousalLabel} ${_signed(draft.effectiveArousal)}  '
-                              '${fMsg.spreadLabel} ${(draft.effectiveSpread * 100).round()}%'
+                              'V ${_signed(draft.effectiveValence)}  '
+                              'A ${_signed(draft.effectiveArousal)}'
                         : fMsg.quickLogTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -122,14 +118,22 @@ class _FeelingComposerState extends State<FeelingComposer> {
                     ),
                   ),
                 ),
+                const SizedBox(width: 6),
+                VlDateTimePicker(
+                  key: const ValueKey('feeling-datetime-picker'),
+                  compact: true,
+                  nowText: fMsg.nowShortLabel,
+                  value: draft.timestamp,
+                  onChanged: draft.setTimestamp,
+                ),
                 if (draft.hasSelection) ...[
+                  const SizedBox(width: 2),
                   VlIconButton(
                     icon: 'reset',
                     size: VlIconButtonSize.sm,
                     tooltip: fMsg.undoBtn,
                     onPressed: draft.undo,
                   ),
-                  const SizedBox(width: 2),
                   VlIconButton(
                     icon: 'trash',
                     size: VlIconButtonSize.sm,
@@ -147,12 +151,12 @@ class _FeelingComposerState extends State<FeelingComposer> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
 
-            // Flat, borderless Affect Circumplex Canvas (ValanceUI)
+            // Soft atmospheric flat Affect Circumplex Canvas (ValanceUI)
             AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
+              duration: VlMotion.medium,
+              curve: VlMotion.decel,
               height: canvasHeight,
               child: VlQuadrantCanvas(
                 key: const ValueKey('feeling-quadrant-canvas'),
@@ -172,58 +176,55 @@ class _FeelingComposerState extends State<FeelingComposer> {
               ),
             ),
 
-            // Borderless live PK/PD context strip separated by hairlines
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  VlIcon('biotech', size: 13, color: t.primary.text),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      activeSubs.isEmpty
-                          ? '${fMsg.activeContextPrefix}${fMsg.noActiveSubstanceLabel}'
-                          : '${fMsg.activeContextPrefix}${activeSubs.take(3).map((s) {
-                              final d = ctrl.engine.getDrug(s.drugId);
-                              final label = d != null ? getDrugPrimaryName(d, loc) : s.drugName;
-                              final phaseStr = s.phase != null ? ' · ${getLocalizedEffectPhaseLabel(s.phase!, loc)}' : '';
-                              return '$label$phaseStr';
-                            }).join(' / ')}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.textSecondary,
-                        fontSize: scale.fontXs,
-                      ),
-                    ),
-                  ),
-                ],
+            // Dynamic contextual tags: hidden until the user touches the canvas!
+            AnimatedSize(
+              duration: VlMotion.medium,
+              curve: VlMotion.decel,
+              alignment: Alignment.topCenter,
+              child: AnimatedOpacity(
+                duration: VlMotion.fast,
+                opacity: draft.hasSelection ? 1.0 : 0.0,
+                child: draft.hasSelection
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final tagId in visibleTags)
+                              VlTag(
+                                size: VlTagSize.sm,
+                                clickable: true,
+                                active: draft.selectedTags.contains(tagId),
+                                tone: draft.selectedTags.contains(tagId)
+                                    ? VlTone.primary
+                                    : VlTone.neutral,
+                                onTap: () => draft.toggleTag(tagId),
+                                child: Text(fMsg.tagLabel(tagId)),
+                              ),
+                            VlTag(
+                              key: const ValueKey('feeling-tags-more-chip'),
+                              size: VlTagSize.sm,
+                              clickable: true,
+                              tone: VlTone.neutral,
+                              onTap: () => setState(
+                                () => _showAllTags = !_showAllTags,
+                              ),
+                              child: Text(
+                                _showAllTags
+                                    ? fMsg.collapseAdvice
+                                    : '+ ${fMsg.moreTagsBtn}',
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : const SizedBox.shrink(),
               ),
-            ),
-            const VlSectionDivider(),
-            const SizedBox(height: 10),
-
-            // Somatic & cognitive tags (ValanceUI VlTag)
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final tagId in tagIds)
-                  VlTag(
-                    size: VlTagSize.sm,
-                    clickable: true,
-                    active: draft.selectedTags.contains(tagId),
-                    tone: draft.selectedTags.contains(tagId)
-                        ? VlTone.primary
-                        : VlTone.neutral,
-                    onTap: () => draft.toggleTag(tagId),
-                    child: Text(fMsg.tagLabel(tagId)),
-                  ),
-              ],
             ),
             const SizedBox(height: 12),
 
-            // Dedicated note button styled identically to DoseFormView's substance picker -> opens Note Editor PushPage
+            // Dedicated Note button styled identically to DoseFormView's substance picker -> opens Note Editor PushPage
             VlButton(
               key: const ValueKey('feeling-note-picker-btn'),
               variant: VlButtonVariant.outline,
@@ -240,23 +241,7 @@ class _FeelingComposerState extends State<FeelingComposer> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(height: 10),
-
-            // Standard ValanceUI Date/Time picker + QuickTimeChips (matching DoseFormView)
-            VlDateTimePicker(
-              key: const ValueKey('feeling-datetime-picker'),
-              label: fMsg.timeLabel,
-              value: draft.timestamp,
-              onChanged: draft.setTimestamp,
-            ),
-            const SizedBox(height: 8),
-            QuickTimeChips(
-              df: df,
-              onOffsetMinutes: (m) => draft.setTimestamp(
-                DateTime.now().subtract(Duration(minutes: m)),
-              ),
-            ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
             VlButton(
               key: const ValueKey('feeling-save-btn'),

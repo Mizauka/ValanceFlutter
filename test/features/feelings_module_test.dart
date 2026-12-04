@@ -348,11 +348,14 @@ void main() {
           find.byKey(const ValueKey('feeling-datetime-picker')),
           findsOneWidget,
         );
+        // Tags stay hidden before touching the canvas -> zero intake-form clutter
+        expect(find.text('专注清晰'), findsNothing);
 
-        // Tap inside canvas in Dock-to-Sheet
+        // Tap inside canvas in Dock-to-Sheet -> contextual quadrant tags appear
         final canvasCenter = tester.getCenter(canvasFinder);
         await tester.tapAt(canvasCenter + const Offset(45, -35));
         await tester.pumpAndSettle();
+        expect(find.text('专注清晰'), findsOneWidget);
 
         // 2. Tap Full-Screen button -> opens VlPushPage with full canvas preserving mark!
         await tester.tap(
