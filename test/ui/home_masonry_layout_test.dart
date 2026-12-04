@@ -226,9 +226,17 @@ void main() {
         );
         expect(find.text('单栏'), findsOneWidget);
 
+        Future<void> scrollToCenter(Finder target) async {
+          await Scrollable.ensureVisible(
+            tester.element(target),
+            alignment: 0.5,
+          );
+          await tester.pumpAndSettle();
+        }
+
         // Move PK card down by 1 -> order swaps pk & subjectiveEffect
         final nextPkBtn = find.byKey(const ValueKey('home-card-next-pk'));
-        await tester.ensureVisible(nextPkBtn);
+        await scrollToCenter(nextPkBtn);
         await tester.tap(nextPkBtn);
         await tester.pumpAndSettle();
         expect(
@@ -244,7 +252,7 @@ void main() {
         final hideUsageBtn = find.byKey(
           const ValueKey('home-card-hide-usage_stats'),
         );
-        await tester.ensureVisible(hideUsageBtn);
+        await scrollToCenter(hideUsageBtn);
         await tester.tap(hideUsageBtn);
         await tester.pumpAndSettle();
         expect(
@@ -254,7 +262,7 @@ void main() {
         final addUsageChip = find.byKey(
           const ValueKey('home-layout-add-usage_stats'),
         );
-        await tester.ensureVisible(addUsageChip);
+        await scrollToCenter(addUsageChip);
         await tester.tap(addUsageChip);
         await tester.pumpAndSettle();
         expect(
@@ -264,7 +272,7 @@ void main() {
 
         // Reset restores default order; switching away from Curve exits edit mode
         final resetBtn = find.byKey(const ValueKey('home-layout-reset-btn'));
-        await tester.ensureVisible(resetBtn);
+        await scrollToCenter(resetBtn);
         await tester.tap(resetBtn);
         await tester.pumpAndSettle();
         expect(

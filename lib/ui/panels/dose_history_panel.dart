@@ -286,23 +286,192 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                   : null);
         final items = _buildItems(ctrl, loc);
 
+        final searchInput = VlInput(
+          value: _searchQuery,
+          shape: VlInputShape.pill,
+          prefixIcon: 'search',
+          clearable: true,
+          placeholder: msg.history.searchPlaceholder,
+          onChanged: (v) => setState(() {
+            _searchQuery = v;
+            _visibleLimit = _pageSize;
+          }),
+        );
+
+        final emptyState = VlEmptyState(
+          compact: true,
+          shape: M3ShapeName.clover4,
+          icon: 'clock',
+          title: _searchQuery.isNotEmpty
+              ? msg.history.emptyFiltered
+              : msg.history.emptyDefault,
+          description: msg.history.emptyDesc,
+        );
+
+        Widget buildTimelineItem(BuildContext context, int index) {
+          final item = items[index];
+          switch (item) {
+            case _HistoryPhaseStripItem():
+              return _CompactPhaseShiftStrip(
+                buckets: item.buckets,
+                ctrl: ctrl,
+                msg: fMsg,
+                expanded: _expandAllShifts,
+                onToggleExpand: () => setState(
+                  () => _expandAllShifts = !_expandAllShifts,
+                ),
+              );
+            case _HistoryDayGroup():
+              final hasPrevDay =
+                  index > 0 && items[index - 1] is _HistoryDayGroup;
+              final hasNextDay =
+                  index + 1 < items.length &&
+                  items[index + 1] is _HistoryDayGroup;
+              return VlDayTimelineGroup<_UnifiedEntry>(
+                key: ValueKey('history-day-${item.dayKey}'),
+                dateLabel: item.dateLabel,
+                isFirstGroup: !hasPrevDay,
+                isLastGroup: !hasNextDay,
+                active: activeDayKey == item.dayKey,
+                entryActionIcon: 'edit',
+                entryActionTooltip: msg.tabs.editDose,
+                onTapGroup: () =>
+                    ctrl.workbench.openDayDetail(item.dayDate, loc),
+                onEntryAction: (entry) async {
+                  switch (entry) {
+                    case _DoseEntry():
+                      ctrl.workbench.openDoseInspector(entry.dose.doseId, loc);
+                    case _FeelingTimelineEntry():
+                      await ctrl.feelings.deleteFeeling(entry.feeling.id);
+                      if (!context.mounted) return;
+                      ctrl.toast.show(
+                        fMsg.deletedToast,
+                        tone: VlToastTone.info,
+                      );
+                  }
+                },
+                entries: [
+                  for (final e in item.entries)
+                    switch (e) {
+                      _DoseEntry() => VlDayTimelineEntry<_UnifiedEntry>(
+                        item: e,
+                        timeText: formatTimeHM(e.dose.timestamp),
+                        dotColor: ctrl.colors.getSubstanceFlutterColor(
+                          e.colorKey,
+                        ),
+                        title: e.title,
+                        subtitle: e.subtitle,
+                        actionIcon: 'edit',
+                        actionTooltip: msg.tabs.editDose,
+                        isActive:
+                            (!ctrl.workbench.isMobile ||
+                                ctrl.workbench.mobileSheet?.kind ==
+                                    MobileSheetKind.editDose) &&
+                            editingDoseId == e.dose.doseId,
+                      ),
+                      _FeelingTimelineEntry() =>
+                        VlDayTimelineEntry<_UnifiedEntry>(
+                          item: e,
+                          timeText: formatTimeHM(e.timestampSec),
+                          dotColor: vlQuadrantColor(
+                            e.feeling.valence,
+                            e.feeling.arousal,
+                            t,
+                          ),
+                          title: e.title,
+                          subtitle: e.subtitle,
+                          actionIcon: 'trash',
+                          actionTooltip: fMsg.deleteBtn,
+                        ),
+                    },
+                ],
+              );
+            case _HistoryLoadMore():
+              return Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: VlButton(
+                  variant: VlButtonVariant.secondary,
+                  shape: VlButtonShape.morph,
+                  block: true,
+                  onPressed: () => setState(() => _visibleLimit += _pageSize),
+                  child: Text(msg.history.loadMore(item.remainingCount)),
+                ),
+              );
+          }
+        }
+
+        if (widget.hideHeader) {
+          final headerTop = VlExpandableHeaderTopInset.of(context);
+          final bottomPad = scale.isPhone
+              ? VlDockSheet.dockedClearance(context)
+              : scale.panePad;
+          return ColoredBox(
+            color: t.bgBase,
+            child: VlScrollArea.scrollable(
+              builder: (context, controller) => CustomScrollView(
+                controller: controller,
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      scale.panePad,
+                      headerTop,
+                      scale.panePad,
+                      4,
+                    ),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          searchInput,
+                          const SizedBox(height: 12),
+                          FlatSectionHeader(
+                            title: msg.history.timelineLabel,
+                            meta: msg.history.countText(totalCount),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (items.isEmpty)
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(16, 8, 16, bottomPad),
+                      sliver: SliverToBoxAdapter(child: emptyState),
+                    )
+                  else
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        scale.panePad,
+                        scale.panePad,
+                        scale.panePad,
+                        bottomPad,
+                      ),
+                      sliver: SliverList.builder(
+                        itemCount: items.length,
+                        itemBuilder: buildTimelineItem,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        }
+
         return ColoredBox(
-          color: widget.hideHeader ? t.bgBase : t.bgSurface,
+          color: t.bgSurface,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!widget.hideHeader)
-                PanelHeader(
-                  title: msg.history.title,
-                  action: VlButton(
-                    size: VlButtonSize.md,
-                    variant: VlButtonVariant.primary,
-                    shape: VlButtonShape.pill,
-                    icon: 'plus',
-                    onPressed: () => ctrl.workbench.openAddDoseTab(locale: loc),
-                    child: Text(msg.history.recordBtn),
-                  ),
+              PanelHeader(
+                title: msg.history.title,
+                action: VlButton(
+                  size: VlButtonSize.md,
+                  variant: VlButtonVariant.primary,
+                  shape: VlButtonShape.pill,
+                  icon: 'plus',
+                  onPressed: () => ctrl.workbench.openAddDoseTab(locale: loc),
+                  child: Text(msg.history.recordBtn),
                 ),
+              ),
               Padding(
                 padding: EdgeInsets.fromLTRB(
                   scale.panePad,
@@ -310,36 +479,12 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                   scale.panePad,
                   8,
                 ),
-                child: VlInput(
-                  value: _searchQuery,
-                  shape: VlInputShape.pill,
-                  prefixIcon: 'search',
-                  clearable: true,
-                  placeholder: msg.history.searchPlaceholder,
-                  onChanged: (v) => setState(() {
-                    _searchQuery = v;
-                    _visibleLimit = _pageSize;
-                  }),
-                ),
+                child: searchInput,
               ),
-              if (widget.hideHeader)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    scale.panePad,
-                    4,
-                    scale.panePad,
-                    4,
-                  ),
-                  child: FlatSectionHeader(
-                    title: msg.history.timelineLabel,
-                    meta: msg.history.countText(totalCount),
-                  ),
-                )
-              else
-                ContextBar(
-                  label: msg.history.timelineLabel,
-                  meta: msg.history.countText(totalCount),
-                ),
+              ContextBar(
+                label: msg.history.timelineLabel,
+                meta: msg.history.countText(totalCount),
+              ),
               Expanded(
                 child: items.isEmpty
                     ? Align(
@@ -349,15 +494,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                             horizontal: 16,
                             vertical: 8,
                           ),
-                          child: VlEmptyState(
-                            compact: true,
-                            shape: M3ShapeName.clover4,
-                            icon: 'clock',
-                            title: _searchQuery.isNotEmpty
-                                ? msg.history.emptyFiltered
-                                : msg.history.emptyDefault,
-                            description: msg.history.emptyDesc,
-                          ),
+                          child: emptyState,
                         ),
                       )
                     : VlScrollArea.scrollable(
@@ -372,117 +509,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                                 : scale.panePad,
                           ),
                           itemCount: items.length,
-                          itemBuilder: (context, index) {
-                            final item = items[index];
-                            switch (item) {
-                              case _HistoryPhaseStripItem():
-                                return _CompactPhaseShiftStrip(
-                                  buckets: item.buckets,
-                                  ctrl: ctrl,
-                                  msg: fMsg,
-                                  expanded: _expandAllShifts,
-                                  onToggleExpand: () => setState(
-                                    () => _expandAllShifts = !_expandAllShifts,
-                                  ),
-                                );
-                              case _HistoryDayGroup():
-                                final hasPrevDay =
-                                    index > 0 &&
-                                    items[index - 1] is _HistoryDayGroup;
-                                final hasNextDay =
-                                    index + 1 < items.length &&
-                                    items[index + 1] is _HistoryDayGroup;
-                                return VlDayTimelineGroup<_UnifiedEntry>(
-                                  key: ValueKey('history-day-${item.dayKey}'),
-                                  dateLabel: item.dateLabel,
-                                  isFirstGroup: !hasPrevDay,
-                                  isLastGroup: !hasNextDay,
-                                  active: activeDayKey == item.dayKey,
-                                  entryActionIcon: 'edit',
-                                  entryActionTooltip: msg.tabs.editDose,
-                                  onTapGroup: () => ctrl.workbench
-                                      .openDayDetail(item.dayDate, loc),
-                                  onEntryAction: (entry) async {
-                                    switch (entry) {
-                                      case _DoseEntry():
-                                        ctrl.workbench.openDoseInspector(
-                                          entry.dose.doseId,
-                                          loc,
-                                        );
-                                      case _FeelingTimelineEntry():
-                                        await ctrl.feelings.deleteFeeling(
-                                          entry.feeling.id,
-                                        );
-                                        if (!context.mounted) return;
-                                        ctrl.toast.show(
-                                          fMsg.deletedToast,
-                                          tone: VlToastTone.info,
-                                        );
-                                    }
-                                  },
-                                  entries: [
-                                    for (final e in item.entries)
-                                      switch (e) {
-                                        _DoseEntry() =>
-                                          VlDayTimelineEntry<_UnifiedEntry>(
-                                            item: e,
-                                            timeText: formatTimeHM(
-                                              e.dose.timestamp,
-                                            ),
-                                            dotColor: ctrl.colors
-                                                .getSubstanceFlutterColor(
-                                                  e.colorKey,
-                                                ),
-                                            title: e.title,
-                                            subtitle: e.subtitle,
-                                            actionIcon: 'edit',
-                                            actionTooltip: msg.tabs.editDose,
-                                            isActive:
-                                                (!ctrl.workbench.isMobile ||
-                                                    ctrl
-                                                            .workbench
-                                                            .mobileSheet
-                                                            ?.kind ==
-                                                        MobileSheetKind
-                                                            .editDose) &&
-                                                editingDoseId == e.dose.doseId,
-                                          ),
-                                        _FeelingTimelineEntry() =>
-                                          VlDayTimelineEntry<_UnifiedEntry>(
-                                            item: e,
-                                            timeText: formatTimeHM(
-                                              e.timestampSec,
-                                            ),
-                                            dotColor: vlQuadrantColor(
-                                              e.feeling.valence,
-                                              e.feeling.arousal,
-                                              t,
-                                            ),
-                                            title: e.title,
-                                            subtitle: e.subtitle,
-                                            actionIcon: 'trash',
-                                            actionTooltip: fMsg.deleteBtn,
-                                          ),
-                                      },
-                                  ],
-                                );
-                              case _HistoryLoadMore():
-                                return Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: VlButton(
-                                    variant: VlButtonVariant.secondary,
-                                    shape: VlButtonShape.morph,
-                                    block: true,
-                                    onPressed: () => setState(
-                                      () => _visibleLimit += _pageSize,
-                                    ),
-                                    child: Text(
-                                      msg.history.loadMore(item.remainingCount),
-                                    ),
-                                  ),
-                                );
-                            }
-                          },
+                          itemBuilder: buildTimelineItem,
                         ),
                       ),
               ),

@@ -326,10 +326,13 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
                 ],
               );
 
+        final headerTop = widget.inDesktopTab
+            ? 0.0
+            : VlExpandableHeaderTopInset.of(context);
         final searchBar = Padding(
           padding: widget.inDesktopTab
               ? const EdgeInsets.only(bottom: 8)
-              : const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              : EdgeInsets.fromLTRB(12, headerTop, 12, 8),
           child: VlInput(
             key: const ValueKey('ddi-lookup-search-input'),
             value: _search,
