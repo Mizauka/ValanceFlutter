@@ -113,6 +113,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
     return ListenableBuilder(
       listenable: Listenable.merge([
         ctrl.engine,
+        ctrl.feelings,
         ctrl.colors,
         ctrl.prefs,
         ctrl.locale,
@@ -267,9 +268,15 @@ class _ValencePkChartState extends State<ValencePkChart> {
                       viewRange: m.viewRange,
                       mapX: m.mapX,
                     ),
+                    feelingMarkers: _collectFeelingMarkers(
+                      ctrl: ctrl,
+                      tokens: t,
+                      viewRange: m.viewRange,
+                      mapX: m.mapX,
+                    ),
                   ),
                   hoverOverlayBuilder: (m, hoverT) =>
-                      _buildHoverOverlay(t, m, hoverT, seriesList, yMax),
+                      _buildHoverOverlay(ctrl, t, m, hoverT, seriesList, yMax),
                 ),
                 if (widget.showScrubber)
                   Padding(
@@ -298,6 +305,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
   }
 
   Widget _buildHoverOverlay(
+    ValenceAppController ctrl,
     VlThemeTokens t,
     VlChartStageMetrics m,
     double hoverT,
@@ -398,6 +406,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
                     ],
                   ),
                 ),
+              ..._buildNearbyFeelingTooltipRows(ctrl, t, m, hoverT),
             ],
           ),
       ],
@@ -746,6 +755,78 @@ class _ValencePkChartState extends State<ValencePkChart> {
       if (out.length >= 180) break;
     }
     return out;
+  }
+
+  List<PkFeelingMarker> _collectFeelingMarkers({
+    required ValenceAppController ctrl,
+    required VlThemeTokens tokens,
+    required (double, double) viewRange,
+    required double Function(double timeH) mapX,
+  }) {
+    if (ctrl.feelings.isEmpty) return const [];
+    final out = <PkFeelingMarker>[];
+    for (final entry in ctrl.feelings.entries) {
+      if (entry.timeH < viewRange.$1 || entry.timeH > viewRange.$2) continue;
+      out.add(
+        PkFeelingMarker(
+          x: mapX(entry.timeH),
+          timeH: entry.timeH,
+          color: vlQuadrantColor(entry.valence, entry.arousal, tokens),
+          spread: entry.spread,
+        ),
+      );
+      if (out.length >= 120) break;
+    }
+    return out;
+  }
+
+  List<Widget> _buildNearbyFeelingTooltipRows(
+    ValenceAppController ctrl,
+    VlThemeTokens t,
+    VlChartStageMetrics m,
+    double hoverT,
+  ) {
+    if (ctrl.feelings.isEmpty) return const [];
+    final spanH = math.max(1.0, m.viewRange.$2 - m.viewRange.$1);
+    final tolH = math.max(0.5, spanH * 0.035);
+    final fMsg = ctrl.messages.feelings;
+    final matched = ctrl.feelings.entries
+        .where((e) => (e.timeH - hoverT).abs() <= tolH)
+        .take(2)
+        .toList();
+    if (matched.isEmpty) return const [];
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Container(height: 1, color: t.dividerHairline),
+      ),
+      for (final e in matched)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              VlChartTooltipDot(
+                color: vlQuadrantColor(e.valence, e.arousal, t),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  '${fMsg.zoneLabel(e.zone)}'
+                  '${e.tags.isNotEmpty ? ' · ${e.tags.take(2).map(fMsg.tagLabel).join(', ')}' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: t.textSecondary,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+    ];
   }
 
   Future<void> _exportData(ValenceAppController ctrl, String fmt) async {

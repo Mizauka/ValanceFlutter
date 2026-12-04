@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
+import '../../features/feelings/ui/feeling_composer.dart';
+import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../panels/plan_list_panel.dart';
 import '../panels/right_panel.dart';
@@ -67,23 +69,24 @@ class DockEntrySheetContentState extends State<DockEntrySheetContent> {
   @override
   Widget build(BuildContext context) {
     final ctrl = ValenceScope.of(context);
-    final t = context.vl;
-    final scale = context.vlScale;
 
     return ListenableBuilder(
-      listenable: ctrl.locale,
+      listenable: Listenable.merge([ctrl.locale, ctrl.workbench]),
       builder: (context, _) {
-        final df = ctrl.messages.doseForm;
+        final fMsg = ctrl.messages.feelings;
+        final wb = ctrl.workbench;
+        final isFull = wb.mobileDockDetent == VlDockDetent.full;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             VlSegmentedControl<String>(
+              key: const ValueKey('dock-mode-switcher'),
               value: _mode,
               surface: VlSegmentSurface.activity,
               fullWidth: true,
               options: [
-                VlSegmentOption(value: 'dose', label: df.dockTabDose),
-                VlSegmentOption(value: 'mood', label: df.dockTabMood),
+                VlSegmentOption(value: 'dose', label: fMsg.dockModeDose),
+                VlSegmentOption(value: 'mood', label: fMsg.dockModeFeeling),
               ],
               onChanged: (next) => setState(() {
                 _direction = next == 'mood' ? 1 : -1;
@@ -97,37 +100,15 @@ class DockEntrySheetContentState extends State<DockEntrySheetContent> {
               preset: VlTransitionPreset.slideFadeH,
               child: _mode == 'dose'
                   ? const DoseFormView(inSheet: true)
-                  : Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 40,
+                  : FeelingComposer(
+                      key: const ValueKey('dock-feeling-composer'),
+                      inDockSheet: true,
+                      expanded: isFull,
+                      onToggleExpanded: () => wb.setMobileDockDetent(
+                        isFull ? VlDockDetent.half : VlDockDetent.full,
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          VlIcon('sparkles', size: 28, color: t.primary.text),
-                          const SizedBox(height: 12),
-                          Text(
-                            df.moodPlaceholderTitle,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: t.textPrimary,
-                              fontSize: scale.fontLg,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            df.moodPlaceholderDesc,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: t.textMuted,
-                              fontSize: scale.fontSm,
-                              height: 1.55,
-                            ),
-                          ),
-                        ],
-                      ),
+                      onSaved: (_) =>
+                          wb.setMobileDockDetent(VlDockDetent.docked),
                     ),
             ),
           ],

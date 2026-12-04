@@ -440,6 +440,11 @@ class ShellActivityBar extends StatelessWidget {
                   label: nav.history,
                 ),
                 VlActivityItem(
+                  id: ActivitySection.feelings.name,
+                  icon: 'compass',
+                  label: ctrl.messages.feelings.sectionTitle,
+                ),
+                VlActivityItem(
                   id: ActivitySection.library.name,
                   icon: 'flask',
                   label: nav.library,
@@ -664,6 +669,8 @@ String localizedWorkspaceTabTitle(WorkspaceTab tab, ValenceAppController ctrl) {
     case WorkspaceTabKind.ddiLookup:
       final count = ctrl.visibleDdiInteractions.length;
       return msg.help.interactionsTitle(count);
+    case WorkspaceTabKind.feelings:
+      return msg.feelings.sectionTitle;
     case WorkspaceTabKind.drugDetail:
       return resolveDisplayDrugName(
         tab.drugId ?? '',
@@ -713,6 +720,8 @@ String workspaceTabIcon(WorkspaceTabKind kind) {
       return 'help-circle';
     case WorkspaceTabKind.ddiLookup:
       return 'alert-triangle';
+    case WorkspaceTabKind.feelings:
+      return 'compass';
     case WorkspaceTabKind.emergencyHotlines:
       return 'phone';
   }

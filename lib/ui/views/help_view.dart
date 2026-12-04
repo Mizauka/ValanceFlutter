@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
+import '../../features/feelings/ui/feelings_insights_view.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../widgets/emergency_help_sheet.dart';
@@ -205,6 +206,8 @@ class _HelpViewState extends State<HelpView> {
                 windowDays: _tolWindowDays,
                 onRangeChanged: (next) => setState(() => _tolRange = next),
               ),
+              const FlatSectionDivider(),
+              const FeelingsInsightsSection(),
             ],
           ),
         );

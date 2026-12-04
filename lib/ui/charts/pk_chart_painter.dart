@@ -73,6 +73,20 @@ class PkHrtBandRect {
   final Color fill;
 }
 
+class PkFeelingMarker {
+  const PkFeelingMarker({
+    required this.x,
+    required this.timeH,
+    required this.color,
+    required this.spread,
+  });
+
+  final double x;
+  final double timeH;
+  final Color color;
+  final double spread;
+}
+
 class PkChartPainter extends CustomPainter {
   const PkChartPainter({
     required this.tokens,
@@ -90,6 +104,7 @@ class PkChartPainter extends CustomPainter {
     required this.monthTick,
     required this.hrtBands,
     required this.doseTicksX,
+    this.feelingMarkers = const [],
   });
 
   final VlThemeTokens tokens;
@@ -107,6 +122,7 @@ class PkChartPainter extends CustomPainter {
   final String Function(int month) monthTick;
   final List<PkHrtBandRect> hrtBands;
   final List<double> doseTicksX;
+  final List<PkFeelingMarker> feelingMarkers;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -357,6 +373,43 @@ class PkChartPainter extends CustomPainter {
       );
     }
 
+    // Subtle feeling timeline markers (diamond pins along top rail + soft guide)
+    if (feelingMarkers.isNotEmpty) {
+      final markerY = padTop + 10.0;
+      for (final fm in feelingMarkers) {
+        final linePaint = Paint()
+          ..color = fm.color.withValues(alpha: 0.24)
+          ..strokeWidth = 1.0;
+        for (var y = markerY + 5.0; y < baseY; y += 6.0) {
+          canvas.drawLine(
+            Offset(fm.x, y),
+            Offset(fm.x, math.min(y + 2.5, baseY)),
+            linePaint,
+          );
+        }
+        final haloR = 5.5 + fm.spread.clamp(0.0, 1.0) * 5.0;
+        canvas.drawCircle(
+          Offset(fm.x, markerY),
+          haloR,
+          Paint()..color = fm.color.withValues(alpha: 0.16),
+        );
+        final diamond = Path()
+          ..moveTo(fm.x, markerY - 4.4)
+          ..lineTo(fm.x + 4.4, markerY)
+          ..lineTo(fm.x, markerY + 4.4)
+          ..lineTo(fm.x - 4.4, markerY)
+          ..close();
+        canvas.drawPath(diamond, Paint()..color = fm.color);
+        canvas.drawPath(
+          diamond,
+          Paint()
+            ..color = tokens.bgSurface
+            ..strokeWidth = 1.3
+            ..style = PaintingStyle.stroke,
+        );
+      }
+    }
+
     canvas.restore();
 
     if (inWindow) {
@@ -421,8 +474,26 @@ class PkChartPainter extends CustomPainter {
       old.tokens != tokens ||
       old.hrtBands.length != hrtBands.length ||
       old.doseTicksX.length != doseTicksX.length ||
+      old.feelingMarkers.length != feelingMarkers.length ||
       !_hrtBandsEqual(old.hrtBands, hrtBands) ||
-      !_doubleListEqual(old.doseTicksX, doseTicksX);
+      !_doubleListEqual(old.doseTicksX, doseTicksX) ||
+      !_feelingMarkersEqual(old.feelingMarkers, feelingMarkers);
+
+  static bool _feelingMarkersEqual(
+    List<PkFeelingMarker> a,
+    List<PkFeelingMarker> b,
+  ) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].x != b[i].x ||
+          a[i].color != b[i].color ||
+          a[i].spread != b[i].spread) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   static bool _hrtBandsEqual(List<PkHrtBandRect> a, List<PkHrtBandRect> b) {
     if (identical(a, b)) return true;

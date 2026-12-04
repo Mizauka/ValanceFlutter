@@ -11,6 +11,7 @@ import 'date_time_utils.dart';
 
 enum ActivitySection {
   history,
+  feelings,
   library,
   plans,
   colors,
@@ -71,6 +72,7 @@ enum WorkspaceTabKind {
   credits,
   help,
   ddiLookup,
+  feelings,
   emergencyHotlines,
 }
 
@@ -877,6 +879,20 @@ class WorkbenchStore extends ChangeNotifier {
         kind: WorkspaceTabKind.ddiLookup,
         title: msg.help.interactionsTitle(count),
         subtitle: 'DDI',
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openFeelingsWorkspace(VlLocale locale) {
+    if (isMobile) return;
+    final fMsg = getTvpMessages(locale).feelings;
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'feelings-workspace',
+        kind: WorkspaceTabKind.feelings,
+        title: fMsg.sectionTitle,
+        subtitle: 'VALENCE',
       ),
     );
     notifyListeners();

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
+import '../../features/feelings/ui/feelings_insights_view.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
 import '../../state/workbench_store.dart';
@@ -85,6 +86,7 @@ Widget buildLeftSidebarPanel(ValenceAppController ctrl) {
   final loc = ctrl.locale.locale;
   return switch (wb.activitySection) {
     ActivitySection.history => const DoseHistoryPanel(),
+    ActivitySection.feelings => const FeelingsSidebarPanel(),
     ActivitySection.library => const DrugLibraryPanel(),
     ActivitySection.plans => PlanListPanel(
       onStartNewPlan: () => wb.startNewPlan(loc),
@@ -126,6 +128,7 @@ Widget buildWorkspaceTabBody(
     WorkspaceTabKind.credits => const CreditsView(),
     WorkspaceTabKind.help => const HelpView(),
     WorkspaceTabKind.ddiLookup => InteractionsLookupView(ctrl: ctrl),
+    WorkspaceTabKind.feelings => const FeelingsWorkspaceView(),
     WorkspaceTabKind.customDrug => const CustomDrugView(),
     WorkspaceTabKind.emergencyHotlines => const EmergencyHotlinesView(),
   };
