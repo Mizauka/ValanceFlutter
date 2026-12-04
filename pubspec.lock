@@ -632,21 +632,21 @@ packages:
       path: "../ValanceUIFlutter"
       relative: true
     source: path
-    version: "0.2.1"
+    version: "0.3.0-alpha.1"
   valence_drug_data_list:
     dependency: "direct main"
     description:
       path: "../ValenceDrugDataList"
       relative: true
     source: path
-    version: "0.1.0"
+    version: "0.2.0-alpha.1"
   valence_pkpd:
     dependency: "direct main"
     description:
       path: "../ValencePKPD"
       relative: true
     source: path
-    version: "0.1.0"
+    version: "0.2.0-alpha.1"
   vector_math:
     dependency: transitive
     description:

@@ -1,0 +1,46 @@
+name: valence_workspace
+
+# Local multi-repo workspace linking ValanceFlutter with its three sibling
+# packages (../ValanceUIFlutter, ../ValencePKPD, ../ValenceDrugDataList).
+# Run `melos bootstrap` for local path development and `./scripts/bump.sh` (or
+# `.\scripts\bump.ps1`) to switch to tagged Git refs before tagging a release.
+packages:
+  - .
+  - ../ValanceUIFlutter
+  - ../ValencePKPD
+  - ../ValenceDrugDataList
+
+scripts:
+  analyze:
+    description: Run static analysis across all four Valence packages.
+    run: |
+      melos exec --fail-fast -- "dart analyze"
+
+  test:pkpd:
+    description: Run pure-Dart ValencePKPD unit tests.
+    exec: dart test
+    packageFilters:
+      scope: valence_pkpd
+
+  test:data:
+    description: Run ValenceDrugDataList schema & DDI integrity tests.
+    exec: flutter test
+    packageFilters:
+      scope: valence_drug_data_list
+
+  test:ui:
+    description: Run ValanceUIFlutter non-golden widget & geometry tests.
+    run: |
+      cd ../ValanceUIFlutter && flutter test $(find test -name '*_test.dart' ! -name 'valance_ui_gallery_golden_test.dart' | sort)
+
+  test:app:
+    description: Run ValanceFlutter app, i18n guard, and cross-package contract tests.
+    exec: flutter test
+    packageFilters:
+      scope: valence_app
+
+  test:contract:
+    description: Run the ValencePKPD × ValenceDrugDataList cross-package contract test.
+    exec: flutter test test/contract/dataset_engine_contract_test.dart
+    packageFilters:
+      scope: valence_app

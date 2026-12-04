@@ -19,8 +19,35 @@ env:
   FLUTTER_CHANNEL: stable
 
 jobs:
+  verify:
+    name: Analyze, Unit & Contract Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Route pub SSH dependencies through HTTPS
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Resolve packages
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Run test suite (unit, widget, i18n guard & cross-package contract)
+        run: flutter test --reporter expanded
+
   windows-x64:
     name: Windows x64
+    needs: [verify]
     runs-on: windows-latest
     steps:
       - name: Check out source
@@ -65,6 +92,7 @@ jobs:
 
   android:
     name: Android ${{ matrix.abi }}
+    needs: [verify]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -126,6 +154,7 @@ jobs:
 
   ios-unsigned:
     name: iOS unsigned IPA
+    needs: [verify]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-15
     steps:

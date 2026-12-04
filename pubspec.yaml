@@ -2,7 +2,7 @@ name: valence_app
 description: "The Valence Project - Pharmacokinetic & Pharmacodynamic Monitor."
 publish_to: 'none'
 repository: https://github.com/Mizauka/ValanceFlutter
-version: 2.0.0-alpha.8+13
+version: 3.0.0-alpha.1+14
 
 environment:
   sdk: ^3.14.0
@@ -15,15 +15,15 @@ dependencies:
   valance_ui:
     git:
       url: git@github.com:Mizauka/ValanceUIFlutter.git
-      ref: cc5c5b60452b20090a77a969d1c89022aa54466e
+      ref: v0.3.0-alpha.1
   valence_pkpd:
     git:
       url: git@github.com:Mizauka/ValencePKPD.git
-      ref: f0f6a7bac8f410dca826d0d233f9d8324b97cd6b
+      ref: v0.2.0-alpha.1
   valence_drug_data_list:
     git:
       url: git@github.com:Mizauka/ValenceDrugDataList.git
-      ref: 58ed41f9d2373b76fb9b3a15db6d2873f1464621
+      ref: v0.2.0-alpha.1
   shared_preferences: ^2.3.5
   path_provider: ^2.1.5
   cupertino_icons: ^1.0.8
