@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -55,12 +56,16 @@ class MobileSheetState {
     required this.title,
     this.drugId,
     this.dayKey,
+    this.sourceRect,
+    this.sharedTitle,
   });
 
   final MobileSheetKind kind;
   final String title;
   final String? drugId;
   final String? dayKey;
+  final Rect? sourceRect;
+  final VlSharedTitleSource? sharedTitle;
 }
 
 enum WorkspaceTabKind {
@@ -176,11 +181,13 @@ class WorkbenchStore extends ChangeNotifier {
   Timer? _persistTimer;
   int _activityDirection = 1;
   int _mobileDrawerDirection = 1;
+  int _tabSwitchDirection = 1;
   final List<_WorkbenchBackState> _navHistory = <_WorkbenchBackState>[];
   bool _restoringNavigation = false;
 
   int get activityDirection => _activityDirection;
   int get mobileDrawerDirection => _mobileDrawerDirection;
+  int get tabSwitchDirection => _tabSwitchDirection;
 
   double get viewportWidth => _viewportWidth;
   ViewportTier get viewportTier => detectViewportTier(_viewportWidth);
@@ -410,8 +417,10 @@ class WorkbenchStore extends ChangeNotifier {
     if (tab.kind != WorkspaceTabKind.curve) {
       _homeLayoutEditing = false;
     }
+    final oldIdx = _openTabs.indexWhere((t) => t.id == _activeTabId);
     final idx = _openTabs.indexWhere((t) => t.id == tab.id);
     if (idx >= 0) {
+      _tabSwitchDirection = (oldIdx < 0 || idx >= oldIdx) ? 1 : -1;
       _openTabs[idx] = _openTabs[idx].copyWith(
         title: tab.title,
         subtitle: tab.subtitle,
@@ -419,13 +428,17 @@ class WorkbenchStore extends ChangeNotifier {
         dayKey: tab.dayKey,
       );
     } else {
+      _tabSwitchDirection = 1;
       _openTabs.add(tab);
     }
     _activeTabId = tab.id;
   }
 
   void selectTab(String id) {
-    if (_openTabs.any((t) => t.id == id) && _activeTabId != id) {
+    final nextIdx = _openTabs.indexWhere((t) => t.id == id);
+    if (nextIdx >= 0 && _activeTabId != id) {
+      final oldIdx = _openTabs.indexWhere((t) => t.id == _activeTabId);
+      _tabSwitchDirection = (oldIdx < 0 || nextIdx >= oldIdx) ? 1 : -1;
       _recordNavigation();
       _activeTabId = id;
       if (activeTab.kind != WorkspaceTabKind.curve) {
@@ -617,7 +630,11 @@ class WorkbenchStore extends ChangeNotifier {
     _editingLab = null;
   }
 
-  void openDrugDetailTab(DrugRecord drug, VlLocale locale) {
+  void openDrugDetailTab(
+    DrugRecord drug,
+    VlLocale locale, {
+    VlSharedTitleSource? sharedTitle,
+  }) {
     final localizedName = getDrugPrimaryName(drug, locale);
     if (isMobile) {
       _mobileDrawerOpen = false;
@@ -626,6 +643,7 @@ class WorkbenchStore extends ChangeNotifier {
           kind: MobileSheetKind.drugDetail,
           title: localizedName,
           drugId: drug.drugId,
+          sharedTitle: sharedTitle,
         ),
       );
       notifyListeners();
@@ -645,7 +663,11 @@ class WorkbenchStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void openDayDetail(DateTime day, VlLocale locale) {
+  void openDayDetail(
+    DateTime day,
+    VlLocale locale, {
+    VlSharedTitleSource? sharedTitle,
+  }) {
     final normalized = DateTime(day.year, day.month, day.day);
     final key = formatDayKey(normalized);
     final display = formatDayDisplay(normalized);
@@ -656,6 +678,7 @@ class WorkbenchStore extends ChangeNotifier {
           kind: MobileSheetKind.dayDetail,
           title: display,
           dayKey: key,
+          sharedTitle: sharedTitle,
         ),
       );
       notifyListeners();
@@ -673,7 +696,11 @@ class WorkbenchStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void openSubstanceStats(VlLocale locale) {
+  void openSubstanceStats(
+    VlLocale locale, {
+    Rect? sourceRect,
+    VlSharedTitleSource? sharedTitle,
+  }) {
     final title = getTvpMessages(locale).dashboard.myStatsTitle;
     if (isMobile) {
       _mobileDrawerOpen = false;
@@ -681,6 +708,8 @@ class WorkbenchStore extends ChangeNotifier {
         MobileSheetState(
           kind: MobileSheetKind.substanceStats,
           title: title,
+          sourceRect: sourceRect,
+          sharedTitle: sharedTitle,
         ),
       );
       notifyListeners();
@@ -697,7 +726,11 @@ class WorkbenchStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void openToleranceDetail(VlLocale locale) {
+  void openToleranceDetail(
+    VlLocale locale, {
+    Rect? sourceRect,
+    VlSharedTitleSource? sharedTitle,
+  }) {
     final title = getTvpMessages(locale).dashboard.toleranceTitle;
     if (isMobile) {
       _mobileDrawerOpen = false;
@@ -705,6 +738,8 @@ class WorkbenchStore extends ChangeNotifier {
         MobileSheetState(
           kind: MobileSheetKind.toleranceDetail,
           title: title,
+          sourceRect: sourceRect,
+          sharedTitle: sharedTitle,
         ),
       );
       notifyListeners();
@@ -903,7 +938,7 @@ class WorkbenchStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void openFeelingCanvasPage(VlLocale locale) {
+  void openFeelingCanvasPage(VlLocale locale, {Rect? sourceRect}) {
     final fMsg = getTvpMessages(locale).feelings;
     if (isMobile) {
       _mobileDrawerOpen = false;
@@ -911,6 +946,7 @@ class WorkbenchStore extends ChangeNotifier {
         MobileSheetState(
           kind: MobileSheetKind.feelingCanvas,
           title: fMsg.fullCanvasTitle,
+          sourceRect: sourceRect,
         ),
       );
       notifyListeners();

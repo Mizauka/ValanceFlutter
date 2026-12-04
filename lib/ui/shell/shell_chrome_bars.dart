@@ -14,10 +14,12 @@ class AnimatedTabLayer extends StatefulWidget {
   const AnimatedTabLayer({
     super.key,
     required this.active,
+    this.direction = 1,
     required this.child,
   });
 
   final bool active;
+  final int direction;
   final Widget child;
 
   @override
@@ -28,11 +30,13 @@ class AnimatedTabLayerState extends State<AnimatedTabLayer>
     with SingleTickerProviderStateMixin {
   late final AnimationController _anim;
   bool _parked = false;
+  int _dir = 1;
 
   @override
   void initState() {
     super.initState();
     _parked = !widget.active;
+    _dir = widget.direction >= 0 ? 1 : -1;
     _anim =
         AnimationController(
           vsync: this,
@@ -52,9 +56,19 @@ class AnimatedTabLayerState extends State<AnimatedTabLayer>
   void didUpdateWidget(covariant AnimatedTabLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active && !oldWidget.active) {
+      final reduced = mounted && VlMotion.reducedOf(context);
+      _dir = widget.direction >= 0 ? 1 : -1;
+      _anim.duration = reduced
+          ? VlMotion.reducedFade
+          : VlMotion.scaledDuration(context, const Duration(milliseconds: 300));
       setState(() => _parked = false);
       _anim.forward();
     } else if (!widget.active && oldWidget.active) {
+      final reduced = mounted && VlMotion.reducedOf(context);
+      _dir = widget.direction >= 0 ? 1 : -1;
+      _anim.reverseDuration = reduced
+          ? VlMotion.reducedFade
+          : VlMotion.scaledDuration(context, const Duration(milliseconds: 200));
       _anim.reverse();
     }
   }
@@ -74,15 +88,24 @@ class AnimatedTabLayerState extends State<AnimatedTabLayer>
       );
     }
 
+    final reduced = VlMotion.reducedOf(context);
     return IgnorePointer(
       ignoring: !widget.active,
       child: AnimatedBuilder(
         animation: _anim,
         builder: (context, child) {
-          final v = VlMotion.fadeTabCurve.transform(_anim.value);
+          final v = (reduced ? Curves.easeOut : VlMotion.continuity).transform(
+            _anim.value.clamp(0.0, 1.0),
+          );
+          if (reduced) {
+            return Opacity(opacity: v, child: child);
+          }
+          final dx = widget.active
+              ? 14.0 * _dir * (1.0 - v)
+              : -10.0 * _dir * (1.0 - v);
           return Opacity(
-            opacity: v.clamp(0.0, 1.0),
-            child: Transform.scale(scale: 0.996 + 0.004 * v, child: child),
+            opacity: v,
+            child: Transform.translate(offset: Offset(dx, 0), child: child),
           );
         },
         child: RepaintBoundary(child: widget.child),

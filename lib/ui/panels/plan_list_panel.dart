@@ -32,6 +32,7 @@ class PlanListPanel extends StatefulWidget {
 
 class _PlanListPanelState extends State<PlanListPanel> {
   String? _selectedId;
+  final Set<String> _removingPlanIds = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -132,7 +133,24 @@ class _PlanListPanelState extends State<PlanListPanel> {
                                         now,
                                       )
                                     : 0;
-                                return _PlanRow(
+                                return VlAnimatedRowRemoval(
+                                  key: ValueKey('plan-removal-${p.id}'),
+                                  removing: _removingPlanIds.contains(p.id),
+                                  onRemoved: () async {
+                                    final pName = p.name.isNotEmpty
+                                        ? p.name
+                                        : msg.plans.unnamed;
+                                    await ctrl.engine.deletePlan(p.id);
+                                    if (!mounted) return;
+                                    setState(
+                                      () => _removingPlanIds.remove(p.id),
+                                    );
+                                    ctrl.toast.show(
+                                      msg.plans.deletedToast(pName),
+                                      tone: VlToastTone.info,
+                                    );
+                                  },
+                                  child: _PlanRow(
                                   plan: p,
                                   unnamed: msg.plans.unnamed,
                                   subtitle: p.description.isNotEmpty
@@ -244,17 +262,12 @@ class _PlanListPanelState extends State<PlanListPanel> {
                                       );
                                     }
                                   },
-                                  onDelete: () async {
-                                    final pName = p.name.isNotEmpty
-                                        ? p.name
-                                        : msg.plans.unnamed;
-                                    await ctrl.engine.deletePlan(p.id);
-                                    ctrl.toast.show(
-                                      msg.plans.deletedToast(pName),
-                                      tone: VlToastTone.info,
-                                    );
+                                  onDelete: () {
+                                    if (_removingPlanIds.contains(p.id)) return;
+                                    setState(() => _removingPlanIds.add(p.id));
                                   },
-                                );
+                                ),
+                              );
                               }(),
                             ],
                           ],

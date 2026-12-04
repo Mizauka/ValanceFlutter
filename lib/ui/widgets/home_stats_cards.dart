@@ -49,7 +49,18 @@ class HomeMonthlyUsageCard extends StatelessWidget {
           buckets: stats30.buckets,
           substances: stats30.substances,
           showEyebrow: showEyebrow,
-          onTap: () => ctrl.workbench.openSubstanceStats(loc),
+          onTapWithRect: (cardRect, titleRect) =>
+              ctrl.workbench.openSubstanceStats(
+                loc,
+                sourceRect: cardRect,
+                sharedTitle: titleRect != null
+                    ? VlSharedTitleSource(
+                        rect: titleRect,
+                        fontSize: context.vlScale.fontLg,
+                        backLabel: ctrl.messages.nav.mobileDock.curve,
+                      )
+                    : null,
+              ),
         );
       },
     );
@@ -88,7 +99,18 @@ class HomeTolerancePreviewCard extends StatelessWidget {
           windowEndH: tolEndH,
           nowH: nowH,
           showEyebrow: showEyebrow,
-          onTap: () => ctrl.workbench.openToleranceDetail(loc),
+          onTapWithRect: (cardRect, titleRect) =>
+              ctrl.workbench.openToleranceDetail(
+                loc,
+                sourceRect: cardRect,
+                sharedTitle: titleRect != null
+                    ? VlSharedTitleSource(
+                        rect: titleRect,
+                        fontSize: context.vlScale.fontLg,
+                        backLabel: ctrl.messages.nav.mobileDock.curve,
+                      )
+                    : null,
+              ),
         );
       },
     );
@@ -150,11 +172,11 @@ class HomeStatsCards extends StatelessWidget {
 class _BorderlessPreviewShell extends StatefulWidget {
   const _BorderlessPreviewShell({
     super.key,
-    required this.onTap,
+    required this.onTapWithRect,
     required this.child,
   });
 
-  final VoidCallback onTap;
+  final ValueChanged<Rect?> onTapWithRect;
   final Widget child;
 
   @override
@@ -163,7 +185,16 @@ class _BorderlessPreviewShell extends StatefulWidget {
 }
 
 class _BorderlessPreviewShellState extends State<_BorderlessPreviewShell> {
+  final GlobalKey _boxKey = GlobalKey();
   bool _hover = false;
+
+  void _handleTap() {
+    final box = _boxKey.currentContext?.findRenderObject() as RenderBox?;
+    final rect = (box != null && box.hasSize)
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+    widget.onTapWithRect(rect);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -171,6 +202,7 @@ class _BorderlessPreviewShellState extends State<_BorderlessPreviewShell> {
     final scale = context.vlScale;
 
     return MouseRegion(
+      key: _boxKey,
       cursor: SystemMouseCursors.click,
       onEnter: (e) {
         if (e.kind == PointerDeviceKind.mouse) setState(() => _hover = true);
@@ -192,7 +224,7 @@ class _BorderlessPreviewShellState extends State<_BorderlessPreviewShell> {
             highlightColor: t.primary.base.withValues(alpha: 0.06),
             hoverColor: Colors.transparent,
             focusColor: Colors.transparent,
-            onTap: widget.onTap,
+            onTap: _handleTap,
             child: Padding(
               padding: EdgeInsets.all(scale.panePad),
               child: widget.child,
@@ -206,28 +238,36 @@ class _BorderlessPreviewShellState extends State<_BorderlessPreviewShell> {
 
 const double _kHomePreviewChartHeight = 88.0;
 
-class _MonthlyUsagePreviewCard extends StatelessWidget {
+class _MonthlyUsagePreviewCard extends StatefulWidget {
   const _MonthlyUsagePreviewCard({
     required this.loc,
     required this.buckets,
     required this.substances,
     required this.showEyebrow,
-    required this.onTap,
+    required this.onTapWithRect,
   });
 
   final VlLocale loc;
   final List<StatsTimeBucket> buckets;
   final List<StatsSubstanceSummary> substances;
   final bool showEyebrow;
-  final VoidCallback onTap;
+  final void Function(Rect? cardRect, Rect? titleRect) onTapWithRect;
+
+  @override
+  State<_MonthlyUsagePreviewCard> createState() =>
+      _MonthlyUsagePreviewCardState();
+}
+
+class _MonthlyUsagePreviewCardState extends State<_MonthlyUsagePreviewCard> {
+  final GlobalKey _titleKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
     final scale = context.vlScale;
-    final ts = getTvpMessages(loc).toleranceStats;
-    final headline = substances.isNotEmpty
-        ? substances.first.name
+    final ts = getTvpMessages(widget.loc).toleranceStats;
+    final headline = widget.substances.isNotEmpty
+        ? widget.substances.first.name
         : ts.homeUsageEmptyTitle;
 
     final eyebrowStyle = TextStyle(
@@ -245,11 +285,17 @@ class _MonthlyUsagePreviewCard extends StatelessWidget {
 
     return _BorderlessPreviewShell(
       key: const ValueKey('home-monthly-usage-card'),
-      onTap: onTap,
+      onTapWithRect: (cardRect) {
+        final tBox = _titleKey.currentContext?.findRenderObject() as RenderBox?;
+        final tRect = (tBox != null && tBox.hasSize)
+            ? tBox.localToGlobal(Offset.zero) & tBox.size
+            : null;
+        widget.onTapWithRect(cardRect, tRect);
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showEyebrow) ...[
+          if (widget.showEyebrow) ...[
             Row(
               children: [
                 Expanded(
@@ -275,6 +321,7 @@ class _MonthlyUsagePreviewCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   headline,
+                  key: _titleKey,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: headlineStyle,
@@ -284,7 +331,7 @@ class _MonthlyUsagePreviewCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (!showEyebrow) ...[
+              if (!widget.showEyebrow) ...[
                 const SizedBox(width: 6),
                 VlIcon('chevron-right', size: 12, color: t.textMuted),
               ],
@@ -296,7 +343,7 @@ class _MonthlyUsagePreviewCard extends StatelessWidget {
             child: CustomPaint(
               painter: _DecorativeMonthlyBarPainter(
                 tokens: t,
-                buckets: buckets,
+                buckets: widget.buckets,
               ),
             ),
           ),
@@ -362,7 +409,7 @@ class _DecorativeMonthlyBarPainter extends CustomPainter {
       oldDelegate.tokens != tokens || oldDelegate.buckets != buckets;
 }
 
-class _TolerancePreviewCard extends StatelessWidget {
+class _TolerancePreviewCard extends StatefulWidget {
   const _TolerancePreviewCard({
     required this.loc,
     required this.states,
@@ -370,7 +417,7 @@ class _TolerancePreviewCard extends StatelessWidget {
     required this.windowEndH,
     required this.nowH,
     required this.showEyebrow,
-    required this.onTap,
+    required this.onTapWithRect,
   });
 
   final VlLocale loc;
@@ -379,19 +426,26 @@ class _TolerancePreviewCard extends StatelessWidget {
   final double windowEndH;
   final double nowH;
   final bool showEyebrow;
-  final VoidCallback onTap;
+  final void Function(Rect? cardRect, Rect? titleRect) onTapWithRect;
+
+  @override
+  State<_TolerancePreviewCard> createState() => _TolerancePreviewCardState();
+}
+
+class _TolerancePreviewCardState extends State<_TolerancePreviewCard> {
+  final GlobalKey _titleKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
     final scale = context.vlScale;
-    final ts = getTvpMessages(loc).toleranceStats;
-    final top = states.first;
+    final ts = getTvpMessages(widget.loc).toleranceStats;
+    final top = widget.states.first;
     final headline = getDrugPrimaryNameFromParts(
       drugId: top.drugId,
       name: top.name,
       zhName: top.zhName,
-      locale: loc,
+      locale: widget.loc,
     );
 
     final eyebrowStyle = TextStyle(
@@ -409,11 +463,17 @@ class _TolerancePreviewCard extends StatelessWidget {
 
     return _BorderlessPreviewShell(
       key: const ValueKey('home-tolerance-card'),
-      onTap: onTap,
+      onTapWithRect: (cardRect) {
+        final tBox = _titleKey.currentContext?.findRenderObject() as RenderBox?;
+        final tRect = (tBox != null && tBox.hasSize)
+            ? tBox.localToGlobal(Offset.zero) & tBox.size
+            : null;
+        widget.onTapWithRect(cardRect, tRect);
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showEyebrow) ...[
+          if (widget.showEyebrow) ...[
             Row(
               children: [
                 Expanded(
@@ -439,6 +499,7 @@ class _TolerancePreviewCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   headline,
+                  key: _titleKey,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: headlineStyle,
@@ -448,7 +509,7 @@ class _TolerancePreviewCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (!showEyebrow) ...[
+              if (!widget.showEyebrow) ...[
                 const SizedBox(width: 6),
                 VlIcon('chevron-right', size: 12, color: t.textMuted),
               ],
@@ -456,10 +517,10 @@ class _TolerancePreviewCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           ToleranceTimelineChart(
-            states: states,
-            windowStartH: windowStartH,
-            windowEndH: windowEndH,
-            nowH: nowH,
+            states: widget.states,
+            windowStartH: widget.windowStartH,
+            windowEndH: widget.windowEndH,
+            nowH: widget.nowH,
             compact: true,
             compactHeight: _kHomePreviewChartHeight,
           ),

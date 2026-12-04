@@ -89,6 +89,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
   String _searchQuery = '';
   int _visibleLimit = _pageSize;
   bool _expandAllShifts = false;
+  final Set<String> _removingFeelingIds = <String>{};
 
   int _cachedEngineRev = -1;
   int _cachedFeelingsCount = -1;
@@ -327,64 +328,93 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
               final hasNextDay =
                   index + 1 < items.length &&
                   items[index + 1] is _HistoryDayGroup;
-              return VlDayTimelineGroup<_UnifiedEntry>(
-                key: ValueKey('history-day-${item.dayKey}'),
-                dateLabel: item.dateLabel,
-                isFirstGroup: !hasPrevDay,
-                isLastGroup: !hasNextDay,
-                active: activeDayKey == item.dayKey,
-                entryActionIcon: 'edit',
-                entryActionTooltip: msg.tabs.editDose,
-                onTapGroup: () =>
-                    ctrl.workbench.openDayDetail(item.dayDate, loc),
-                onEntryAction: (entry) async {
-                  switch (entry) {
-                    case _DoseEntry():
-                      ctrl.workbench.openDoseInspector(entry.dose.doseId, loc);
-                    case _FeelingTimelineEntry():
-                      await ctrl.feelings.deleteFeeling(entry.feeling.id);
-                      if (!context.mounted) return;
-                      ctrl.toast.show(
-                        fMsg.deletedToast,
-                        tone: VlToastTone.info,
-                      );
-                  }
-                },
-                entries: [
-                  for (final e in item.entries)
-                    switch (e) {
-                      _DoseEntry() => VlDayTimelineEntry<_UnifiedEntry>(
-                        item: e,
-                        timeText: formatTimeHM(e.dose.timestamp),
-                        dotColor: ctrl.colors.getSubstanceFlutterColor(
-                          e.colorKey,
-                        ),
-                        title: e.title,
-                        subtitle: e.subtitle,
-                        actionIcon: 'edit',
-                        actionTooltip: msg.tabs.editDose,
-                        isActive:
-                            (!ctrl.workbench.isMobile ||
-                                ctrl.workbench.mobileSheet?.kind ==
-                                    MobileSheetKind.editDose) &&
-                            editingDoseId == e.dose.doseId,
-                      ),
-                      _FeelingTimelineEntry() =>
-                        VlDayTimelineEntry<_UnifiedEntry>(
+              return VlFlipListTile(
+                key: ValueKey('history-flip-${item.dayKey}'),
+                itemKey: 'day-${item.dayKey}',
+                child: VlDayTimelineGroup<_UnifiedEntry>(
+                  key: ValueKey('history-day-${item.dayKey}'),
+                  dateLabel: item.dateLabel,
+                  isFirstGroup: !hasPrevDay,
+                  isLastGroup: !hasNextDay,
+                  active: activeDayKey == item.dayKey,
+                  entryActionIcon: 'edit',
+                  entryActionTooltip: msg.tabs.editDose,
+                  onTapGroup: () =>
+                      ctrl.workbench.openDayDetail(item.dayDate, loc),
+                  onTapGroupWithRect: (rect) => ctrl.workbench.openDayDetail(
+                    item.dayDate,
+                    loc,
+                    sharedTitle: VlSharedTitleSource(
+                      rect: rect,
+                      fontSize: scale.fontSm,
+                      backLabel: msg.nav.mobileDock.records,
+                    ),
+                  ),
+                  onEntryAction: (entry) {
+                    switch (entry) {
+                      case _DoseEntry():
+                        ctrl.workbench.openDoseInspector(
+                          entry.dose.doseId,
+                          loc,
+                        );
+                      case _FeelingTimelineEntry():
+                        final id = entry.feeling.id;
+                        if (_removingFeelingIds.contains(id)) return;
+                        setState(() => _removingFeelingIds.add(id));
+                    }
+                  },
+                  entries: [
+                    for (final e in item.entries)
+                      switch (e) {
+                        _DoseEntry() => VlDayTimelineEntry<_UnifiedEntry>(
+                          entryKey: ValueKey('dose-entry-${e.dose.doseId}'),
                           item: e,
-                          timeText: formatTimeHM(e.timestampSec),
-                          dotColor: vlQuadrantColor(
-                            e.feeling.valence,
-                            e.feeling.arousal,
-                            t,
+                          timeText: formatTimeHM(e.dose.timestamp),
+                          dotColor: ctrl.colors.getSubstanceFlutterColor(
+                            e.colorKey,
                           ),
                           title: e.title,
                           subtitle: e.subtitle,
-                          actionIcon: 'trash',
-                          actionTooltip: fMsg.deleteBtn,
+                          actionIcon: 'edit',
+                          actionTooltip: msg.tabs.editDose,
+                          isActive:
+                              (!ctrl.workbench.isMobile ||
+                                  ctrl.workbench.mobileSheet?.kind ==
+                                      MobileSheetKind.editDose) &&
+                              editingDoseId == e.dose.doseId,
                         ),
-                    },
-                ],
+                        _FeelingTimelineEntry() =>
+                          VlDayTimelineEntry<_UnifiedEntry>(
+                            entryKey: ValueKey('feeling-entry-${e.feeling.id}'),
+                            item: e,
+                            timeText: formatTimeHM(e.timestampSec),
+                            dotColor: vlQuadrantColor(
+                              e.feeling.valence,
+                              e.feeling.arousal,
+                              t,
+                            ),
+                            title: e.title,
+                            subtitle: e.subtitle,
+                            removing: _removingFeelingIds.contains(
+                              e.feeling.id,
+                            ),
+                            onRemoved: () async {
+                              await ctrl.feelings.deleteFeeling(e.feeling.id);
+                              if (!mounted) return;
+                              setState(
+                                () => _removingFeelingIds.remove(e.feeling.id),
+                              );
+                              ctrl.toast.show(
+                                fMsg.deletedToast,
+                                tone: VlToastTone.info,
+                              );
+                            },
+                            actionIcon: 'trash',
+                            actionTooltip: fMsg.deleteBtn,
+                          ),
+                      },
+                  ],
+                ),
               );
             case _HistoryLoadMore():
               return Padding(
@@ -407,8 +437,9 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
               : scale.panePad;
           return ColoredBox(
             color: t.bgBase,
-            child: VlScrollArea.scrollable(
-              builder: (context, controller) => CustomScrollView(
+            child: VlFlipListScope(
+              child: VlScrollArea.scrollable(
+                builder: (context, controller) => CustomScrollView(
                 controller: controller,
                 slivers: [
                   SliverPadding(
@@ -452,6 +483,7 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                     ),
                 ],
               ),
+            ),
             ),
           );
         }
@@ -497,19 +529,21 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                           child: emptyState,
                         ),
                       )
-                    : VlScrollArea.scrollable(
-                        builder: (context, controller) => ListView.builder(
-                          controller: controller,
-                          padding: EdgeInsets.fromLTRB(
-                            scale.panePad,
-                            scale.panePad,
-                            scale.panePad,
-                            scale.isPhone
-                                ? VlDockSheet.dockedClearance(context)
-                                : scale.panePad,
+                    : VlFlipListScope(
+                        child: VlScrollArea.scrollable(
+                          builder: (context, controller) => ListView.builder(
+                            controller: controller,
+                            padding: EdgeInsets.fromLTRB(
+                              scale.panePad,
+                              scale.panePad,
+                              scale.panePad,
+                              scale.isPhone
+                                  ? VlDockSheet.dockedClearance(context)
+                                  : scale.panePad,
+                            ),
+                            itemCount: items.length,
+                            itemBuilder: buildTimelineItem,
                           ),
-                          itemCount: items.length,
-                          itemBuilder: buildTimelineItem,
                         ),
                       ),
               ),

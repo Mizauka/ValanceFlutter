@@ -37,6 +37,7 @@ class _ValenceShellState extends State<ValenceShell>
   ];
   final ValueNotifier<double> _backDock = ValueNotifier<double>(0.0);
   final ValueNotifier<double> _backDrawer = ValueNotifier<double>(0.0);
+  final ValueNotifier<double> _dockExpandProgress = ValueNotifier<double>(0.0);
   final List<ValueNotifier<double>> _pushProgressLevels = [
     ValueNotifier<double>(0.0),
     ValueNotifier<double>(0.0),
@@ -140,6 +141,7 @@ class _ValenceShellState extends State<ValenceShell>
     }
     _backDock.dispose();
     _backDrawer.dispose();
+    _dockExpandProgress.dispose();
     for (final n in _pushProgressLevels) {
       n.dispose();
     }
@@ -453,6 +455,9 @@ class _ValenceShellState extends State<ValenceShell>
                         mobileDock: isMobile
                             ? _buildMobileDock(context, ctrl)
                             : null,
+                        mobileDockProgress: isMobile
+                            ? _dockExpandProgress
+                            : null,
                         mobileOverlay: isMobile
                             ? _buildMobileSheet(context, ctrl)
                             : null,
@@ -659,6 +664,7 @@ class _ValenceShellState extends State<ValenceShell>
                   AnimatedTabLayer(
                     key: ValueKey('ws-tab-${tab.id}'),
                     active: tab.id == activeId,
+                    direction: wb.tabSwitchDirection,
                     child: VlScrollArea(
                       padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
                       child: Center(
@@ -891,6 +897,7 @@ class _ValenceShellState extends State<ValenceShell>
           fullRatio: 0.92,
           expandedBottomRadius: _deviceCornerRadius,
           backProgress: _backDock,
+          expandProgressNotifier: _dockExpandProgress,
           navBar: VlBottomDock(
             embedded: true,
             embeddedTrackColor: wb.mobileDockDetent == VlDockDetent.docked
@@ -990,6 +997,8 @@ class _ValenceShellState extends State<ValenceShell>
       progressNotifier: _progressForLevel(level),
       parallaxProgress: _progressForLevel(level + 1),
       cornerRadius: _deviceCornerRadius,
+      sourceRect: sheet.sourceRect,
+      sharedTitle: sheet.sharedTitle,
       title: sheetTitle,
       onClose: closeSheet,
       onClosed: () {

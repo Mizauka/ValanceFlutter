@@ -33,6 +33,7 @@ class FeelingComposer extends StatefulWidget {
 }
 
 class _FeelingComposerState extends State<FeelingComposer> {
+  final GlobalKey _canvasBoxKey = GlobalKey();
   bool _saving = false;
   bool _showAllTags = false;
 
@@ -142,8 +143,11 @@ class _FeelingComposerState extends State<FeelingComposer> {
                     : squareSide;
                 return Center(
                   child: AnimatedContainer(
-                    duration: VlMotion.medium,
-                    curve: VlMotion.decel,
+                    key: _canvasBoxKey,
+                    duration: VlMotion.reducedOf(context)
+                        ? Duration.zero
+                        : VlMotion.medium,
+                    curve: VlMotion.continuity,
                     width: squareSide,
                     height: targetHeight,
                     child: VlQuadrantCanvas(
@@ -200,7 +204,15 @@ class _FeelingComposerState extends State<FeelingComposer> {
                   icon: 'maximize',
                   size: VlIconButtonSize.sm,
                   tooltip: fMsg.expandFullTooltip,
-                  onPressed: () => ctrl.workbench.openFeelingCanvasPage(loc),
+                  onPressed: () {
+                    final box =
+                        _canvasBoxKey.currentContext?.findRenderObject()
+                            as RenderBox?;
+                    final rect = (box != null && box.hasSize)
+                        ? box.localToGlobal(Offset.zero) & box.size
+                        : null;
+                    ctrl.workbench.openFeelingCanvasPage(loc, sourceRect: rect);
+                  },
                 ),
               ],
             ),

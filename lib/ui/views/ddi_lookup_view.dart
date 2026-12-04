@@ -205,7 +205,10 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
           final expanded = _expandedKeys.contains(key);
           final drugsA = _drugsForClass(item.a, classMap[item.a], loc);
           final drugsB = _drugsForClass(item.b, classMap[item.b], loc);
-          return _AccordionDdiCard(
+          return VlFlipListTile(
+            key: ValueKey('ddi-flip-$key'),
+            itemKey: key,
+            child: _AccordionDdiCard(
             pair: '${classLabel(item.a)} + ${classLabel(item.b)}',
             severityLabel: ddiSeverityLabel(item.severity, msg),
             severityColor: ddiSeverityColor(item.severity),
@@ -229,7 +232,8 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
                 _expandedKeys.add(key);
               }
             }),
-          );
+          ),
+        );
         }
 
         final pairChecker = visibleClasses.isEmpty
@@ -393,18 +397,20 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
         );
 
         if (widget.inDesktopTab) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              searchBar,
-              scrollableControls,
-              ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: filtered.length,
-                itemBuilder: (context, i) => buildCard(i),
-              ),
-            ],
+          return VlFlipListScope(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                searchBar,
+                scrollableControls,
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, i) => buildCard(i),
+                ),
+              ],
+            ),
           );
         }
 
@@ -413,26 +419,28 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
           children: [
             searchBar,
             Expanded(
-              child: VlScrollArea.scrollable(
-                builder: (_, controller) => ListView.builder(
-                  controller: controller,
-                  primary: false,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.fromLTRB(
-                    0,
-                    0,
-                    0,
-                    18 + MediaQuery.paddingOf(context).bottom,
+              child: VlFlipListScope(
+                child: VlScrollArea.scrollable(
+                  builder: (_, controller) => ListView.builder(
+                    controller: controller,
+                    primary: false,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(
+                      0,
+                      0,
+                      0,
+                      18 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    itemCount: filtered.length + 1,
+                    itemBuilder: (context, i) {
+                      if (i == 0) return scrollableControls;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: buildCard(i - 1),
+                      );
+                    },
                   ),
-                  itemCount: filtered.length + 1,
-                  itemBuilder: (context, i) {
-                    if (i == 0) return scrollableControls;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: buildCard(i - 1),
-                    );
-                  },
                 ),
               ),
             ),
@@ -645,7 +653,9 @@ class _AccordionDdiCard extends StatelessWidget {
                           const SizedBox(width: 6),
                           AnimatedRotation(
                             turns: expanded ? 0.5 : 0.0,
-                            duration: VlMotion.normal,
+                            duration: VlMotion.reducedOf(context)
+                                ? Duration.zero
+                                : VlMotion.normal,
                             curve: VlMotion.decel,
                             child: VlIcon(
                               'chevron-down',

@@ -188,26 +188,28 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                             ),
                           ),
                         )
-                      : VlScrollArea(
-                          padding: EdgeInsets.fromLTRB(
-                            scale.panePad,
-                            scale.panePad,
-                            scale.panePad,
-                            scale.isPhone ? 120 : scale.panePad,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (var i = 0; i < categories.length; i++) ...[
-                                if (i > 0) const SizedBox(height: 2),
-                                _buildCategory(
-                                  ctrl: ctrl,
-                                  cat: categories[i],
-                                  loc: loc,
-                                  msg: msg,
-                                ),
+                      : VlFlipListScope(
+                          child: VlScrollArea(
+                            padding: EdgeInsets.fromLTRB(
+                              scale.panePad,
+                              scale.panePad,
+                              scale.panePad,
+                              scale.isPhone ? 120 : scale.panePad,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (var i = 0; i < categories.length; i++) ...[
+                                  if (i > 0) const SizedBox(height: 2),
+                                  _buildCategory(
+                                    ctrl: ctrl,
+                                    cat: categories[i],
+                                    loc: loc,
+                                    msg: msg,
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                 ),
@@ -249,19 +251,37 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
         children: [
           for (var i = 0; i < visible.length; i++) ...[
             if (i > 0) const SizedBox(height: 2),
-            _DrugFileRow(
-              drug: visible[i],
-              primaryName: getDrugPrimaryName(visible[i], loc),
-              secondaryName: getDrugSecondaryName(visible[i], loc),
-              active: ctrl.workbench.isMobile
-                  ? (ctrl.workbench.mobileSheet?.kind ==
-                            MobileSheetKind.drugDetail &&
-                        ctrl.workbench.mobileSheet?.drugId == visible[i].drugId)
-                  : _selectedId == visible[i].drugId,
-              onTap: () {
-                setState(() => _selectedId = visible[i].drugId);
-                ctrl.workbench.openDrugDetailTab(visible[i], loc);
-              },
+            VlFlipListTile(
+              key: ValueKey('drug-flip-${visible[i].drugId}'),
+              itemKey: visible[i].drugId,
+              child: _DrugFileRow(
+                drug: visible[i],
+                primaryName: getDrugPrimaryName(visible[i], loc),
+                secondaryName: getDrugSecondaryName(visible[i], loc),
+                active: ctrl.workbench.isMobile
+                    ? (ctrl.workbench.mobileSheet?.kind ==
+                              MobileSheetKind.drugDetail &&
+                          ctrl.workbench.mobileSheet?.drugId ==
+                              visible[i].drugId)
+                    : _selectedId == visible[i].drugId,
+                onTap: () {
+                  setState(() => _selectedId = visible[i].drugId);
+                  ctrl.workbench.openDrugDetailTab(visible[i], loc);
+                },
+                onTapWithTitleRect: (rect) {
+                  final scale = context.vlScale;
+                  setState(() => _selectedId = visible[i].drugId);
+                  ctrl.workbench.openDrugDetailTab(
+                    visible[i],
+                    loc,
+                    sharedTitle: VlSharedTitleSource(
+                      rect: rect,
+                      fontSize: scale.isPhone ? scale.fontBase : 14,
+                      backLabel: msg.nav.activity.library,
+                    ),
+                  );
+                },
+              ),
             ),
           ],
           if (limit < cat.drugs.length)
@@ -289,6 +309,7 @@ class _DrugFileRow extends StatelessWidget {
     required this.secondaryName,
     required this.active,
     required this.onTap,
+    this.onTapWithTitleRect,
   });
 
   final DrugRecord drug;
@@ -296,6 +317,7 @@ class _DrugFileRow extends StatelessWidget {
   final String secondaryName;
   final bool active;
   final VoidCallback onTap;
+  final ValueChanged<Rect>? onTapWithTitleRect;
 
   @override
   Widget build(BuildContext context) {
@@ -308,6 +330,7 @@ class _DrugFileRow extends StatelessWidget {
       icon: 'pill',
       active: active,
       onTap: onTap,
+      onTapWithTitleRect: onTapWithTitleRect,
       trailing: [
         if (drug.tags.isNotEmpty)
           VlPillBadge(
