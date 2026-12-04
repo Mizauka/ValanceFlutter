@@ -191,7 +191,8 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.stimulantOverstimulation => (
       title: '疑似兴奋剂过度刺激（$sub）',
-      body: '$sub 正处于上升或峰值期，同时伴随高唤醒与焦躁/躯体激活。可尝试减少感官刺激、补充水分与电解质、进行慢速呼气放松，并记录此次剂量供后续减量参考。',
+      body:
+          '$sub 正处于上升或峰值期，同时伴随高唤醒与焦躁/躯体激活。可尝试减少感官刺激、补充水分与电解质、进行慢速呼气放松，并记录此次剂量供后续减量参考。',
     ),
     FeelingAdviceRuleId.stimulantComedownCrash => (
       title: '兴奋剂回落期情绪低谷（$sub）',
@@ -207,7 +208,8 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.multiSubstanceHighSpread => (
       title: '多物质叠加导致感受信号混杂（$n 种活性物质）',
-      body: '本次记录的离散度达到 $pct%，且当前有 $n 种物质同时活跃。不同通路的兴奋与抑制叠加容易产生撕裂感，复盘时可留意各物质错峰规律。',
+      body:
+          '本次记录的离散度达到 $pct%，且当前有 $n 种物质同时活跃。不同通路的兴奋与抑制叠加容易产生撕裂感，复盘时可留意各物质错峰规律。',
     ),
     FeelingAdviceRuleId.highSpreadReflection => (
       title: '情绪信号混杂度较高（$pct%）',
@@ -231,7 +233,8 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.hrtEstrogenTroughFatigue => (
       title: '雌激素谷值期疲惫关联（$sub）',
-      body: '当前 $sub 估算浓度处于较低谷值区间，且出现低唤醒/低落。谷值波动常引起情绪低沉与乏力，可观察下次给药前是否反复出现并考虑在复诊时讨论给药周期。',
+      body:
+          '当前 $sub 估算浓度处于较低谷值区间，且出现低唤醒/低落。谷值波动常引起情绪低沉与乏力，可观察下次给药前是否反复出现并考虑在复诊时讨论给药周期。',
     ),
     FeelingAdviceRuleId.hrtEstrogenPeakIrritability => (
       title: '雌激素峰值期情绪敏感（$sub）',
@@ -239,7 +242,8 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.highToleranceAttenuation => (
       title: '受体耐受衰减提示（$sub · 耐受约 $pct%）',
-      body: '$sub 估算受体耐受度已升至约 $pct%，主观愉悦或起效感受可能被钝化。此时追加剂量收益递减且风险上升，建议评估休药/降频恢复期。',
+      body:
+          '$sub 估算受体耐受度已升至约 $pct%，主观愉悦或起效感受可能被钝化。此时追加剂量收益递减且风险上升，建议评估休药/降频恢复期。',
     ),
     FeelingAdviceRuleId.palpitationsAutonomicCheck => (
       title: '心悸与高唤醒自主神经提示',
@@ -263,7 +267,8 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.statComedownPattern => (
       title: '个人统计规律：$sub 回落期效价明显下滑',
-      body: '基于最近 $n 次记录，$sub 进入回落期后你的平均效价较基线下降约 $pct%。提前在回落窗口安排休息、进食与低压力环境可有效缓冲落差。',
+      body:
+          '基于最近 $n 次记录，$sub 进入回落期后你的平均效价较基线下降约 $pct%。提前在回落窗口安排休息、进食与低压力环境可有效缓冲落差。',
     ),
     FeelingAdviceRuleId.statArousalBoostPattern => (
       title: '个人统计规律：$sub 上升/峰值期显著拉升唤醒度',
@@ -303,7 +308,8 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.stimulantOverstimulation => (
       title: '疑似興奮劑過度刺激（$sub）',
-      body: '$sub 正處於上升或峰值期，同時伴隨高喚醒與焦躁／軀體激活。可嘗試減少感官刺激、補充水分與電解質、放慢呼氣，並記錄此次劑量供後續減量參考。',
+      body:
+          '$sub 正處於上升或峰值期，同時伴隨高喚醒與焦躁／軀體激活。可嘗試減少感官刺激、補充水分與電解質、放慢呼氣，並記錄此次劑量供後續減量參考。',
     ),
     FeelingAdviceRuleId.stimulantComedownCrash => (
       title: '興奮劑回落期情緒低谷（$sub）',
@@ -411,59 +417,72 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.overdoseLoadAlert => (
       title: 'High 24h cumulative exposure ($sub)',
-      body: 'Cumulative 24-hour intake for $sub has entered the danger tier. Prioritize rest, hydration, and avoid stacking additional CNS-active substances.',
+      body:
+          'Cumulative 24-hour intake for $sub has entered the danger tier. Prioritize rest, hydration, and avoid stacking additional CNS-active substances.',
     ),
     FeelingAdviceRuleId.stimulantOverstimulation => (
       title: 'Possible stimulant overstimulation ($sub)',
-      body: '$sub is in its rising or peak phase alongside high arousal or somatic tension. Reduce sensory load, hydrate with electrolytes, try slow exhalation breathing, and note this dose for future titration.',
+      body:
+          '$sub is in its rising or peak phase alongside high arousal or somatic tension. Reduce sensory load, hydrate with electrolytes, try slow exhalation breathing, and note this dose for future titration.',
     ),
     FeelingAdviceRuleId.stimulantComedownCrash => (
       title: 'Stimulant comedown dip ($sub)',
-      body: '$sub is in its offset phase where transient low mood, fatigue, or irritability are common. Avoid chasing the dip with immediate redosing; prioritize food, hydration, and rest.',
+      body:
+          '$sub is in its offset phase where transient low mood, fatigue, or irritability are common. Avoid chasing the dip with immediate redosing; prioritize food, hydration, and rest.',
     ),
     FeelingAdviceRuleId.depressantSedationHeavy => (
       title: 'Strong sedative load ($sub)',
-      body: '$sub is active at peak/onset with low arousal. Avoid driving or hazardous tasks and never combine with alcohol, opioids, or additional depressants.',
+      body:
+          '$sub is active at peak/onset with low arousal. Avoid driving or hazardous tasks and never combine with alcohol, opioids, or additional depressants.',
     ),
     FeelingAdviceRuleId.depressantReboundAnxiety => (
       title: 'Offset rebound anxiety ($sub)',
-      body: '$sub is wearing off alongside tension or insomnia, which can reflect rebound excitability. Try grounding techniques, track recurrence, and review dosing intervals with a clinician if prescribed.',
+      body:
+          '$sub is wearing off alongside tension or insomnia, which can reflect rebound excitability. Try grounding techniques, track recurrence, and review dosing intervals with a clinician if prescribed.',
     ),
     FeelingAdviceRuleId.multiSubstanceHighSpread => (
       title: 'Mixed affect across $n overlapping substances',
-      body: 'Emotional spread is $pct% while $n substances are simultaneously active. Competing excitatory and sedative signals often feel fragmented; review timing overlap when reflecting.',
+      body:
+          'Emotional spread is $pct% while $n substances are simultaneously active. Competing excitatory and sedative signals often feel fragmented; review timing overlap when reflecting.',
     ),
     FeelingAdviceRuleId.highSpreadReflection => (
       title: 'High emotional spread ($pct%)',
       body: 'Your marks span a wide area of the circumplex, indicating mixed or conflicting feelings at once. Expanding to full screen to jot a brief context note can clarify what is pulling in opposite directions.',
     ),
     FeelingAdviceRuleId.dissociationActiveWarning => (
-      title: 'Grounding reminder for dissociation${item.subjectName != null ? ' ($sub)' : ''}',
+      title:
+          'Grounding reminder for dissociation${item.subjectName != null ? ' ($sub)' : ''}',
       body: 'Dissociation was tagged. Move to a calm, safe space and try 5-4-3-2-1 sensory grounding or holding warm water / a textured object to reconnect with the present.',
     ),
     FeelingAdviceRuleId.ssriEarlyOnsetAdjustment => (
       title: 'Early steady-state adjustment ($sub · ~$pct% onset)',
-      body: '$sub is still building toward steady clinical effect, when transient anxiety or mood shifts are common. Continue consistent prescribed dosing rather than stopping abruptly.',
+      body:
+          '$sub is still building toward steady clinical effect, when transient anxiety or mood shifts are common. Continue consistent prescribed dosing rather than stopping abruptly.',
     ),
     FeelingAdviceRuleId.maintenanceTherapeuticBelow => (
       title: 'Below target steady-state window ($sub)',
-      body: 'Estimated exposure for $sub is currently below the reference therapeutic window while valence is low. Check for missed/delayed doses and share trends with your prescriber.',
+      body:
+          'Estimated exposure for $sub is currently below the reference therapeutic window while valence is low. Check for missed/delayed doses and share trends with your prescriber.',
     ),
     FeelingAdviceRuleId.maintenanceAboveCaution => (
       title: 'Exposure above caution threshold ($sub)',
-      body: 'Estimated $sub exposure exceeds the caution reference band. Watch closely for side effects, avoid additional doses, and consult a clinician.',
+      body:
+          'Estimated $sub exposure exceeds the caution reference band. Watch closely for side effects, avoid additional doses, and consult a clinician.',
     ),
     FeelingAdviceRuleId.hrtEstrogenTroughFatigue => (
       title: 'Estrogen trough & low energy correlation ($sub)',
-      body: 'Estimated $sub is near a low trough (<80 pg/mL) alongside low mood or fatigue. Tracking whether this recurs right before your next dose helps evaluate dosing intervals with your clinician.',
+      body:
+          'Estimated $sub is near a low trough (<80 pg/mL) alongside low mood or fatigue. Tracking whether this recurs right before your next dose helps evaluate dosing intervals with your clinician.',
     ),
     FeelingAdviceRuleId.hrtEstrogenPeakIrritability => (
       title: 'High estrogen peak sensitivity ($sub)',
-      body: 'Estimated $sub is near a high peak (>450 pg/mL) alongside elevated arousal or irritability. Logging peak windows helps assess smoother dosing schedules.',
+      body:
+          'Estimated $sub is near a high peak (>450 pg/mL) alongside elevated arousal or irritability. Logging peak windows helps assess smoother dosing schedules.',
     ),
     FeelingAdviceRuleId.highToleranceAttenuation => (
       title: 'Receptor tolerance attenuation ($sub · ~$pct%)',
-      body: 'Estimated tolerance for $sub is around $pct%, which can blunt desired effects while raising side-effect risk on redosing. Consider allowing a recovery window.',
+      body:
+          'Estimated tolerance for $sub is around $pct%, which can blunt desired effects while raising side-effect risk on redosing. Consider allowing a recovery window.',
     ),
     FeelingAdviceRuleId.palpitationsAutonomicCheck => (
       title: 'Palpitations with elevated arousal',
@@ -471,7 +490,8 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.insomniaLateStimulant => (
       title: 'Insomnia with active stimulant tail ($sub)',
-      body: 'Insomnia was tagged while $sub still has residual activity. Check the main PK decay curve to shift future doses earlier in the day.',
+      body:
+          'Insomnia was tagged while $sub still has residual activity. Check the main PK decay curve to shift future doses earlier in the day.',
     ),
     FeelingAdviceRuleId.nauseaGiComfort => (
       title: 'GI comfort check-in',
@@ -487,15 +507,18 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.statComedownPattern => (
       title: 'Personal pattern: $sub comedown lowers valence',
-      body: 'Across $n logged entries, your mean valence during $sub comedown drops ~$pct% below baseline. Scheduling food, hydration, and low-demand rest during this window can soften the drop.',
+      body:
+          'Across $n logged entries, your mean valence during $sub comedown drops ~$pct% below baseline. Scheduling food, hydration, and low-demand rest during this window can soften the drop.',
     ),
     FeelingAdviceRuleId.statArousalBoostPattern => (
       title: 'Personal pattern: $sub peak raises arousal',
-      body: 'Across $n logged entries, $sub onset/peak lifts your mean arousal by ~$pct% over baseline. Keep timing and dose size in mind if tension or insomnia follow.',
+      body:
+          'Across $n logged entries, $sub onset/peak lifts your mean arousal by ~$pct% over baseline. Keep timing and dose size in mind if tension or insomnia follow.',
     ),
     FeelingAdviceRuleId.statCalmAnchorPattern => (
       title: 'Personal pattern: stable valence on $sub',
-      body: 'Across $n logged entries during $sub steady state, valence stays positive with low spread—indicating a well-tolerated rhythm.',
+      body:
+          'Across $n logged entries during $sub steady state, valence stays positive with low spread—indicating a well-tolerated rhythm.',
     ),
     FeelingAdviceRuleId.calmPositiveBaseline => (
       title: 'Grounded & positive reference baseline',
@@ -527,11 +550,13 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.stimulantOverstimulation => (
       title: '刺激薬による過覚醒の可能性（$sub）',
-      body: '$sub の上昇・ピーク期に高覚醒や焦燥・身体緊張が重なっています。刺激を減らし、水分・電解質補給とゆっくりした呼気で落ち着かせ、今後の用量調整の参考にしてください。',
+      body:
+          '$sub の上昇・ピーク期に高覚醒や焦燥・身体緊張が重なっています。刺激を減らし、水分・電解質補給とゆっくりした呼気で落ち着かせ、今後の用量調整の参考にしてください。',
     ),
     FeelingAdviceRuleId.stimulantComedownCrash => (
       title: '下降期の気分低下（$sub）',
-      body: '$sub の消失期には一時的な気分の落ち込みや苛立ちが生じやすくなります。直後の追加服用は避け、食事・水分・休息を優先してください。',
+      body:
+          '$sub の消失期には一時的な気分の落ち込みや苛立ちが生じやすくなります。直後の追加服用は避け、食事・水分・休息を優先してください。',
     ),
     FeelingAdviceRuleId.depressantSedationHeavy => (
       title: '強い鎮静負荷（$sub）',
@@ -543,7 +568,8 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.multiSubstanceHighSpread => (
       title: '複数物質の重複による感情の混在（$n 種）',
-      body: '感情の広がりが $pct% で、現在 $n 種の物質が同時に作用しています。異なる作用の重複による引き裂かれ感を確認してみてください。',
+      body:
+          '感情の広がりが $pct% で、現在 $n 種の物質が同時に作用しています。異なる作用の重複による引き裂かれ感を確認してみてください。',
     ),
     FeelingAdviceRuleId.highSpreadReflection => (
       title: '感情の混在度が高め（$pct%）',
@@ -555,7 +581,8 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.ssriEarlyOnsetAdjustment => (
       title: '定常治療の初期適応フェーズ（$sub · 進行約 $pct%）',
-      body: '$sub はまだ定常効果の立ち上がり段階にあり、一時的な不安や揺らぎが起こりやすい時期です。自己判断で急に中止せず継続記録してください。',
+      body:
+          '$sub はまだ定常効果の立ち上がり段階にあり、一時的な不安や揺らぎが起こりやすい時期です。自己判断で急に中止せず継続記録してください。',
     ),
     FeelingAdviceRuleId.maintenanceTherapeuticBelow => (
       title: '治療域を下回る推定濃度（$sub）',
@@ -567,11 +594,13 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.hrtEstrogenTroughFatigue => (
       title: 'エストロゲン谷間期の倦怠感（$sub）',
-      body: '$sub の推定値が低い谷間域（<80 pg/mL）で低エネルギーが見られます。次回投与前に繰り返すか観察し、診察時に間隔を相談する材料になります。',
+      body:
+          '$sub の推定値が低い谷間域（<80 pg/mL）で低エネルギーが見られます。次回投与前に繰り返すか観察し、診察時に間隔を相談する材料になります。',
     ),
     FeelingAdviceRuleId.hrtEstrogenPeakIrritability => (
       title: 'エストロゲンピーク期の過敏さ（$sub）',
-      body: '$sub の推定値が高いピーク域（>450 pg/mL）で苛立ちや高覚醒が見られます。ピーク窓の記録はより穏やかな投与間隔の検討に役立ちます。',
+      body:
+          '$sub の推定値が高いピーク域（>450 pg/mL）で苛立ちや高覚醒が見られます。ピーク窓の記録はより穏やかな投与間隔の検討に役立ちます。',
     ),
     FeelingAdviceRuleId.highToleranceAttenuation => (
       title: '受容体耐性による減衰（$sub · 耐性約 $pct%）',
@@ -599,11 +628,13 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.statComedownPattern => (
       title: '個人傾向：$sub の下降期に感情価が低下',
-      body: '直近 $n 件の記録では、$sub の下降期に平均感情価がベースライン比で約 $pct% 低下しています。この時間帯に休息と食事を先に組み込むと負担を和らげられます。',
+      body:
+          '直近 $n 件の記録では、$sub の下降期に平均感情価がベースライン比で約 $pct% 低下しています。この時間帯に休息と食事を先に組み込むと負担を和らげられます。',
     ),
     FeelingAdviceRuleId.statArousalBoostPattern => (
       title: '個人傾向：$sub のピーク期に覚醒度が上昇',
-      body: '直近 $n 件の記録では、$sub の上昇・ピーク期に平均覚醒度が約 $pct% 上昇しています。緊張や不眠が出る場合は用量と時刻を見直してください。',
+      body:
+          '直近 $n 件の記録では、$sub の上昇・ピーク期に平均覚醒度が約 $pct% 上昇しています。緊張や不眠が出る場合は用量と時刻を見直してください。',
     ),
     FeelingAdviceRuleId.statCalmAnchorPattern => (
       title: '個人傾向：$sub の定常期は安定推移',
@@ -660,7 +691,7 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
   phaseStatsTitle: '阶段情绪偏移',
   phaseStatsEmptyHint: '随着记录增加，这里会按药代阶段自动统计平均效价与唤醒度偏移。',
   adviceTitle: '状态留意',
-  adviceEmptyHint: '记录至少一条感受后，系统会结合当前 PK/PD 状态生成本地规则提示（零联网、无大模型幻觉）。',
+  adviceEmptyHint: '记录至少一条感受后，系统会结合当前 PK/PD 状态生成本地规则提示。',
   recentLogsTitle: '近期感受记录',
   recentLogsEmptyHint: '还没有感受记录。上拉底部栏切换到「记感受」即可 3 秒完成记录。',
   copyPromptBtn: '复制最近 7 天脱敏分析 Prompt',
@@ -707,7 +738,8 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
   promptEntryCount: (count) => '共 $count 条感受记录',
   promptTopTagsPrefix: '高频体感标签：',
   promptTimelineHeading: '## 2. 脱敏时间轴（相对天数 + 药代快照）',
-  promptTableHeader: '| 时间 | 效价 (-1~+1) | 唤醒 (-1~+1) | 混杂度 | 体感标签 | 当刻药代/药效状态 |',
+  promptTableHeader:
+      '| 时间 | 效价 (-1~+1) | 唤醒 (-1~+1) | 混杂度 | 体感标签 | 当刻药代/药效状态 |',
   promptNoActiveDrugs: '无活性药物（基线）',
   promptPhaseShiftsHeading: '## 3. 按药代阶段分桶统计（相对个人基线偏移）',
   promptQuestionHeading: '## 4. 请你帮我分析',
@@ -767,7 +799,7 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
   phaseStatsTitle: '階段情緒偏移',
   phaseStatsEmptyHint: '隨著記錄增加，這裡會依藥代階段自動統計平均效價與喚醒度偏移。',
   adviceTitle: '狀態留意',
-  adviceEmptyHint: '記錄至少一條感受後，系統會結合目前 PK/PD 狀態產生本地規則提示（零聯網、無幻覺）。',
+  adviceEmptyHint: '記錄至少一條感受後，系統會結合目前 PK/PD 狀態產生本地規則提示。',
   recentLogsTitle: '近期感受記錄',
   recentLogsEmptyHint: '還沒有感受記錄。上拉底部欄切換至「記感受」即可 3 秒完成記錄。',
   copyPromptBtn: '複製最近 7 天去識別化分析 Prompt',
@@ -814,7 +846,8 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
   promptEntryCount: (count) => '共 $count 條感受記錄',
   promptTopTagsPrefix: '高頻體感標籤：',
   promptTimelineHeading: '## 2. 去識別化時間軸（相對天數 + 藥代快照）',
-  promptTableHeader: '| 時間 | 效價 (-1~+1) | 喚醒 (-1~+1) | 混雜度 | 體感標籤 | 當刻藥代/藥效狀態 |',
+  promptTableHeader:
+      '| 時間 | 效價 (-1~+1) | 喚醒 (-1~+1) | 混雜度 | 體感標籤 | 當刻藥代/藥效狀態 |',
   promptNoActiveDrugs: '無活性藥物（基線）',
   promptPhaseShiftsHeading: '## 3. 依藥代階段分桶統計（相對個人基線偏移）',
   promptQuestionHeading: '## 4. 請協助分析',
@@ -858,7 +891,8 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
   fineTuneHeading: 'Fine-tune coordinates',
   tagsHeading: 'Somatic & state tags',
   noteLabel: 'Context note',
-  notePlaceholder: 'Triggers, physical sensations, or notes to your future self…',
+  notePlaceholder:
+      'Triggers, physical sensations, or notes to your future self…',
   timeLabel: 'Timestamp',
   saveBtn: 'Save Feeling',
   updateBtn: 'Update Feeling',
@@ -869,7 +903,8 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
   emptyCanvasToast: 'Tap or draw on the quadrant canvas first',
   insightsSectionTitle: 'Feelings × Pharmacology',
   trajectoryTitle: '4-Quadrant Dose Trajectory',
-  trajectorySubtitle: 'Connects feelings from baseline → onset → peak → comedown around a dose',
+  trajectorySubtitle:
+      'Connects feelings from baseline → onset → peak → comedown around a dose',
   trajectoryEmptyHint: 'Log at least 2 feelings before/after a dose to visualize its affect trajectory.',
   phaseStatsTitle: 'Phase Shifts',
   phaseStatsEmptyHint: 'As entries accumulate, mean valence and arousal shifts per drug phase appear here.',
@@ -878,7 +913,8 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
   recentLogsTitle: 'Recent Feelings',
   recentLogsEmptyHint: 'No feelings logged yet. Pull up the dock and switch to Log Feeling for a 3-second check-in.',
   copyPromptBtn: 'Copy 7-Day Anonymized Analysis Prompt',
-  promptCopiedToast: '7-day anonymized Markdown prompt copied — paste into any AI chat',
+  promptCopiedToast:
+      '7-day anonymized Markdown prompt copied — paste into any AI chat',
   activeContextPrefix: 'Pharmacology: ',
   noActiveSubstanceLabel: 'No active substances (baseline)',
   liveSyncedBadge: 'Live-synced',
@@ -915,12 +951,14 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
     'euphoric': 'Euphoric',
     'grounded': 'Grounded',
   },
-  promptHeader: (days) => '# The Valence Project · Last $days Days Anonymized Medication & Feeling Review',
+  promptHeader: (days) =>
+      '# The Valence Project · Last $days Days Anonymized Medication & Feeling Review',
   promptNoRecentData: '(No feeling entries logged in this window.)',
   promptSummaryHeading: '## 1. Window Summary',
   promptEntryCount: (count) => '$count feeling entries',
   promptTopTagsPrefix: 'Top somatic/mood tags: ',
-  promptTimelineHeading: '## 2. Anonymized Timeline (Relative Day + Live PK/PD Snapshot)',
+  promptTimelineHeading:
+      '## 2. Anonymized Timeline (Relative Day + Live PK/PD Snapshot)',
   promptTableHeader: '| Time | Valence (-1..+1) | Arousal (-1..+1) | Spread | Tags | Active PK/PD State |',
   promptNoActiveDrugs: 'None (baseline)',
   promptPhaseShiftsHeading: '## 3. Phase-Bucketed Shifts vs Personal Baseline',
@@ -1028,7 +1066,8 @@ final FeelingsMessages kFeelingsJa = FeelingsMessages(
   promptEntryCount: (count) => '計 $count 件の気分記録',
   promptTopTagsPrefix: '頻出タグ：',
   promptTimelineHeading: '## 2. 匿名タイムライン（相対日数 + 薬理スナップショット）',
-  promptTableHeader: '| 時刻 | 感情価 (-1~+1) | 覚醒度 (-1~+1) | 混在度 | タグ | 当時のPK/PD状態 |',
+  promptTableHeader:
+      '| 時刻 | 感情価 (-1~+1) | 覚醒度 (-1~+1) | 混在度 | タグ | 当時のPK/PD状態 |',
   promptNoActiveDrugs: 'なし（ベースライン）',
   promptPhaseShiftsHeading: '## 3. 薬理フェーズ別シフト（ベースライン比）',
   promptQuestionHeading: '## 4. 分析リクエスト',
