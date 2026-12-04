@@ -344,9 +344,9 @@ void main() {
 
         final canvasFinder = find.byKey(const ValueKey('feeling-quadrant-canvas'));
         expect(canvasFinder, findsOneWidget);
-        // Even before entering full-screen, quadrant canvas is a true 1:1 square
-        final dockCanvasSize = tester.getSize(canvasFinder);
-        expect(dockCanvasSize.width, closeTo(dockCanvasSize.height, 1.0));
+        // Half-height Dock-to-Sheet keeps canvas compact so actions + Save fit without overflow
+        final halfCanvasSize = tester.getSize(canvasFinder);
+        expect(halfCanvasSize.height, lessThan(halfCanvasSize.width));
         expect(
           find.byKey(const ValueKey('feeling-datetime-picker')),
           findsOneWidget,
@@ -354,11 +354,17 @@ void main() {
         // Tags stay hidden before touching the canvas -> zero intake-form clutter
         expect(find.text('专注清晰'), findsNothing);
 
-        // Tap inside canvas in Dock-to-Sheet -> contextual quadrant tags appear
+        // Tap inside canvas in half-height Dock-to-Sheet -> contextual quadrant tags appear
         final canvasCenter = tester.getCenter(canvasFinder);
         await tester.tapAt(canvasCenter + const Offset(45, -35));
         await tester.pumpAndSettle();
         expect(find.text('专注清晰'), findsOneWidget);
+
+        // Expand Dock-to-Sheet to full detent (non-fullscreen!) -> morphs cleanly to a true 1:1 square
+        ctrl.workbench.setMobileDockDetent(VlDockDetent.full);
+        await tester.pumpAndSettle();
+        final fullSheetCanvasSize = tester.getSize(canvasFinder);
+        expect(fullSheetCanvasSize.width, closeTo(fullSheetCanvasSize.height, 1.0));
 
         // 2. Tap Full-Screen button -> opens VlPushPage with full canvas preserving mark!
         final fullBtn = find.byKey(

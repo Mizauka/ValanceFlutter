@@ -118,6 +118,7 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
               key: const ValueKey('feelings-copy-prompt-btn'),
               variant: VlButtonVariant.secondary,
               shape: VlButtonShape.morph,
+              size: scale.isPhone ? VlButtonSize.md : VlButtonSize.sm,
               block: true,
               icon: 'copy',
               onPressed: () => _copyWeeklyPrompt(ctrl),
@@ -147,8 +148,8 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
                 const SizedBox(height: 6),
               ],
               if (overflowAdvice.isNotEmpty) ...[
-                VlAnimatedCollapse(
-                  expanded: _expandAllAdvice,
+                VlCollapse(
+                  open: _expandAllAdvice,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -200,35 +201,27 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
                 description: fMsg.trajectoryEmptyHint,
               )
             else ...[
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final tr in trajectories.take(8))
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: VlTag(
-                          size: VlTagSize.sm,
-                          clickable: true,
-                          active: tr.doseId == activeTrajectory.doseId,
-                          tone: tr.doseId == activeTrajectory.doseId
-                              ? VlTone.primary
-                              : VlTone.neutral,
-                          onTap: () =>
-                              setState(() => _selectedDoseId = tr.doseId),
-                          child: Text(() {
-                            final d = ctrl.engine.getDrug(tr.drugId);
-                            final name = d != null
-                                ? getDrugPrimaryName(d, loc)
-                                : tr.drugName;
-                            return '$name · ${_formatShortTime(tr.doseTimeH)}';
-                          }()),
-                        ),
-                      ),
-                  ],
-                ),
+              // Dropdown selector avoids horizontal scrolling, preventing gesture
+              // conflicts with the mobile full-screen sidebar swipe drawer.
+              VlSelect<String>(
+                key: const ValueKey('feelings-trajectory-select'),
+                value: activeTrajectory.doseId,
+                options: [
+                  for (final tr in trajectories.take(12))
+                    VlSelectOption(
+                      value: tr.doseId,
+                      label: () {
+                        final d = ctrl.engine.getDrug(tr.drugId);
+                        final name = d != null
+                            ? getDrugPrimaryName(d, loc)
+                            : tr.drugName;
+                        return '$name · ${_formatShortTime(tr.doseTimeH)}';
+                      }(),
+                    ),
+                ],
+                onChanged: (id) => setState(() => _selectedDoseId = id),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
@@ -288,7 +281,7 @@ class FeelingsSidebarPanel extends StatelessWidget {
                 title: fMsg.sectionTitle,
                 action: VlIconButton(
                   icon: 'maximize',
-                  size: VlIconButtonSize.md,
+                  size: VlIconButtonSize.sm,
                   tooltip: fMsg.insightsSectionTitle,
                   onPressed: () =>
                       ctrl.workbench.openFeelingsWorkspace(ctrl.locale.locale),
@@ -305,6 +298,7 @@ class FeelingsSidebarPanel extends StatelessWidget {
                       VlButton(
                         variant: VlButtonVariant.secondary,
                         shape: VlButtonShape.morph,
+                        size: VlButtonSize.sm,
                         block: true,
                         icon: 'sparkles',
                         onPressed: () => ctrl.workbench.openFeelingsWorkspace(

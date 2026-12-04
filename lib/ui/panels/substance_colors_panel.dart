@@ -230,7 +230,9 @@ class SubstanceColorsPanel extends StatelessWidget {
                                               const SizedBox(width: 5),
                                               VlIconButton(
                                                 icon: 'refresh',
-                                                size: VlIconButtonSize.xs,
+                                                size: scale.isPhone
+                                                    ? VlIconButtonSize.md
+                                                    : VlIconButtonSize.sm,
                                                 onPressed: () => ctrl.colors
                                                     .randomizeSubstanceColor(
                                                       item.key,

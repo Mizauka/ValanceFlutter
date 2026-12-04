@@ -640,10 +640,15 @@ class _AccordionDdiCard extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 6),
-                          VlIcon(
-                            expanded ? 'chevron-up' : 'chevron-down',
-                            size: 13,
-                            color: t.textMuted,
+                          AnimatedRotation(
+                            turns: expanded ? 0.5 : 0.0,
+                            duration: VlMotion.normal,
+                            curve: VlMotion.decel,
+                            child: VlIcon(
+                              'chevron-down',
+                              size: 13,
+                              color: t.textMuted,
+                            ),
                           ),
                         ],
                       ),
@@ -658,8 +663,9 @@ class _AccordionDdiCard extends StatelessWidget {
                           ),
                         ),
                       ],
-                      if (expanded)
-                        Padding(
+                      VlCollapse(
+                        open: expanded,
+                        child: Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -711,6 +717,7 @@ class _AccordionDdiCard extends StatelessWidget {
                             ],
                           ),
                         ),
+                      ),
                     ],
                   ),
                 ),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
@@ -78,7 +80,7 @@ class _FeelingComposerState extends State<FeelingComposer> {
           draft.effectiveArousal,
           t,
         );
-        final maxCanvasSide = widget.expanded ? 460.0 : 400.0;
+        final maxCanvasSide = widget.expanded ? 440.0 : 380.0;
         final contextualTags = FeelingTagCatalog.contextualTagsFor(zone);
         final visibleTags = _showAllTags
             ? FeelingTagCatalog.allTags
@@ -122,34 +124,46 @@ class _FeelingComposerState extends State<FeelingComposer> {
             ),
             const SizedBox(height: 10),
 
-            // True 1:1 square Affect Circumplex Canvas even before entering full-screen
-            Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: maxCanvasSide),
-                child: AspectRatio(
-                  aspectRatio: 1.0,
-                  child: VlQuadrantCanvas(
-                    key: const ValueKey('feeling-quadrant-canvas'),
-                    points: draft.points,
-                    strokes: draft.strokes,
-                    overrideCentroid: draft.overrideCentroid,
-                    overrideSpread: draft.overrideSpread,
-                    labels: VlQuadrantLabels(
-                      topRight: fMsg.quadTopRight,
-                      bottomRight: fMsg.quadBottomRight,
-                      topLeft: fMsg.quadTopLeft,
-                      bottomLeft: fMsg.quadBottomLeft,
-                      emptyHint: fMsg.canvasEmptyHint,
+            // Compact in half-height Dock-to-Sheet so actions + Save stay visible;
+            // morphs to a true 1:1 square in full-height Sheet (non-fullscreen) & desktop.
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final availW = constraints.maxWidth.isFinite
+                    ? constraints.maxWidth
+                    : 320.0;
+                final squareSide = math.min(availW, maxCanvasSide);
+                final targetHeight = (widget.inDockSheet && !widget.expanded)
+                    ? math.min(208.0, squareSide)
+                    : squareSide;
+                return Center(
+                  child: AnimatedContainer(
+                    duration: VlMotion.medium,
+                    curve: VlMotion.decel,
+                    width: squareSide,
+                    height: targetHeight,
+                    child: VlQuadrantCanvas(
+                      key: const ValueKey('feeling-quadrant-canvas'),
+                      points: draft.points,
+                      strokes: draft.strokes,
+                      overrideCentroid: draft.overrideCentroid,
+                      overrideSpread: draft.overrideSpread,
+                      labels: VlQuadrantLabels(
+                        topRight: fMsg.quadTopRight,
+                        bottomRight: fMsg.quadBottomRight,
+                        topLeft: fMsg.quadTopLeft,
+                        bottomLeft: fMsg.quadBottomLeft,
+                        emptyHint: fMsg.canvasEmptyHint,
+                      ),
+                      onPointAdded: draft.addPoint,
+                      onStrokeAdded: draft.addStroke,
                     ),
-                    onPointAdded: draft.addPoint,
-                    onStrokeAdded: draft.addStroke,
                   ),
-                ),
-              ),
+                );
+              },
             ),
             const SizedBox(height: 10),
 
-            // Spacious standard-size action bar: time capsule on left, md icon buttons on right
+            // Balanced compact canvas toolbar: time capsule on left, sm icon buttons on right
             Row(
               children: [
                 VlDateTimePicker(
@@ -163,32 +177,32 @@ class _FeelingComposerState extends State<FeelingComposer> {
                 if (draft.hasSelection) ...[
                   VlIconButton(
                     icon: 'undo',
-                    size: VlIconButtonSize.md,
+                    size: VlIconButtonSize.sm,
                     tooltip: fMsg.undoBtn,
                     onPressed: draft.undo,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   VlIconButton(
                     icon: 'trash',
-                    size: VlIconButtonSize.md,
+                    size: VlIconButtonSize.sm,
                     tooltip: fMsg.clearBtn,
                     onPressed: draft.clearCanvas,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                 ],
                 VlIconButton(
                   key: const ValueKey('feeling-canvas-fullscreen-btn'),
                   icon: 'maximize',
-                  size: VlIconButtonSize.md,
+                  size: VlIconButtonSize.sm,
                   tooltip: fMsg.expandFullTooltip,
                   onPressed: () => ctrl.workbench.openFeelingCanvasPage(loc),
                 ),
               ],
             ),
 
-            // Dynamic contextual tags: hidden until the user touches the canvas, smooth clip-fade collapse
-            VlAnimatedCollapse(
-              expanded: draft.hasSelection,
+            // Dynamic contextual tags: reuses ValanceUI's VlCollapse (.tree-collapse)
+            VlCollapse(
+              open: draft.hasSelection,
               child: Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: Wrap(

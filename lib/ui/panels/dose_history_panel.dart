@@ -556,7 +556,7 @@ class _CompactPhaseShiftStrip extends StatelessWidget {
                   VlIconButton(
                     icon: 'chevron-down',
                     iconTurns: expanded ? 0.5 : 0.0,
-                    size: VlIconButtonSize.md,
+                    size: VlIconButtonSize.sm,
                     tooltip: expanded ? msg.collapseAdvice : msg.moreTagsBtn,
                     onPressed: onToggleExpand,
                   ),
@@ -576,8 +576,8 @@ class _CompactPhaseShiftStrip extends StatelessWidget {
             ),
           ],
           if (hasMore)
-            VlAnimatedCollapse(
-              expanded: expanded,
+            VlCollapse(
+              open: expanded,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

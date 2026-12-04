@@ -76,14 +76,14 @@ class FeelingFullCanvasPage extends StatelessWidget {
                     const SizedBox(width: 8),
                     VlIconButton(
                       icon: 'undo',
-                      size: VlIconButtonSize.md,
+                      size: VlIconButtonSize.sm,
                       tooltip: fMsg.undoBtn,
                       onPressed: draft.undo,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     VlIconButton(
                       icon: 'trash',
-                      size: VlIconButtonSize.md,
+                      size: VlIconButtonSize.sm,
                       tooltip: fMsg.clearBtn,
                       onPressed: draft.clearCanvas,
                     ),
