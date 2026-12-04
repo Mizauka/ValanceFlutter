@@ -57,7 +57,7 @@ void main() {
                 'source': 'journal',
                 'category': 'Dissociative',
                 'ddi_class': 'dxm',
-                'model_type': '1-compartment',
+                'model_type': 'one_compartment',
                 'dose_unit': 'mg',
                 'display_unit': 'ng/mL',
                 'molecular_weight': 271.4,

@@ -15,7 +15,7 @@ void main() {
           'drug_id': 'estradiol_valerate',
           'name': 'Estradiol Valerate',
           'source': 'hrt',
-          'model_type': '1-compartment',
+          'model_type': 'one_compartment',
           'dose_unit': 'mg',
           'routes': [
             {'route': 'injection', 'unit': 'mg'},
@@ -28,7 +28,7 @@ void main() {
           'zh_name': '右美沙芬',
           'category': 'Dissociative',
           'ddi_class': 'dxm',
-          'model_type': '1-compartment',
+          'model_type': 'one_compartment',
           'dose_unit': 'mg',
           'routes': [
             {'route': 'oral', 'unit': 'mg'},
@@ -41,7 +41,7 @@ void main() {
           'zh_name': '氯胺酮',
           'category': 'Dissociative',
           'ddi_class': 'dissociative',
-          'model_type': '1-compartment',
+          'model_type': 'one_compartment',
           'dose_unit': 'mg',
           'routes': [
             {'route': 'insufflated', 'unit': 'mg'},

@@ -438,11 +438,19 @@ void main() {
       final customPlain = normalizeDrugRecord({
         'drug_id': 'custom_plain_1',
         'name': 'Plain Custom',
+        'model_type': 'one_compartment',
+        'routes': [
+          {'route': 'oral', 'unit': 'mg'},
+        ],
         'parameters': {'half_life': 4, 'ka': 1, 'volume_of_distribution': 1, 'bioavailability': 0.8},
       });
       final customJournal = normalizeDrugRecord({
         'drug_id': 'custom_journal_1',
         'name': 'Matcha L-Theanine',
+        'model_type': 'one_compartment',
+        'routes': [
+          {'route': 'oral', 'unit': 'mg'},
+        ],
         'tags': ['journal', 'relax'],
         'parameters': {'half_life': 3, 'ka': 1.5, 'volume_of_distribution': 1, 'bioavailability': 0.9, 'common_dose_mg': 200},
       });
@@ -462,6 +470,7 @@ void main() {
         ..registerDrug({
           'drug_id': 'custom_nootropic_j',
           'name': 'Noopept',
+          'model_type': 'one_compartment',
           'tags': ['journal'],
           'dose_unit': 'mg',
           'routes': [
@@ -529,6 +538,10 @@ void main() {
       final customJ = normalizeDrugRecord({
         'drug_id': 'custom_tag_test',
         'name': 'Custom Focus',
+        'model_type': 'one_compartment',
+        'routes': [
+          {'route': 'oral', 'unit': 'mg'},
+        ],
         'tags': ['journal'],
         'parameters': {'half_life': 4, 'ka': 2.0, 'volume_of_distribution': 1, 'bioavailability': 0.85, 'common_dose_mg': 100},
       });

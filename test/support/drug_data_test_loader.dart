@@ -44,3 +44,26 @@ List<dynamic> loadDrugDataListSync(String packageAssetPath) {
   final decoded = decodeDrugDataSync(packageAssetPath);
   return decoded is List ? decoded : (decoded['drugs'] as List);
 }
+
+/// Synchronously loads and merges the bundled DDI JSON datasets from
+/// `valence_drug_data_list` so tests exercise the real JSON SSOT.
+Map<String, dynamic> loadBundledDdiConfigJsonSync() {
+  final journalOnly = <String>{};
+  final classes = <dynamic>[];
+  final interactions = <dynamic>[];
+  for (final path in ValenceDrugAssets.ddiAssets) {
+    final decoded = decodeDrugDataSync(path) as Map<String, dynamic>;
+    journalOnly.addAll(
+      (decoded['journal_only_classes'] as List? ?? const []).map(
+        (v) => v.toString(),
+      ),
+    );
+    classes.addAll(decoded['classes'] as List? ?? const []);
+    interactions.addAll(decoded['interactions'] as List? ?? const []);
+  }
+  return {
+    'journal_only_classes': journalOnly.toList(),
+    'classes': classes,
+    'interactions': interactions,
+  };
+}

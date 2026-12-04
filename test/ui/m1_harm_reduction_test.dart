@@ -5,11 +5,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
 import 'package:valence_app/engine/index.dart';
+import 'package:valence_app/i18n/i18n.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/date_time_utils.dart';
+import 'package:valence_app/state/engine_store.dart';
 import 'package:valence_app/ui/panels/plan_list_panel.dart';
+import 'package:valence_app/ui/views/ddi_lookup_view.dart';
 import 'package:valence_app/ui/views/dose_edit_view.dart';
 import 'package:valence_app/ui/views/dose_form_widgets.dart';
+
+import '../support/drug_data_test_loader.dart';
 
 Future<ValenceAppController> _createM1TestController(
   WidgetTester tester,
@@ -21,6 +26,7 @@ Future<ValenceAppController> _createM1TestController(
   await tester.runAsync(
     () => ctrl.init(
       loadBundledAssets: false,
+      ddiConfigJson: loadBundledDdiConfigJsonSync(),
       presetDrugs: [
         {
           'drug_id': 'journal_lithium',
@@ -32,7 +38,7 @@ Future<ValenceAppController> _createM1TestController(
           'category': 'Mood Stabilizer',
           'ddi_class': 'lithium',
           'pd_mode': 'occupancy',
-          'model_type': '1-compartment',
+          'model_type': 'one_compartment',
           'dose_unit': 'mg',
           'display_unit': 'mg/L',
           'molecular_weight': 73.89,
@@ -58,7 +64,7 @@ Future<ValenceAppController> _createM1TestController(
           'journal_group': 'common',
           'category': 'Psychedelic',
           'ddi_class': 'psychedelic',
-          'model_type': '1-compartment',
+          'model_type': 'one_compartment',
           'dose_unit': 'ug',
           'display_unit': 'ng/mL',
           'molecular_weight': 323.43,
@@ -285,6 +291,154 @@ void main() {
 
         expect(ctrl.engine.doses.length, 2);
         expect(find.text('今日 1/2'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'broken DDI JSON surfaces visible error banner instead of silently falling back',
+      (tester) async {
+        tester.view.physicalSize = const Size(900, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+        });
+        final ctrl = ValenceAppController();
+        addTearDown(ctrl.dispose);
+
+        await tester.runAsync(
+          () => ctrl.init(
+            loadBundledAssets: false,
+            presetDrugs: const [],
+            // Malformed DDI config (missing classes & interactions) must surface an error!
+            ddiConfigJson: const {'broken': true},
+          ),
+        );
+        ctrl.locale.setLocale(VlLocalePreference.zhCN);
+
+        expect(ctrl.engine.hasDdiLoadError, isTrue);
+        expect(ctrl.engine.ddiConfig.isEmpty, isTrue);
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            ctrl,
+            InteractionsLookupSheet(ctrl: ctrl, inDesktopTab: true),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(ctrl.messages.clinical.ddiLoadErrorTitle),
+          findsOneWidget,
+        );
+      },
+    );
+
+    test(
+      'EngineStore recomputes only dirty substance groups on single-dose edits and coalesces debounced weight updates',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final store = EngineStore();
+        await store.init(
+          loadBundledAssets: false,
+          presetDrugs: [
+            {
+              'drug_id': 'hrt_e2',
+              'name': 'Estradiol',
+              'group_id': 'E2',
+              'source': 'hrt',
+              'model_type': 'one_compartment',
+              'dose_unit': 'mg',
+              'display_unit': 'pg/mL',
+              'molecular_weight': 272.38,
+              'routes': [
+                {'route': 'oral', 'unit': 'mg'},
+              ],
+              'parameters': {
+                'half_life': 13.0,
+                'ka': 0.32,
+                'volume_of_distribution': 2.0,
+                'bioavailability': 0.03,
+              },
+            },
+            {
+              'drug_id': 'journal_caffeine',
+              'name': 'Caffeine',
+              'group_id': 'Caffeine',
+              'source': 'journal',
+              'model_type': 'one_compartment',
+              'dose_unit': 'mg',
+              'display_unit': 'mg/L',
+              'molecular_weight': 194.19,
+              'routes': [
+                {'route': 'oral', 'unit': 'mg'},
+              ],
+              'parameters': {
+                'half_life': 5.0,
+                'ka': 2.0,
+                'volume_of_distribution': 0.65,
+                'bioavailability': 0.99,
+              },
+            },
+          ],
+        );
+
+        const t0 = 500000.0;
+        await store.addDose(
+          const DoseRecord(
+            doseId: 'e1',
+            drugId: 'hrt_e2',
+            doseAmount: 2.0,
+            timestamp: t0,
+            route: 'oral',
+          ),
+        );
+        await store.addDose(
+          const DoseRecord(
+            doseId: 'c1',
+            drugId: 'journal_caffeine',
+            doseAmount: 100.0,
+            timestamp: t0,
+            route: 'oral',
+          ),
+        );
+        expect(store.rawResults.length, 2);
+        final cachedE2Ref = store.rawResults.firstWhere((r) => r.groupId == 'E2');
+
+        // Updating only Caffeine must recompute ONLY 1 group and preserve E2 output instance!
+        await store.updateDose(
+          const DoseRecord(
+            doseId: 'c1',
+            drugId: 'journal_caffeine',
+            doseAmount: 200.0,
+            timestamp: t0,
+            route: 'oral',
+          ),
+        );
+        expect(store.lastRecomputedGroupCount, 1);
+        expect(
+          identical(
+            store.rawResults.firstWhere((r) => r.groupId == 'E2'),
+            cachedE2Ref,
+          ),
+          isTrue,
+        );
+
+        // Debounced weight bursts coalesce into a single recompute
+        final revBefore = store.revision;
+        await store.setWeight(65.0, debounce: true);
+        await store.setWeight(70.0, debounce: true);
+        await store.setWeight(75.0, debounce: true);
+        expect(store.hasPendingRecompute, isTrue);
+        expect(store.revision, revBefore);
+
+        store.flushPendingRecompute();
+        expect(store.hasPendingRecompute, isFalse);
+        expect(store.revision, revBefore + 1);
+        expect(store.weight, 75.0);
+        store.dispose();
       },
     );
   });

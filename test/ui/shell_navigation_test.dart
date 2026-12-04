@@ -239,6 +239,7 @@ void main() {
     await t.runAsync(
       () => c.init(
         presetDrugs: [if (hrt is List) ...hrt, ...rx as List],
+        ddiConfigJson: loadBundledDdiConfigJsonSync(),
         loadBundledAssets: false,
       ),
     );
@@ -277,6 +278,7 @@ void main() {
     await t.runAsync(
       () => c.init(
         presetDrugs: [if (hrt is List) ...hrt, ...rx as List],
+        ddiConfigJson: loadBundledDdiConfigJsonSync(),
         loadBundledAssets: false,
       ),
     );
