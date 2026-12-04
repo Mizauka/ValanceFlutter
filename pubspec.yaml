@@ -15,7 +15,7 @@ dependencies:
   valance_ui:
     git:
       url: git@github.com:Mizauka/ValanceUIFlutter.git
-      ref: v0.3.0-alpha.1
+      ref: v0.4.0-alpha.1
   valence_pkpd:
     git:
       url: git@github.com:Mizauka/ValencePKPD.git
