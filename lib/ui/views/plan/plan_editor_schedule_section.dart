@@ -557,6 +557,10 @@ class _WeekdayToggleButtonState extends State<_WeekdayToggleButton> {
     final t = context.vl;
     final scale = context.vlScale;
     final activeRound = widget.selected || _elasticPressing;
+    final baseBg = widget.selected ? t.primary.base : t.bgElevated;
+    final bg = _elasticPressing
+        ? vlPressBrighten(baseBg, tokens: t)
+        : baseBg;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -570,13 +574,13 @@ class _WeekdayToggleButtonState extends State<_WeekdayToggleButton> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: VlMotion.morph,
+            duration: _elasticPressing ? VlMotion.fast : VlMotion.morph,
             curve: VlMotion.standard,
             width: 38,
             height: 38,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: widget.selected ? t.primary.base : t.bgElevated,
+              color: bg,
               borderRadius: BorderRadius.circular(activeRound ? 19 : 0),
               border: widget.selected
                   ? null
