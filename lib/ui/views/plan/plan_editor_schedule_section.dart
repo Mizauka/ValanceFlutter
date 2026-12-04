@@ -82,39 +82,11 @@ class PlanEditorWeeklyScheduleCard extends StatelessWidget {
             runSpacing: 8,
             children: [
               for (final wd in sunToSat)
-                () {
-                  final selected = weekdays.contains(wd);
-                  return MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: () => onToggleWeekday(wd),
-                      child: AnimatedContainer(
-                        duration: VlMotion.morph,
-                        curve: VlMotion.standard,
-                        width: 38,
-                        height: 38,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: selected ? t.primary.base : t.bgElevated,
-                          borderRadius: BorderRadius.circular(
-                            selected ? 19 : 0,
-                          ),
-                          border: selected
-                              ? null
-                              : Border.all(color: t.dividerHairline),
-                        ),
-                        child: Text(
-                          pe.weekdaysSunToSat[wd % 7],
-                          style: TextStyle(
-                            color: selected ? t.primary.ink : t.textPrimary,
-                            fontSize: scale.fontSm,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }(),
+                _WeekdayToggleButton(
+                  label: pe.weekdaysSunToSat[wd % 7],
+                  selected: weekdays.contains(wd),
+                  onTap: () => onToggleWeekday(wd),
+                ),
             ],
           ),
         ),
@@ -558,6 +530,69 @@ class PlanEditorSlotTimelineRow extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _WeekdayToggleButton extends StatefulWidget {
+  const _WeekdayToggleButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_WeekdayToggleButton> createState() => _WeekdayToggleButtonState();
+}
+
+class _WeekdayToggleButtonState extends State<_WeekdayToggleButton> {
+  bool _elasticPressing = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final scale = context.vlScale;
+    final activeRound = widget.selected || _elasticPressing;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: VlElasticPress(
+        onPressedChanged: (active) {
+          if (mounted && _elasticPressing != active) {
+            setState(() => _elasticPressing = active);
+          }
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: VlMotion.morph,
+            curve: VlMotion.standard,
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: widget.selected ? t.primary.base : t.bgElevated,
+              borderRadius: BorderRadius.circular(activeRound ? 19 : 0),
+              border: widget.selected
+                  ? null
+                  : Border.all(color: t.dividerHairline),
+            ),
+            child: Text(
+              widget.label,
+              style: TextStyle(
+                color: widget.selected ? t.primary.ink : t.textPrimary,
+                fontSize: scale.fontSm,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

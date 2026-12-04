@@ -340,17 +340,11 @@ class _PlanRowState extends State<_PlanRow> {
               ? t.bgHover.withValues(alpha: 0.42)
               : t.bgHover.withValues(alpha: 0),
         ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            splashFactory: InkRipple.splashFactory,
-            splashColor: t.primary.base.withValues(alpha: 0.18),
-            highlightColor: t.primary.base.withValues(alpha: 0.08),
-            hoverColor: Colors.transparent,
-            focusColor: Colors.transparent,
-            onTap: widget.onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               child: Row(
                 children: [
                   Expanded(
@@ -424,8 +418,7 @@ class _PlanRowState extends State<_PlanRow> {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }
 

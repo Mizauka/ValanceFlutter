@@ -194,19 +194,12 @@ class _BorderlessPreviewShellState extends State<_BorderlessPreviewShell> {
         color: _hover
             ? Color.lerp(t.bgSurface, t.bgHover, 0.75)!
             : t.bgSurface,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            splashFactory: InkRipple.splashFactory,
-            splashColor: t.primary.base.withValues(alpha: 0.14),
-            highlightColor: t.primary.base.withValues(alpha: 0.06),
-            hoverColor: Colors.transparent,
-            focusColor: Colors.transparent,
-            onTap: _handleTap,
-            child: Padding(
-              padding: EdgeInsets.all(scale.panePad),
-              child: widget.child,
-            ),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _handleTap,
+          child: Padding(
+            padding: EdgeInsets.all(scale.panePad),
+            child: widget.child,
           ),
         ),
       ),

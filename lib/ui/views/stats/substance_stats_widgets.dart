@@ -45,16 +45,10 @@ class StatsSubstanceRowState extends State<StatsSubstanceRow> {
         color: _hover
             ? Color.lerp(t.bgSurface, t.bgHover, 0.75)!
             : t.bgSurface,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            splashFactory: InkRipple.splashFactory,
-            splashColor: widget.summary.color.withValues(alpha: 0.16),
-            highlightColor: widget.summary.color.withValues(alpha: 0.08),
-            hoverColor: Colors.transparent,
-            focusColor: Colors.transparent,
-            onTap: widget.onTap,
-            child: Stack(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Stack(
               children: [
                 Positioned.fill(
                   child: FractionallySizedBox(
@@ -119,8 +113,7 @@ class StatsSubstanceRowState extends State<StatsSubstanceRow> {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }
 
