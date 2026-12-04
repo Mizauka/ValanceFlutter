@@ -902,7 +902,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final jsonStr = ctrl.engine.exportAllDataJson();
+      final jsonStr = ctrl.exportFullBackupJson();
       final filename =
           'valence-backup-${DateTime.now().toIso8601String().substring(0, 10)}.json';
       final saved = await _bridge.saveTextFile(filename, jsonStr);
@@ -943,7 +943,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
     final sMsg = ctrl.messages.settings;
     final cMsg = ctrl.messages.clinical;
     try {
-      final stats = await ctrl.engine.importAllDataJson(text);
+      final stats = await ctrl.importFullBackupJson(text);
       if (!mounted) return;
       final baseSummary = sMsg.toasts.importedStats(
         stats.doses,

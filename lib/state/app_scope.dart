@@ -6,10 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../engine/index.dart';
+import '../features/feelings/state/feelings_store.dart';
 import '../i18n/i18n.dart';
 import '../services/platform_bridge.dart';
 import '../services/system_accent_bridge.dart';
 import 'app_preferences_store.dart';
+import 'engine_persistence.dart';
 import 'engine_store.dart';
 import 'substance_colors_store.dart';
 import 'workbench_store.dart';
@@ -22,6 +24,7 @@ class ValenceAppController {
     AppPreferencesStore? prefs,
     SubstanceColorsStore? colors,
     EngineStore? engine,
+    FeelingsStore? feelings,
     WorkbenchStore? workbench,
   }) : theme = theme ?? VlThemeController(),
        locale = locale ?? VlLocaleController(),
@@ -29,7 +32,9 @@ class ValenceAppController {
        prefs = prefs ?? AppPreferencesStore(),
        colors = colors ?? SubstanceColorsStore(),
        engine = engine ?? EngineStore(),
-       workbench = workbench ?? WorkbenchStore();
+       workbench = workbench ?? WorkbenchStore() {
+    this.feelings = feelings ?? FeelingsStore(engine: this.engine);
+  }
 
   static const String themeStorageKey = 'valence-theme-v1';
   static const String localeStorageKey = 'valence-locale-v1';
@@ -40,6 +45,7 @@ class ValenceAppController {
   final AppPreferencesStore prefs;
   final SubstanceColorsStore colors;
   final EngineStore engine;
+  late final FeelingsStore feelings;
   final WorkbenchStore workbench;
 
   SharedPreferences? _sharedPrefs;
@@ -148,6 +154,7 @@ class ValenceAppController {
     await Future.wait([
       colors.init(_sharedPrefs),
       workbench.init(_sharedPrefs),
+      feelings.init(_sharedPrefs),
       engine.init(
         prefs: _sharedPrefs,
         presetDrugs: presetDrugs,
@@ -156,6 +163,33 @@ class ValenceAppController {
         journalGroups: immediateJournalGroups,
       ),
     ]);
+  }
+
+  /// Exports a v2-compatible backup envelope bundling core medication data and
+  /// modular feature slices (such as `feelings`) without breaking v2 schema.
+  String exportFullBackupJson() => engine.exportAllDataJson(
+    extraSections: feelings.isEmpty
+        ? null
+        : {'feelings': feelings.exportJsonList()},
+  );
+
+  /// Imports a full backup envelope, validating `meta.version` and migrating
+  /// core data before merging any modular slices such as `feelings`.
+  Future<BackupImportReport> importFullBackupJson(String jsonStr) async {
+    final report = await engine.importAllDataJson(jsonStr);
+    try {
+      final decoded = jsonDecode(jsonStr);
+      if (decoded is Map) {
+        final external = EnginePersistence.extractExternalBackupSections(
+          Map<String, dynamic>.from(decoded),
+        );
+        final rawFeelings = external['feelings'];
+        if (rawFeelings is List) {
+          await feelings.importJsonList(rawFeelings);
+        }
+      }
+    } catch (_) {}
+    return report;
   }
 
   /// Platform channels and system accent are not required for the first frame;
@@ -262,6 +296,7 @@ class ValenceAppController {
     toast.dispose();
     prefs.dispose();
     colors.dispose();
+    feelings.dispose();
     engine.dispose();
     workbench.dispose();
   }
