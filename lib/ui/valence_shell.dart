@@ -58,6 +58,8 @@ class _ValenceShellState extends State<ValenceShell>
   MobileTab? _lastMobileTab;
   MobileRecordsSubTab? _lastMobileSubTab;
   double _deviceCornerRadius = 0.0;
+  int? _activeBackMousePointer;
+  DateTime? _lastBackMouseUpAt;
   DateTime? _lastPointerBackAt;
 
   ValueNotifier<double> _backForLevel(int level) {
@@ -303,13 +305,26 @@ class _ValenceShellState extends State<ValenceShell>
   void _onExternalBackTrigger() {
     if (!mounted) return;
     final now = DateTime.now();
-    // Deduplicate drivers that emit both WM_XBUTTONDOWN and WM_APPCOMMAND.
-    if (_lastPointerBackAt != null &&
-        now.difference(_lastPointerBackAt!) <
-            const Duration(milliseconds: 80)) {
+    // Ignore trailing WM_APPCOMMAND synthesized on WM_XBUTTONUP while the
+    // mouse side button is held or right after release, as well as duplicate
+    // back-to-back driver signals.
+    if (_activeBackMousePointer != null) return;
+    if (_lastBackMouseUpAt != null &&
+        now.difference(_lastBackMouseUpAt!) <
+            const Duration(milliseconds: 220)) {
       return;
     }
-    _lastPointerBackAt = now;
+    if (_lastPointerBackAt != null &&
+        now.difference(_lastPointerBackAt!) <
+            const Duration(milliseconds: 120)) {
+      return;
+    }
+    _dispatchBackAction();
+  }
+
+  void _dispatchBackAction() {
+    if (!mounted) return;
+    _lastPointerBackAt = DateTime.now();
 
     // Close any top-level dialog / modal / pushed route first, matching Android.
     final rootNav = Navigator.maybeOf(context, rootNavigator: true);
@@ -323,10 +338,22 @@ class _ValenceShellState extends State<ValenceShell>
   }
 
   void _handleGlobalPointerEvent(PointerEvent event) {
-    if (event is PointerDownEvent &&
-        event.kind == PointerDeviceKind.mouse &&
-        (event.buttons & kBackMouseButton) != 0) {
-      _onExternalBackTrigger();
+    if (event.kind != PointerDeviceKind.mouse) return;
+    final hasBack = (event.buttons & kBackMouseButton) != 0;
+    if (event is PointerDownEvent && hasBack) {
+      if (_activeBackMousePointer == null) {
+        _activeBackMousePointer = event.pointer;
+        _dispatchBackAction();
+      }
+      return;
+    }
+    if (_activeBackMousePointer != null &&
+        event.pointer == _activeBackMousePointer &&
+        (event is PointerUpEvent ||
+            event is PointerCancelEvent ||
+            !hasBack)) {
+      _activeBackMousePointer = null;
+      _lastBackMouseUpAt = DateTime.now();
     }
   }
 
@@ -585,7 +612,8 @@ class _ValenceShellState extends State<ValenceShell>
                               tab.kind == WorkspaceTabKind.dayDetail ||
                               tab.kind == WorkspaceTabKind.substanceStats ||
                               tab.kind == WorkspaceTabKind.toleranceDetail ||
-                              tab.kind == WorkspaceTabKind.planEditor,
+                              tab.kind == WorkspaceTabKind.planEditor ||
+                              tab.kind == WorkspaceTabKind.feelingDetail,
                           pinned: tab.pinned,
                         ),
                     ],

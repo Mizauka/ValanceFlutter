@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart';
+import '../../features/feelings/ui/feeling_inspector_view.dart';
 import '../../features/feelings/ui/feeling_push_pages.dart';
 import '../../features/feelings/ui/feelings_insights_view.dart';
 import '../../i18n/i18n.dart';
@@ -137,6 +138,11 @@ Widget buildWorkspaceTabBody(
     WorkspaceTabKind.feelingNote => FeelingNoteEditorPage(
       onDone: () => wb.closeTab('feeling-note'),
     ),
+    WorkspaceTabKind.feelingDetail => FeelingInspectorView(
+      key: ValueKey(tab.id),
+      feelingId: tab.feelingId ?? '',
+      onClose: () => wb.closeTab(tab.id),
+    ),
     WorkspaceTabKind.customDrug => const CustomDrugView(),
     WorkspaceTabKind.emergencyHotlines => const EmergencyHotlinesView(),
   };
@@ -177,6 +183,7 @@ String resolveMobileSheetTitle(
     MobileSheetKind.interactions => sheet.title,
     MobileSheetKind.feelingCanvas => msg.feelings.fullCanvasTitle,
     MobileSheetKind.feelingNote => msg.feelings.noteEditorTitle,
+    MobileSheetKind.feelingDetail => msg.feelings.inspectFeelingTitle,
   };
 }
 
@@ -220,6 +227,12 @@ Widget buildMobileSheetBody(
     MobileSheetKind.interactions => InteractionsLookupSheet(ctrl: ctrl),
     MobileSheetKind.feelingCanvas => FeelingFullCanvasPage(onDone: onClose),
     MobileSheetKind.feelingNote => FeelingNoteEditorPage(onDone: onClose),
+    MobileSheetKind.feelingDetail => FeelingInspectorView(
+      key: ValueKey('sheet-feeling-${sheet.feelingId ?? ''}'),
+      feelingId: sheet.feelingId ?? '',
+      inSheet: true,
+      onClose: onClose,
+    ),
   };
 }
 

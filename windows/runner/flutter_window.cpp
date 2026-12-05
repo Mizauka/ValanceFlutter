@@ -509,7 +509,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   switch (message) {
     case WM_APPCOMMAND: {
       if (GET_APPCOMMAND_LPARAM(lparam) == APPCOMMAND_BROWSER_BACKWARD) {
-        if (window_channel_) {
+        const UINT device = GET_DEVICE_LPARAM(lparam);
+        // Mouse XBUTTON1 (WM_XBUTTONDOWN -> PointerDownEvent kBackMouseButton)
+        // and keyboard VK_BROWSER_BACK (LogicalKeyboardKey.browserBack) are
+        // already delivered directly by Flutter's input pipeline. DefWindowProc
+        // synthesizes WM_APPCOMMAND on button/key UP, which would fire a second
+        // back event on release. Consume mouse/key appcommands here and only
+        // forward OEM/remote appcommands to Dart.
+        if (device != FAPPCOMMAND_MOUSE && device != FAPPCOMMAND_KEY &&
+            window_channel_) {
           window_channel_->InvokeMethod("onSystemBack", nullptr);
         }
         return TRUE;

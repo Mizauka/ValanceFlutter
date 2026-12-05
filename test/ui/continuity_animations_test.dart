@@ -216,22 +216,37 @@ void main() {
         await tester.pumpAndSettle();
         expect(ctrl.workbench.activeTabId, 'curve');
 
-        // Trigger feeling deletion inside DoseHistoryPanel -> animated removal completes cleanly.
-        final trashBtn = find
+        // Open feeling inspector from DoseHistoryPanel -> desktop feeling detail tab opens,
+        // displays the 4-quadrant canvas & note, and two-step delete removes cleanly.
+        final inspectBtn = find
             .byWidgetPredicate(
               (w) =>
                   w is VlIconButton &&
-                  w.icon == 'trash' &&
-                  w.tooltip == ctrl.messages.feelings.deleteBtn,
+                  w.icon == 'eye' &&
+                  w.tooltip == ctrl.messages.feelings.inspectFeelingTooltip,
             )
             .first;
-        expect(trashBtn, findsOneWidget);
-        await tester.tap(trashBtn);
-        // Rapid second tap during removal must be ignored (no duplicate error).
-        await tester.pump(const Duration(milliseconds: 30));
-        await tester.tap(trashBtn, warnIfMissed: false);
+        expect(inspectBtn, findsOneWidget);
+        await tester.tap(inspectBtn);
+        await tester.pumpAndSettle();
+        expect(ctrl.workbench.activeTab.kind, WorkspaceTabKind.feelingDetail);
+        expect(
+          find.byKey(const ValueKey('feeling-inspector-canvas')),
+          findsOneWidget,
+        );
+
+        final deleteBtn = find.byKey(
+          const ValueKey('feeling-inspector-delete-btn'),
+        );
+        await tester.ensureVisible(deleteBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(deleteBtn);
+        await tester.pumpAndSettle();
+        expect(ctrl.feelings.entries.length, 1);
+        await tester.tap(deleteBtn);
         await tester.pumpAndSettle();
         expect(ctrl.feelings.entries, isEmpty);
+        expect(ctrl.workbench.activeTab.kind, isNot(WorkspaceTabKind.feelingDetail));
 
         // Switch to Library and type a search query -> VlFlipListScope filters cleanly.
         ctrl.workbench.setActivitySection(ActivitySection.library);

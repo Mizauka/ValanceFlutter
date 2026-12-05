@@ -48,6 +48,7 @@ enum MobileSheetKind {
   interactions,
   feelingCanvas,
   feelingNote,
+  feelingDetail,
 }
 
 class MobileSheetState {
@@ -56,6 +57,7 @@ class MobileSheetState {
     required this.title,
     this.drugId,
     this.dayKey,
+    this.feelingId,
     this.sourceRect,
     this.sharedTitle,
   });
@@ -64,6 +66,7 @@ class MobileSheetState {
   final String title;
   final String? drugId;
   final String? dayKey;
+  final String? feelingId;
   final Rect? sourceRect;
   final VlSharedTitleSource? sharedTitle;
 }
@@ -83,6 +86,7 @@ enum WorkspaceTabKind {
   feelings,
   feelingCanvas,
   feelingNote,
+  feelingDetail,
   emergencyHotlines,
 }
 
@@ -95,6 +99,7 @@ class WorkspaceTab {
     this.pinned = false,
     this.drugId,
     this.dayKey,
+    this.feelingId,
   });
 
   final String id;
@@ -104,12 +109,14 @@ class WorkspaceTab {
   final bool pinned;
   final String? drugId;
   final String? dayKey;
+  final String? feelingId;
 
   WorkspaceTab copyWith({
     String? title,
     String? subtitle,
     String? drugId,
     String? dayKey,
+    String? feelingId,
   }) => WorkspaceTab(
     id: id,
     kind: kind,
@@ -118,6 +125,7 @@ class WorkspaceTab {
     pinned: pinned,
     drugId: drugId ?? this.drugId,
     dayKey: dayKey ?? this.dayKey,
+    feelingId: feelingId ?? this.feelingId,
   );
 }
 
@@ -359,7 +367,7 @@ class WorkbenchStore extends ChangeNotifier {
     final tabs = _openTabs
         .map(
           (t) =>
-              '${t.id}:${t.kind.name}:${t.pinned}:${t.title}:${t.subtitle}:${t.drugId}:${t.dayKey}',
+              '${t.id}:${t.kind.name}:${t.pinned}:${t.title}:${t.subtitle}:${t.drugId}:${t.dayKey}:${t.feelingId}',
         )
         .join('|');
     return '${_activitySection.name}|${_dualSide.name}|$_leftVisible|$_rightVisible|${_rightTab.name}|$_activeTabId|$tabs';
@@ -426,6 +434,7 @@ class WorkbenchStore extends ChangeNotifier {
         subtitle: tab.subtitle,
         drugId: tab.drugId,
         dayKey: tab.dayKey,
+        feelingId: tab.feelingId,
       );
     } else {
       _tabSwitchDirection = 1;
@@ -483,7 +492,8 @@ class WorkbenchStore extends ChangeNotifier {
     if (_mobileSheetStack.isNotEmpty &&
         _mobileSheetStack.last.kind == next.kind &&
         _mobileSheetStack.last.drugId == next.drugId &&
-        _mobileSheetStack.last.dayKey == next.dayKey) {
+        _mobileSheetStack.last.dayKey == next.dayKey &&
+        _mobileSheetStack.last.feelingId == next.feelingId) {
       _mobileSheetStack[_mobileSheetStack.length - 1] = next;
     } else {
       _mobileSheetStack.add(next);
@@ -982,6 +992,32 @@ class WorkbenchStore extends ChangeNotifier {
         kind: WorkspaceTabKind.feelingNote,
         title: fMsg.noteEditorTitle,
         subtitle: 'VALENCE',
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openFeelingInspector(String feelingId, VlLocale locale) {
+    final fMsg = getTvpMessages(locale).feelings;
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _pushMobileSheet(
+        MobileSheetState(
+          kind: MobileSheetKind.feelingDetail,
+          title: fMsg.inspectFeelingTitle,
+          feelingId: feelingId,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: 'feeling:$feelingId',
+        kind: WorkspaceTabKind.feelingDetail,
+        title: fMsg.inspectFeelingTitle,
+        subtitle: 'FEELING',
+        feelingId: feelingId,
       ),
     );
     notifyListeners();

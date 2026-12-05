@@ -82,6 +82,10 @@ class FeelingsMessages {
     required this.moreTagsBtn,
     required this.groupCountBadge,
     required this.nowShortLabel,
+    required this.inspectFeelingTitle,
+    required this.inspectFeelingTooltip,
+    required this.confirmDeleteBtn,
+    required this.emptyNoteHint,
   });
 
   final String dockModeDose;
@@ -162,6 +166,10 @@ class FeelingsMessages {
   final String moreTagsBtn;
   final String Function(int count) groupCountBadge;
   final String nowShortLabel;
+  final String inspectFeelingTitle;
+  final String inspectFeelingTooltip;
+  final String confirmDeleteBtn;
+  final String emptyNoteHint;
 
   String tagLabel(String id) => tags[id] ?? id;
 
@@ -761,6 +769,10 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
   moreTagsBtn: '更多',
   groupCountBadge: (n) => '$n 项',
   nowShortLabel: '此刻',
+  inspectFeelingTitle: '检查感受记录',
+  inspectFeelingTooltip: '检查与编辑感受',
+  confirmDeleteBtn: '确认删除',
+  emptyNoteHint: '暂未填写备注，可在此补充当时的情境或身体感受…',
 );
 
 final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
@@ -869,6 +881,10 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
   moreTagsBtn: '更多',
   groupCountBadge: (n) => '$n 項',
   nowShortLabel: '此刻',
+  inspectFeelingTitle: '檢查感受記錄',
+  inspectFeelingTooltip: '檢查與編輯感受',
+  confirmDeleteBtn: '確認刪除',
+  emptyNoteHint: '尚未填寫備註，可在此補充當時的情境或身體感受…',
 );
 
 final FeelingsMessages kFeelingsEn = FeelingsMessages(
@@ -981,6 +997,10 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
   moreTagsBtn: 'More',
   groupCountBadge: (n) => '$n',
   nowShortLabel: 'Now',
+  inspectFeelingTitle: 'Inspect Feeling',
+  inspectFeelingTooltip: 'Inspect & edit feeling',
+  confirmDeleteBtn: 'Confirm Delete',
+  emptyNoteHint: 'No note yet — add context, triggers, or physical sensations…',
 );
 
 final FeelingsMessages kFeelingsJa = FeelingsMessages(
@@ -1089,6 +1109,10 @@ final FeelingsMessages kFeelingsJa = FeelingsMessages(
   moreTagsBtn: 'もっと',
   groupCountBadge: (n) => '$n 件',
   nowShortLabel: 'いま',
+  inspectFeelingTitle: '気分記録の確認',
+  inspectFeelingTooltip: '気分を確認・編集',
+  confirmDeleteBtn: '削除を確定',
+  emptyNoteHint: 'メモはまだありません。状況や身体感覚を追記できます…',
 );
 
 FeelingsMessages getFeelingsMessages(VlLocale locale) => switch (locale) {

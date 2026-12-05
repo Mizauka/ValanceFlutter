@@ -89,11 +89,10 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
   String _searchQuery = '';
   int _visibleLimit = _pageSize;
   bool _expandAllShifts = false;
-  final Set<String> _removingFeelingIds = <String>{};
 
   int _cachedEngineRev = -1;
-  int _cachedFeelingsCount = -1;
-  String _cachedFeelingsHash = '';
+  int _cachedFeelingsRev = -1;
+  int _cachedPhaseBucketsCount = -1;
   String _cachedQuery = '';
   VlLocale? _cachedLocale;
   int _cachedLimit = -1;
@@ -115,14 +114,13 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
 
   List<_HistoryListItem> _buildItems(ValenceAppController ctrl, VlLocale loc) {
     final rev = ctrl.engine.revision;
+    final fRev = ctrl.feelings.revision;
     final feelings = ctrl.feelings.entries;
-    final fHash = feelings.isEmpty
-        ? ''
-        : '${feelings.first.id}:${feelings.last.id}:${ctrl.feelings.analytics.phaseBuckets.length}';
+    final phaseCount = ctrl.feelings.analytics.phaseBuckets.length;
     final q = _searchQuery.trim().toLowerCase();
     if (_cachedEngineRev == rev &&
-        _cachedFeelingsCount == feelings.length &&
-        _cachedFeelingsHash == fHash &&
+        _cachedFeelingsRev == fRev &&
+        _cachedPhaseBucketsCount == phaseCount &&
         _cachedQuery == q &&
         _cachedLocale == loc &&
         _cachedLimit == _visibleLimit) {
@@ -248,8 +246,8 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
     }
 
     _cachedEngineRev = rev;
-    _cachedFeelingsCount = feelings.length;
-    _cachedFeelingsHash = fHash;
+    _cachedFeelingsRev = fRev;
+    _cachedPhaseBucketsCount = phaseCount;
     _cachedQuery = q;
     _cachedLocale = loc;
     _cachedLimit = _visibleLimit;
@@ -278,6 +276,13 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
         final totalCount =
             ctrl.engine.doses.length + ctrl.feelings.entries.length;
         final editingDoseId = ctrl.workbench.editingDoseId;
+        final activeFeelingId = ctrl.workbench.isMobile
+            ? (ctrl.workbench.mobileSheet?.kind == MobileSheetKind.feelingDetail
+                  ? ctrl.workbench.mobileSheet?.feelingId
+                  : null)
+            : (ctrl.workbench.activeTab.kind == WorkspaceTabKind.feelingDetail
+                  ? ctrl.workbench.activeTab.feelingId
+                  : null);
         final activeDayKey = ctrl.workbench.isMobile
             ? (ctrl.workbench.mobileSheet?.kind == MobileSheetKind.dayDetail
                   ? ctrl.workbench.mobileSheet?.dayKey
@@ -349,9 +354,10 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                           loc,
                         );
                       case _FeelingTimelineEntry():
-                        final id = entry.feeling.id;
-                        if (_removingFeelingIds.contains(id)) return;
-                        setState(() => _removingFeelingIds.add(id));
+                        ctrl.workbench.openFeelingInspector(
+                          entry.feeling.id,
+                          loc,
+                        );
                     }
                   },
                   entries: [
@@ -386,22 +392,9 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
                             ),
                             title: e.title,
                             subtitle: e.subtitle,
-                            removing: _removingFeelingIds.contains(
-                              e.feeling.id,
-                            ),
-                            onRemoved: () async {
-                              await ctrl.feelings.deleteFeeling(e.feeling.id);
-                              if (!mounted) return;
-                              setState(
-                                () => _removingFeelingIds.remove(e.feeling.id),
-                              );
-                              ctrl.toast.show(
-                                fMsg.deletedToast,
-                                tone: VlToastTone.info,
-                              );
-                            },
-                            actionIcon: 'trash',
-                            actionTooltip: fMsg.deleteBtn,
+                            actionIcon: 'eye',
+                            actionTooltip: fMsg.inspectFeelingTooltip,
+                            isActive: activeFeelingId == e.feeling.id,
                           ),
                       },
                   ],

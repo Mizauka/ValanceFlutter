@@ -725,6 +725,8 @@ String localizedWorkspaceTabTitle(WorkspaceTab tab, ValenceAppController ctrl) {
       return msg.feelings.fullCanvasTitle;
     case WorkspaceTabKind.feelingNote:
       return msg.feelings.noteEditorTitle;
+    case WorkspaceTabKind.feelingDetail:
+      return msg.feelings.inspectFeelingTitle;
   }
 }
 
@@ -763,6 +765,8 @@ String workspaceTabIcon(WorkspaceTabKind kind) {
       return 'expand';
     case WorkspaceTabKind.feelingNote:
       return 'comment';
+    case WorkspaceTabKind.feelingDetail:
+      return 'compass';
     case WorkspaceTabKind.emergencyHotlines:
       return 'phone';
   }

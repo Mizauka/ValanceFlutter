@@ -465,6 +465,50 @@ void main() {
         expect(find.textContaining('午后精力充沛'), findsWidgets);
         expect(find.text('阶段情绪偏移'), findsOneWidget);
 
+        // 5b. Timeline feeling entry uses an Inspect button (never Delete), opens
+        //     FeelingInspectorView with quadrant canvas, tags, note, and update/delete.
+        final feelingId = ctrl.feelings.entries.first.id;
+        final feelingRow = find.byKey(ValueKey('feeling-entry-$feelingId'));
+        expect(feelingRow, findsOneWidget);
+        final rowIconButtons = tester.widgetList<VlIconButton>(
+          find.descendant(of: feelingRow, matching: find.byType(VlIconButton)),
+        );
+        expect(rowIconButtons.length, 1);
+        expect(rowIconButtons.first.icon, 'eye');
+
+        await tester.tap(
+          find.descendant(of: feelingRow, matching: find.byType(VlIconButton)),
+        );
+        await tester.pumpAndSettle();
+        expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.feelingDetail);
+        expect(ctrl.feelings.entries.length, 1);
+        expect(
+          find.byKey(const ValueKey('feeling-inspector-canvas')),
+          findsOneWidget,
+        );
+        expect(find.text('午后精力充沛'), findsWidgets);
+
+        final noteField = find.byKey(const ValueKey('feeling-inspector-note'));
+        await tester.ensureVisible(noteField);
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.descendant(of: noteField, matching: find.byType(EditableText)),
+          '午后精力充沛，喝水后更平稳',
+        );
+        await tester.pumpAndSettle();
+
+        final saveInspectorBtn = find.byKey(
+          const ValueKey('feeling-inspector-save-btn'),
+        );
+        await tester.ensureVisible(saveInspectorBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(saveInspectorBtn);
+        await tester.pumpAndSettle();
+
+        expect(ctrl.workbench.mobileSheet, isNull);
+        expect(ctrl.feelings.entries.first.note, '午后精力充沛，喝水后更平稳');
+        expect(find.textContaining('喝水后更平稳'), findsWidgets);
+
         // 6. Switch to Insights tab -> Feelings section sits ABOVE Tolerance section + Prompt copy works
         ctrl.workbench.setMobileTab(MobileTab.calibration);
         await tester.pumpAndSettle();
@@ -486,6 +530,24 @@ void main() {
         expect(copiedClipboard, isNotNull);
         expect(copiedClipboard, contains('The Valence Project'));
         expect(copiedClipboard, contains('专注清晰'));
+
+        // 7. Re-open feeling inspector and verify two-step delete removes entry safely.
+        ctrl.workbench.openFeelingInspector(feelingId, ctrl.locale.locale);
+        await tester.pumpAndSettle();
+        final deleteBtn = find.byKey(
+          const ValueKey('feeling-inspector-delete-btn'),
+        );
+        await tester.ensureVisible(deleteBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(deleteBtn);
+        await tester.pumpAndSettle();
+        expect(ctrl.feelings.entries.length, 1);
+        expect(find.text('确认删除'), findsOneWidget);
+        await tester.tap(deleteBtn);
+        await tester.pumpAndSettle();
+        expect(ctrl.feelings.entries, isEmpty);
+        expect(ctrl.workbench.mobileSheet, isNull);
+
         // Drain the 2.4s toast auto-dismiss timer before test teardown
         await tester.pump(const Duration(seconds: 3));
       },

@@ -164,10 +164,14 @@ class FeelingsStore extends ChangeNotifier {
   SharedPreferences? _prefs;
 
   final List<FeelingEntry> _entries = [];
+  int _revision = 0;
   int _lastEngineRevision = -1;
   bool _dirtyAnalytics = true;
   FeelingAnalyticsSummary _cachedAnalytics = FeelingAnalyticsSummary.empty;
   List<FeelingAdviceItem> _cachedAdvice = const [];
+
+  /// Monotonically incremented whenever entries are loaded, added, updated, or deleted.
+  int get revision => _revision;
 
   /// Entries ordered newest-first for timeline UIs.
   List<FeelingEntry> get entries => List.unmodifiable(_entries);
@@ -175,6 +179,13 @@ class FeelingsStore extends ChangeNotifier {
   bool get isNotEmpty => _entries.isNotEmpty;
   int get length => _entries.length;
   FeelingEntry? get latestEntry => _entries.isEmpty ? null : _entries.first;
+
+  FeelingEntry? getById(String id) {
+    for (final e in _entries) {
+      if (e.id == id) return e;
+    }
+    return null;
+  }
 
   FeelingAnalyticsSummary get analytics {
     _ensureAnalytics();
@@ -391,6 +402,7 @@ class FeelingsStore extends ChangeNotifier {
   }
 
   void _markDirtyAndNotify() {
+    _revision++;
     _dirtyAnalytics = true;
     notifyListeners();
   }

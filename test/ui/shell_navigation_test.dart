@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -579,14 +580,42 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      // 1. Mobile: Level-3 -> Level-2 -> Home push pages
+      // 1. Mobile: Level-3 -> Level-2 -> Home push pages.
+      //    Hold the mouse side button for 150ms, release, AND simulate a
+      //    trailing WM_APPCOMMAND ('onSystemBack') on release: back must fire
+      //    strictly ONCE (never once on down + once on up).
       c.workbench.openSettingsPage(c.locale.locale);
       await t.pumpAndSettle();
       c.workbench.openCreditsTab(c.locale.locale);
       await t.pumpAndSettle();
       expect(c.workbench.mobileSheetStack.length, 2);
 
-      await clickMouseBack(90);
+      final holdPtr = TestPointer(
+        90,
+        PointerDeviceKind.mouse,
+        null,
+        kBackMouseButton,
+      );
+      await t.sendEventToBinding(holdPtr.down(const Offset(180, 220)));
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 150)),
+      );
+      await t.pump(const Duration(milliseconds: 50));
+      await t.sendEventToBinding(holdPtr.up());
+      await t.runAsync(() async {
+        await TestDefaultBinaryMessengerBinding
+            .instance
+            .defaultBinaryMessenger
+            .handlePlatformMessage(
+              'valence/window',
+              const StandardMethodCodec().encodeMethodCall(
+                const MethodCall('onSystemBack'),
+              ),
+              (_) {},
+            );
+      });
+      await t.pump(const Duration(milliseconds: 100));
+      await t.pumpAndSettle();
       expect(c.workbench.mobileSheetStack.length, 1);
       expect(c.workbench.mobileSheet?.kind, MobileSheetKind.settings);
 
