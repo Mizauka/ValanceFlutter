@@ -1,125 +1,256 @@
 # The Valence Project · Flutter
 
-Flutter port of **The Valence Project**, built on the
-[`valance_ui`](https://github.com/Mizauka/ValanceUIFlutter) package. The
-implementation keeps the Vue original's flat-geometric design language: square /
-true-circle / pill geometry, M3 Expressive 35-shape morphs, zero shadows,
-rice-white light and cool-slate dark surfaces, and the orange / teal accent pair.
+**English** · [中文](README.zh-CN.md)
 
-## Journal data and licensing
+An offline-first pharmacokinetic / pharmacodynamic workbench for HRT and
+psychoactive substances: simulate serum curves, calibrate them against real lab
+results, watch tolerance and interactions, keep a dose journal — and record how
+it actually felt, next to what was in your blood at the time.
 
-The extended Journal database is split under `assets/data/journal/` into
-general psychoactive substances, prescription psychiatric medicines, Class
-II/Class I reference groups, and a hidden black-zone group.
-Category visibility is opt-in and each category has its own risk notice.
-DDI rules are split into `assets/data/ddi/base.json` and
-`assets/data/ddi/journal.json`; the checker only exposes drug classes that are
-present in an enabled category.
+Everything runs on your own device. No account, no analytics, no server.
 
-The client is licensed under GPL-3.0 (`LICENSE`); bundled drug data is
-CC BY-SA 4.0 (`LICENSE-DATA`). Third-party MIT notices — including
-[Oyama's HRT Tracker](https://github.com/SmirnovaOyama/Oyama-s-HRT-Tracker)
-(Copyright (c) 2025 Joseph Smirnova Oyama, MIT License) via `ValencePKPD` and
-`ValenceDrugDataList` — are preserved in
-[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+> **Not medical advice.** This is a harm-reduction and self-observation tool,
+> not a medical device. The models are deliberately simple approximations of
+> published PK/PD data; individual physiology varies widely. Never use a curve
+> from this app to decide a dose, and always consult a qualified clinician for
+> medical decisions.
 
-## Run
+## At a glance
 
-```bash
-git clone git@github.com:Mizauka/ValanceFlutter.git
-cd ValanceFlutter
-flutter pub get
-flutter run -d windows        # or chrome / android / ios
+| | |
+|---|---|
+| Version | `3.0.0-alpha.3` |
+| Platforms | Windows 10/11 · Android · iOS (unsigned builds) |
+| Engine | [`valence_pkpd`](https://github.com/Mizauka/ValencePKPD) — pure Dart, MIT |
+| Design system | [`valance_ui`](https://github.com/Mizauka/ValanceUIFlutter) — MIT |
+| Datasets | [`valence_drug_data_list`](https://github.com/Mizauka/ValenceDrugDataList) — 2,970 substances, CC BY-SA 4.0 |
+| App license | GPL-3.0 · data CC BY-SA 4.0 · packages MIT |
+
+## What it does
+
+### Simulate
+
+- One-compartment Bateman absorption, exact two-compartment eigenvalues, and a
+  three-compartment depot cascade with repeated-root (confluent) limits.
+- Routes: oral, sublingual (four hold-time tiers), transdermal gel (three
+  application sites), patches (zero-order with a first-order fallback), IM
+  depot with fast/slow fractions, IV bolus, and Widmark alcohol elimination.
+- Per-substance molecular weight, salt/ester equivalence, route-specific
+  parameters, and allometric body-weight scaling.
+- Every dose event is pre-compiled into a time → amount function; a full
+  multi-year history is re-simulated on edit in one pass.
+
+### Calibrate
+
+- Ratio calibration and an OU–Kalman model with RTS backward smoothing.
+- Confidence bands (68 % / 95 %) overlaid on the simulated curve, with measured
+  lab values as anchors.
+- Calibration is per substance group, so a lab for one ester informs its whole
+  family.
+
+### Understand
+
+- 54 drug–drug interaction rules across 16 substance classes. Every rule carries
+  its `sources` and a `reviewed_at` date; only classes from enabled journal
+  groups are shown.
+- Dose tiers (light / common / strong / danger), 24-hour cumulative dose load,
+  and a high-risk guard on the dose form.
+- Receptor-tolerance ODE (`dR/dt = kRec·(1−R) − kDown·S·R`) with recovery
+  half-life, target occupancy for maintenance medications, and a tolerance
+  timeline.
+
+### Record
+
+- Dose journal with routes, dose units, gel sites, patch wear windows, and
+  sublingual tiers.
+- Weekly plans with native reminders (15-minute catch-up window, keeps running
+  while the app sits in the Windows tray) and an adherence guard.
+- **Feelings**: valence / arousal / spread entries with contextual tags, frozen
+  against a pharmacological snapshot taken at save time.
+- Correlation between how a period felt and what the model says was active —
+  plus 26 deterministic, locally evaluated advice rules (no LLM, no network).
+- A privacy-sanitised weekly Markdown prompt you can copy into any external
+  LLM yourself. The app never sends it.
+
+### See it
+
+- PK concentration chart, subjective effect chart, and tolerance timeline.
+- Pixel-bucket decimation, pinch / wheel zoom, pan, scrubber, hover telemetry,
+  dose ticks, lab markers, and CSV / JSON / TXT export (saved to a file, or
+  copied to the clipboard when no file dialog is available).
+- Three responsive tiers: desktop three-pane workbench, tablet dual 1–2 / 2–3
+  split with a shared ratio, and a phone shell with push-drawer, floating dock,
+  and draggable dock sheet.
+- Four locales (zh-CN, zh-TW, en, ja); six standard palettes, a Monet seed
+  generator with three harmony modes, nine Pride palettes, and Monet / Simple /
+  OLED surface modes.
+
+## Architecture
+
+```
+valence_app                    this repository (GPL-3.0)
+├── valance_ui                 design system, charts chrome, gestures (MIT)
+├── valence_pkpd               PK/PD, DDI, calibration, tolerance (MIT)
+└── valence_drug_data_list     datasets + manifest (code MIT, data CC BY-SA)
+        └── contract-tested against valence_pkpd
 ```
 
-The `valance_ui` dependency is fetched from
-[ValanceUIFlutter](https://github.com/Mizauka/ValanceUIFlutter); the original
-Vue monorepos are not needed.
+The app depends on the three packages by **tagged Git refs**, never by path.
+`melos.yaml` links them as a local workspace for development; `scripts/bump.*`
+rewrites the refs before a release.
 
-Requirements: Flutter 3.50+ / Dart 3.14+ (Material 3 ships as the
-`material_ui` package in this SDK line).
+Inside the app:
+
+```
+lib/
+  engine/        # re-export barrel for valence_pkpd
+  features/      # feelings (domain / state / ui)
+  i18n/          # 4 locales + domain message bundles
+  services/      # platform bridges (IO, window chrome, accents)
+  state/         # stores: engine, workbench, settings, colors, persistence
+  ui/            # shell, panels, views, charts, widgets
+test/            # engine, state, ui, contract, goldens
+```
+
+The engine is pure Dart with no Flutter import, so it runs under `dart test`,
+in an isolate, or on a CLI. The datasets are validated in CI by a contract test
+that parses all 2,970 records strictly through the engine.
+
+## Platforms
+
+| Platform | Status | Notes |
+|---|---|---|
+| Windows 10/11 x64 | Released | Flutter-drawn title bar, native DWM shell, tray-resident reminders; minimum window 375 × 667 |
+| Android | Released | `arm64-v8a` and `x86_64` APKs; system back, keyboard insets, safe areas |
+| iOS | Test builds | Unsigned IPA for sideloading, built on a macOS runner; no App Store distribution yet |
+
+Web/PWA is not part of the Flutter client.
+
+## Build and run
+
+Requirements: **Flutter 3.50.1 (stable) / Dart 3.14+**. Material 3 ships as the
+`material_ui` package in this SDK line.
+
+```bash
+git clone https://github.com/Mizauka/ValanceFlutter.git
+cd ValanceFlutter
+flutter pub get
+flutter run -d windows        # or a connected Android / iOS device
+```
+
+The three dependencies are fetched from their Git tags on first `pub get`.
 
 ### Android
 
-The project is configured for Android SDK 37, build-tools 36, NDK
-`28.2.13676358` and CMake 3.22.1. With the Android SDK and an emulator/device
-connected:
+Builds use the Android SDK, build-tools, NDK and CMake versions that ship with
+the Flutter 3.50.1 stable toolchain.
 
 ```bash
 flutter devices
-flutter run -d emulator-5554        # debug + hot reload
-flutter build apk --release         # build/app/outputs/flutter-apk/app-release.apk
+flutter run -d emulator-5554
+flutter build apk --release   # build/app/outputs/flutter-apk/app-release.apk
 ```
-
-`flutter doctor` should report `Android toolchain` and `Connected device` as
-healthy. The debug APK was verified on a Medium Phone API 37 emulator,
-including hot reload and DevFS sync.
 
 ### Windows
 
-The Windows runner uses a Flutter-drawn title bar with native drag, minimize,
-maximize/restore and close actions. The window itself is still a normal DWM
-window: Windows keeps drawing the rounded shell and drop shadow. The minimum
-window size is the iPhone SE logical viewport, `375 × 667`.
+```bash
+flutter run -d windows
+flutter build windows --release
+```
 
-### Windows debug troubleshooting
+<details>
+<summary>Windows debug troubleshooting</summary>
 
-If `flutter run -d windows` stops with
+If the build stops with
 `PathAccessException: Creation of temporary directory failed` for
-`%LOCALAPPDATA%\Temp`, the built executable is probably inheriting a sandbox
-Low mandatory-integrity label, which blocks writes to the Medium-integrity Temp
-folder. Reset the project tree to Medium integrity and rebuild:
+`%LOCALAPPDATA%\Temp`, the executable probably inherited a sandbox Low
+integrity label. Reset the tree to Medium integrity and rebuild:
 
 ```powershell
 icacls "<project>" /setintegritylevel "(OI)(CI)M"
-icacls "<project>\flutter_app" /setintegritylevel "(OI)(CI)M"
-icacls "<project>\flutter_app\build" /setintegritylevel "(OI)(CI)M" /T
+icacls "<project>\build" /setintegritylevel "(OI)(CI)M" /T
 flutter clean
 flutter run -d windows
 ```
 
-## What is implemented
+</details>
 
-- **Three responsive workbench tiers** — desktop 3-pane, dual 1–2 / 2–3 split
-  with one shared ratio, and phone push-drawer + floating four-item dock +
-  draggable dock sheet.
-- **Full PK/PD engine** — one-compartment Bateman, exact two-compartment
-  eigenvalues, three-compartment depot cascade with repeated-root limits,
-  route-specific parameters, ratio interpolation, OU–Kalman + RTS smoothing,
-  Widmark alcohol, HRT target bands, 3,041-journal-substance catalog.
-- **Interactive SVG-class charts** — pixel-bucket decimation, 68 % / 95 %
-  confidence bands, measured-lab markers, dose ticks, time-window scrubber,
-  wheel / pinch zoom, pan, double-click reset, hover telemetry, CSV / JSON / TXT
-  export.
-- **Every workspace view** — curve, add dose, multi-drug plan presets, dose
-  editor, calibration, inspector, drug detail, custom drug, plans, help / DDI,
-  credits, settings.
-- **Persistence and platform integration** — SharedPreferences storage,
-  JSON import/export through native/browser file dialogs, Chromium File System
-  Access folder sync with IndexedDB-persisted directory handles and
-  re-authorization, PWA install prompt and Notification API on web, native
-  folder sync on desktop, foreground plan-reminder scheduler with notification
-  fallback to toasts, Android system-back gesture handling for overlays.
-- **Localisation** — zh-CN / zh-TW / en / ja, system-locale detection,
-  runtime switching with origin-aware circular theme reveal.
-- **Bundled CJK font** — Noto Sans SC is shipped as an asset so CanvasKit web
-  builds render Chinese/Japanese instead of tofu.
-
-## Verification
+### Verify
 
 ```bash
 flutter analyze
 flutter test
+```
+
+Goldens are tagged `golden` and skipped in the default run because dates and
+relative dose times are live. Refresh them with:
+
+```bash
 flutter test --run-skipped --update-goldens test/visual_snapshots_test.dart
 ```
 
-`test/visual_snapshots_test.dart` renders the desktop, dual and phone shells in
-light/dark and the core panels/forms. Goldens are tagged `golden` because dates
-and relative dose timestamps are intentionally live; the normal test run skips
-them. `test/dose_flow_test.dart` exercises the real add-dose → save flow, and
-`test/interact_test.dart` walks every activity section, workspace tab and mobile
-destination.
+CI runs `flutter analyze` and the full test suite in a `verify` job, and every
+platform build depends on it. Tagged pushes (`v*`) publish Windows, Android and
+unsigned iOS artifacts to GitHub Releases.
 
-A comparison harness lives in the repository root (`tools/cdp_shot.mjs`); it
-captures the Vue app through Chrome DevTools Protocol at identical viewports for
-side-by-side screenshots.
+## Data and provenance
+
+The bundled datasets are **not** hand-waved: each record carries a model type,
+route parameters, units and a DDI class, and the test suite refuses to ship a
+record without a positive volume of distribution, half-life, absorption rate
+and bioavailability.
+
+| Dataset | Contents |
+|---|---|
+| `hrtDrugs.json` | 18 HRT substances (estradiol esters, CPA, bicalutamide, testosterone esters, progesterone, …) |
+| `general/*.json` | 175 OTC, supplement and prescription medicines |
+| `journal/common_psychoactive.json` | 17 common psychoactive substances |
+| `journal/prescription_psychiatric.json` | 195 psychiatric prescriptions |
+| `journal/china_class2.json` / `china_class1.json` | 100 / 1,087 reference entries |
+| `journal/black_zone.json` | 1,378 entries, hidden by default |
+
+Journal categories are **opt-in** and each carries its own risk notice; the DDI
+checker only exposes classes that belong to categories you enabled.
+
+Model and data lineage, with thanks:
+
+- [Oyama's HRT Tracker](https://github.com/SmirnovaOyama/Oyama-s-HRT-Tracker)
+  (MIT, © 2025 Joseph Smirnova Oyama) — PK model structure and parameters.
+- LaoZhong-Mihari's
+  [HRT-Recorder](https://github.com/LaoZhong-Mihari/HRT-Recorder-PKcomponent-Test)
+  — the original Swift PK implementation that the above ports and extends.
+- [Transmtf-HRT-Tracker](https://github.com/TransmtfTeam/Transmtf-HRT-Tracker)
+  (MIT, © 2025 Transmtf Team) — model reference.
+- [PsychonautWiki](https://psychonautwiki.org/), TripSit, Wikipedia and
+  Wikidata — substance data upstream of the journal dataset.
+- [Transfeminine Science](https://transfemscience.org/),
+  [hrt.mahiro.uk](https://hrt.mahiro.uk/) and
+  [Oyama Journal](https://journal.mahiro.uk/) — clinical and PK references.
+
+The app is not affiliated with any of the projects above.
+
+## Privacy
+
+- No account, no analytics, no backend. The only network use is opening a link
+  you tap.
+- Data lives in `SharedPreferences` and app-private files. Folder sync writes to
+  a directory you choose; there is no cloud component.
+- The weekly AI prompt is assembled on-device and handed to the clipboard or a
+  text file. Nothing is transmitted by the app.
+
+## Status
+
+`3.0.0-alpha.3` — alpha. The data envelope is versioned and older backups are
+imported with a repair report, but until 1.0 expect occasional breaking changes
+to storage, parameters and UI. Builds are unsigned; no store distribution yet.
+
+Issues and reproduction reports are welcome — especially model corrections with
+a source.
+
+## License
+
+- **Application code** — GNU GPL v3.0, see [`LICENSE`](LICENSE).
+- **Bundled datasets** — CC BY-SA 4.0, see [`LICENSE-DATA`](LICENSE-DATA).
+- **Ecosystem packages** — MIT (`valance_ui`, `valence_pkpd`, and the code of
+  `valence_drug_data_list`).
+- **Third-party notices** — [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
