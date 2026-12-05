@@ -239,6 +239,11 @@ class ValenceAppController {
       for (final v in MonetHarmonyMode.values) {
         if (v.name == harmStr) harmony = v;
       }
+      VlSurfaceMode? surfaceMode;
+      final surfaceStr = m['surfaceMode']?.toString();
+      for (final v in VlSurfaceMode.values) {
+        if (v.name == surfaceStr) surfaceMode = v;
+      }
       theme.restore(
         themePreference: tp,
         accentScheme: accent,
@@ -246,6 +251,7 @@ class ValenceAppController {
         monetSeed: m['monetSeed']?.toString(),
         monetHarmony: harmony,
         monetFollowSystem: m['monetFollowSystem'] as bool?,
+        surfaceMode: surfaceMode,
       );
     } catch (_) {}
   }
@@ -278,6 +284,7 @@ class ValenceAppController {
             'monetSeed': theme.monetSeed,
             'monetHarmony': theme.monetHarmony.name,
             'monetFollowSystem': theme.monetFollowSystem,
+            'surfaceMode': theme.surfaceMode.name,
           }),
         ),
       );
