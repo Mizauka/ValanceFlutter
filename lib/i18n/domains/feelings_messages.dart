@@ -1,10 +1,12 @@
 import 'package:valance_ui/valance_ui.dart';
 
+import '../../engine/index.dart';
 import '../../features/feelings/domain/feeling_advice_engine.dart';
 import '../../features/feelings/domain/feeling_correlator.dart';
 
 class FeelingsMessages {
   const FeelingsMessages({
+    required this.localeCode,
     required this.dockModeDose,
     required this.dockModeFeeling,
     required this.sectionTitle,
@@ -61,14 +63,20 @@ class FeelingsMessages {
     required this.promptHeader,
     required this.promptNoRecentData,
     required this.promptSummaryHeading,
+    required this.promptMetricLegend,
     required this.promptEntryCount,
     required this.promptTopTagsPrefix,
     required this.promptTimelineHeading,
     required this.promptTableHeader,
     required this.promptNoActiveDrugs,
+    required this.promptDdiHeading,
+    required this.promptDdiFallbackSummary,
     required this.promptPhaseShiftsHeading,
+    required this.promptResidentNoBaselineNote,
     required this.promptQuestionHeading,
     required this.promptInstructions,
+    required this.ddiSeverityLabels,
+    required this.doseTierLabels,
     required this.adviceCopy,
     required this.sampleCountBadge,
     required this.deltaVsBaseline,
@@ -88,6 +96,7 @@ class FeelingsMessages {
     required this.emptyNoteHint,
   });
 
+  final String localeCode;
   final String dockModeDose;
   final String dockModeFeeling;
   final String sectionTitle;
@@ -144,14 +153,20 @@ class FeelingsMessages {
   final String Function(int days) promptHeader;
   final String promptNoRecentData;
   final String promptSummaryHeading;
+  final String promptMetricLegend;
   final String Function(int count) promptEntryCount;
   final String promptTopTagsPrefix;
   final String promptTimelineHeading;
   final String promptTableHeader;
   final String promptNoActiveDrugs;
+  final String promptDdiHeading;
+  final String promptDdiFallbackSummary;
   final String promptPhaseShiftsHeading;
+  final String promptResidentNoBaselineNote;
   final String promptQuestionHeading;
   final String promptInstructions;
+  final Map<DdiSeverity, String> ddiSeverityLabels;
+  final Map<DoseSeverityTier, String> doseTierLabels;
   final ({String title, String body}) Function(FeelingAdviceItem item)
   adviceCopy;
   final String Function(int count) sampleCountBadge;
@@ -182,6 +197,12 @@ class FeelingsMessages {
     FeelingPhaseKind.comedown => comedownLabel,
     FeelingPhaseKind.steadyState => steadyStateLabel,
   };
+
+  String ddiSeverityLabel(DdiSeverity severity) =>
+      ddiSeverityLabels[severity] ?? severity.name;
+
+  String doseTierLabel(DoseSeverityTier tier) =>
+      doseTierLabels[tier] ?? tier.name;
 }
 
 ({String title, String body}) _adviceZhCn(FeelingAdviceItem item) {
@@ -664,6 +685,7 @@ class FeelingsMessages {
 }
 
 final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
+  localeCode: 'zhCN',
   dockModeDose: '记用药',
   dockModeFeeling: '记感受',
   sectionTitle: '感受与关联',
@@ -743,19 +765,38 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
   promptHeader: (days) => '# The Valence Project · 最近 $days 天脱敏用药与感受联合分析请求',
   promptNoRecentData: '（最近时间窗内暂无感受记录）',
   promptSummaryHeading: '## 1. 周期概览',
+  promptMetricLegend:
+      '指标说明：效价 V（-1 负向 ~ +1 正向），唤醒度 A（-1 低落/平静 ~ +1 焦虑/兴奋），混杂度（0%~100%，由四象限打点/圈画空间分布算出的情绪离散/撕裂程度），eff 为估算药效强度，SERT/D2 等为受体占有率，tol 为估算受体耐受度。',
   promptEntryCount: (count) => '共 $count 条感受记录',
   promptTopTagsPrefix: '高频体感标签：',
   promptTimelineHeading: '## 2. 脱敏时间轴（相对天数 + 药代快照）',
   promptTableHeader:
       '| 时间 | 效价 (-1~+1) | 唤醒 (-1~+1) | 混杂度 | 体感标签 | 当刻药代/药效状态 |',
   promptNoActiveDrugs: '无活性药物（基线）',
+  promptDdiHeading: '## 期间触发的联用风险',
+  promptDdiFallbackSummary: '历史快照记录到本周期曾触发高风险药物相互作用警告（详见时间轴联用物质）。',
   promptPhaseShiftsHeading: '## 3. 按药代阶段分桶统计（相对个人基线偏移）',
+  promptResidentNoBaselineNote: '全周期常驻，无非用药对照基线',
   promptQuestionHeading: '## 4. 请你帮我分析',
   promptInstructions:
       '请基于以上脱敏数据，帮我：\n'
       '1. 识别不同物质在上升期、峰值期、回落期或稳态期与情绪效价/唤醒度/混杂度的主要关联规律；\n'
       '2. 指出可能存在过量刺激、回落低谷、耐受钝化或多物质叠加冲突的时间模式；\n'
-      '3. 给出克制、可执行的日常节律与减害观察建议（请勿做临床诊断或开具处方）。',
+      '3. 给出克制、可执行的日常节律与减害观察建议（请勿做临床诊断或开具处方）；\n'
+      '4. 若样本量较少（如 n < 5），请优先做定性观察并明确说明统计局限，避免强行归因或过度推断。',
+  ddiSeverityLabels: const {
+    DdiSeverity.danger: '危险',
+    DdiSeverity.unsafe: '不安全',
+    DdiSeverity.caution: '谨慎',
+    DdiSeverity.synergy: '协同',
+    DdiSeverity.lowRisk: '低风险',
+  },
+  doseTierLabels: const {
+    DoseSeverityTier.light: '轻度',
+    DoseSeverityTier.common: '常规',
+    DoseSeverityTier.strong: '重度',
+    DoseSeverityTier.danger: '危险',
+  },
   adviceCopy: _adviceZhCn,
   sampleCountBadge: (count) => '$count 次',
   deltaVsBaseline: (dv, da) => '效价 $dv · 唤醒 $da',
@@ -776,6 +817,7 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
 );
 
 final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
+  localeCode: 'zhTW',
   dockModeDose: '記用藥',
   dockModeFeeling: '記感受',
   sectionTitle: '感受與關聯',
@@ -855,19 +897,38 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
   promptHeader: (days) => '# The Valence Project · 最近 $days 天去識別化用藥與感受聯合分析請求',
   promptNoRecentData: '（最近時間窗內暫無感受記錄）',
   promptSummaryHeading: '## 1. 週期概覽',
+  promptMetricLegend:
+      '指標說明：效價 V（-1 負向 ~ +1 正向），喚醒度 A（-1 低落/平靜 ~ +1 焦慮/興奮），混雜度（0%~100%，由四象限打點/畫圈空間分佈算出的情緒離散/拉扯程度），eff 為估算藥效強度，SERT/D2 等為受體佔有率，tol 為估算受體耐受度。',
   promptEntryCount: (count) => '共 $count 條感受記錄',
   promptTopTagsPrefix: '高頻體感標籤：',
   promptTimelineHeading: '## 2. 去識別化時間軸（相對天數 + 藥代快照）',
   promptTableHeader:
       '| 時間 | 效價 (-1~+1) | 喚醒 (-1~+1) | 混雜度 | 體感標籤 | 當刻藥代/藥效狀態 |',
   promptNoActiveDrugs: '無活性藥物（基線）',
+  promptDdiHeading: '## 期間觸發的聯用風險',
+  promptDdiFallbackSummary: '歷史快照記錄到本週期曾觸發高風險藥物交互作用警告（詳見時間軸聯用物質）。',
   promptPhaseShiftsHeading: '## 3. 依藥代階段分桶統計（相對個人基線偏移）',
+  promptResidentNoBaselineNote: '全週期常駐，無非用藥對照基線',
   promptQuestionHeading: '## 4. 請協助分析',
   promptInstructions:
       '請基於以上去識別化資料協助我：\n'
       '1. 辨識不同物質在上升期、峰值期、回落期或穩態期與情緒效價／喚醒度／混雜度的主要關聯；\n'
       '2. 指出可能存在過度刺激、回落低谷、耐受鈍化或多物質疊加衝突的時間模式；\n'
-      '3. 提供克制、可執行的日常節律與減害觀察建議（請勿做臨床診斷或開立處方）。',
+      '3. 提供克制、可執行的日常節律與減害觀察建議（請勿做臨床診斷或開立處方）；\n'
+      '4. 若樣本量較少（如 n < 5），請優先做定性觀察並明確說明統計侷限，避免強行歸因或過度推論。',
+  ddiSeverityLabels: const {
+    DdiSeverity.danger: '危險',
+    DdiSeverity.unsafe: '不安全',
+    DdiSeverity.caution: '謹慎',
+    DdiSeverity.synergy: '協同',
+    DdiSeverity.lowRisk: '低風險',
+  },
+  doseTierLabels: const {
+    DoseSeverityTier.light: '輕度',
+    DoseSeverityTier.common: '常規',
+    DoseSeverityTier.strong: '重度',
+    DoseSeverityTier.danger: '危險',
+  },
   adviceCopy: _adviceZhTw,
   sampleCountBadge: (count) => '$count 次',
   deltaVsBaseline: (dv, da) => '效價 $dv · 喚醒 $da',
@@ -888,6 +949,7 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
 );
 
 final FeelingsMessages kFeelingsEn = FeelingsMessages(
+  localeCode: 'en',
   dockModeDose: 'Log Dose',
   dockModeFeeling: 'Log Feeling',
   sectionTitle: 'Feelings & Insights',
@@ -971,19 +1033,40 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
       '# The Valence Project · Last $days Days Anonymized Medication & Feeling Review',
   promptNoRecentData: '(No feeling entries logged in this window.)',
   promptSummaryHeading: '## 1. Window Summary',
+  promptMetricLegend:
+      'Metrics legend: Valence V (-1 negative to +1 positive), Arousal A (-1 low/calm to +1 anxious/energized), Spread (0%–100%, spatial dispersion across the 4-quadrant canvas reflecting mixed/conflicting affect), eff = estimated acute effect intensity, SERT/D2 etc. = target receptor occupancy, tol = estimated receptor tolerance.',
   promptEntryCount: (count) => '$count feeling entries',
   promptTopTagsPrefix: 'Top somatic/mood tags: ',
   promptTimelineHeading:
       '## 2. Anonymized Timeline (Relative Day + Live PK/PD Snapshot)',
   promptTableHeader: '| Time | Valence (-1..+1) | Arousal (-1..+1) | Spread | Tags | Active PK/PD State |',
   promptNoActiveDrugs: 'None (baseline)',
+  promptDdiHeading: '## Triggered Interaction Warnings',
+  promptDdiFallbackSummary:
+      'Historical snapshot recorded a high-risk drug-drug interaction alert during this window (see overlapping substances in timeline).',
   promptPhaseShiftsHeading: '## 3. Phase-Bucketed Shifts vs Personal Baseline',
+  promptResidentNoBaselineNote:
+      'active across entire window; no drug-free baseline',
   promptQuestionHeading: '## 4. Analysis Request',
   promptInstructions:
       'Based on the anonymized timeline above, please help me:\n'
       '1. Identify recurring patterns between substance phases (onset, peak, comedown, steady state) and valence, arousal, or emotional spread;\n'
       '2. Flag timing patterns suggestive of overstimulation, comedown dips, tolerance blunting, or multi-substance overlap;\n'
-      '3. Offer practical, restrained pacing and harm-reduction observations (do not diagnose or prescribe).',
+      '3. Offer practical, restrained pacing and harm-reduction observations (do not diagnose or prescribe);\n'
+      '4. If sample size is small (e.g., n < 5), focus on qualitative observations and clearly note statistical limitations rather than forcing causal conclusions.',
+  ddiSeverityLabels: const {
+    DdiSeverity.danger: 'Danger',
+    DdiSeverity.unsafe: 'Unsafe',
+    DdiSeverity.caution: 'Caution',
+    DdiSeverity.synergy: 'Synergy',
+    DdiSeverity.lowRisk: 'Low Risk',
+  },
+  doseTierLabels: const {
+    DoseSeverityTier.light: 'light',
+    DoseSeverityTier.common: 'common',
+    DoseSeverityTier.strong: 'strong',
+    DoseSeverityTier.danger: 'danger',
+  },
   adviceCopy: _adviceEn,
   sampleCountBadge: (count) => 'n=$count',
   deltaVsBaseline: (dv, da) => 'V $dv · A $da',
@@ -1004,6 +1087,7 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
 );
 
 final FeelingsMessages kFeelingsJa = FeelingsMessages(
+  localeCode: 'ja',
   dockModeDose: '服薬記録',
   dockModeFeeling: '気分記録',
   sectionTitle: '気分と薬理相関',
@@ -1083,19 +1167,38 @@ final FeelingsMessages kFeelingsJa = FeelingsMessages(
   promptHeader: (days) => '# The Valence Project · 直近 $days 日間の匿名服薬・気分統合レビュー',
   promptNoRecentData: '（この期間に気分記録はありません）',
   promptSummaryHeading: '## 1. 期間サマリー',
+  promptMetricLegend:
+      '指標の定義：感情価 V（-1 負 ～ +1 正）、覚醒度 A（-1 低調/穏やか ～ +1 不安/高揚）、混在度（0%〜100%、四象限キャンバス上の打点・描画分布から算出した感情の分散・混在度）、eff は推定薬効強度、SERT/D2 等は受容体占有率、tol は推定受容体耐性。',
   promptEntryCount: (count) => '計 $count 件の気分記録',
   promptTopTagsPrefix: '頻出タグ：',
   promptTimelineHeading: '## 2. 匿名タイムライン（相対日数 + 薬理スナップショット）',
   promptTableHeader:
       '| 時刻 | 感情価 (-1~+1) | 覚醒度 (-1~+1) | 混在度 | タグ | 当時のPK/PD状態 |',
   promptNoActiveDrugs: 'なし（ベースライン）',
+  promptDdiHeading: '## 期間中に検出された併用リスク',
+  promptDdiFallbackSummary: '履歴スナップショットにて高リスクの薬物相互作用警告が記録されています（タイムライン上の併用物質を参照）。',
   promptPhaseShiftsHeading: '## 3. 薬理フェーズ別シフト（ベースライン比）',
+  promptResidentNoBaselineNote: '全期間常駐のため非服薬ベースラインなし',
   promptQuestionHeading: '## 4. 分析リクエスト',
   promptInstructions:
       '上記の匿名データをもとに、以下を整理してください：\n'
       '1. 各物質の上昇期・ピーク期・下降期・定常期と、感情価・覚醒度・混在度の主な関連傾向；\n'
       '2. 過刺激、下降期の落ち込み、耐性による鈍化、複数物質重複のサイン；\n'
-      '3. 日常ペース配分とハームリダクション観点の控えめな観察ポイント（診断や処方は行わないでください）。',
+      '3. 日常ペース配分とハームリダクション観点の控えめな観察ポイント（診断や処方は行わないでください）；\n'
+      '4. サンプル数が少ない場合（例：n < 5）は、無理な因果帰属を避け、統計的限界を明記した上で定性的な観察を優先してください。',
+  ddiSeverityLabels: const {
+    DdiSeverity.danger: '危険',
+    DdiSeverity.unsafe: '非推奨',
+    DdiSeverity.caution: '注意',
+    DdiSeverity.synergy: '相乗',
+    DdiSeverity.lowRisk: '低リスク',
+  },
+  doseTierLabels: const {
+    DoseSeverityTier.light: '軽度',
+    DoseSeverityTier.common: '標準',
+    DoseSeverityTier.strong: '強',
+    DoseSeverityTier.danger: '危険',
+  },
   adviceCopy: _adviceJa,
   sampleCountBadge: (count) => '$count 件',
   deltaVsBaseline: (dv, da) => 'V $dv · A $da',

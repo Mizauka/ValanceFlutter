@@ -275,6 +275,9 @@ void main() {
         expect(promptZh, contains('+0.55'));
         expect(promptZh, contains('安定踏实'));
         expect(promptZh, contains('E2('));
+        expect(promptZh, contains('指标说明：'));
+        expect(promptZh, contains('n < 5'));
+        expect(promptZh, isNot(contains('期间触发的联用风险')));
 
         // Backup v2 contract preserved (meta.version stays 2, feelings attached cleanly)
         final backupJson = ctrl.exportFullBackupJson();
@@ -294,6 +297,248 @@ void main() {
         expect(restored.tags, containsAll(['grounded', 'warmth']));
         expect(restored.note, 'Calm afternoon after injection');
         expect(restored.memberId, 'host-m3-preview');
+      },
+    );
+
+    test(
+      'prompt preserves ng/mL precision, shows SERT/eff% & 24h dose tier, flags resident drugs without fake Δ0, and lists caution+ DDIs',
+      () {
+        const nowH = 500200.0;
+        const dxmTiers = DosageTiers(
+          unit: 'mg',
+          light: 100,
+          common: 200,
+          strong: 400,
+          danger: 700,
+        );
+        const ddiDanger = ActiveDdiWarning(
+          id: 'ddi-cit-dxm',
+          drugAId: 'journal_citalopram',
+          drugBId: 'journal_dextromethorphan',
+          drugAName: 'Citalopram',
+          drugBName: 'Dextromethorphan',
+          classA: 'ssri',
+          classB: 'dxm',
+          severity: DdiSeverity.danger,
+          zhCnSummary: '联用存在严重血清素综合征风险。',
+          zhTwSummary: '聯用存在嚴重血清素症候群風險。',
+          enSummary: 'High risk of serotonin syndrome.',
+          jaSummary: 'セロトニン症候群の重大なリスクがあります。',
+          activeUntilH: nowH + 12.0,
+        );
+        const ddiLow = ActiveDdiWarning(
+          id: 'ddi-low-ignored',
+          drugAId: 'a',
+          drugBId: 'b',
+          drugAName: 'A',
+          drugBName: 'B',
+          classA: 'a',
+          classB: 'b',
+          severity: DdiSeverity.lowRisk,
+          zhCnSummary: '低风险不应出现',
+          zhTwSummary: '低風險',
+          enSummary: 'Low risk',
+          jaSummary: '低リスク',
+          activeUntilH: nowH + 12.0,
+        );
+
+        final snapWithDxm = PharmacologicalSnapshot(
+          epochH: nowH - 2.0,
+          concentrations: const [
+            DrugConcentrationPoint(
+              drugName: 'Citalopram',
+              groupId: 'citalopram',
+              unit: 'mg/L',
+              predicted: 0.0447,
+            ),
+            DrugConcentrationPoint(
+              drugName: 'Dextromethorphan',
+              groupId: 'dxm',
+              unit: 'mg/L',
+              predicted: 0.20,
+            ),
+          ],
+          effects: const [
+            DrugEffectPoint(
+              drugId: 'journal_citalopram',
+              name: 'Citalopram',
+              pdMode: PdMode.occupancy,
+              targetGroup: PdTargetGroup.sert,
+              intensity: 0.85,
+              rawIntensity: 0.85,
+              phase: EffectPhase.peak,
+              receptorR: 1.0,
+            ),
+            DrugEffectPoint(
+              drugId: 'journal_dextromethorphan',
+              name: 'Dextromethorphan',
+              pdMode: PdMode.acuteTolerance,
+              targetGroup: PdTargetGroup.nmda,
+              intensity: 0.72,
+              rawIntensity: 0.82,
+              phase: EffectPhase.peak,
+              receptorR: 0.87,
+            ),
+          ],
+          tolerances: const [
+            DrugTolerancePoint(
+              drugId: 'journal_dextromethorphan',
+              name: 'Dextromethorphan',
+              groupId: 'dxm',
+              receptorR: 0.87,
+              toleranceFraction: 0.13,
+            ),
+          ],
+          activeDdiWarnings: const [ddiDanger, ddiLow],
+          recentDosesWithin24h: const [],
+          doseLoads24h: [
+            DrugDoseLoadPoint(
+              drugId: 'journal_dextromethorphan',
+              drugName: 'Dextromethorphan',
+              totalInTierUnit: 400.0,
+              tierUnit: 'mg',
+              doseCount24h: 1,
+              evaluation: evaluateDoseSeverity(400.0, dxmTiers),
+            ),
+          ],
+        );
+
+        final snapResidentOnly = PharmacologicalSnapshot(
+          epochH: nowH - 12.0,
+          concentrations: const [
+            DrugConcentrationPoint(
+              drugName: 'Citalopram',
+              groupId: 'citalopram',
+              unit: 'mg/L',
+              predicted: 0.0447,
+            ),
+          ],
+          effects: const [
+            DrugEffectPoint(
+              drugId: 'journal_citalopram',
+              name: 'Citalopram',
+              pdMode: PdMode.occupancy,
+              targetGroup: PdTargetGroup.sert,
+              intensity: 0.85,
+              rawIntensity: 0.85,
+              phase: EffectPhase.peak,
+              receptorR: 1.0,
+            ),
+          ],
+          tolerances: const [],
+          activeDdiWarnings: const [],
+          recentDosesWithin24h: const [],
+        );
+
+        final contexts = [
+          ResolvedFeelingContext(
+            entry: const FeelingEntry(
+              id: 'f1',
+              timeH: nowH - 24.0,
+              valence: 0.10,
+              arousal: -0.10,
+              spread: 0.20,
+            ),
+            liveSnapshot: snapResidentOnly,
+            usedLiveEngine: true,
+          ),
+          ResolvedFeelingContext(
+            entry: const FeelingEntry(
+              id: 'f2',
+              timeH: nowH - 12.0,
+              valence: 0.20,
+              arousal: 0.00,
+              spread: 0.30,
+            ),
+            liveSnapshot: snapResidentOnly,
+            usedLiveEngine: true,
+          ),
+          ResolvedFeelingContext(
+            entry: const FeelingEntry(
+              id: 'f3',
+              timeH: nowH - 2.0,
+              valence: -0.30,
+              arousal: 0.70,
+              spread: 0.70,
+              tags: ['dissociation'],
+            ),
+            liveSnapshot: snapWithDxm,
+            usedLiveEngine: true,
+          ),
+        ];
+
+        final summary = FeelingAnalyticsSummary(
+          contexts: contexts,
+          baseline: const FeelingBaselineStats(
+            sampleCount: 3,
+            meanValence: 0.0,
+            meanArousal: 0.2,
+            meanSpread: 0.4,
+            hasDrugFreeBaseline: false,
+          ),
+          phaseBuckets: const [
+            FeelingPhaseBucket(
+              drugId: 'journal_citalopram',
+              drugName: 'Citalopram',
+              groupId: 'citalopram',
+              phase: FeelingPhaseKind.steadyState,
+              sampleCount: 3,
+              meanValence: 0.0,
+              meanArousal: 0.2,
+              meanSpread: 0.4,
+              deltaValence: 0.0,
+              deltaArousal: 0.0,
+              hasBaselineDelta: false,
+            ),
+          ],
+          trajectories: const [],
+          tagFrequencies: const {'dissociation': 1},
+        );
+
+        final promptZh = buildWeeklyFeelingAnalysisPrompt(
+          analytics: summary,
+          msg: getFeelingsMessages(VlLocale.zhCN),
+          nowH: nowH,
+        );
+
+        // 1. Native concentration precision + PD occupancy / effect % + 24h dosage tier
+        expect(promptZh, isNot(contains('0.0 mg/L')));
+        expect(promptZh, contains('Citalopram(SERT:85% 44.7 ng/mL)'));
+        expect(
+          promptZh,
+          contains(
+            'Dextromethorphan(peak eff:72% 200.0 ng/mL 24h:400mg/重度 tol:13%)',
+          ),
+        );
+
+        // 2. Metric legend included under summary
+        expect(promptZh, contains('指标说明：'));
+        expect(promptZh, contains('混杂度'));
+
+        // 3. Resident drug replaces fake ΔV +0.00 / ΔA +0.00 with explicit note + n < 5 guardrail
+        expect(promptZh, contains('全周期常驻，无非用药对照基线'));
+        expect(promptZh, isNot(contains('ΔV +0.00, ΔA +0.00')));
+        expect(promptZh, contains('n < 5'));
+
+        // 4. Caution+ DDI section included; lowRisk excluded
+        expect(promptZh, contains('## 期间触发的联用风险'));
+        expect(
+          promptZh,
+          contains('[危险] Citalopram + Dextromethorphan — 联用存在严重血清素综合征风险。'),
+        );
+        expect(promptZh, isNot(contains('低风险不应出现')));
+
+        // All 4 locales produce clean localized prompts
+        for (final loc in VlLocale.values) {
+          final p = buildWeeklyFeelingAnalysisPrompt(
+            analytics: summary,
+            msg: getFeelingsMessages(loc),
+            nowH: nowH,
+          );
+          expect(p, contains('Citalopram(SERT:85% 44.7 ng/mL)'));
+          expect(p, contains('Citalopram + Dextromethorphan'));
+          expect(p, contains('n < 5'));
+        }
       },
     );
   });

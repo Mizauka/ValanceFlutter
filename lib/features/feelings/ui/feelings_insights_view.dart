@@ -148,6 +148,7 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
       analytics: ctrl.feelings.analytics,
       msg: fMsg,
       nowH: nowH,
+      additionalDdiWarnings: ctrl.engine.activeDdiWarnings,
     );
     await Clipboard.setData(ClipboardData(text: prompt));
     if (!mounted) return;

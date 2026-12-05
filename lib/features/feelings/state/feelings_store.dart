@@ -355,6 +355,7 @@ class FeelingsStore extends ChangeNotifier {
       msg: msg,
       nowH: nowH ?? DateTime.now().millisecondsSinceEpoch / 3600000.0,
       windowDays: windowDays,
+      additionalDdiWarnings: engine.activeDdiWarnings,
     );
   }
 

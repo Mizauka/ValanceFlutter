@@ -1,5 +1,7 @@
+import '../../../engine/index.dart';
 import '../../../i18n/domains/feelings_messages.dart';
 import 'feeling_correlator.dart';
+import 'feeling_models.dart';
 
 /// Builds a privacy-sanitized, structured 7-day Markdown prompt summarizing
 /// subjective feelings + live pharmacological snapshots so users can paste it
@@ -10,6 +12,7 @@ String buildWeeklyFeelingAnalysisPrompt({
   required FeelingsMessages msg,
   required double nowH,
   int windowDays = 7,
+  List<ActiveDdiWarning> additionalDdiWarnings = const [],
 }) {
   final cutoffH = nowH - windowDays * 24.0;
   final recent = analytics.contexts
@@ -25,7 +28,7 @@ String buildWeeklyFeelingAnalysisPrompt({
     return buf.toString();
   }
 
-  // 1. High-level numeric summary
+  // 1. High-level numeric summary + metric legend
   var sumV = 0.0;
   var sumA = 0.0;
   var sumS = 0.0;
@@ -49,7 +52,8 @@ String buildWeeklyFeelingAnalysisPrompt({
       '${msg.valenceLabel}: ${_signed(sumV / n)} | '
       '${msg.arousalLabel}: ${_signed(sumA / n)} | '
       '${msg.spreadLabel}: ${((sumS / n) * 100).round()}%',
-    );
+    )
+    ..writeln('- ${msg.promptMetricLegend}');
   if (topTags.isNotEmpty) {
     final tagLine = topTags
         .take(6)
@@ -70,6 +74,9 @@ String buildWeeklyFeelingAnalysisPrompt({
   );
   final anchorMidnight = DateTime(anchorDay.year, anchorDay.month, anchorDay.day);
 
+  final ddiById = <String, ActiveDdiWarning>{};
+  var hasFrozenHighRiskDdi = false;
+
   for (final ctx in recent) {
     final e = ctx.entry;
     final dt = e.timestamp;
@@ -83,27 +90,62 @@ String buildWeeklyFeelingAnalysisPrompt({
     final subs = ctx.effectiveSubstances.where((s) => s.isActive).toList();
     final pkStr = subs.isEmpty
         ? msg.promptNoActiveDrugs
-        : subs
-              .map((s) {
-                final concStr = s.concentration > 0 && s.unit.isNotEmpty
-                    ? '${s.concentration.toStringAsFixed(1)} ${s.unit}'
-                    : '';
-                final phaseStr = s.phase != null ? s.phase!.name : 'active';
-                final tolStr = s.toleranceFraction >= 0.1
-                    ? ' tol:${(s.toleranceFraction * 100).round()}%'
-                    : '';
-                return '${s.drugName}($phaseStr${concStr.isNotEmpty ? ' $concStr' : ''}$tolStr)';
-              })
-              .join('; ');
+        : subs.map((s) => _formatSubstanceState(s, ctx, msg)).join('; ');
 
     buf.writeln(
       '| $timeStr | ${_signed(e.valence)} | ${_signed(e.arousal)} | '
       '${(e.spread * 100).round()}% | $tagsStr | $pkStr |',
     );
+
+    for (final w in ctx.liveSnapshot.activeDdiWarnings) {
+      if (_isCautionOrHigher(w.severity)) {
+        final existing = ddiById[w.id];
+        if (existing == null || w.severity.index < existing.severity.index) {
+          ddiById[w.id] = w;
+        }
+      }
+    }
+    if (ctx.hasHighRiskDdi) {
+      hasFrozenHighRiskDdi = true;
+    }
   }
   buf.writeln();
 
+  for (final w in additionalDdiWarnings) {
+    if (_isCautionOrHigher(w.severity)) {
+      final existing = ddiById[w.id];
+      if (existing == null || w.severity.index < existing.severity.index) {
+        ddiById[w.id] = w;
+      }
+    }
+  }
+
+  // Triggered DDI warnings (caution and above)
+  final ddiWarnings = ddiById.values.toList()
+    ..sort((a, b) {
+      final sevCmp = a.severity.index.compareTo(b.severity.index);
+      if (sevCmp != 0) return sevCmp;
+      return a.drugAName.compareTo(b.drugAName);
+    });
+  if (ddiWarnings.isNotEmpty || hasFrozenHighRiskDdi) {
+    buf.writeln(msg.promptDdiHeading);
+    if (ddiWarnings.isNotEmpty) {
+      for (final w in ddiWarnings) {
+        final sev = msg.ddiSeverityLabel(w.severity);
+        final summary = w.summaryForCode(msg.localeCode).trim();
+        buf.writeln(
+          '- [$sev] ${w.drugAName} + ${w.drugBName}'
+          '${summary.isNotEmpty ? ' — $summary' : ''}',
+        );
+      }
+    } else {
+      buf.writeln('- ${msg.promptDdiFallbackSummary}');
+    }
+    buf.writeln();
+  }
+
   // 3. Phase-bucketed shifts (only buckets with >= 2 samples)
+  final totalSampleCount = analytics.contexts.length;
   final significantBuckets = analytics.phaseBuckets
       .where((b) => b.sampleCount >= 2)
       .take(8)
@@ -111,11 +153,23 @@ String buildWeeklyFeelingAnalysisPrompt({
   if (significantBuckets.isNotEmpty) {
     buf.writeln(msg.promptPhaseShiftsHeading);
     for (final b in significantBuckets) {
-      buf.writeln(
-        '- ${b.drugName} [${msg.phaseLabel(b.phase)}] (n=${b.sampleCount}): '
-        'ΔV ${_signed(b.deltaValence)}, ΔA ${_signed(b.deltaArousal)}, '
-        '${msg.spreadLabel} ${(b.meanSpread * 100).round()}%',
-      );
+      final isResident =
+          !b.hasBaselineDelta &&
+          (b.sampleCount >= totalSampleCount || b.sampleCount >= recent.length);
+      if (isResident) {
+        buf.writeln(
+          '- ${b.drugName} [${msg.phaseLabel(b.phase)}] (n=${b.sampleCount}): '
+          'V ${_signed(b.meanValence)}, A ${_signed(b.meanArousal)}, '
+          '${msg.spreadLabel} ${(b.meanSpread * 100).round()}% '
+          '(${msg.promptResidentNoBaselineNote})',
+        );
+      } else {
+        buf.writeln(
+          '- ${b.drugName} [${msg.phaseLabel(b.phase)}] (n=${b.sampleCount}): '
+          'ΔV ${_signed(b.deltaValence)}, ΔA ${_signed(b.deltaArousal)}, '
+          '${msg.spreadLabel} ${(b.meanSpread * 100).round()}%',
+        );
+      }
     }
     buf.writeln();
   }
@@ -127,6 +181,64 @@ String buildWeeklyFeelingAnalysisPrompt({
 
   return buf.toString();
 }
+
+String _formatSubstanceState(
+  FrozenSubstanceState s,
+  ResolvedFeelingContext ctx,
+  FeelingsMessages msg,
+) {
+  final parts = <String>[];
+
+  if (s.pdMode == PdMode.occupancy && s.intensity > 0.01) {
+    parts.add(
+      '${_targetOccupancyPrefix(s.targetGroup)}:${(s.intensity * 100).round()}%',
+    );
+  } else {
+    parts.add(s.phase != null ? s.phase!.name : 'active');
+    if (s.intensity > 0.01) {
+      parts.add('eff:${(s.intensity * 100).round()}%');
+    }
+  }
+
+  if (s.concentration > 1e-6 && s.unit.isNotEmpty) {
+    parts.add(formatConcentration(s.concentration, s.unit));
+  }
+
+  if (ctx.usedLiveEngine) {
+    final load = ctx.liveSnapshot.doseLoadFor(s.drugId);
+    if (load != null) {
+      parts.add(
+        '24h:${formatDoseAmount(load.totalInTierUnit)}${load.tierUnit}/'
+        '${msg.doseTierLabel(load.evaluation.tier)}',
+      );
+    }
+  } else if (ctx.entry.frozenSnapshot?.dangerDoseDrugIds.contains(s.drugId) ==
+      true) {
+    parts.add(msg.doseTierLabel(DoseSeverityTier.danger));
+  }
+
+  if (s.toleranceFraction >= 0.1) {
+    parts.add('tol:${(s.toleranceFraction * 100).round()}%');
+  }
+
+  return '${s.drugName}(${parts.join(' ')})';
+}
+
+String _targetOccupancyPrefix(PdTargetGroup? group) => switch (group) {
+  PdTargetGroup.sert => 'SERT',
+  PdTargetGroup.d2 => 'D2',
+  PdTargetGroup.gabaBzd => 'GABA',
+  PdTargetGroup.nmda => 'NMDA',
+  PdTargetGroup.ht2a => '5-HT2A',
+  PdTargetGroup.opioid => 'MOR',
+  PdTargetGroup.stimulant => 'DAT/NET',
+  PdTargetGroup.moodStabilizer || PdTargetGroup.individual || null => 'occ',
+};
+
+bool _isCautionOrHigher(DdiSeverity severity) =>
+    severity == DdiSeverity.danger ||
+    severity == DdiSeverity.unsafe ||
+    severity == DdiSeverity.caution;
 
 String _signed(double v) =>
     v >= 0 ? '+${v.toStringAsFixed(2)}' : v.toStringAsFixed(2);
