@@ -17,7 +17,11 @@ DDI rules are split into `assets/data/ddi/base.json` and
 present in an enabled category.
 
 The client is licensed under GPL-3.0 (`LICENSE`); bundled drug data is
-CC BY-SA 4.0 (`LICENSE-DATA`).
+CC BY-SA 4.0 (`LICENSE-DATA`). Third-party MIT notices — including
+[Oyama's HRT Tracker](https://github.com/SmirnovaOyama/Oyama-s-HRT-Tracker)
+(Copyright (c) 2025 Joseph Smirnova Oyama, MIT License) via `ValencePKPD` and
+`ValenceDrugDataList` — are preserved in
+[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
 ## Run
 
