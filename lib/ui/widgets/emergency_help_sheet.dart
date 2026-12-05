@@ -91,7 +91,8 @@ class EmergencyHotlinesView extends StatelessWidget {
     var launched = false;
     try {
       launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
+    } on Object catch (e) {
+      debugPrint('EmergencyHotlinesView._dialOrCopy failed: $e');
       launched = false;
     }
     if (!launched) {

@@ -240,9 +240,8 @@ class _FeelingInspectorViewState extends State<FeelingInspectorView> {
       setState(() => _confirmDelete = true);
       return;
     }
-    await ctrl.feelings.deleteFeeling(entry.id);
+    await ctrl.deleteFeelingWithUndo(entry.id);
     if (!mounted) return;
-    ctrl.toast.show(ctrl.messages.feelings.deletedToast, tone: VlToastTone.info);
     _finishClose(ctrl);
   }
 

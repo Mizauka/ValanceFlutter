@@ -107,24 +107,33 @@ class ToleranceTimelineChart extends StatelessWidget {
       chartH = math.max(124.0, topPad + lanes.length * laneH + bottomPad);
     }
 
-    return SizedBox(
-      height: chartH,
-      width: double.infinity,
-      child: CustomPaint(
-        painter: _ToleranceChartPainter(
-          tokens: t,
-          lanes: lanes,
-          windowStartH: windowStartH,
-          windowEndH: windowEndH,
-          nowH: nowH,
-          hereTimeH: hereTimeH,
-          nowLabel: _nowLabel(loc),
-          hereLabel: _hereLabel(loc),
-          compact: compact,
-          topPad: topPad,
-          bottomPad: bottomPad,
-          laneH: laneH,
-          loc: loc,
+    final summary = [
+      for (var i = 0; i < lanes.length; i++)
+        '${lanes[i].label} ${((1.0 - states[i].interpolateReceptorR(nowH)) * 100).round()}%',
+    ].join('; ');
+
+    return Semantics(
+      container: true,
+      label: ctrl.messages.workflow.toleranceChartLabel(summary),
+      child: SizedBox(
+        height: chartH,
+        width: double.infinity,
+        child: CustomPaint(
+          painter: _ToleranceChartPainter(
+            tokens: t,
+            lanes: lanes,
+            windowStartH: windowStartH,
+            windowEndH: windowEndH,
+            nowH: nowH,
+            hereTimeH: hereTimeH,
+            nowLabel: _nowLabel(loc),
+            hereLabel: _hereLabel(loc),
+            compact: compact,
+            topPad: topPad,
+            bottomPad: bottomPad,
+            laneH: laneH,
+            loc: loc,
+          ),
         ),
       ),
     );
@@ -478,9 +487,17 @@ class _ReceptorToleranceCurveChartState
     const padTop = 22.0;
     const padBottom = 22.0;
 
-    return SizedBox(
-      height: widget.height,
-      child: LayoutBuilder(
+    final curveSummary = [
+      for (final v in views.take(4))
+        '${v.label} ${((1.0 - v.state.interpolateReceptorR(widget.nowH)) * 100).round()}%',
+    ].join('; ');
+
+    return Semantics(
+      container: true,
+      label: ctrl.messages.workflow.toleranceChartLabel(curveSummary),
+      child: SizedBox(
+        height: widget.height,
+        child: LayoutBuilder(
         builder: (context, constraints) {
           final w = constraints.maxWidth.isFinite
               ? constraints.maxWidth
@@ -691,6 +708,7 @@ class _ReceptorToleranceCurveChartState
             ),
           );
         },
+      ),
       ),
     );
   }

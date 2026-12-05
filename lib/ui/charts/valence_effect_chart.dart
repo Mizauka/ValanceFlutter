@@ -257,7 +257,17 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                   ),
                 )
               else ...[
-                VlChartInteractiveStage(
+                Semantics(
+                  container: true,
+                  label: _buildSemanticsLabel(
+                    colored,
+                    activeWindow,
+                    nowH,
+                    applyTolerance,
+                    ctrl.locale.locale,
+                    msg,
+                  ),
+                  child: VlChartInteractiveStage(
                   stageH: stageH,
                   minPlotH: 96.0,
                   padLeft: isMobile ? 48.0 : 56.0,
@@ -299,6 +309,7 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                     applyTolerance: applyTolerance,
                   ),
                 ),
+                ),
                 if (widget.showScrubber)
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: scale.panePad),
@@ -325,6 +336,42 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
           ),
         );
       },
+    );
+  }
+
+  String _buildSemanticsLabel(
+    List<ColoredEffectSeries> colored,
+    EffectWindow window,
+    double nowH,
+    bool applyTolerance,
+    VlLocale loc,
+    TvpMessages msg,
+  ) {
+    final parts = <String>[];
+    for (final item in colored.take(4)) {
+      final s = item.series;
+      final name = getDrugPrimaryNameFromParts(
+        drugId: s.drugId,
+        name: s.name,
+        zhName: s.zhName,
+        locale: loc,
+      );
+      final curPct =
+          (s.interpolateIntensity(nowH, applyTolerance: applyTolerance) * 100)
+              .round();
+      final vals = applyTolerance
+          ? s.intensity
+          : (s.rawIntensity.isNotEmpty ? s.rawIntensity : s.intensity);
+      var peak = 0.0;
+      for (final v in vals) {
+        if (v > peak) peak = v;
+      }
+      final peakPct = (peak * 100).round();
+      parts.add('$name $curPct% (max $peakPct%)');
+    }
+    return msg.workflow.effectChartLabel(
+      _windowLabel(window, msg),
+      parts.join('; '),
     );
   }
 

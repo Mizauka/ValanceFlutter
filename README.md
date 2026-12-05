@@ -142,8 +142,9 @@ The three dependencies are fetched from their Git tags on first `pub get`.
 
 ### Android
 
-Builds use the Android SDK, build-tools, NDK and CMake versions that ship with
-the Flutter 3.50.1 stable toolchain.
+Builds target Android SDK 36 (`platforms;android-36`, `build-tools;36.0.0`,
+`ndk;28.2.13676358`, `cmake;3.22.1`), matching `.github/workflows/build.yml`
+and the Flutter 3.50.1 stable toolchain.
 
 ```bash
 flutter devices

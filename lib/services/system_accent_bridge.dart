@@ -23,7 +23,8 @@ class SystemAccentBridge {
       );
       if (result == null || result.trim().isEmpty) return null;
       return result.trim();
-    } catch (_) {
+    } on Object catch (e) {
+      debugPrint('SystemAccentBridge.getSystemAccentColor failed: $e');
       return null;
     }
   }
@@ -43,7 +44,8 @@ class SystemAccentBridge {
       );
       if (result == null || !result.isFinite || result < 0) return 0.0;
       return result;
-    } catch (_) {
+    } on Object catch (e) {
+      debugPrint('SystemAccentBridge.getDeviceCornerRadius failed: $e');
       return 0.0;
     }
   }

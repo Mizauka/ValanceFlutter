@@ -256,12 +256,8 @@ class _DoseEditViewState extends State<DoseEditView> {
                         setState(() => _confirmDelete = true);
                         return;
                       }
-                      await ctrl.engine.removeDose(dose.doseId);
+                      await ctrl.deleteDoseWithUndo(dose.doseId);
                       ctrl.workbench.clearEditingDose();
-                      ctrl.toast.show(
-                        msg.deletedToast,
-                        tone: VlToastTone.info,
-                      );
                       ctrl.workbench.closeMobileSheet();
                     },
                     child: Text(

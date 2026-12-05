@@ -140,12 +140,8 @@ class _LabFormViewState extends State<LabFormView> {
                       setState(() => _confirmDelete = true);
                       return;
                     }
-                    await ctrl.engine.removeLabResult(_editingId!);
+                    await ctrl.deleteLabResultWithUndo(_editingId!);
                     ctrl.workbench.clearEditingLab();
-                    ctrl.toast.show(
-                      rp.toasts.labDeleted,
-                      tone: VlToastTone.info,
-                    );
                     ctrl.workbench.closeMobileSheet();
                   },
                   child: Text(

@@ -23,6 +23,41 @@ List<DrugRecord> _parseDrugTexts(List<String> texts) {
   return records;
 }
 
+const int _isolateParseThresholdChars = 32768;
+
+Future<List<DrugRecord>> _parseDrugTextsOffMain(List<String> texts) {
+  var totalChars = 0;
+  for (final text in texts) {
+    totalChars += text.length;
+  }
+  if (kIsWeb || totalChars < _isolateParseThresholdChars) {
+    return Future<List<DrugRecord>>.value(_parseDrugTexts(texts));
+  }
+  return compute(_parseDrugTexts, texts);
+}
+
+enum EngineUndoKind { dose, labResult, plan }
+
+class EngineUndoEntry {
+  const EngineUndoEntry({
+    required this.kind,
+    required this.label,
+    required this.deletedAt,
+    this.dose,
+    this.labResult,
+    this.plan,
+    this.planIndex,
+  });
+
+  final EngineUndoKind kind;
+  final String label;
+  final DateTime deletedAt;
+  final DoseRecord? dose;
+  final LabResult? labResult;
+  final Plan? plan;
+  final int? planIndex;
+}
+
 class DisplayDose {
   const DisplayDose({
     required this.doseId,
@@ -163,6 +198,40 @@ class EngineStore extends ChangeNotifier {
   String? _ddiLoadError;
   int _revision = 0;
   int _lastRecomputedGroupCount = 0;
+  final ValueNotifier<int> _plansRevision = ValueNotifier<int>(0);
+  final EngineWriteQueue _writeQueue = EngineWriteQueue();
+  PersistenceErrorHandler? onPersistenceError;
+  List<Map<String, dynamic>> Function()? feelingsJsonProvider;
+
+  static const Duration undoWindow = Duration(seconds: 5);
+  EngineUndoEntry? _pendingUndo;
+
+  ValueListenable<int> get plansRevisionListenable => _plansRevision;
+  int get plansRevision => _plansRevision.value;
+
+  EngineUndoEntry? get pendingUndo {
+    final entry = _pendingUndo;
+    if (entry == null) return null;
+    if (DateTime.now().difference(entry.deletedAt) > undoWindow) {
+      _pendingUndo = null;
+      return null;
+    }
+    return entry;
+  }
+
+  bool get canUndoDelete => pendingUndo != null;
+
+  void _bumpPlansRevision() {
+    _plansRevision.value = _plansRevision.value + 1;
+  }
+
+  void _recordPendingUndo(EngineUndoEntry entry) {
+    _pendingUndo = entry;
+  }
+
+  void clearPendingUndo() {
+    _pendingUndo = null;
+  }
 
   static const Duration defaultDebounce = Duration(milliseconds: 150);
   Timer? _recomputeTimer;
@@ -319,7 +388,7 @@ class EngineStore extends ChangeNotifier {
             loaded[3]! as String,
             ...loaded[4]! as List<String>,
           ];
-          final records = _parseDrugTexts(texts);
+          final records = await _parseDrugTextsOffMain(texts);
           _engine.registerDrugRecords(records);
         }
       }
@@ -328,7 +397,7 @@ class EngineStore extends ChangeNotifier {
         try {
           _ddiConfig = DdiConfig.fromJson(ddiConfigJson, strict: true);
           _ddiLoadError = null;
-        } catch (e) {
+        } on Object catch (e) {
           _ddiConfig = DdiConfig.empty;
           _ddiLoadError = e.toString();
         }
@@ -341,7 +410,9 @@ class EngineStore extends ChangeNotifier {
       if (userRaw != null && userRaw.isNotEmpty) {
         try {
           _engine.loadUserData(userRaw);
-        } catch (_) {}
+        } on Object catch (e) {
+          debugPrint('EngineStore.init failed to parse user data: $e');
+        }
       }
       final cachedWeight = _prefs?.getDouble(weightCacheKey);
       if (cachedWeight != null &&
@@ -363,7 +434,9 @@ class EngineStore extends ChangeNotifier {
               }
             }
           }
-        } catch (_) {}
+        } on Object catch (e) {
+          debugPrint('EngineStore.init failed to parse custom drugs: $e');
+        }
       }
 
       final customSetsRaw = _prefs?.getString(customDrugSetsStorageKey);
@@ -389,7 +462,9 @@ class EngineStore extends ChangeNotifier {
               }
             }
           }
-        } catch (_) {}
+        } on Object catch (e) {
+          debugPrint('EngineStore.init failed to parse custom drug sets: $e');
+        }
       }
 
       final dosesRaw = _prefs?.getString(dosesStorageKey);
@@ -406,14 +481,19 @@ class EngineStore extends ChangeNotifier {
                 .whereType<Map>()
                 .map((m) => Plan.fromJson(Map<String, dynamic>.from(m)))
                 .toList();
+            if (_plans.isNotEmpty) {
+              _bumpPlansRevision();
+            }
           }
-        } catch (_) {}
+        } on Object catch (e) {
+          debugPrint('EngineStore.init failed to parse plans: $e');
+        }
       }
 
       _ready = true;
       _recompute();
       notifyListeners();
-    } catch (e) {
+    } on Object catch (e) {
       _error = e.toString();
       notifyListeners();
     } finally {
@@ -509,6 +589,7 @@ class EngineStore extends ChangeNotifier {
   void dispose() {
     _recomputeTimer?.cancel();
     _recomputeTimer = null;
+    _plansRevision.dispose();
     super.dispose();
   }
 
@@ -707,7 +788,7 @@ class EngineStore extends ChangeNotifier {
     );
   }
 
-  void refreshActiveDdiWarnings({double? nowH}) {
+  void refreshActiveDdiWarnings({double? nowH, bool notify = true}) {
     final next = evaluateActiveInteractions(
       _engine.getAllDoses(),
       _engine.getDrug,
@@ -726,7 +807,9 @@ class EngineStore extends ChangeNotifier {
     }
     if (changed) {
       _activeDdiWarnings = next;
-      notifyListeners();
+      if (notify) {
+        notifyListeners();
+      }
     }
   }
 
@@ -741,7 +824,15 @@ class EngineStore extends ChangeNotifier {
   Future<void> flush() => _persistAll();
 
   Map<String, String> exportFolderFiles() =>
-      EnginePersistence.exportFolderFiles(engine: _engine, plans: _plans);
+      EnginePersistence.exportFolderFiles(
+        engine: _engine,
+        plans: _plans,
+        feelingsJson: feelingsJsonProvider?.call(),
+      );
+
+  /// Synchronizes attached external sync folder (including plans & feelings)
+  /// through the same serialized write queue as core slice persistence.
+  Future<void> syncFolderOnly() => _persistSlices(syncFolder: true);
 
   Future<void> _persistUser() => _persistSlices(user: true);
 
@@ -770,7 +861,7 @@ class EngineStore extends ChangeNotifier {
         'interactions': interactions,
       }, strict: true);
       return (config: config, error: null);
-    } catch (e) {
+    } on Object catch (e) {
       return (config: null, error: e.toString());
     }
   }
@@ -807,14 +898,16 @@ class EngineStore extends ChangeNotifier {
     final path = journalAssetPaths[group];
     if (path == null) return false;
     try {
-      final records = _parseDrugTexts([await rootBundle.loadString(path)]);
+      final raw = await rootBundle.loadString(path);
+      final records = await _parseDrugTextsOffMain([raw]);
       _engine.registerDrugRecords(records);
       _loadedJournalGroups.add(group);
       _allDrugs = _engine.getAllDrugs();
-      refreshActiveDdiWarnings();
+      refreshActiveDdiWarnings(notify: false);
       notifyListeners();
       return true;
-    } catch (_) {
+    } on Object catch (e) {
+      debugPrint('EngineStore._loadJournalGroup($group) failed: $e');
       return false;
     }
   }
@@ -903,12 +996,15 @@ class EngineStore extends ChangeNotifier {
       engine: _engine,
       customDrugSets: _customDrugSets,
       plans: _plans,
+      writeQueue: _writeQueue,
+      feelingsJsonProvider: feelingsJsonProvider,
       user: user,
       doses: doses,
       customDrugs: customDrugs,
       customDrugSetsFlag: customDrugSets,
       plansFlag: plans,
       syncFolder: syncFolder,
+      onError: onPersistenceError,
     );
   }
 
@@ -992,11 +1088,30 @@ class EngineStore extends ChangeNotifier {
 
   Future<void> removeDose(String doseId) async {
     Set<String>? dirty;
+    DoseRecord? removedRaw;
+    for (final raw in _engine.getAllDoses()) {
+      if (raw.doseId == doseId) {
+        removedRaw = raw;
+        break;
+      }
+    }
+    String removedLabel = doseId;
     for (final prev in _doses) {
       if (prev.doseId == doseId) {
         dirty = _dirtyGroupSetForDrug(prev.drugId);
+        removedLabel = prev.drugName;
         break;
       }
+    }
+    if (removedRaw != null) {
+      _recordPendingUndo(
+        EngineUndoEntry(
+          kind: EngineUndoKind.dose,
+          label: removedLabel,
+          deletedAt: DateTime.now(),
+          dose: removedRaw,
+        ),
+      );
     }
     _engine.removeDose(doseId);
     _recompute(dirtyGroups: dirty);
@@ -1031,16 +1146,30 @@ class EngineStore extends ChangeNotifier {
 
   Future<void> removeLabResult(String id) async {
     Set<String>? dirty;
+    LabResult? removed;
     for (final l in _labResults) {
-      if (l.id == id && l.groupId.trim().isNotEmpty) {
-        dirty = {l.groupId.trim()};
+      if (l.id == id) {
+        removed = l;
+        if (l.groupId.trim().isNotEmpty) {
+          dirty = {l.groupId.trim()};
+        }
         break;
       }
+    }
+    if (removed != null) {
+      _recordPendingUndo(
+        EngineUndoEntry(
+          kind: EngineUndoKind.labResult,
+          label: '${removed.concValue} ${removed.unit}',
+          deletedAt: DateTime.now(),
+          labResult: removed,
+        ),
+      );
     }
     _engine.removeLabResult(id);
     _recompute(dirtyGroups: dirty);
     notifyListeners();
-    unawaited(_persistUser());
+    unawaited(_persistSlices(user: true, syncFolder: true));
   }
 
   Future<void> clearLabResults() async {
@@ -1059,14 +1188,68 @@ class EngineStore extends ChangeNotifier {
     } else {
       _plans = [plan, ..._plans];
     }
+    _bumpPlansRevision();
     notifyListeners();
-    await _persistSlices(plans: true);
+    await _persistSlices(plans: true, syncFolder: true);
   }
 
   Future<void> deletePlan(String planId) async {
-    _plans = _plans.where((p) => p.id != planId).toList();
+    final idx = _plans.indexWhere((p) => p.id == planId);
+    if (idx < 0) return;
+    final removed = _plans[idx];
+    _recordPendingUndo(
+      EngineUndoEntry(
+        kind: EngineUndoKind.plan,
+        label: removed.name.isNotEmpty ? removed.name : removed.drugName,
+        deletedAt: DateTime.now(),
+        plan: removed,
+        planIndex: idx,
+      ),
+    );
+    _plans = [..._plans]..removeAt(idx);
+    _bumpPlansRevision();
     notifyListeners();
-    await _persistSlices(plans: true);
+    await _persistSlices(plans: true, syncFolder: true);
+  }
+
+  /// Restores the most recently deleted dose, lab result, or medication plan
+  /// if still inside the undo window.
+  Future<EngineUndoEntry?> undoLastDelete() async {
+    final entry = pendingUndo;
+    if (entry == null) return null;
+    clearPendingUndo();
+    switch (entry.kind) {
+      case EngineUndoKind.dose:
+        final dose = entry.dose;
+        if (dose == null) return null;
+        _engine.addDose(dose);
+        _recompute(dirtyGroups: _dirtyGroupSetForDrug(dose.drugId));
+        notifyListeners();
+        unawaited(_persistSlices(doses: true, syncFolder: true));
+        return entry;
+      case EngineUndoKind.labResult:
+        final lab = entry.labResult;
+        if (lab == null) return null;
+        _engine.addLabResult(lab);
+        final dirty = lab.groupId.trim().isNotEmpty
+            ? {lab.groupId.trim()}
+            : null;
+        _recompute(dirtyGroups: dirty);
+        notifyListeners();
+        unawaited(_persistSlices(user: true, syncFolder: true));
+        return entry;
+      case EngineUndoKind.plan:
+        final plan = entry.plan;
+        if (plan == null) return null;
+        final next = [..._plans];
+        final insertAt = (entry.planIndex ?? 0).clamp(0, next.length);
+        next.insert(insertAt, plan);
+        _plans = next;
+        _bumpPlansRevision();
+        notifyListeners();
+        await _persistSlices(plans: true, syncFolder: true);
+        return entry;
+    }
   }
 
   Future<int> applyPlan(
@@ -1132,14 +1315,31 @@ class EngineStore extends ChangeNotifier {
         ),
       );
 
+  /// Offloads pretty-printed JSON serialization to a background isolate on
+  /// native platforms to avoid jank on large backup exports.
+  Future<String> exportAllDataJsonAsync({
+    Map<String, dynamic>? extraSections,
+  }) => encodePrettyJsonOffMain(
+    EnginePersistence.buildExportPayload(
+      engine: _engine,
+      plans: _plans,
+      includeExtras: true,
+      extraSections: extraSections,
+    ),
+  );
+
   Future<BackupImportReport> importAllDataJson(String jsonStr) async {
-    final decoded = jsonDecode(jsonStr);
+    final decoded = await decodeJsonOffMain(jsonStr);
     if (decoded is! Map) {
       throw const FormatException('Invalid JSON backup format');
     }
-    final validated = EnginePersistence.validateAndMigrateBackup(
-      Map<String, dynamic>.from(decoded),
-    );
+    return importDecodedBackupMap(Map<String, dynamic>.from(decoded));
+  }
+
+  Future<BackupImportReport> importDecodedBackupMap(
+    Map<String, dynamic> rawMap,
+  ) async {
+    final validated = EnginePersistence.validateAndMigrateBackup(rawMap);
     final data = validated.data;
     final warnings = <String>[];
 
@@ -1201,11 +1401,12 @@ class EngineStore extends ChangeNotifier {
         try {
           final p = Plan.fromJson(Map<String, dynamic>.from(rawPlan));
           if (p.id.isNotEmpty) merged[p.id] = p;
-        } catch (e) {
+        } on Object catch (e) {
           warnings.add('Skipped invalid plan entry: $e');
         }
       }
       _plans = merged.values.toList();
+      _bumpPlansRevision();
     }
 
     _recompute();

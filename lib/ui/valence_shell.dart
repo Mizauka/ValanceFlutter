@@ -20,6 +20,7 @@ import 'shell/shell_chrome_bars.dart';
 import 'shell/shell_routing.dart';
 import 'views/curve_workspace.dart';
 import 'views/help_view.dart';
+import 'widgets/command_palette_dialog.dart';
 import 'widgets/disclaimer_dialogs.dart';
 
 class ValenceShell extends StatefulWidget {
@@ -149,6 +150,7 @@ class _ValenceShellState extends State<ValenceShell>
     }
     _ddiTicker?.cancel();
     _mobileHeaderCtrl.dispose();
+    _shellFocusNode.dispose();
     super.dispose();
   }
 
@@ -357,6 +359,28 @@ class _ValenceShellState extends State<ValenceShell>
     }
   }
 
+  final FocusNode _shellFocusNode = FocusNode(
+    debugLabel: 'ValenceShellShortcuts',
+  );
+  bool _commandPaletteOpen = false;
+
+  bool _isEditableTextFocused() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    return ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  void _openCommandPalette(BuildContext context, ValenceAppController ctrl) {
+    if (_commandPaletteOpen) return;
+    _commandPaletteOpen = true;
+    unawaited(
+      showValenceCommandPalette(context, ctrl).whenComplete(() {
+        _commandPaletteOpen = false;
+      }),
+    );
+  }
+
   void _syncViewport(WorkbenchStore wb, double width) {
     if (_syncedViewportW != null && (_syncedViewportW! - width).abs() <= 0.5) {
       return;
@@ -440,6 +464,9 @@ class _ValenceShellState extends State<ValenceShell>
                         leftWidth: wb.leftWidth,
                         rightWidth: wb.rightWidth,
                         dualSideRatio: wb.dualSideRatio,
+                        leftWidthListenable: wb.leftWidthListenable,
+                        rightWidthListenable: wb.rightWidthListenable,
+                        dualSideRatioListenable: wb.dualSideRatioListenable,
                         onLeftWidthChanged: wb.setLeftWidth,
                         onRightWidthChanged: wb.setRightWidth,
                         onDualSideRatioChanged: wb.setDualSideRatio,
@@ -538,6 +565,19 @@ class _ValenceShellState extends State<ValenceShell>
                           wb.mobileDockDetent != VlDockDetent.docked);
                   final hasNonMobileBack =
                       !isMobile && _nonMobileBackAction(wb) != null;
+                  void openQuickDose() =>
+                      wb.openAddDoseTab(locale: ctrl.locale.locale);
+                  void openPalette() {
+                    if (!isMobile) _openCommandPalette(context, ctrl);
+                  }
+                  void closeCurrentTab() {
+                    if (!isMobile) wb.closeActiveTab();
+                  }
+                  void triggerUndo() {
+                    if (_isEditableTextFocused()) return;
+                    unawaited(ctrl.undoLastDeletion());
+                  }
+
                   final body = CallbackShortcuts(
                     bindings: {
                       const SingleActivator(
@@ -546,9 +586,59 @@ class _ValenceShellState extends State<ValenceShell>
                       ): wb.toggleLeftPanel,
                       const SingleActivator(
                         LogicalKeyboardKey.keyB,
+                        meta: true,
+                      ): wb.toggleLeftPanel,
+                      const SingleActivator(
+                        LogicalKeyboardKey.keyB,
                         control: true,
                         shift: true,
                       ): wb.toggleRightPanel,
+                      const SingleActivator(
+                        LogicalKeyboardKey.keyB,
+                        meta: true,
+                        shift: true,
+                      ): wb.toggleRightPanel,
+                      const SingleActivator(
+                        LogicalKeyboardKey.keyN,
+                        control: true,
+                      ): openQuickDose,
+                      const SingleActivator(
+                        LogicalKeyboardKey.keyN,
+                        meta: true,
+                      ): openQuickDose,
+                      const SingleActivator(
+                        LogicalKeyboardKey.keyK,
+                        control: true,
+                      ): openPalette,
+                      const SingleActivator(
+                        LogicalKeyboardKey.keyK,
+                        meta: true,
+                      ): openPalette,
+                      const SingleActivator(
+                        LogicalKeyboardKey.keyW,
+                        control: true,
+                      ): closeCurrentTab,
+                      const SingleActivator(
+                        LogicalKeyboardKey.keyW,
+                        meta: true,
+                      ): closeCurrentTab,
+                      const SingleActivator(
+                        LogicalKeyboardKey.tab,
+                        control: true,
+                      ): () => wb.cycleTab(1),
+                      const SingleActivator(
+                        LogicalKeyboardKey.tab,
+                        control: true,
+                        shift: true,
+                      ): () => wb.cycleTab(-1),
+                      const SingleActivator(
+                        LogicalKeyboardKey.keyZ,
+                        control: true,
+                      ): triggerUndo,
+                      const SingleActivator(
+                        LogicalKeyboardKey.keyZ,
+                        meta: true,
+                      ): triggerUndo,
                       const SingleActivator(LogicalKeyboardKey.escape): () {
                         if (!isMobile) {
                           if (wb.homeLayoutEditing) {
@@ -561,7 +651,15 @@ class _ValenceShellState extends State<ValenceShell>
                       const SingleActivator(LogicalKeyboardKey.browserBack):
                           _onExternalBackTrigger,
                     },
-                    child: shell,
+                    child: FocusScope(
+                      autofocus: true,
+                      child: Focus(
+                        focusNode: _shellFocusNode,
+                        autofocus: true,
+                        skipTraversal: true,
+                        child: shell,
+                      ),
+                    ),
                   );
                   return PopScope(
                     canPop:

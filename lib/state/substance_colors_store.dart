@@ -152,7 +152,9 @@ class SubstanceColorsStore extends ChangeNotifier {
         }
       });
       notifyListeners();
-    } catch (_) {}
+    } on Object catch (e) {
+      debugPrint('SubstanceColorsStore.init failed to parse colors: $e');
+    }
   }
 
   Future<void> _persistColors() async {
@@ -160,7 +162,9 @@ class SubstanceColorsStore extends ChangeNotifier {
       final prefs = _prefs ?? await SharedPreferences.getInstance();
       _prefs = prefs;
       await prefs.setString(storageKey, jsonEncode(_colorMap));
-    } catch (_) {}
+    } on Object catch (e) {
+      debugPrint('SubstanceColorsStore._persistColors failed: $e');
+    }
   }
 
   static double _circularHueDistance(double a, double b) {

@@ -55,7 +55,7 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
     Object? bootError;
     try {
       await _controller.init();
-    } catch (error) {
+    } on Object catch (error) {
       bootError = error;
     }
     if (!mounted) {

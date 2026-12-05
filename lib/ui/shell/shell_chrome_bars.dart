@@ -9,6 +9,7 @@ import '../../i18n/i18n.dart';
 import '../../services/window_bridge.dart';
 import '../../state/app_scope.dart';
 import '../../state/workbench_store.dart';
+import '../widgets/command_palette_dialog.dart';
 
 class AnimatedTabLayer extends StatefulWidget {
   const AnimatedTabLayer({
@@ -265,10 +266,21 @@ class ShellTitleBar extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               VlIconButton(
+                key: const ValueKey('titlebar-command-palette-btn'),
+                icon: 'search',
+                size: VlIconButtonSize.sm,
+                tone: VlIconButtonTone.neutral,
+                tooltip: msg.workflow.openCommandPaletteTooltip,
+                onPressed: () =>
+                    unawaited(showValenceCommandPalette(context, ctrl)),
+              ),
+              const SizedBox(width: 6),
+              VlIconButton(
                 icon: 'panel-left',
                 size: VlIconButtonSize.sm,
                 tone: VlIconButtonTone.primary,
                 active: leftShown,
+                tooltip: tb.leftTitleDesktop,
                 onPressed: wb.toggleLeftPanel,
               ),
               const SizedBox(width: 6),
@@ -277,6 +289,7 @@ class ShellTitleBar extends StatelessWidget {
                 size: VlIconButtonSize.sm,
                 tone: VlIconButtonTone.secondary,
                 active: rightShown,
+                tooltip: tb.rightTitleDesktop,
                 onPressed: wb.toggleRightPanel,
               ),
               if (WindowBridge.isSupported) ...[

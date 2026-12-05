@@ -470,8 +470,8 @@ class AppPreferencesStore extends ChangeNotifier {
         );
       }
       notifyListeners();
-    } catch (_) {
-      // Ignore corrupt preferences
+    } on Object catch (e) {
+      debugPrint('AppPreferencesStore.init failed to parse preferences: $e');
     }
   }
 
@@ -505,7 +505,9 @@ class AppPreferencesStore extends ChangeNotifier {
           'homeLayoutDesktop': _desktopHomeLayout.toJson(),
         }),
       );
-    } catch (_) {}
+    } on Object catch (e) {
+      debugPrint('AppPreferencesStore._persist failed: $e');
+    }
   }
 
   void setFontScalePreference(VlFontScalePreference value) {

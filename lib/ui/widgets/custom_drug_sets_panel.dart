@@ -35,7 +35,7 @@ class _CustomDrugSetsPanelState extends State<CustomDrugSetsPanel> {
         tone: VlToastTone.success,
       );
       setState(() {});
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       widget.ctrl.toast.show('导入失败：$e', tone: VlToastTone.error);
     } finally {

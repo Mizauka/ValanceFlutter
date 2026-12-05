@@ -111,9 +111,9 @@ void main() {
       () {
         // Synthetic multi-substance + high-risk DDI + HRT trough + tolerance scenarios
         const baseH = 500100.0;
-        final snap = PharmacologicalSnapshot(
+        const snap = PharmacologicalSnapshot(
           epochH: baseH,
-          concentrations: const [
+          concentrations: [
             DrugConcentrationPoint(
               drugName: 'Estradiol',
               groupId: 'E2',
@@ -127,7 +127,7 @@ void main() {
               predicted: 3.2,
             ),
           ],
-          effects: const [
+          effects: [
             DrugEffectPoint(
               drugId: 'journal_caffeine',
               name: 'Caffeine',
@@ -139,7 +139,7 @@ void main() {
               receptorR: 0.55,
             ),
           ],
-          tolerances: const [
+          tolerances: [
             DrugTolerancePoint(
               drugId: 'journal_caffeine',
               name: 'Caffeine',
@@ -148,7 +148,7 @@ void main() {
               toleranceFraction: 0.45,
             ),
           ],
-          activeDdiWarnings: const [
+          activeDdiWarnings: [
             ActiveDdiWarning(
               id: 'ddi-test-1',
               drugAId: 'a',
@@ -167,19 +167,19 @@ void main() {
               reviewedAt: '2026-12',
             ),
           ],
-          recentDosesWithin24h: const [],
+          recentDosesWithin24h: [],
         );
 
-        final entry = FeelingEntry(
+        const entry = FeelingEntry(
           id: 'e1',
           timeH: baseH,
           valence: -0.6,
           arousal: 0.8,
           spread: 0.52,
-          tags: const ['palpitations', 'dissociation', 'insomnia'],
+          tags: ['palpitations', 'dissociation', 'insomnia'],
         );
 
-        final summary = FeelingAnalyticsSummary(
+        final summary = const FeelingAnalyticsSummary(
           contexts: [
             ResolvedFeelingContext(
               entry: entry,
@@ -188,7 +188,7 @@ void main() {
             ),
           ],
           baseline: FeelingBaselineStats.empty,
-          phaseBuckets: const [
+          phaseBuckets: [
             FeelingPhaseBucket(
               drugId: 'journal_caffeine',
               drugName: 'Caffeine',
@@ -202,8 +202,8 @@ void main() {
               deltaArousal: -0.1,
             ),
           ],
-          trajectories: const [],
-          tagFrequencies: const {'palpitations': 1},
+          trajectories: [],
+          tagFrequencies: {'palpitations': 1},
         );
 
         final advice = evaluateFeelingAdvice(analytics: summary, maxItems: 12);
@@ -403,9 +403,9 @@ void main() {
           ],
         );
 
-        final snapResidentOnly = PharmacologicalSnapshot(
+        const snapResidentOnly = PharmacologicalSnapshot(
           epochH: nowH - 12.0,
-          concentrations: const [
+          concentrations: [
             DrugConcentrationPoint(
               drugName: 'Citalopram',
               groupId: 'citalopram',
@@ -413,7 +413,7 @@ void main() {
               predicted: 0.0447,
             ),
           ],
-          effects: const [
+          effects: [
             DrugEffectPoint(
               drugId: 'journal_citalopram',
               name: 'Citalopram',
@@ -425,14 +425,14 @@ void main() {
               receptorR: 1.0,
             ),
           ],
-          tolerances: const [],
-          activeDdiWarnings: const [],
-          recentDosesWithin24h: const [],
+          tolerances: [],
+          activeDdiWarnings: [],
+          recentDosesWithin24h: [],
         );
 
         final contexts = [
-          ResolvedFeelingContext(
-            entry: const FeelingEntry(
+          const ResolvedFeelingContext(
+            entry: FeelingEntry(
               id: 'f1',
               timeH: nowH - 24.0,
               valence: 0.10,
@@ -442,8 +442,8 @@ void main() {
             liveSnapshot: snapResidentOnly,
             usedLiveEngine: true,
           ),
-          ResolvedFeelingContext(
-            entry: const FeelingEntry(
+          const ResolvedFeelingContext(
+            entry: FeelingEntry(
               id: 'f2',
               timeH: nowH - 12.0,
               valence: 0.20,
@@ -793,8 +793,8 @@ void main() {
         expect(ctrl.feelings.entries, isEmpty);
         expect(ctrl.workbench.mobileSheet, isNull);
 
-        // Drain the 2.4s toast auto-dismiss timer before test teardown
-        await tester.pump(const Duration(seconds: 3));
+        // Drain the 5s undo toast auto-dismiss timer before test teardown
+        await tester.pump(const Duration(seconds: 6));
       },
     );
   });

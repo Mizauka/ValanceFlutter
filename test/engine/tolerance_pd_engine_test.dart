@@ -190,12 +190,12 @@ void main() {
         expect(dxmWithCross.crossTolerantDrugNames, contains('氯胺酮'));
 
         // 5. Effect attenuation linkage via EC50 right-shift (preserves E_max)
-        final rawEff = EffectSeries(
+        const rawEff = EffectSeries(
           drugId: 'journal_dxm',
           name: 'DXM',
           zhName: '右美沙芬',
           hasExactDuration: true,
-          doses: const [],
+          doses: [],
           timeH: [t0 + 48.0, t0 + 51.0, t0 + 54.0, t0 + 60.0],
           intensity: [0.0, 0.85, 0.70, 0.25],
           rawIntensity: [0.0, 0.85, 0.70, 0.25],

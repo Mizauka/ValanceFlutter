@@ -860,13 +860,9 @@ class _RightPanelState extends State<RightPanel> {
                     setState(() => _confirmDeleteDose = true);
                     return;
                   }
-                  await ctrl.engine.removeDose(d.doseId);
+                  await ctrl.deleteDoseWithUndo(d.doseId);
                   ctrl.workbench.clearEditingDose();
                   _confirmDeleteDose = false;
-                  ctrl.toast.show(
-                    rp.toasts.doseDeleted,
-                    tone: VlToastTone.info,
-                  );
                 },
                 child: Text(
                   _confirmDeleteDose ? rp.confirmDeleteBtn : rp.deleteBtn,

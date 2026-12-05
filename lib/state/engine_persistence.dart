@@ -1,9 +1,52 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute, debugPrint, kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/index.dart';
 import '../services/platform_bridge.dart';
+
+typedef PersistenceErrorHandler = void Function(String operation, Object error);
+
+/// Per-store FIFO serial write queue ensuring concurrent persistence requests
+/// execute in submission order without cross-instance or cross-zone contention.
+class EngineWriteQueue {
+  Future<void> _tail = Future<void>.value();
+
+  Future<T> enqueue<T>(Future<T> Function() task) async {
+    final previous = _tail;
+    final gate = Completer<void>();
+    _tail = gate.future;
+    await previous;
+    try {
+      return await task();
+    } finally {
+      if (!gate.isCompleted) gate.complete();
+    }
+  }
+}
+
+const int _isolateJsonThresholdChars = 32768;
+
+Object? _decodeJsonPayload(String raw) => jsonDecode(raw);
+
+String _encodePrettyJsonPayload(Map<String, dynamic> payload) =>
+    const JsonEncoder.withIndent('  ').convert(payload);
+
+Future<Object?> decodeJsonOffMain(String raw) {
+  if (kIsWeb || raw.length < _isolateJsonThresholdChars) {
+    return Future<Object?>.value(jsonDecode(raw));
+  }
+  return compute(_decodeJsonPayload, raw);
+}
+
+Future<String> encodePrettyJsonOffMain(Map<String, dynamic> payload) {
+  if (kIsWeb) {
+    return Future<String>.value(_encodePrettyJsonPayload(payload));
+  }
+  return compute(_encodePrettyJsonPayload, payload);
+}
 
 /// Thrown when an imported backup declares a `meta.version` newer than this
 /// client understands, preventing silent data loss or partial misparsing.
@@ -238,14 +281,14 @@ class EnginePersistence {
           repaired: true,
           warning: 'Repaired legacy custom drug "${rec.drugId}": ${strictErr.message}',
         );
-      } catch (e) {
+      } on Object catch (e) {
         return (
           record: null,
           repaired: false,
           warning: 'Skipped corrupted custom drug "$rawId": $e',
         );
       }
-    } catch (e) {
+    } on Object catch (e) {
       return (
         record: null,
         repaired: false,
@@ -370,7 +413,7 @@ class EnginePersistence {
           skipped++;
           warnings.add('Skipped unresolvable dose event at index $i');
         }
-      } catch (e) {
+      } on Object catch (e) {
         skipped++;
         warnings.add('Skipped corrupted dose event at index $i: $e');
       }
@@ -394,7 +437,9 @@ class EnginePersistence {
       if (events is List) {
         ingestDoseEventsList(events, engine);
       }
-    } catch (_) {}
+    } on Object catch (e) {
+      debugPrint('EnginePersistence.ingestDosesJson failed: $e');
+    }
   }
 
   static Map<String, dynamic> buildExportPayload({
@@ -460,6 +505,7 @@ class EnginePersistence {
   static Map<String, String> exportFolderFiles({
     required ValenceEngine engine,
     required List<Plan> plans,
+    List<Map<String, dynamic>>? feelingsJson,
   }) {
     final customDrugs = engine
         .getAllDrugs()
@@ -472,80 +518,105 @@ class EnginePersistence {
         buildExportPayload(engine: engine, plans: plans, includeExtras: false),
       ),
       'user.json': engine.serializeUserData(),
+      'plans.json': jsonEncode(plans.map((p) => p.toJson()).toList()),
+      'feelings.json': jsonEncode(feelingsJson ?? const []),
     };
   }
 
+  /// Serializes persistence writes onto [writeQueue] when provided so rapid
+  /// edits cannot complete out of order and overwrite newer snapshots.
   static Future<SharedPreferences?> persistSlices({
     required SharedPreferences? existingPrefs,
     required ValenceEngine engine,
     required Map<String, List<Map<String, dynamic>>> customDrugSets,
     required List<Plan> plans,
+    EngineWriteQueue? writeQueue,
+    List<Map<String, dynamic>> Function()? feelingsJsonProvider,
     bool user = false,
     bool doses = false,
     bool customDrugs = false,
     bool customDrugSetsFlag = false,
     bool plansFlag = false,
     bool syncFolder = false,
+    PersistenceErrorHandler? onError,
   }) async {
-    try {
-      final prefs = existingPrefs ?? await SharedPreferences.getInstance();
-      final writes = <Future<bool>>[];
-      if (user) {
-        writes.add(prefs.setDouble(weightCacheKey, engine.getWeight()));
-        writes.add(prefs.setString(userStorageKey, engine.serializeUserData()));
-      }
-      if (customDrugs) {
-        final list = engine
-            .getAllDrugs()
-            .where((d) => d.source == DrugSource.custom)
-            .map((d) => d.toRawJson())
-            .toList();
-        writes.add(prefs.setString(customDrugsStorageKey, jsonEncode(list)));
-      }
-      if (customDrugSetsFlag) {
-        writes.add(
-          prefs.setString(
-            customDrugSetsStorageKey,
-            jsonEncode(customDrugSets),
-          ),
-        );
-      }
-      if (doses) {
-        writes.add(
-          prefs.setString(
-            dosesStorageKey,
-            jsonEncode(
-              buildExportPayload(
-                engine: engine,
-                plans: plans,
-                includeExtras: false,
-              ),
-            ),
-          ),
-        );
-      }
-      if (plansFlag) {
-        writes.add(
-          prefs.setString(
-            plansStorageKey,
-            jsonEncode(plans.map((p) => p.toJson()).toList()),
-          ),
-        );
-      }
-      if (writes.isNotEmpty) {
-        await Future.wait(writes);
-      }
-      if (syncFolder) {
-        final bridge = PlatformBridge.instance;
-        if (bridge.supportsFolderSync && bridge.folderPermissionGranted) {
-          await bridge.writeFolderFiles(
-            exportFolderFiles(engine: engine, plans: plans),
+    Future<SharedPreferences?> run() async {
+      try {
+        final prefs = existingPrefs ?? await SharedPreferences.getInstance();
+        final writes = <Future<bool>>[];
+        if (user) {
+          writes.add(prefs.setDouble(weightCacheKey, engine.getWeight()));
+          writes.add(
+            prefs.setString(userStorageKey, engine.serializeUserData()),
           );
         }
+        if (customDrugs) {
+          final list = engine
+              .getAllDrugs()
+              .where((d) => d.source == DrugSource.custom)
+              .map((d) => d.toRawJson())
+              .toList();
+          writes.add(prefs.setString(customDrugsStorageKey, jsonEncode(list)));
+        }
+        if (customDrugSetsFlag) {
+          writes.add(
+            prefs.setString(
+              customDrugSetsStorageKey,
+              jsonEncode(customDrugSets),
+            ),
+          );
+        }
+        if (doses) {
+          writes.add(
+            prefs.setString(
+              dosesStorageKey,
+              jsonEncode(
+                buildExportPayload(
+                  engine: engine,
+                  plans: plans,
+                  includeExtras: false,
+                ),
+              ),
+            ),
+          );
+        }
+        if (plansFlag) {
+          writes.add(
+            prefs.setString(
+              plansStorageKey,
+              jsonEncode(plans.map((p) => p.toJson()).toList()),
+            ),
+          );
+        }
+        if (writes.isNotEmpty) {
+          final results = await Future.wait(writes);
+          if (results.any((ok) => !ok)) {
+            throw StateError('SharedPreferences rejected one or more writes');
+          }
+        }
+        if (syncFolder) {
+          final bridge = PlatformBridge.instance;
+          if (bridge.supportsFolderSync && bridge.folderPermissionGranted) {
+            await bridge.writeFolderFiles(
+              exportFolderFiles(
+                engine: engine,
+                plans: plans,
+                feelingsJson: feelingsJsonProvider?.call(),
+              ),
+            );
+          }
+        }
+        return prefs;
+      } on Object catch (e) {
+        debugPrint('EnginePersistence.persistSlices failed: $e');
+        onError?.call('persistSlices', e);
+        return existingPrefs;
       }
-      return prefs;
-    } catch (_) {
-      return existingPrefs;
     }
+
+    if (writeQueue != null) {
+      return writeQueue.enqueue(run);
+    }
+    return run();
   }
 }

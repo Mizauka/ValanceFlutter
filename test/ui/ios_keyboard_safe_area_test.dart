@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -390,12 +391,14 @@ void main() {
 
       // 2. Numeric VlInput inside showVlDialog gets the iOS Done bar above the
       // dialog route AND dialog clears both the 336px keyboard + 40px bar.
-      showVlDialog<void>(
-        context: hostCtx,
-        title: 'Quick Numeric',
-        builder: (_) => const VlInput(
-          placeholder: 'Amount',
-          keyboardType: TextInputType.numberWithOptions(decimal: true),
+      unawaited(
+        showVlDialog<void>(
+          context: hostCtx,
+          title: 'Quick Numeric',
+          builder: (_) => const VlInput(
+            placeholder: 'Amount',
+            keyboardType: TextInputType.numberWithOptions(decimal: true),
+          ),
         ),
       );
       await t.pumpAndSettle();

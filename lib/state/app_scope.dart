@@ -34,6 +34,10 @@ class ValenceAppController {
        engine = engine ?? EngineStore(),
        workbench = workbench ?? WorkbenchStore() {
     this.feelings = feelings ?? FeelingsStore(engine: this.engine);
+    this.engine.feelingsJsonProvider = this.feelings.exportJsonList;
+    this.engine.onPersistenceError = _handlePersistenceError;
+    this.feelings.onPersistenceError = _handlePersistenceError;
+    this.feelings.onPersisted = this.engine.syncFolderOnly;
   }
 
   static const String themeStorageKey = 'valence-theme-v1';
@@ -52,6 +56,109 @@ class ValenceAppController {
   bool _listenersAttached = false;
   Set<JournalGroup> _deferredJournalGroups = const {};
   Future<void> Function()? onSyncReminders;
+  DateTime? _lastPersistErrorToastAt;
+
+  void _handlePersistenceError(String operation, Object error) {
+    debugPrint('Persistence error in $operation: $error');
+    final now = DateTime.now();
+    if (_lastPersistErrorToastAt != null &&
+        now.difference(_lastPersistErrorToastAt!) < const Duration(seconds: 6)) {
+      return;
+    }
+    _lastPersistErrorToastAt = now;
+    toast.show(
+      messages.workflow.persistFailedToast,
+      tone: VlToastTone.error,
+      duration: const Duration(seconds: 5),
+    );
+  }
+
+  /// Removes a dose and surfaces an Undo toast for 5 seconds.
+  Future<void> deleteDoseWithUndo(String doseId) async {
+    await engine.removeDose(doseId);
+    final pending = engine.pendingUndo;
+    if (pending == null || pending.kind != EngineUndoKind.dose) return;
+    final wf = messages.workflow;
+    toast.show(
+      wf.doseDeletedUndo(pending.label),
+      tone: VlToastTone.info,
+      duration: EngineStore.undoWindow,
+      actionLabel: wf.undoAction,
+      onAction: () => unawaited(undoLastDeletion()),
+    );
+  }
+
+  /// Removes a lab result and surfaces an Undo toast for 5 seconds.
+  Future<void> deleteLabResultWithUndo(String id) async {
+    await engine.removeLabResult(id);
+    final pending = engine.pendingUndo;
+    if (pending == null || pending.kind != EngineUndoKind.labResult) return;
+    final wf = messages.workflow;
+    toast.show(
+      wf.labDeletedUndo(pending.label),
+      tone: VlToastTone.info,
+      duration: EngineStore.undoWindow,
+      actionLabel: wf.undoAction,
+      onAction: () => unawaited(undoLastDeletion()),
+    );
+  }
+
+  /// Deletes a medication plan and surfaces an Undo toast for 5 seconds.
+  Future<void> deletePlanWithUndo(String planId) async {
+    await engine.deletePlan(planId);
+    final pending = engine.pendingUndo;
+    if (pending == null || pending.kind != EngineUndoKind.plan) return;
+    final wf = messages.workflow;
+    toast.show(
+      wf.planDeletedUndo(pending.label),
+      tone: VlToastTone.info,
+      duration: EngineStore.undoWindow,
+      actionLabel: wf.undoAction,
+      onAction: () => unawaited(undoLastDeletion()),
+    );
+  }
+
+  /// Deletes a feeling entry and surfaces an Undo toast for 5 seconds.
+  Future<void> deleteFeelingWithUndo(String id) async {
+    await feelings.deleteFeeling(id);
+    if (!feelings.canUndoDelete) return;
+    final wf = messages.workflow;
+    toast.show(
+      wf.feelingDeletedUndo,
+      tone: VlToastTone.info,
+      duration: FeelingsStore.undoWindow,
+      actionLabel: wf.undoAction,
+      onAction: () => unawaited(undoLastDeletion()),
+    );
+  }
+
+  /// Restores whichever core record or feeling was deleted most recently.
+  Future<bool> undoLastDeletion() async {
+    final enginePending = engine.pendingUndo;
+    final feelingAt = feelings.pendingUndoAt;
+    if (enginePending == null && feelingAt == null) return false;
+    final wf = messages.workflow;
+    final preferFeeling =
+        feelingAt != null &&
+        (enginePending == null || feelingAt.isAfter(enginePending.deletedAt));
+    if (preferFeeling) {
+      final restored = await feelings.undoLastDelete();
+      if (restored != null) {
+        toast.show(
+          wf.restoredToast(messages.feelings.sectionTitle),
+          tone: VlToastTone.success,
+        );
+        return true;
+      }
+      return false;
+    }
+    final restored = await engine.undoLastDelete();
+    if (restored != null) {
+      toast.show(wf.restoredToast(restored.label), tone: VlToastTone.success);
+      return true;
+    }
+    return false;
+  }
 
   int _ddiCacheRevision = -1;
   Set<JournalGroup>? _ddiCacheGroups;
@@ -173,22 +280,32 @@ class ValenceAppController {
         : {'feelings': feelings.exportJsonList()},
   );
 
+  /// Offloads full backup JSON encoding to a background isolate on native
+  /// platforms to keep the UI smooth for large histories.
+  Future<String> exportFullBackupJsonAsync() => engine.exportAllDataJsonAsync(
+    extraSections: feelings.isEmpty
+        ? null
+        : {'feelings': feelings.exportJsonList()},
+  );
+
   /// Imports a full backup envelope, validating `meta.version` and migrating
   /// core data before merging any modular slices such as `feelings`.
   Future<BackupImportReport> importFullBackupJson(String jsonStr) async {
-    final report = await engine.importAllDataJson(jsonStr);
+    final decoded = await decodeJsonOffMain(jsonStr);
+    if (decoded is! Map) {
+      throw const FormatException('Invalid JSON backup format');
+    }
+    final map = Map<String, dynamic>.from(decoded);
+    final report = await engine.importDecodedBackupMap(map);
     try {
-      final decoded = jsonDecode(jsonStr);
-      if (decoded is Map) {
-        final external = EnginePersistence.extractExternalBackupSections(
-          Map<String, dynamic>.from(decoded),
-        );
-        final rawFeelings = external['feelings'];
-        if (rawFeelings is List) {
-          await feelings.importJsonList(rawFeelings);
-        }
+      final external = EnginePersistence.extractExternalBackupSections(map);
+      final rawFeelings = external['feelings'];
+      if (rawFeelings is List) {
+        await feelings.importJsonList(rawFeelings);
       }
-    } catch (_) {}
+    } on Object catch (e) {
+      debugPrint('ValenceAppController.importFullBackupJson feelings failed: $e');
+    }
     return report;
   }
 
@@ -253,7 +370,9 @@ class ValenceAppController {
         monetFollowSystem: m['monetFollowSystem'] as bool?,
         surfaceMode: surfaceMode,
       );
-    } catch (_) {}
+    } on Object catch (e) {
+      debugPrint('ValenceAppController._restoreTheme failed: $e');
+    }
   }
 
   void _restoreLocale() {

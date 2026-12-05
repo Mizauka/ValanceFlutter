@@ -21,18 +21,21 @@ class ReminderService {
 
   static const String _storageKey = 'valence-notified-slots-v2';
   static const Duration _checkInterval = Duration(minutes: 1);
+  static const Duration _syncDebounce = Duration(milliseconds: 300);
 
   final ValenceAppController controller;
   Timer? _timer;
+  Timer? _syncDebounceTimer;
   SharedPreferences? _prefs;
   bool _checking = false;
   bool _listening = false;
+  String? _lastSyncedSignature;
 
   void start() {
     _timer?.cancel();
     if (!_listening) {
       _listening = true;
-      controller.engine.addListener(_onScheduleChanged);
+      controller.engine.plansRevisionListenable.addListener(_onScheduleChanged);
       controller.locale.addListener(_onScheduleChanged);
     }
     unawaited(_loadPrefsAndCheck());
@@ -43,24 +46,33 @@ class ReminderService {
   void dispose() {
     if (_listening) {
       _listening = false;
-      controller.engine.removeListener(_onScheduleChanged);
+      controller.engine.plansRevisionListenable.removeListener(
+        _onScheduleChanged,
+      );
       controller.locale.removeListener(_onScheduleChanged);
     }
+    _syncDebounceTimer?.cancel();
+    _syncDebounceTimer = null;
     _timer?.cancel();
     _timer = null;
   }
 
   void _onScheduleChanged() {
-    unawaited(syncNativeSchedule());
+    _syncDebounceTimer?.cancel();
+    _syncDebounceTimer = Timer(_syncDebounce, () {
+      _syncDebounceTimer = null;
+      unawaited(syncNativeSchedule());
+    });
   }
 
-  Future<void> syncNativeSchedule() async {
+  Future<void> syncNativeSchedule({bool force = false}) async {
     final bridge = PlatformBridge.instance;
     if (!bridge.supportsScheduledReminders) return;
     final plans = controller.engine.plans;
     final locale = controller.locale.locale;
     final tr = controller.messages.settings.toasts;
     final payloads = <ScheduledReminderPayload>[];
+    final sigParts = <String>[locale.name];
     for (final plan in plans) {
       if (!plan.reminderEnabled || !plan.isConfigured) continue;
       final title = tr.reminderNotifTitle(
@@ -75,19 +87,25 @@ class ReminderService {
           final mins = slot.minutesFromMidnight;
           final hour = (mins ~/ 60).clamp(0, 23);
           final minute = (mins % 60).clamp(0, 59);
+          final body = _slotBody(plan, slot, locale);
+          final id = '${plan.id}-$weekday-${slot.id}';
           payloads.add(
             ScheduledReminderPayload(
-              id: '${plan.id}-$weekday-${slot.id}',
+              id: id,
               title: title,
-              body: _slotBody(plan, slot, locale),
+              body: body,
               weekday: weekday,
               hour: hour,
               minute: minute,
             ),
           );
+          sigParts.add('$id|$title|$body|$weekday|$hour:$minute');
         }
       }
     }
+    final signature = sigParts.join('\n');
+    if (!force && signature == _lastSyncedSignature) return;
+    _lastSyncedSignature = signature;
     await bridge.syncScheduledReminders(payloads);
   }
 
@@ -108,16 +126,18 @@ class ReminderService {
         if (ts != null && ts >= cutoff) clean[key] = ts;
       });
       return clean;
-    } catch (_) {
+    } on Object catch (e) {
+      debugPrint('ReminderService._loadSlots failed: $e');
       return {};
     }
   }
 
-  void _saveSlot(String key) {
+  Future<void> _persistSlots(Map<String, int> slots) async {
     try {
-      final slots = _loadSlots()..[key] = DateTime.now().millisecondsSinceEpoch;
-      unawaited(_prefs?.setString(_storageKey, jsonEncode(slots)));
-    } catch (_) {}
+      await _prefs?.setString(_storageKey, jsonEncode(slots));
+    } on Object catch (e) {
+      debugPrint('ReminderService._persistSlots failed: $e');
+    }
   }
 
   String _slotBody(Plan plan, PlanScheduleSlot slot, VlLocale locale) {
@@ -141,33 +161,40 @@ class ReminderService {
       final dateKey =
           '${current.year}-${current.month.toString().padLeft(2, '0')}-${current.day.toString().padLeft(2, '0')}';
       final notified = _loadSlots();
+      var notifiedDirty = false;
       final msg = controller.messages;
       final locale = controller.locale.locale;
       final tr = msg.settings.toasts;
 
-      for (final plan in plans) {
-        if (!plan.reminderEnabled || !plan.isConfigured) continue;
-        final todaySlots = plan.slotsForWeekday(current.weekday);
-        for (final slot in todaySlots) {
-          final delta = minutes - slot.minutesFromMidnight;
-          if (delta < 0 || delta > 15) continue;
-          final slotKey = '${plan.id}:$dateKey:${slot.id}:${slot.time}';
-          if (notified.containsKey(slotKey)) continue;
-          notified[slotKey] = current.millisecondsSinceEpoch;
-          _saveSlot(slotKey);
+      try {
+        for (final plan in plans) {
+          if (!plan.reminderEnabled || !plan.isConfigured) continue;
+          final todaySlots = plan.slotsForWeekday(current.weekday);
+          for (final slot in todaySlots) {
+            final delta = minutes - slot.minutesFromMidnight;
+            if (delta < 0 || delta > 15) continue;
+            final slotKey = '${plan.id}:$dateKey:${slot.id}:${slot.time}';
+            if (notified.containsKey(slotKey)) continue;
+            notified[slotKey] = current.millisecondsSinceEpoch;
+            notifiedDirty = true;
 
-          final title = tr.reminderNotifTitle(
-            plan.name.isEmpty ? tr.defaultPlanName : plan.name,
-          );
-          final body = _slotBody(plan, slot, locale);
-          final sent = await PlatformBridge.instance.showNotification(
-            title: title,
-            body: body,
-            tag: 'valence-plan-${plan.id}-${slot.id}',
-          );
-          if (!sent) {
-            controller.toast.show('$title: $body', tone: VlToastTone.info);
+            final title = tr.reminderNotifTitle(
+              plan.name.isEmpty ? tr.defaultPlanName : plan.name,
+            );
+            final body = _slotBody(plan, slot, locale);
+            final sent = await PlatformBridge.instance.showNotification(
+              title: title,
+              body: body,
+              tag: 'valence-plan-${plan.id}-${slot.id}',
+            );
+            if (!sent) {
+              controller.toast.show('$title: $body', tone: VlToastTone.info);
+            }
           }
+        }
+      } finally {
+        if (notifiedDirty) {
+          await _persistSlots(notified);
         }
       }
     } finally {

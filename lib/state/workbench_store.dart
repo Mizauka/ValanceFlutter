@@ -155,10 +155,16 @@ class WorkbenchStore extends ChangeNotifier {
   int _addDoseOpenNonce = 0;
 
   DualActiveSide _dualSide = DualActiveSide.left;
-  double _dualSideRatio = defaultDualSideRatio;
+  final ValueNotifier<double> _dualSideRatio = ValueNotifier<double>(
+    defaultDualSideRatio,
+  );
 
-  double _leftWidth = defaultLeftWidth;
-  double _rightWidth = defaultRightWidth;
+  final ValueNotifier<double> _leftWidth = ValueNotifier<double>(
+    defaultLeftWidth,
+  );
+  final ValueNotifier<double> _rightWidth = ValueNotifier<double>(
+    defaultRightWidth,
+  );
   bool _leftVisible = true;
   bool _rightVisible = true;
 
@@ -227,9 +233,12 @@ class WorkbenchStore extends ChangeNotifier {
   int get addDoseOpenNonce => _addDoseOpenNonce;
 
   DualActiveSide get dualSide => _dualSide;
-  double get dualSideRatio => _dualSideRatio;
-  double get leftWidth => _leftWidth;
-  double get rightWidth => _rightWidth;
+  double get dualSideRatio => _dualSideRatio.value;
+  double get leftWidth => _leftWidth.value;
+  double get rightWidth => _rightWidth.value;
+  ValueListenable<double> get dualSideRatioListenable => _dualSideRatio;
+  ValueListenable<double> get leftWidthListenable => _leftWidth;
+  ValueListenable<double> get rightWidthListenable => _rightWidth;
   bool get leftVisible => _leftVisible;
   bool get rightVisible => _rightVisible;
   bool get leftShown =>
@@ -263,14 +272,16 @@ class WorkbenchStore extends ChangeNotifier {
     try {
       final p = Map<String, dynamic>.from(jsonDecode(raw) as Map);
       final lw = (p['leftWidth'] as num?)?.toDouble();
-      if (lw != null && lw >= minLeftWidth && lw <= 520) _leftWidth = lw;
+      if (lw != null && lw >= minLeftWidth && lw <= 520) _leftWidth.value = lw;
       final rw = (p['rightWidth'] as num?)?.toDouble();
-      if (rw != null && rw >= minRightWidth && rw <= 520) _rightWidth = rw;
+      if (rw != null && rw >= minRightWidth && rw <= 520) {
+        _rightWidth.value = rw;
+      }
       if (p['leftVisible'] is bool) _leftVisible = p['leftVisible'] as bool;
       if (p['rightVisible'] is bool) _rightVisible = p['rightVisible'] as bool;
       final dsr = (p['dualSideRatio'] as num?)?.toDouble();
       if (dsr != null && dsr >= minDualSideRatio && dsr <= maxDualSideRatio) {
-        _dualSideRatio = dsr;
+        _dualSideRatio.value = dsr;
       }
       final act = p['activitySection']?.toString();
       for (final v in ActivitySection.values) {
@@ -285,7 +296,9 @@ class WorkbenchStore extends ChangeNotifier {
         _rightTab = RightPanelTab.calibration;
       }
       notifyListeners();
-    } catch (_) {}
+    } on Object catch (e) {
+      debugPrint('WorkbenchStore.init failed to parse saved layout: $e');
+    }
   }
 
   void _persistLayout() {
@@ -311,16 +324,18 @@ class WorkbenchStore extends ChangeNotifier {
       await prefs.setString(
         storageKey,
         jsonEncode({
-          'leftWidth': _leftWidth,
-          'rightWidth': _rightWidth,
+          'leftWidth': _leftWidth.value,
+          'rightWidth': _rightWidth.value,
           'leftVisible': _leftVisible,
           'rightVisible': _rightVisible,
-          'dualSideRatio': _dualSideRatio,
+          'dualSideRatio': _dualSideRatio.value,
           'activitySection': _activitySection.name,
           'rightTab': _rightTab.name,
         }),
       );
-    } catch (_) {}
+    } on Object catch (e) {
+      debugPrint('WorkbenchStore._writeLayoutNow failed: $e');
+    }
   }
 
   /// Records width updates within the same [ViewportTier] without scheduling a
@@ -360,6 +375,9 @@ class WorkbenchStore extends ChangeNotifier {
   @override
   void dispose() {
     _persistTimer?.cancel();
+    _leftWidth.dispose();
+    _rightWidth.dispose();
+    _dualSideRatio.dispose();
     super.dispose();
   }
 
@@ -485,6 +503,24 @@ class WorkbenchStore extends ChangeNotifier {
     _openTabs.removeWhere((t) => !t.pinned && t.id != keepId);
     _activeTabId = _openTabs.any((t) => t.id == keepId) ? keepId : 'curve';
     notifyListeners();
+  }
+
+  /// Cycles desktop workspace tabs by [delta] (+1 next, -1 previous).
+  void cycleTab(int delta) {
+    if (isMobile || _openTabs.length <= 1) return;
+    final idx = _openTabs.indexWhere((t) => t.id == _activeTabId);
+    final start = idx < 0 ? 0 : idx;
+    final nextIdx = (start + delta) % _openTabs.length;
+    final resolvedIdx = nextIdx < 0 ? nextIdx + _openTabs.length : nextIdx;
+    selectTab(_openTabs[resolvedIdx].id);
+  }
+
+  /// Closes the active desktop tab if it is not pinned.
+  void closeActiveTab() {
+    if (isMobile) return;
+    final current = activeTab;
+    if (current.pinned) return;
+    closeTab(current.id);
   }
 
   void _pushMobileSheet(MobileSheetState next) {
@@ -1119,30 +1155,33 @@ class WorkbenchStore extends ChangeNotifier {
   }
 
   void setLeftWidth(double w) {
-    _leftWidth = w.clamp(minLeftWidth, 520.0);
+    final next = w.clamp(minLeftWidth, 520.0);
+    if ((next - _leftWidth.value).abs() < 0.01) return;
+    _leftWidth.value = next;
     _persistLayout();
-    notifyListeners();
   }
 
   void setRightWidth(double w) {
-    _rightWidth = w.clamp(minRightWidth, 520.0);
+    final next = w.clamp(minRightWidth, 520.0);
+    if ((next - _rightWidth.value).abs() < 0.01) return;
+    _rightWidth.value = next;
     _persistLayout();
-    notifyListeners();
   }
 
   void setDualSideRatio(double ratio) {
     final clamped = ratio.clamp(minDualSideRatio, maxDualSideRatio);
-    _dualSideRatio = (clamped * 1000).roundToDouble() / 1000;
+    final next = (clamped * 1000).roundToDouble() / 1000;
+    if ((next - _dualSideRatio.value).abs() < 0.0001) return;
+    _dualSideRatio.value = next;
     _persistLayout();
-    notifyListeners();
   }
 
   void resetSplitLayout() {
-    _leftWidth = defaultLeftWidth;
-    _rightWidth = defaultRightWidth;
+    _leftWidth.value = defaultLeftWidth;
+    _rightWidth.value = defaultRightWidth;
     _leftVisible = true;
     _rightVisible = true;
-    _dualSideRatio = defaultDualSideRatio;
+    _dualSideRatio.value = defaultDualSideRatio;
     _dualSide = DualActiveSide.left;
     _persistLayout();
     notifyListeners();

@@ -245,7 +245,7 @@ void main() {
         final store = EngineStore();
         await store.init();
         await store.addDose(
-          DoseRecord(
+          const DoseRecord(
             doseId: 'd-core-1',
             drugId: 'journal_caffeine',
             doseAmount: 100.0,

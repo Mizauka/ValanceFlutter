@@ -7,6 +7,7 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../../../engine/index.dart';
 import '../../../i18n/domains/feelings_messages.dart';
+import '../../../state/engine_persistence.dart';
 import '../../../state/engine_store.dart';
 import '../domain/feeling_advice_engine.dart';
 import '../domain/feeling_correlator.dart';
@@ -158,12 +159,17 @@ class FeelingsStore extends ChangeNotifier {
   }
 
   static const String storageKey = 'valence_feelings_json';
+  static const Duration undoWindow = Duration(seconds: 5);
 
   final EngineStore engine;
   final FeelingDraft draft = FeelingDraft();
   SharedPreferences? _prefs;
+  PersistenceErrorHandler? onPersistenceError;
+  Future<void> Function()? onPersisted;
 
   final List<FeelingEntry> _entries = [];
+  FeelingEntry? _pendingUndoEntry;
+  DateTime? _pendingUndoAt;
   int _revision = 0;
   int _lastEngineRevision = -1;
   bool _dirtyAnalytics = true;
@@ -179,6 +185,20 @@ class FeelingsStore extends ChangeNotifier {
   bool get isNotEmpty => _entries.isNotEmpty;
   int get length => _entries.length;
   FeelingEntry? get latestEntry => _entries.isEmpty ? null : _entries.first;
+  FeelingEntry? get pendingUndoEntry {
+    final at = _pendingUndoAt;
+    if (_pendingUndoEntry == null || at == null) return null;
+    if (DateTime.now().difference(at) > undoWindow) {
+      _pendingUndoEntry = null;
+      _pendingUndoAt = null;
+      return null;
+    }
+    return _pendingUndoEntry;
+  }
+
+  DateTime? get pendingUndoAt =>
+      pendingUndoEntry == null ? null : _pendingUndoAt;
+  bool get canUndoDelete => pendingUndoEntry != null;
 
   FeelingEntry? getById(String id) {
     for (final e in _entries) {
@@ -215,12 +235,16 @@ class FeelingsStore extends ChangeNotifier {
                 _entries.add(
                   FeelingEntry.fromJson(Map<String, dynamic>.from(item)),
                 );
-              } catch (_) {}
+              } on Object catch (e) {
+                debugPrint('FeelingsStore.init skipped malformed entry: $e');
+              }
             }
           }
           _sortEntries();
         }
-      } catch (_) {}
+      } on Object catch (e) {
+        debugPrint('FeelingsStore.init failed to parse stored feelings: $e');
+      }
     }
     _markDirtyAndNotify();
   }
@@ -298,11 +322,25 @@ class FeelingsStore extends ChangeNotifier {
   }
 
   Future<void> deleteFeeling(String id) async {
-    final before = _entries.length;
-    _entries.removeWhere((e) => e.id == id);
-    if (_entries.length == before) return;
+    final idx = _entries.indexWhere((e) => e.id == id);
+    if (idx < 0) return;
+    final removed = _entries.removeAt(idx);
+    _pendingUndoEntry = removed;
+    _pendingUndoAt = DateTime.now();
     _markDirtyAndNotify();
     await _persist();
+  }
+
+  Future<FeelingEntry?> undoLastDelete() async {
+    final entry = pendingUndoEntry;
+    if (entry == null) return null;
+    _pendingUndoEntry = null;
+    _pendingUndoAt = null;
+    _entries.add(entry);
+    _sortEntries();
+    _markDirtyAndNotify();
+    await _persist();
+    return entry;
   }
 
   Future<void> clearAll() async {
@@ -329,7 +367,9 @@ class FeelingsStore extends ChangeNotifier {
           byId[parsed.id] = parsed;
           imported++;
         }
-      } catch (_) {}
+      } on Object catch (e) {
+        debugPrint('FeelingsStore.importJsonList skipped entry: $e');
+      }
     }
     if (imported > 0) {
       _entries
@@ -412,8 +452,21 @@ class FeelingsStore extends ChangeNotifier {
     try {
       final prefs = _prefs ?? await SharedPreferences.getInstance();
       _prefs = prefs;
-      await prefs.setString(storageKey, jsonEncode(exportJsonList()));
-    } catch (_) {}
+      final ok = await prefs.setString(
+        storageKey,
+        jsonEncode(exportJsonList()),
+      );
+      if (!ok) {
+        throw StateError('SharedPreferences rejected feelings write');
+      }
+      final after = onPersisted;
+      if (after != null) {
+        unawaited(after());
+      }
+    } on Object catch (e) {
+      debugPrint('FeelingsStore._persist failed: $e');
+      onPersistenceError?.call('feelings._persist', e);
+    }
   }
 
   @override

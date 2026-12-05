@@ -551,14 +551,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                           setState(() => _confirmDelete = true);
                           return;
                         }
-                        final pName = widget.initialPlan.name.isNotEmpty
-                            ? widget.initialPlan.name
-                            : msg.plans.unnamed;
-                        await ctrl.engine.deletePlan(widget.initialPlan.id);
-                        ctrl.toast.show(
-                          msg.plans.deletedToast(pName),
-                          tone: VlToastTone.info,
-                        );
+                        await ctrl.deletePlanWithUndo(widget.initialPlan.id);
                         _finish(ctrl);
                       },
                       child: Text(

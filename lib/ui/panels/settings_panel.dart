@@ -902,7 +902,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final jsonStr = ctrl.exportFullBackupJson();
+      final jsonStr = await ctrl.exportFullBackupJsonAsync();
       final filename =
           'valence-backup-${DateTime.now().toIso8601String().substring(0, 10)}.json';
       final saved = await _bridge.saveTextFile(filename, jsonStr);
@@ -913,7 +913,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
         await Clipboard.setData(ClipboardData(text: jsonStr));
         ctrl.toast.show(sMsg.exportCopiedToast, tone: VlToastTone.success);
       }
-    } catch (_) {
+    } on Object catch (e) {
+      debugPrint('SettingsPanel._handleExport failed: $e');
       ctrl.toast.show(sMsg.toasts.exportFailed, tone: VlToastTone.error);
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -971,7 +972,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
       );
       setState(() => _syncMessage = msg);
       ctrl.toast.show(msg, tone: VlToastTone.error);
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       ctrl.toast.show(
         sMsg.toasts.importFailed(e.toString()),
@@ -1045,7 +1046,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         reauth ? tr.reauthSuccess : _syncMessage,
         tone: VlToastTone.success,
       );
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() => _syncMessage = tr.syncFailed(e.toString()));
       ctrl.toast.show(

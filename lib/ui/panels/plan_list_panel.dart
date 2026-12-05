@@ -137,17 +137,10 @@ class _PlanListPanelState extends State<PlanListPanel> {
                                   key: ValueKey('plan-removal-${p.id}'),
                                   removing: _removingPlanIds.contains(p.id),
                                   onRemoved: () async {
-                                    final pName = p.name.isNotEmpty
-                                        ? p.name
-                                        : msg.plans.unnamed;
-                                    await ctrl.engine.deletePlan(p.id);
+                                    await ctrl.deletePlanWithUndo(p.id);
                                     if (!mounted) return;
                                     setState(
                                       () => _removingPlanIds.remove(p.id),
-                                    );
-                                    ctrl.toast.show(
-                                      msg.plans.deletedToast(pName),
-                                      tone: VlToastTone.info,
                                     );
                                   },
                                   child: _PlanRow(

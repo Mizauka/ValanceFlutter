@@ -629,23 +629,29 @@ packages:
   valance_ui:
     dependency: "direct main"
     description:
-      path: "../ValanceUIFlutter"
-      relative: true
-    source: path
-    version: "0.5.0-alpha.16"
+      path: "."
+      ref: "v0.5.0-alpha.17"
+      resolved-ref: "9093dbd9794199aa7bcb898dc421f19270211d31"
+      url: "https://github.com/Mizauka/ValanceUIFlutter.git"
+    source: git
+    version: "0.5.0-alpha.17"
   valence_drug_data_list:
     dependency: "direct main"
     description:
-      path: "../ValenceDrugDataList"
-      relative: true
-    source: path
+      path: "."
+      ref: "v0.2.0-alpha.2"
+      resolved-ref: c05e5eaae1a17b5b9fd965ccb629bba9e612d03a
+      url: "https://github.com/Mizauka/ValenceDrugDataList.git"
+    source: git
     version: "0.2.0-alpha.2"
   valence_pkpd:
     dependency: "direct main"
     description:
-      path: "../ValencePKPD"
-      relative: true
-    source: path
+      path: "."
+      ref: "v0.2.0-alpha.2"
+      resolved-ref: f225eb9dc1c4ad8a0cf06917b614d40e93c829af
+      url: "https://github.com/Mizauka/ValencePKPD.git"
+    source: git
     version: "0.2.0-alpha.2"
   vector_math:
     dependency: transitive

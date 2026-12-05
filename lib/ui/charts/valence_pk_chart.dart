@@ -235,7 +235,15 @@ class _ValencePkChartState extends State<ValencePkChart> {
                   ),
                 )
               else ...[
-                VlChartInteractiveStage(
+                Semantics(
+                  container: true,
+                  label: _buildSemanticsLabel(
+                    seriesList,
+                    activeWindow,
+                    nowH,
+                    msg,
+                  ),
+                  child: VlChartInteractiveStage(
                   stageH: stageH,
                   minPlotH: 110.0,
                   padLeft: isMobile ? 48.0 : 58.0,
@@ -278,6 +286,7 @@ class _ValencePkChartState extends State<ValencePkChart> {
                   hoverOverlayBuilder: (m, hoverT) =>
                       _buildHoverOverlay(ctrl, t, m, hoverT, seriesList, yMax),
                 ),
+                ),
                 if (widget.showScrubber)
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: scale.panePad),
@@ -301,6 +310,32 @@ class _ValencePkChartState extends State<ValencePkChart> {
           ),
         );
       },
+    );
+  }
+
+  String _buildSemanticsLabel(
+    List<PkPreparedSeries> seriesList,
+    PkTimeWindow window,
+    double nowH,
+    TvpMessages msg,
+  ) {
+    final parts = <String>[];
+    for (final s in seriesList.take(4)) {
+      final values = s.calibrated ?? s.raw;
+      final inv = s.factor > 0 ? (1.0 / s.factor) : 1.0;
+      var peak = 0.0;
+      for (final v in values) {
+        if (v > peak) peak = v;
+      }
+      final cur = (interpolateConcentration(s.timeH, values, nowH) ?? 0.0) * inv;
+      parts.add(
+        '${s.displayName} ${formatConcentration(cur, s.nativeUnit)} '
+        '(max ${formatConcentration(peak * inv, s.nativeUnit)})',
+      );
+    }
+    return msg.workflow.pkChartLabel(
+      _windowLabel(window, msg),
+      parts.join('; '),
     );
   }
 

@@ -182,7 +182,7 @@ void main() {
         ctrl.workbench.updateViewportWidth(390);
         addTearDown(ctrl.dispose);
 
-        final plan = Plan(
+        const plan = Plan(
           id: 'new-plan',
           name: '',
           description: '',
@@ -192,8 +192,8 @@ void main() {
           drugName: '',
           route: 'oral',
           doseUnit: 'mg',
-          weekdays: const [1, 2],
-          slots: const [],
+          weekdays: [1, 2],
+          slots: [],
           reminderEnabled: false,
         );
 
@@ -202,9 +202,9 @@ void main() {
             controller: ctrl,
             child: MaterialApp(
               theme: ctrl.theme.materialTheme,
-              home: Scaffold(
+              home: const Scaffold(
                 body: SingleChildScrollView(
-                  padding: const EdgeInsets.all(12),
+                  padding: EdgeInsets.all(12),
                   child: PlanEditorView(
                     initialPlan: plan,
                     isEditingExisting: false,
@@ -451,7 +451,7 @@ void main() {
         await pumpInPane(paneWidth: 760, child: const DoseFormView());
         expect(find.byType(DrugPickerPanel), findsOneWidget);
 
-        final planWithSlot = Plan(
+        const planWithSlot = Plan(
           id: 'slot-plan',
           name: '测试方案',
           description: '',
@@ -461,8 +461,8 @@ void main() {
           drugName: '雌二醇',
           route: 'oral',
           doseUnit: 'mg',
-          weekdays: const [2],
-          slots: const [
+          weekdays: [2],
+          slots: [
             PlanScheduleSlot(
               id: 's-tue-1',
               weekday: 2,
@@ -476,7 +476,7 @@ void main() {
         // 3. Narrow pane (< 436px slot row width) in PlanEditorView -> 2-line slot row, desktop VlSwitch is sm (40x24)
         await pumpInPane(
           paneWidth: 420,
-          child: PlanEditorView(
+          child: const PlanEditorView(
             initialPlan: planWithSlot,
             isEditingExisting: true,
           ),
@@ -547,7 +547,7 @@ void main() {
         // 4. Medium single-column pane (540px, slot row >= 436px) -> time and controls sit on ONE inline row
         await pumpInPane(
           paneWidth: 540,
-          child: PlanEditorView(
+          child: const PlanEditorView(
             initialPlan: planWithSlot,
             isEditingExisting: true,
           ),
@@ -566,7 +566,7 @@ void main() {
         //    no redundant selected-drug banner above search, and no conflicting bottom default dose/route row
         await pumpInPane(
           paneWidth: 860,
-          child: PlanEditorView(
+          child: const PlanEditorView(
             initialPlan: planWithSlot,
             isEditingExisting: true,
           ),
