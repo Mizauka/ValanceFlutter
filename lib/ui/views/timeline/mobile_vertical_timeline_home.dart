@@ -264,8 +264,11 @@ class _MobileVerticalTimelineHomeState
   void _publishFrameSnapshot(double scrollOffset) {
     final snap = _buildFrameSnapshot(scrollOffset);
     _frameNotifier.value = snap;
+    _syncHiddenStaticLinkIds(snap.dockedById.keys);
+  }
 
-    final nextIds = snap.dockedById.keys.toSet();
+  void _syncHiddenStaticLinkIds(Iterable<String> dockedIds) {
+    final nextIds = <String>{...dockedIds, ..._liveAttachYById.keys};
     final prevIds = _dockedSessionIdsNotifier.value;
     if (prevIds.length != nextIds.length || !prevIds.containsAll(nextIds)) {
       _dockedSessionIdsNotifier.value = nextIds;
@@ -329,13 +332,18 @@ class _MobileVerticalTimelineHomeState
     if (_disposed) return;
     if (attachVpY == null) {
       if (_liveAttachYById.remove(sessionId) != null) {
+        _syncHiddenStaticLinkIds(_frameNotifier.value.dockedById.keys);
         _liveLinkRepaintTick.value++;
       }
       return;
     }
     final prev = _liveAttachYById[sessionId];
     if (prev == null || (prev - attachVpY).abs() > 0.35) {
+      final added = prev == null;
       _liveAttachYById[sessionId] = attachVpY;
+      if (added) {
+        _syncHiddenStaticLinkIds(_frameNotifier.value.dockedById.keys);
+      }
       _liveLinkRepaintTick.value++;
     }
   }
@@ -1010,35 +1018,72 @@ class _MobileVerticalTimelineHomeState
                                             final nowPillCenterY =
                                                 clampedNowTop + pillH / 2;
 
-                                            final dockedLinks =
-                                                <TimelineLeaderLink>[
-                                                  for (final d
-                                                      in snap.dockedList)
-                                                    TimelineLeaderLink(
-                                                      id: d.session.id,
-                                                      trueAnchorY:
-                                                          (_canvasTopPad +
-                                                              (d
-                                                                          .session
-                                                                          .anchorEpochH -
-                                                                      topEpochH) *
-                                                                  pxPerHour) -
-                                                          snap.scrollOffset,
-                                                      cardAttachY:
-                                                          d.topY +
-                                                          math.min(
-                                                            26.0,
-                                                            d.estimatedHeight *
-                                                                0.42,
-                                                          ),
-                                                      colors: _sessionColors(
-                                                        d.session,
-                                                        ctrl,
+                                            final dynamicLinks =
+                                                <TimelineLeaderLink>[];
+                                            final dynamicSeen = <String>{};
+                                            for (final d in snap.dockedList) {
+                                              dynamicSeen.add(d.session.id);
+                                              dynamicLinks.add(
+                                                TimelineLeaderLink(
+                                                  id: d.session.id,
+                                                  trueAnchorY:
+                                                      (_canvasTopPad +
+                                                          (d
+                                                                      .session
+                                                                      .anchorEpochH -
+                                                                  topEpochH) *
+                                                              pxPerHour) -
+                                                      snap.scrollOffset,
+                                                  cardAttachY:
+                                                      d.topY +
+                                                      math.min(
+                                                        26.0,
+                                                        d.estimatedHeight *
+                                                            0.42,
                                                       ),
-                                                      timeLabel: '',
-                                                      showTimeLabel: false,
-                                                    ),
-                                                ];
+                                                  colors: _sessionColors(
+                                                    d.session,
+                                                    ctrl,
+                                                  ),
+                                                  timeLabel: '',
+                                                  showTimeLabel: false,
+                                                ),
+                                              );
+                                            }
+                                            // Keep live leader threads welded to cards mid-glide
+                                            // while detaching from top down onto their timeline slot!
+                                            for (final entry
+                                                in _liveAttachYById.entries) {
+                                              if (!dynamicSeen.add(entry.key)) {
+                                                continue;
+                                              }
+                                              TimelineSessionGroup? found;
+                                              for (final s in allSessions) {
+                                                if (s.id == entry.key) {
+                                                  found = s;
+                                                  break;
+                                                }
+                                              }
+                                              if (found == null) continue;
+                                              dynamicLinks.add(
+                                                TimelineLeaderLink(
+                                                  id: found.id,
+                                                  trueAnchorY:
+                                                      (_canvasTopPad +
+                                                          (found.anchorEpochH -
+                                                                  topEpochH) *
+                                                              pxPerHour) -
+                                                      snap.scrollOffset,
+                                                  cardAttachY: entry.value,
+                                                  colors: _sessionColors(
+                                                    found,
+                                                    ctrl,
+                                                  ),
+                                                  timeLabel: '',
+                                                  showTimeLabel: false,
+                                                ),
+                                              );
+                                            }
 
                                             return Stack(
                                               clipBehavior: Clip.none,
@@ -1071,7 +1116,7 @@ class _MobileVerticalTimelineHomeState
                                                             nowPillCenterY:
                                                                 nowPillCenterY,
                                                             dockedLinks:
-                                                                dockedLinks,
+                                                                dynamicLinks,
                                                             liveAttachYById:
                                                                 _liveAttachYById,
                                                             repaint:
@@ -1635,7 +1680,7 @@ class _IndependentSpringCardState extends State<_IndependentSpringCard>
   }
 
   void _notifyLiveAttachY() {
-    if (widget.isDocked) {
+    if (widget.isDocked || _visualOffsetY != 0.0) {
       widget.onLiveAttachYChanged(
         widget.sessionId,
         widget.targetViewportY + _visualOffsetY + _attachOffset,
@@ -1652,31 +1697,26 @@ class _IndependentSpringCardState extends State<_IndependentSpringCard>
     final vpDelta = widget.targetViewportY - oldWidget.targetViewportY;
     final scrollDelta = widget.scrollOffset - oldWidget.scrollOffset;
 
-    // Only engage independent asynchronous smoothing when THIS card's own
-    // viewport target jumps discretely (not during 1:1 scrolling or 0px homing).
+    // Engage THIS card's independent asynchronous glide whenever its state
+    // flips (docked <-> homed at exact timestamp) or its stack slot shifts
+    // discretely — NEVER cancelling an active mid-glide during continuous scroll!
     final nonScrollJump = (vpDelta + scrollDelta).abs();
+    final stateFlipped = widget.isDocked != oldWidget.isDocked;
     final isDiscreteShift =
-        vpDelta.abs() > 12.0 &&
-        nonScrollJump > 12.0 &&
-        (widget.isDocked || oldWidget.isDocked);
+        stateFlipped ||
+        (vpDelta.abs() > 12.0 &&
+            nonScrollJump > 12.0 &&
+            (widget.isDocked || oldWidget.isDocked));
 
-    if (isDiscreteShift) {
-      // Preserve exact visual screen position on the jump frame and decay
-      // smoothly to the new target without any animation restart stutter!
+    if (isDiscreteShift && (oldVisualVpY - widget.targetViewportY).abs() > 1.0) {
       _visualOffsetY = (oldVisualVpY - widget.targetViewportY).clamp(
-        -280.0,
-        280.0,
+        -600.0,
+        600.0,
       );
       _ensureTickerRunning();
-    } else if (!widget.isDocked && !oldWidget.isDocked) {
-      // Pure natural scroll on canvas: lock strictly 1:1 with zero latency
-      if (_visualOffsetY != 0.0) {
-        _visualOffsetY = 0.0;
-        _stopTicker();
-      }
     }
 
-    if (widget.isDocked != oldWidget.isDocked || _visualOffsetY != 0.0) {
+    if (stateFlipped || _visualOffsetY != 0.0 || widget.isDocked) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _notifyLiveAttachY();
       });

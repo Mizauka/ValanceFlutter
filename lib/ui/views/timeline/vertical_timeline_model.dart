@@ -1073,24 +1073,28 @@ class TimelineDockedSession {
   final double estimatedHeight;
 }
 
+/// Tolerance (in hours, ~1.2 min) around exact alignment between the Viewing
+/// Axis and a dose session's timestamp so homing transitions cleanly without
+/// floating-point jitter.
+const double kTimelineHomingToleranceH = 0.02;
+
 /// Selects ALL previous dose session cards corresponding to substances that
-/// still have active concentration/effect at [viewingEpochH] and sit above
-/// their assigned top slot, stacked chronologically (older on top, newer below).
+/// still have active concentration/effect at [viewingEpochH] whose exact
+/// dosing timestamp has NOT yet been reached by the Viewing Axis.
 ///
-/// Behavior:
-/// 1. Every substance in [activeSubstanceKeys] looks up its most recent
-///    session taken at or before [viewingEpochH] (deduplicated across
-///    co-administered sessions).
-/// 2. If [activeSubstanceKeys] is empty and NO natural dose session card
-///    occupies `[stickyTopPad, unobstructedH)`, falls back to the single most
-///    recent previous session strictly above the viewport so empty spans stay
-///    informative.
-/// 3. Candidates are stacked chronologically (older at top, newer below) so
-///    scrolling UP peels each card seamlessly onto its exact timeline position
-///    at `natVpY == slotY` (`0px` jump), one after another.
-/// 4. If any visible non-docked card (e.g. a feeling card) rises into the
-///    docked zone from below, the docked stack smoothly yields upward so two
-///    cards never overlap.
+/// Exact homing contract:
+/// - **Never homes prematurely** simply because the dosing day or timestamp
+///   entered the upper half of the viewport!
+/// - While `viewingEpochH > s.anchorEpochH + kTimelineHomingToleranceH`, each
+///   active substance's latest session stays docked at the top streaming live
+///   Viewing Axis data.
+/// - **Only when `viewingEpochH <= s.anchorEpochH + kTimelineHomingToleranceH`**
+///   (the Viewing Axis has reached that exact dose's timestamp or scrolled
+///   earlier) does THAT individual card detach and glide smoothly down onto
+///   its exact timeline slot — leaving all other earlier active drugs docked.
+/// - If [activeSubstanceKeys] is empty, falls back to the single most recent
+///   session strictly earlier than [viewingEpochH] when no homed session is
+///   visible at or below the Viewing Axis.
 List<TimelineDockedSession> selectDockedActiveSessions({
   required List<TimelineSessionGroup> allSessions,
   required Set<String> activeSubstanceKeys,
@@ -1109,14 +1113,21 @@ List<TimelineDockedSession> selectDockedActiveSessions({
   final chrono = List<TimelineSessionGroup>.from(allSessions)
     ..sort((a, b) => a.anchorEpochH.compareTo(b.anchorEpochH));
 
+  // A session belongs to the past relative to the Viewing Axis iff the Viewing
+  // Axis is strictly LATER than the session's exact dosing timestamp.
+  bool isStrictlyBeforeViewingAxis(TimelineSessionGroup s) =>
+      viewingEpochH > s.anchorEpochH + kTimelineHomingToleranceH;
+
   // 1. For every active substance at viewingEpochH, find its latest session
-  //    taken at or before viewingEpochH (small tolerance for rounding).
+  //    taken strictly before the Viewing Axis. Once viewingEpochH reaches or
+  //    goes earlier than s.anchorEpochH, that session automatically leaves the
+  //    docked set and homes onto its exact timeline position!
   final selectedById = <String, TimelineSessionGroup>{};
   if (activeSubstanceKeys.isNotEmpty) {
     for (final key in activeSubstanceKeys) {
       for (var i = chrono.length - 1; i >= 0; i--) {
         final s = chrono[i];
-        if (s.anchorEpochH > viewingEpochH + 0.05) continue;
+        if (!isStrictlyBeforeViewingAxis(s)) continue;
         final matches = s.doses.any((d) => doseKeysOf(d).contains(key));
         if (matches) {
           selectedById[s.id] = s;
@@ -1126,60 +1137,58 @@ List<TimelineDockedSession> selectDockedActiveSessions({
     }
   }
 
-  // 2. Fallback when no substance has active concentration at viewingEpochH:
-  //    if no natural session is visible on screen, keep the latest previous
-  //    session above the viewport docked until scrolled up to its timestamp.
+  // 2. Fallback when no substance currently holds active concentration:
+  //    if no homed dose session is currently visible in the viewport at or
+  //    below the Viewing Axis, keep the single latest session strictly before
+  //    the Viewing Axis docked until scrolled back to its exact timestamp.
   if (selectedById.isEmpty) {
-    TimelineSessionGroup? latestAbove;
-    var hasNaturalInView = false;
+    TimelineSessionGroup? latestBeforeViewing;
+    var hasHomedInView = false;
     for (final s in chrono) {
-      final natY = naturalViewportYOf(s);
-      if (natY >= stickyTopPad && natY < unobstructedH) {
-        hasNaturalInView = true;
-        break;
-      }
-      if (natY < stickyTopPad) {
-        latestAbove = s;
+      if (isStrictlyBeforeViewingAxis(s)) {
+        latestBeforeViewing = s;
+      } else {
+        final natY = naturalViewportYOf(s);
+        if (natY >= stickyTopPad && natY < unobstructedH) {
+          hasHomedInView = true;
+          break;
+        }
       }
     }
-    if (!hasNaturalInView && latestAbove != null) {
-      selectedById[latestAbove.id] = latestAbove;
+    if (!hasHomedInView && latestBeforeViewing != null) {
+      selectedById[latestBeforeViewing.id] = latestBeforeViewing;
     }
   }
 
   if (selectedById.isEmpty) return const [];
 
-  // 3. Stack chronologically (older at top, newer below) and dock ONLY those
-  //    strictly above their assigned top slot (`natY < slotY`). Once scrolling
-  //    UP brings `natY >= slotY`, that exact card seamlessly detaches onto its
-  //    natural canvas position with 0px jump!
+  // 3. Stack chronologically (oldest on top, newest below). Every selected
+  //    session stays docked until viewingEpochH reaches its exact timestamp
+  //    (NEVER homing early just because natVpY entered the top half!).
   final ordered = selectedById.values.toList()
     ..sort((a, b) => a.anchorEpochH.compareTo(b.anchorEpochH));
 
   final rawDocked = <TimelineDockedSession>[];
   var slotY = stickyTopPad;
   for (final s in ordered) {
-    final natY = naturalViewportYOf(s);
     final h = estimateHeightOf(s);
-    if (natY < slotY) {
-      rawDocked.add(
-        TimelineDockedSession(session: s, topY: slotY, estimatedHeight: h),
-      );
-      slotY += h + stackGap;
-    }
+    rawDocked.add(
+      TimelineDockedSession(session: s, topY: slotY, estimatedHeight: h),
+    );
+    slotY += h + stackGap;
   }
 
-  if (rawDocked.isEmpty) return const [];
-
-  // 4. Independent bottom-up collision cascade: ONLY cards actually touched by
-  //    a rising non-docked card below yield upward (cards above remain
-  //    independently anchored until actually contacted!).
+  // 4. Independent bottom-up collision cascade ONLY against homed cards
+  //    actually sitting at/below the Viewing Axis (so cards in the upper half
+  //    never push docked active cards off-screen prematurely).
   final dockedIds = {for (final d in rawDocked) d.session.id};
   final stackBottom = rawDocked.last.topY + rawDocked.last.estimatedHeight;
+  final viewLineY = unobstructedH * 0.5;
   double? topmostBlockingY;
 
   for (final s in chrono) {
     if (dockedIds.contains(s.id)) continue;
+    if (isStrictlyBeforeViewingAxis(s)) continue;
     final natY = naturalViewportYOf(s);
     final h = estimateHeightOf(s);
     if (natY + h > stickyTopPad && natY < stackBottom + stackGap) {
@@ -1189,7 +1198,9 @@ List<TimelineDockedSession> selectDockedActiveSessions({
     }
   }
   for (final r in nonSessionVisibleRects) {
-    if (r.bottomY > stickyTopPad && r.topY < stackBottom + stackGap) {
+    if (r.topY >= viewLineY - 24.0 &&
+        r.bottomY > stickyTopPad &&
+        r.topY < stackBottom + stackGap) {
       if (topmostBlockingY == null || r.topY < topmostBlockingY) {
         topmostBlockingY = r.topY;
       }
@@ -1211,7 +1222,6 @@ List<TimelineDockedSession> selectDockedActiveSessions({
       );
       ceilingY = maxAllowedTop - stackGap;
     } else {
-      // No contact with the card above: upper cards remain completely independent!
       break;
     }
   }
