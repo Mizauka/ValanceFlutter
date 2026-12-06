@@ -1407,6 +1407,7 @@ void main() {
 
         final stateNotesRect = tester.getRect(stateNotesFinder);
         final tolRect = tester.getRect(tolCardFinder);
+        expect(stateNotesRect.height, closeTo(feelingRect.height, 0.5));
         expect(doseRect.top, greaterThanOrEqualTo(stateNotesRect.bottom - 0.5));
         expect(doseRect.bottom, lessThanOrEqualTo(tolRect.top + 0.5));
         expect(tolRect.left, closeTo(doseRect.left, 0.5));
@@ -1500,6 +1501,458 @@ void main() {
         // With Status Watch hidden, docked dose card moves upward cleanly!
         expect(tester.getTopLeft(doseCard).dy, lessThan(doseTopBefore));
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    test(
+      'selectDockedActiveSessions progressively compresses density tiers full -> matched (64.5px) -> noBar (50.5px) -> minimal (34.5px)',
+      () {
+        final sessions = [
+          for (var i = 0; i < 5; i++)
+            TimelineSessionGroup(
+              id: 'session-d$i',
+              anchorEpochH: 100.0 + i * 2.0,
+              dayDate: DateTime(2026, 12, 5),
+              doses: [
+                _makeDose('d$i', 'drug_$i', 'Drug $i', DateTime(2026, 12, 5, 8 + i * 2)),
+              ],
+            ),
+        ];
+        final activeKeys = {for (var i = 0; i < 5; i++) 'drug_$i'};
+
+        List<TimelineDockedSession> runWithFloor(double floorY) =>
+            selectDockedActiveSessions(
+              allSessions: sessions,
+              activeSubstanceKeys: activeKeys,
+              doseKeysOf: (d) => {d.drugId},
+              viewingEpochH: 120.0,
+              naturalViewportYOf: (_) => -200.0,
+              estimateHeightOf: (s) =>
+                  TimelineSessionCard.estimateHeight(s.doses.length),
+              estimateHeightForDensity: (s, density) =>
+                  TimelineSessionCard.estimateHeight(
+                    s.doses.length,
+                    density: density,
+                  ),
+              unobstructedH: 560.0,
+              stickyTopPad: 78.5,
+              stackGap: 6.0,
+              maxStackBottomY: floorY,
+            );
+
+        // 1. Plenty of room (`avail = 421.5px >= 406.5px`) -> full (`76.5px`)
+        final full = runWithFloor(500.0);
+        expect(full.length, 5);
+        expect(
+          full.every((d) => d.density == TimelineDoseCardDensity.full),
+          isTrue,
+        );
+        expect(full.first.estimatedHeight, closeTo(76.5, 0.01));
+        expect(full.last.topY + full.last.estimatedHeight, lessThanOrEqualTo(500.0));
+
+        // 2. Mild crowding (`avail = 361.5px`) -> matched (`64.5px`, feeling card height)
+        final matched = runWithFloor(440.0);
+        expect(matched.length, 5);
+        expect(
+          matched.every((d) => d.density == TimelineDoseCardDensity.matched),
+          isTrue,
+        );
+        expect(
+          matched.first.estimatedHeight,
+          closeTo(TimelineFeelingCard.cardHeight, 0.01),
+        );
+        expect(
+          matched.last.topY + matched.last.estimatedHeight,
+          lessThanOrEqualTo(440.0),
+        );
+
+        // 3. Moderate crowding (`avail = 281.5px`) -> noBar (`50.5px`)
+        final noBar = runWithFloor(360.0);
+        expect(noBar.length, 5);
+        expect(
+          noBar.every((d) => d.density == TimelineDoseCardDensity.noBar),
+          isTrue,
+        );
+        expect(noBar.first.estimatedHeight, closeTo(50.5, 0.01));
+        expect(
+          noBar.last.topY + noBar.last.estimatedHeight,
+          lessThanOrEqualTo(360.0),
+        );
+
+        // 4. Heavy crowding (`avail = 201.5px`) -> minimal (`34.5px`)
+        final minimal = runWithFloor(280.0);
+        expect(minimal.length, 5);
+        expect(
+          minimal.every((d) => d.density == TimelineDoseCardDensity.minimal),
+          isTrue,
+        );
+        expect(minimal.first.estimatedHeight, closeTo(34.5, 0.01));
+        expect(
+          minimal.last.topY + minimal.last.estimatedHeight,
+          lessThanOrEqualTo(280.0),
+        );
+        for (var i = 1; i < minimal.length; i++) {
+          expect(
+            minimal[i].topY,
+            greaterThanOrEqualTo(
+              minimal[i - 1].topY + minimal[i - 1].estimatedHeight,
+            ),
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'Status Watch matches feeling card height, animates floating expansion over dose cards without squeezing them, and dims entire chart behind a solid scrim strictly underneath Status Watch',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          'valence-app-preferences-v1': jsonEncode({
+            'disclaimerAccepted': true,
+            'journalDisclaimerAccepted': true,
+            'showJournalDrugs': true,
+            'journalGroups': ['common', 'prescription'],
+          }),
+        });
+        final ctrl = ValenceAppController();
+        addTearDown(ctrl.dispose);
+        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+
+        await tester.runAsync(() async {
+          await ctrl.init(
+            presetDrugs: _presetDrugs(),
+            ddiConfigJson: loadBundledDdiConfigJsonSync(),
+            loadBundledAssets: false,
+          );
+          ctrl.locale.setLocale(VlLocalePreference.zhCN);
+          await ctrl.engine.addDose(
+            DoseRecord(
+              doseId: 'sw-e2',
+              drugId: 'hrt_e2',
+              doseAmount: 2.0,
+              timestamp: nowH - 4.0,
+              route: 'oral',
+              inputUnit: 'mg',
+            ),
+          );
+          await ctrl.engine.addDose(
+            DoseRecord(
+              doseId: 'sw-caf',
+              drugId: 'journal_caffeine',
+              doseAmount: 220.0,
+              timestamp: nowH - 1.0,
+              route: 'oral',
+              inputUnit: 'mg',
+            ),
+          );
+          // Log high-arousal distressed somatic feeling so deterministic advice
+          // engine emits multiple rich advice items for Status Watch expansion.
+          await ctrl.feelings.addFeeling(
+            timeH: nowH - 0.5,
+            valence: -0.45,
+            arousal: 0.65,
+            spread: 0.55,
+            tags: const ['palpitations', 'headache'],
+            note: '心悸偏明显',
+          );
+        });
+        expect(ctrl.feelings.advice.length, greaterThanOrEqualTo(2));
+
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl));
+        await tester.pumpAndSettle();
+
+        final stateNotesFinder = find.byKey(
+          const ValueKey('timeline-floating-state-notes'),
+        );
+        final scrimFinder = find.byKey(
+          const ValueKey('timeline-state-notes-scrim'),
+        );
+        final axisBarFinder = find.byKey(
+          const ValueKey('timeline-horizontal-axis-bar'),
+        );
+        final tolCardFinder = find.byKey(
+          const ValueKey('timeline-bottom-tolerance-card'),
+        );
+        final doseCardFinder = find.byKey(
+          const ValueKey('tl-card-session-sw-e2'),
+        );
+        final feelingCardFinder = find.byType(TimelineFeelingCard).first;
+
+        final collapsedRect = tester.getRect(stateNotesFinder);
+        final feelingRect = tester.getRect(feelingCardFinder);
+        final doseTopBefore = tester.getTopLeft(doseCardFinder).dy;
+
+        // 1. Collapsed Status Watch matches feeling card height (`64.5px`)
+        //    and scrim starts fully invisible (`opacity == 0.0`).
+        expect(collapsedRect.height, closeTo(feelingRect.height, 0.5));
+        expect(collapsedRect.height, closeTo(64.5, 0.5));
+        final scrimOpacityBefore = tester.widget<AnimatedOpacity>(
+          find.descendant(
+            of: scrimFinder,
+            matching: find.byType(AnimatedOpacity),
+          ),
+        );
+        expect(scrimOpacityBefore.opacity, 0.0);
+
+        // 2. Tap Status Watch -> smoothly animates open, floats ABOVE dose
+        //    cards with 0.0px squeeze, and fades in the full-chart solid scrim
+        //    strictly underneath Status Watch.
+        await tester.tap(stateNotesFinder);
+        await tester.pump(const Duration(milliseconds: 90));
+        // Mid-animation height is strictly growing without moving dose card!
+        expect(
+          tester.getTopLeft(doseCardFinder).dy,
+          closeTo(doseTopBefore, 0.01),
+        );
+        await tester.pumpAndSettle();
+
+        final expandedRect = tester.getRect(stateNotesFinder);
+        expect(expandedRect.height, greaterThan(collapsedRect.height + 40.0));
+        expect(expandedRect.bottom, greaterThan(doseTopBefore));
+        expect(
+          tester.getTopLeft(doseCardFinder).dy,
+          closeTo(doseTopBefore, 0.01),
+        );
+
+        final scrimOpacityAfter = tester.widget<AnimatedOpacity>(
+          find.descendant(
+            of: scrimFinder,
+            matching: find.byType(AnimatedOpacity),
+          ),
+        );
+        expect(scrimOpacityAfter.opacity, 1.0);
+        final scrimBox = tester.widget<ColoredBox>(
+          find.descendant(of: scrimFinder, matching: find.byType(ColoredBox)),
+        );
+        expect(scrimBox.color.a, greaterThan(0.3));
+
+        // Scrim covers the entire timeline chart (axis bar -> tolerance card)
+        final scrimRect = tester.getRect(scrimFinder);
+        final axisRect = tester.getRect(axisBarFinder);
+        final tolRect = tester.getRect(tolCardFinder);
+        expect(scrimRect.top, lessThanOrEqualTo(axisRect.top + 0.5));
+        expect(scrimRect.bottom, greaterThanOrEqualTo(tolRect.bottom - 0.5));
+
+        // Paint order check: Status Watch is strictly AFTER the scrim in its
+        // shared parent Stack so Status Watch sits ABOVE the solid dim overlay.
+        final sharedStack = tester.widget<Stack>(
+          find
+              .ancestor(of: stateNotesFinder, matching: find.byType(Stack))
+              .first,
+        );
+        final scrimIdx = sharedStack.children.indexWhere(
+          (w) =>
+              w is Positioned &&
+              w.child is IgnorePointer &&
+              (w.child as IgnorePointer).child is GestureDetector &&
+              ((w.child as IgnorePointer).child as GestureDetector).key ==
+                  const ValueKey('timeline-state-notes-scrim'),
+        );
+        final notesIdx = sharedStack.children.indexWhere(
+          (w) => w.key == const ValueKey('timeline-floating-state-notes'),
+        );
+        expect(scrimIdx, greaterThanOrEqualTo(0));
+        expect(notesIdx, greaterThan(scrimIdx));
+
+        // 3. Tapping the solid scrim outside Status Watch collapses it smoothly
+        //    back to `64.5px` while keeping dose card completely stationary.
+        await tester.tapAt(Offset(scrimRect.center.dx, tolRect.center.dy));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(stateNotesFinder).height,
+          closeTo(collapsedRect.height, 0.5),
+        );
+        expect(
+          tester
+              .widget<AnimatedOpacity>(
+                find.descendant(
+                  of: scrimFinder,
+                  matching: find.byType(AnimatedOpacity),
+                ),
+              )
+              .opacity,
+          0.0,
+        );
+        expect(
+          tester.getTopLeft(doseCardFinder).dy,
+          closeTo(doseTopBefore, 0.01),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'docked dose cards progressively compress full -> matched -> noBar -> minimal as many active drugs crowd the dose safe zone',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          'valence-app-preferences-v1': jsonEncode({
+            'disclaimerAccepted': true,
+            'journalDisclaimerAccepted': true,
+            'showJournalDrugs': true,
+            'journalGroups': ['common', 'prescription'],
+          }),
+        });
+        final ctrl = ValenceAppController();
+        addTearDown(ctrl.dispose);
+        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+
+        final chosenDrugs = <DrugRecord>[];
+        await tester.runAsync(() async {
+          await ctrl.init(
+            presetDrugs: _presetDrugs(),
+            ddiConfigJson: loadBundledDdiConfigJsonSync(),
+            loadBundledAssets: false,
+          );
+          ctrl.locale.setLocale(VlLocalePreference.zhCN);
+
+          // Collect 12 distinct-group oral drugs so each logged session stays
+          // independently active at Now without merging into another substance.
+          final seenGroups = <String>{};
+          for (final d in ctrl.engine.allDrugs) {
+            final hasOral = d.routes.any((r) => r.route == 'oral');
+            if (!hasOral) continue;
+            final groupKey = resolveDrugGroupId(d).toLowerCase();
+            if (seenGroups.add(groupKey)) {
+              chosenDrugs.add(d);
+              if (chosenDrugs.length >= 12) break;
+            }
+          }
+        });
+        expect(chosenDrugs.length, greaterThanOrEqualTo(11));
+
+        Future<void> addActiveDrug(int idx) async {
+          final d = chosenDrugs[idx];
+          await tester.runAsync(
+            () => ctrl.engine.addDose(
+              DoseRecord(
+                doseId: 'crowd-$idx',
+                drugId: d.drugId,
+                doseAmount: 10.0,
+                // Spaced 0.6h (> 0.5h cluster gap) so each drug forms its own
+                // 1-dose session while all remain freshly active at Now.
+                timestamp: nowH - 0.5 - idx * 0.6,
+                route: 'oral',
+                inputUnit: d.doseUnit.isNotEmpty ? d.doseUnit : 'mg',
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        // Start with 2 active drugs -> full (`76.5px`), with progress bar & amount
+        await addActiveDrug(0);
+        await addActiveDrug(1);
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl));
+        await tester.pumpAndSettle();
+
+        final stateNotesFinder = find.byKey(
+          const ValueKey('timeline-floating-state-notes'),
+        );
+        final tolCardFinder = find.byKey(
+          const ValueKey('timeline-bottom-tolerance-card'),
+        );
+
+        List<TimelineSessionCard> dockedCards() => tester
+            .widgetList<TimelineSessionCard>(find.byType(TimelineSessionCard))
+            .where((c) => c.isDocked)
+            .toList();
+
+        void assertAllWithinSafeZone() {
+          final topBound = tester.getRect(stateNotesFinder).bottom;
+          final botBound = tester.getRect(tolCardFinder).top;
+          for (final el in find.byType(TimelineSessionCard).evaluate()) {
+            final card = el.widget as TimelineSessionCard;
+            if (!card.isDocked) continue;
+            final r = tester.getRect(find.byWidget(card));
+            expect(r.top, greaterThanOrEqualTo(topBound - 0.5));
+            expect(r.bottom, lessThanOrEqualTo(botBound + 0.5));
+          }
+        }
+
+        expect(dockedCards().length, 2);
+        expect(
+          dockedCards().every((c) => c.density == TimelineDoseCardDensity.full),
+          isTrue,
+        );
+        expect(
+          find.byKey(const ValueKey('dose-row-progress-bar-crowd-0')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('dose-row-amount-crowd-0')),
+          findsOneWidget,
+        );
+        assertAllWithinSafeZone();
+
+        // Add active drugs one-by-one and record every compression tier reached
+        final observedTiers = <TimelineDoseCardDensity>{
+          TimelineDoseCardDensity.full,
+        };
+        for (var i = 2; i < chosenDrugs.length; i++) {
+          await addActiveDrug(i);
+          final docked = dockedCards();
+          expect(docked, isNotEmpty);
+          final tier = docked.first.density;
+          observedTiers.add(tier);
+          expect(docked.every((c) => c.density == tier), isTrue);
+
+          final card0Rect = tester.getRect(
+            find.byKey(const ValueKey('tl-card-session-crowd-0')),
+          );
+          expect(card0Rect.height, closeTo(tier.cardHeight(1), 0.5));
+
+          if (tier == TimelineDoseCardDensity.matched) {
+            expect(card0Rect.height, closeTo(TimelineFeelingCard.cardHeight, 0.5));
+            expect(
+              find.byKey(const ValueKey('dose-row-progress-bar-crowd-0')),
+              findsOneWidget,
+            );
+            expect(
+              find.byKey(const ValueKey('dose-row-amount-crowd-0')),
+              findsOneWidget,
+            );
+          } else if (tier == TimelineDoseCardDensity.noBar) {
+            expect(
+              find.byKey(const ValueKey('dose-row-progress-bar-crowd-0')),
+              findsNothing,
+            );
+            expect(
+              find.byKey(const ValueKey('dose-row-amount-crowd-0')),
+              findsOneWidget,
+            );
+          } else if (tier == TimelineDoseCardDensity.minimal) {
+            expect(
+              find.byKey(const ValueKey('dose-row-progress-bar-crowd-0')),
+              findsNothing,
+            );
+            expect(
+              find.byKey(const ValueKey('dose-row-amount-crowd-0')),
+              findsNothing,
+            );
+          }
+          assertAllWithinSafeZone();
+          expect(tester.takeException(), isNull);
+        }
+
+        // All 4 progressive compression tiers must have been exercised cleanly!
+        expect(
+          observedTiers,
+          containsAll([
+            TimelineDoseCardDensity.full,
+            TimelineDoseCardDensity.matched,
+            TimelineDoseCardDensity.noBar,
+            TimelineDoseCardDensity.minimal,
+          ]),
+        );
       },
     );
   });

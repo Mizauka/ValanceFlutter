@@ -387,11 +387,15 @@ class TimelineHorizontalAxisBar extends StatelessWidget {
 }
 
 /// Ultra-compact half-width dose session card rendered in the right card lane
-/// of the vertical timeline, matched to [TimelineFeelingCard]'s compact scale.
+/// of the vertical timeline.
 ///
 /// Omits redundant metadata already conveyed by the timeline axis (no session
-/// footer, no relative time, no route pill, no timestamp label) so each dose
-/// stays crisp at ~50px tall and fits cleanly in a half-width lane.
+/// footer, no relative time, no route pill, no timestamp label). When docked
+/// under vertical crowding, progressively compresses through
+/// [TimelineDoseCardDensity.full] (`76.5px`) -> [TimelineDoseCardDensity.matched]
+/// (`64.5px`, matching [TimelineFeelingCard]) -> [TimelineDoseCardDensity.noBar]
+/// (`50.5px`, omits progress bar) -> [TimelineDoseCardDensity.minimal] (`34.5px`,
+/// compact single-line name + live readout).
 ///
 /// When [isDocked] is `true`, readouts reflect live values at [evalEpochH]
 /// (the Viewing Axis timestamp); when homed (`isDocked == false`), readouts
@@ -407,6 +411,7 @@ class TimelineSessionCard extends StatelessWidget {
     required this.onOpenDayDetail,
     this.isDocked = false,
     this.dockedStatusLabel,
+    this.density = TimelineDoseCardDensity.full,
     this.pkPdCache,
   });
 
@@ -418,15 +423,16 @@ class TimelineSessionCard extends StatelessWidget {
   final VoidCallback onOpenDayDetail;
   final bool isDocked;
   final String? dockedStatusLabel;
+  final TimelineDoseCardDensity density;
   final TimelinePkPdCache? pkPdCache;
 
   static const double rowHeight = 74.0;
 
-  /// Exact deterministic height (`76.5px` single-dose, intentionally taller
-  /// than [TimelineFeelingCard]'s `64.5px`), identical between homed & docked
-  /// states.
-  static double estimateHeight(int doseCount) =>
-      doseCount * rowHeight + math.max(0, doseCount - 1) * 1.0 + 2.5;
+  /// Exact deterministic height for a given [doseCount] and [density] tier.
+  static double estimateHeight(
+    int doseCount, {
+    TimelineDoseCardDensity density = TimelineDoseCardDensity.full,
+  }) => density.cardHeight(doseCount);
 
   @override
   Widget build(BuildContext context) {
@@ -471,6 +477,7 @@ class TimelineSessionCard extends StatelessWidget {
               mode: mode,
               evalEpochH: isDocked ? evalEpochH : session.doses[i].timeH,
               loc: loc,
+              density: density,
               pkPdCache: pkPdCache,
               onTap: () => onTapDose(session.doses[i]),
               onLongPress: onOpenDayDetail,
@@ -489,6 +496,7 @@ class _SessionDoseRow extends StatelessWidget {
     required this.mode,
     required this.evalEpochH,
     required this.loc,
+    required this.density,
     required this.onTap,
     required this.onLongPress,
     this.pkPdCache,
@@ -499,6 +507,7 @@ class _SessionDoseRow extends StatelessWidget {
   final TimelineTrackMode mode;
   final double evalEpochH;
   final VlLocale loc;
+  final TimelineDoseCardDensity density;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final TimelinePkPdCache? pkPdCache;
@@ -523,8 +532,6 @@ class _SessionDoseRow extends StatelessWidget {
             ctrl.engine.allDrugs,
             loc,
           );
-    final amountText =
-        '${formatDoseAmount(dose.displayAmount)}${dose.displayUnit}';
     final readout = resolveDoseCardReadout(
       dose: dose,
       ctrl: ctrl,
@@ -534,14 +541,137 @@ class _SessionDoseRow extends StatelessWidget {
       cache: pkPdCache,
     );
 
+    if (density == TimelineDoseCardDensity.minimal) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: SizedBox(
+          height: density.rowHeight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 7),
+            child: Row(
+              children: [
+                Container(
+                  width: 6.0,
+                  height: 6.0,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 4.5),
+                Expanded(
+                  child: Text(
+                    drugName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: t.textPrimary,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.15,
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 74),
+                  child: Text(
+                    readout.statusLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: dotColor,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.15,
+                      leadingDistribution: TextLeadingDistribution.even,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final amountText =
+        '${formatDoseAmount(dose.displayAmount)}${dose.displayUnit}';
+    final (
+      double hPad,
+      double dotSize,
+      double dotGap,
+      double nameFont,
+      double amountFont,
+      double statusGap,
+      double statusFont,
+      double barGap,
+      double barHeight,
+      bool showBar,
+    ) = switch (density) {
+      TimelineDoseCardDensity.full => (
+        9.0,
+        8.0,
+        5.5,
+        15.5,
+        13.5,
+        6.5,
+        14.0,
+        8.0,
+        4.0,
+        true,
+      ),
+      TimelineDoseCardDensity.matched => (
+        8.5,
+        7.0,
+        5.0,
+        14.5,
+        12.5,
+        4.5,
+        13.0,
+        5.5,
+        3.0,
+        true,
+      ),
+      TimelineDoseCardDensity.noBar => (
+        8.0,
+        6.5,
+        4.5,
+        13.5,
+        11.5,
+        3.5,
+        12.5,
+        0.0,
+        0.0,
+        false,
+      ),
+      TimelineDoseCardDensity.minimal => (
+        7.0,
+        6.0,
+        4.5,
+        12.5,
+        11.0,
+        0.0,
+        11.5,
+        0.0,
+        0.0,
+        false,
+      ),
+    };
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
       child: SizedBox(
-        height: TimelineSessionCard.rowHeight,
+        height: density.rowHeight,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 9),
+          padding: EdgeInsets.symmetric(horizontal: hPad),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -549,14 +679,14 @@ class _SessionDoseRow extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    width: 8.0,
-                    height: 8.0,
+                    width: dotSize,
+                    height: dotSize,
                     decoration: BoxDecoration(
                       color: dotColor,
                       shape: BoxShape.circle,
                     ),
                   ),
-                  const SizedBox(width: 5.5),
+                  SizedBox(width: dotGap),
                   Expanded(
                     child: Text(
                       drugName,
@@ -564,7 +694,7 @@ class _SessionDoseRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: t.textPrimary,
-                        fontSize: 15.5,
+                        fontSize: nameFont,
                         fontWeight: FontWeight.w700,
                         height: 1.15,
                         leadingDistribution: TextLeadingDistribution.even,
@@ -574,11 +704,12 @@ class _SessionDoseRow extends StatelessWidget {
                   const SizedBox(width: 4),
                   Text(
                     amountText,
+                    key: ValueKey('dose-row-amount-${dose.doseId}'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: t.textMuted,
-                      fontSize: 13.5,
+                      fontSize: amountFont,
                       fontWeight: FontWeight.w600,
                       height: 1.15,
                       leadingDistribution: TextLeadingDistribution.even,
@@ -587,36 +718,39 @@ class _SessionDoseRow extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 6.5),
+              SizedBox(height: statusGap),
               Text(
                 readout.statusLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: dotColor,
-                  fontSize: 14.0,
+                  fontSize: statusFont,
                   fontWeight: FontWeight.w700,
                   height: 1.15,
                   leadingDistribution: TextLeadingDistribution.even,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(height: 8.0),
-              SizedBox(
-                height: 4.0,
-                child: ClipRect(
-                  child: Stack(
-                    children: [
-                      Container(color: t.bgChip.withValues(alpha: 0.65)),
-                      FractionallySizedBox(
-                        widthFactor: readout.intensity01.clamp(0.0, 1.0),
-                        alignment: Alignment.centerLeft,
-                        child: Container(color: dotColor),
-                      ),
-                    ],
+              if (showBar) ...[
+                SizedBox(height: barGap),
+                SizedBox(
+                  key: ValueKey('dose-row-progress-bar-${dose.doseId}'),
+                  height: barHeight,
+                  child: ClipRect(
+                    child: Stack(
+                      children: [
+                        Container(color: t.bgChip.withValues(alpha: 0.65)),
+                        FractionallySizedBox(
+                          widthFactor: readout.intensity01.clamp(0.0, 1.0),
+                          alignment: Alignment.centerLeft,
+                          child: Container(color: dotColor),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -864,43 +998,27 @@ class TimelineCompactDayCard extends StatelessWidget {
 }
 
 /// Floating top Status Watch (`状态留意`) banner overlaid at the top of the
-/// vertical timeline viewport; reports its exact rendered height so dose cards
-/// automatically avoid it with zero overlap.
-class TimelineFloatingStateNotesCard extends StatefulWidget {
+/// vertical timeline viewport.
+///
+/// Always maintains a fixed collapsed height (`64.5px`, matching
+/// [TimelineFeelingCard.cardHeight]) so the dose lane's top avoidance zone
+/// remains rock-solid; when expanded, additional advice content animates open
+/// smoothly floating ABOVE the full-timeline backdrop scrim and dose cards
+/// without squeezing them.
+class TimelineFloatingStateNotesCard extends StatelessWidget {
   const TimelineFloatingStateNotesCard({
     super.key,
     required this.ctrl,
-    required this.onHeightChanged,
+    required this.expanded,
+    required this.onToggleExpanded,
   });
 
   final ValenceAppController ctrl;
-  final ValueChanged<double> onHeightChanged;
+  final bool expanded;
+  final VoidCallback onToggleExpanded;
 
-  static double defaultHeight({required bool hasAdvice}) => 54.0;
-
-  @override
-  State<TimelineFloatingStateNotesCard> createState() =>
-      _TimelineFloatingStateNotesCardState();
-}
-
-class _TimelineFloatingStateNotesCardState
-    extends State<TimelineFloatingStateNotesCard> {
-  final GlobalKey _cardKey = GlobalKey();
-  bool _expanded = false;
-  double _lastReportedH = -1.0;
-
-  void _scheduleHeightReport() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final box = _cardKey.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) return;
-      final h = box.size.height;
-      if ((h - _lastReportedH).abs() > 0.5) {
-        _lastReportedH = h;
-        widget.onHeightChanged(h);
-      }
-    });
-  }
+  /// Exact collapsed outer height (`64.5px`, matching [TimelineFeelingCard]).
+  static const double collapsedHeight = TimelineFeelingCard.cardHeight;
 
   FeelingAdviceItem _localizeSubject(
     FeelingAdviceItem item,
@@ -942,7 +1060,6 @@ class _TimelineFloatingStateNotesCardState
 
   @override
   Widget build(BuildContext context) {
-    final ctrl = widget.ctrl;
     final t = context.vl;
     final loc = ctrl.locale.locale;
     final fMsg = ctrl.messages.feelings;
@@ -952,12 +1069,11 @@ class _TimelineFloatingStateNotesCardState
       for (final item in ctrl.feelings.advice)
         _localizeSubject(item, ctrl, loc),
     ];
-    _scheduleHeightReport();
 
     if (allAdvice.isEmpty) {
       return Container(
-        key: _cardKey,
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        height: collapsedHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: t.bgElevated.withValues(alpha: 0.90),
           border: Border(
@@ -970,35 +1086,44 @@ class _TimelineFloatingStateNotesCardState
           ),
         ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                VlIcon('compass', size: 14, color: t.secondary.base),
-                const SizedBox(width: 6),
-                Text(
-                  tl.stateNotesCardTitle,
+            SizedBox(
+              height: 18.0,
+              child: Row(
+                children: [
+                  VlIcon('compass', size: 14, color: t.secondary.base),
+                  const SizedBox(width: 6),
+                  Text(
+                    tl.stateNotesCardTitle,
+                    style: TextStyle(
+                      color: t.textPrimary,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 5.0),
+            SizedBox(
+              height: 16.5,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  tl.stateNotesEmptyHint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: t.textPrimary,
-                    fontSize: 13.0,
-                    fontWeight: FontWeight.w700,
-                    height: 1.2,
+                    color: t.textMuted,
+                    fontSize: 12.0,
+                    height: 1.25,
                     leadingDistribution: TextLeadingDistribution.even,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              tl.stateNotesEmptyHint,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: t.textMuted,
-                fontSize: 11.5,
-                height: 1.25,
-                leadingDistribution: TextLeadingDistribution.even,
               ),
             ),
           ],
@@ -1013,165 +1138,207 @@ class _TimelineFloatingStateNotesCardState
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _expanded = !_expanded),
-      child: Container(
-        key: _cardKey,
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      onTap: onToggleExpanded,
+      child: AnimatedContainer(
+        duration: VlMotion.normal,
+        curve: VlMotion.decel,
         decoration: BoxDecoration(
-          color: t.bgElevated.withValues(alpha: 0.90),
+          color: expanded ? t.bgElevated : t.bgElevated.withValues(alpha: 0.90),
           border: Border(
             left: BorderSide(color: accent, width: 3),
-            top: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
-            right: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
+            top: BorderSide(
+              color: expanded
+                  ? accent.withValues(alpha: 0.45)
+                  : t.dividerHairline.withValues(alpha: 0.85),
+            ),
+            right: BorderSide(
+              color: expanded
+                  ? accent.withValues(alpha: 0.45)
+                  : t.dividerHairline.withValues(alpha: 0.85),
+            ),
             bottom: BorderSide(
-              color: t.dividerHairline.withValues(alpha: 0.85),
+              color: expanded
+                  ? accent.withValues(alpha: 0.45)
+                  : t.dividerHairline.withValues(alpha: 0.85),
             ),
           ),
         ),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                VlIcon(icon, size: 14, color: accent),
-                const SizedBox(width: 6),
-                Text(
-                  tl.stateNotesCardTitle,
-                  style: TextStyle(
-                    color: accent,
-                    fontSize: 12.0,
-                    fontWeight: FontWeight.w700,
-                    height: 1.2,
-                    leadingDistribution: TextLeadingDistribution.even,
-                  ),
-                ),
-                if (allAdvice.length > 1) ...[
-                  const SizedBox(width: 5),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.14),
-                    ),
-                    child: Text(
-                      '${allAdvice.length}',
-                      style: TextStyle(
-                        color: accent,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.1,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    firstCopy.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+            // Fixed top header row (`11.5 + 18.0 = 29.5px`): remains pixel-still
+            // while body below smoothly expands/collapses via AnimatedSize.
+            const SizedBox(height: 11.5),
+            SizedBox(
+              height: 18.0,
+              child: Row(
+                children: [
+                  VlIcon(icon, size: 14, color: accent),
+                  const SizedBox(width: 6),
+                  Text(
+                    tl.stateNotesCardTitle,
                     style: TextStyle(
-                      color: t.textPrimary,
-                      fontSize: 13.0,
+                      color: accent,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       height: 1.2,
                       leadingDistribution: TextLeadingDistribution.even,
                     ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                AnimatedRotation(
-                  turns: _expanded ? 0.5 : 0.0,
-                  duration: VlMotion.fast,
-                  curve: VlMotion.standard,
-                  child: VlIcon('chevron-down', size: 13, color: t.textMuted),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            if (!_expanded)
-              Text(
-                firstCopy.body,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: t.textSecondary,
-                  fontSize: 11.5,
-                  height: 1.25,
-                  leadingDistribution: TextLeadingDistribution.even,
-                ),
-              )
-            else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 168),
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        firstCopy.body,
+                  if (allAdvice.length > 1) ...[
+                    const SizedBox(width: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.14),
+                      ),
+                      child: Text(
+                        '${allAdvice.length}',
                         style: TextStyle(
-                          color: t.textSecondary,
-                          fontSize: 12.0,
-                          height: 1.4,
+                          color: accent,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          height: 1.1,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                      for (var i = 1; i < allAdvice.length; i++) ...[
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Divider(
-                            height: 1,
-                            thickness: 1,
-                            color: t.dividerHairline,
+                    ),
+                  ],
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      firstCopy.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.textPrimary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0.0,
+                    duration: VlMotion.normal,
+                    curve: VlMotion.decel,
+                    child: VlIcon('chevron-down', size: 13, color: t.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            // Smooth height expand/collapse body: collapsed height is exact
+            // `5.0 + 16.5 + 11.5 = 33.0px` -> total card = `62.5 + 2.0 = 64.5px`.
+            AnimatedSize(
+              duration: VlMotion.normal,
+              curve: VlMotion.decel,
+              alignment: Alignment.topCenter,
+              clipBehavior: Clip.hardEdge,
+              child: !expanded
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 5.0, bottom: 11.5),
+                      child: SizedBox(
+                        height: 16.5,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            firstCopy.body,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: t.textSecondary,
+                              fontSize: 12.0,
+                              height: 1.25,
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                           ),
                         ),
-                        () {
-                          final item = allAdvice[i];
-                          final copy = fMsg.adviceCopy(item);
-                          final c = _accentFor(item.severity, t);
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                      ),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 8.0, bottom: 12.0),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 240),
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Row(
-                                children: [
-                                  VlIcon(_iconFor(item.severity), size: 13, color: c),
-                                  const SizedBox(width: 5),
-                                  Expanded(
-                                    child: Text(
-                                      copy.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: t.textPrimary,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 2),
                               Text(
-                                copy.body,
+                                firstCopy.body,
                                 style: TextStyle(
                                   color: t.textSecondary,
-                                  fontSize: 11.5,
-                                  height: 1.38,
+                                  fontSize: 12.5,
+                                  height: 1.45,
                                 ),
                               ),
+                              for (var i = 1; i < allAdvice.length; i++) ...[
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 7,
+                                  ),
+                                  child: Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: t.dividerHairline,
+                                  ),
+                                ),
+                                () {
+                                  final item = allAdvice[i];
+                                  final copy = fMsg.adviceCopy(item);
+                                  final c = _accentFor(item.severity, t);
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          VlIcon(
+                                            _iconFor(item.severity),
+                                            size: 13,
+                                            color: c,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Expanded(
+                                            child: Text(
+                                              copy.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: t.textPrimary,
+                                                fontSize: 13.0,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        copy.body,
+                                        style: TextStyle(
+                                          color: t.textSecondary,
+                                          fontSize: 12.0,
+                                          height: 1.42,
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                }(),
+                              ],
                             ],
-                          );
-                        }(),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
           ],
         ),
       ),

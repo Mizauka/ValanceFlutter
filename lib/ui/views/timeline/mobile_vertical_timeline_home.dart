@@ -127,7 +127,7 @@ class _MobileVerticalTimelineHomeState
   double _pastSpanH = TimelineZoomPreset.day.initialPastH;
   double _futureSpanH = TimelineZoomPreset.day.initialFutureH;
   double? _scrubEpochH;
-  double? _measuredStateNotesH;
+  bool _stateNotesExpanded = false;
 
   ScrollController? _attachedScrollCtrl;
   bool _disposed = false;
@@ -172,7 +172,6 @@ class _MobileVerticalTimelineHomeState
   double _lastUnobstructedH = 500.0;
   double _lastTopAvoidY = _stickyCardTopPad;
   double _lastBottomAvoidY = 500.0;
-  bool _lastHasBottomCards = false;
   double _lastMaxPastSpanH = 365.0 * 24.0;
   TimelineZoomPreset _lastZoomPreset = TimelineZoomPreset.day;
   bool _lastCompact = false;
@@ -242,14 +241,6 @@ class _MobileVerticalTimelineHomeState
     return pos.pixels;
   }
 
-  void _onStateNotesHeightChanged(double height) {
-    if (!mounted || height <= 0) return;
-    if (_measuredStateNotesH == null ||
-        (_measuredStateNotesH! - height).abs() > 0.5) {
-      setState(() => _measuredStateNotesH = height);
-    }
-  }
-
   _TimelineFrameSnapshot _buildFrameSnapshot(double scrollOffset) {
     final ctrl = _lastCtrl;
     final cache = _pkPdCache;
@@ -297,7 +288,9 @@ class _MobileVerticalTimelineHomeState
 
     // Feelings occupy the independent left lane over the curve rail, while
     // right-lane docked dose cards avoid BOTH the top floating Status Watch
-    // (`_lastTopAvoidY`) and bottom Tolerance/Stats cards (`_lastBottomAvoidY`).
+    // (`_lastTopAvoidY`, locked to collapsed height) and bottom Tolerance /
+    // viewport ceiling (`_lastBottomAvoidY`), progressively compressing through
+    // `full -> matched -> noBar -> minimal` whenever crowded.
     final dockedList = selectDockedActiveSessions(
       allSessions: _lastAllSessions,
       activeSubstanceKeys: activeKeys,
@@ -306,10 +299,12 @@ class _MobileVerticalTimelineHomeState
       naturalViewportYOf: (s) => natCanvasY(s) - scrollOffset,
       estimateHeightOf: (s) =>
           TimelineSessionCard.estimateHeight(s.doses.length),
+      estimateHeightForDensity: (s, density) =>
+          TimelineSessionCard.estimateHeight(s.doses.length, density: density),
       unobstructedH: _lastUnobstructedH,
       stickyTopPad: _lastTopAvoidY,
       stackGap: _stickyStackGap,
-      maxStackBottomY: _lastHasBottomCards ? _lastBottomAvoidY : null,
+      maxStackBottomY: _lastBottomAvoidY,
     );
 
     final dockedById = <String, TimelineDockedSession>{};
@@ -1033,15 +1028,24 @@ class _MobileVerticalTimelineHomeState
                         final showToleranceCard =
                             ctrl.prefs.timelineShowToleranceCard;
                         final hasAdvice = ctrl.feelings.advice.isNotEmpty;
-                        final stateNotesH = showStateNotes
-                            ? (_measuredStateNotesH ??
-                                  TimelineFloatingStateNotesCard.defaultHeight(
-                                    hasAdvice: hasAdvice,
-                                  ))
-                            : 0.0;
+                        final effectiveStateNotesExpanded =
+                            showStateNotes && hasAdvice && _stateNotesExpanded;
+                        if (_stateNotesExpanded &&
+                            !effectiveStateNotesExpanded) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && _stateNotesExpanded) {
+                              setState(() => _stateNotesExpanded = false);
+                            }
+                          });
+                        }
+                        // Top avoidance stays locked strictly to the collapsed
+                        // Status Watch height (`64.5px`, matching feeling cards)
+                        // so expanding Status Watch floats over dose cards
+                        // without ever squeezing or shifting them.
                         final topAvoidY = showStateNotes
                             ? _floatingStateNotesTopPad +
-                                  stateNotesH +
+                                  TimelineFloatingStateNotesCard
+                                      .collapsedHeight +
                                   _floatingAvoidGap
                             : _stickyCardTopPad;
 
@@ -1051,12 +1055,15 @@ class _MobileVerticalTimelineHomeState
                         final hasBottomCards = bottomCardsH > 0.0;
                         final bottomAvoidY = hasBottomCards
                             ? math.max(
-                                topAvoidY + 80.0,
+                                topAvoidY + 60.0,
                                 unobstructedH -
                                     bottomCardsH -
                                     _floatingAvoidGap,
                               )
-                            : unobstructedH;
+                            : math.max(
+                                topAvoidY + 60.0,
+                                unobstructedH - _floatingAvoidGap,
+                              );
 
                         final viewLineY = unobstructedH * 0.5;
                         final nowCanvasY =
@@ -1074,7 +1081,6 @@ class _MobileVerticalTimelineHomeState
                         _lastUnobstructedH = unobstructedH;
                         _lastTopAvoidY = topAvoidY;
                         _lastBottomAvoidY = bottomAvoidY;
-                        _lastHasBottomCards = hasBottomCards;
                         _lastMaxPastSpanH = maxPastSpanH;
                         _lastZoomPreset = zoomPreset;
                         _lastCompact = compact;
@@ -1095,393 +1101,475 @@ class _MobileVerticalTimelineHomeState
                           });
                         }
 
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                        return Stack(
                           children: [
-                            // 1. Horizontal axis scale header driven by single frame snapshot
-                            ValueListenableBuilder<_TimelineFrameSnapshot>(
-                              valueListenable: _frameNotifier,
-                              builder: (context, rawSnap, _) {
-                                final snap = _alignedSnapshotForBuild(
-                                  rawSnap,
-                                  fallbackOffset: initialTargetOffset,
-                                  topEpochH: topEpochH,
-                                  pxPerHour: pxPerHour,
-                                );
-                                final statusText = snap.alignedWithNow
-                                    ? tl.dockedNowTag
-                                    : tl.dockedLiveTag(
-                                        formatCompactDateTimeFromHours(
-                                          snap.viewingEpochH,
-                                        ),
-                                      );
-                                return TimelineHorizontalAxisBar(
-                                  totalW: viewportW,
-                                  leftPad: leftPad,
-                                  rightPad: rightPad,
-                                  railStartX: railStartX,
-                                  railEndX: railEndX,
-                                  cardLeftX: cardLeftX,
-                                  mode: _mode,
-                                  tracks: tracks,
-                                  tl: tl,
-                                  viewingStatusLabel: statusText,
-                                  isAlignedWithNow: snap.alignedWithNow,
-                                );
-                              },
-                            ),
-                            // 2. Scrollable timeline containing ALL cards (single instance each!)
-                            Expanded(
-                              child: Stack(
-                                children: [
-                                  Listener(
-                                    behavior: HitTestBehavior.translucent,
-                                    onPointerDown: _handlePointerDown,
-                                    onPointerMove: _handlePointerMove,
-                                    onPointerUp: (e) =>
-                                        _handlePointerEnd(e.pointer),
-                                    onPointerCancel: (e) =>
-                                        _handlePointerEnd(e.pointer),
-                                    child: VlScrollArea.scrollable(
-                                      builder: (context, scrollController) {
-                                        _attachScrollController(
-                                          scrollController,
-                                        );
-                                        if (!_didInitialCenter &&
-                                            !_initialCenterScheduled) {
-                                          _initialCenterScheduled = true;
-                                          WidgetsBinding.instance
-                                              .addPostFrameCallback((_) {
-                                                _initialCenterScheduled = false;
-                                                if (!mounted ||
-                                                    scrollController
-                                                            .positions
-                                                            .length !=
-                                                        1 ||
-                                                    !scrollController
-                                                        .position
-                                                        .hasContentDimensions) {
-                                                  return;
-                                                }
-                                                final maxExt = scrollController
-                                                    .position
-                                                    .maxScrollExtent;
-                                                if (placedResult.canvasHeight >
-                                                        scrollViewportH &&
-                                                    maxExt <= 0.0) {
-                                                  setState(() {});
-                                                  return;
-                                                }
-                                                final target =
-                                                    (nowCanvasY -
-                                                            unobstructedH * 0.5)
-                                                        .clamp(0.0, maxExt);
-                                                scrollController.jumpTo(target);
-                                                final cur =
-                                                    _frameNotifier.value;
-                                                if ((cur.topEpochH -
-                                                            _lastTopEpochH)
-                                                        .abs() >
-                                                    1e-4 ||
-                                                    (cur.scrollOffset - target)
-                                                            .abs() >
-                                                        0.5) {
-                                                  _publishFrameSnapshot(target);
-                                                }
-                                                _didInitialCenter = true;
-                                              });
-                                        }
-
-                                        return SingleChildScrollView(
-                                          controller: scrollController,
-                                          physics: _activePointers.length >= 2
-                                              ? const NeverScrollableScrollPhysics()
-                                              : null,
-                                          padding: EdgeInsets.only(
-                                            bottom:
-                                                bottomOverlayReserve +
-                                                bottomCardsH +
-                                                (hasBottomCards ? 12.0 : 0.0),
-                                          ),
-                                          child: _buildUnifiedTimelineCanvas(
-                                            context: context,
-                                            ctrl: ctrl,
-                                            pkPdCache: pkPdCache,
-                                            totalW: viewportW,
-                                            leftPad: leftPad,
-                                            rightPad: rightPad,
-                                            railStartX: railStartX,
-                                            railEndX: railEndX,
-                                            cardLeftX: cardLeftX,
-                                            cardZoneWidth: cardZoneWidth,
-                                            doseLaneLeftX: doseLaneLeftX,
-                                            feelingLaneLeftX: feelingLaneLeftX,
-                                            laneWidth: laneWidth,
-                                            tracks: tracks,
-                                            placedSessions:
-                                                placedResult.doseCards,
-                                            placedFeelings:
-                                                placedResult.feelingCards,
-                                            placedDaySummaries:
-                                                placedResult.daySummaryCards,
-                                            canvasHeight:
-                                                placedResult.canvasHeight,
-                                            labDots: labDots,
-                                            topEpochH: topEpochH,
-                                            bottomEpochH: bottomEpochH,
-                                            nowH: nowH,
-                                            pxPerHour: pxPerHour,
-                                            initialTargetOffset:
-                                                initialTargetOffset,
-                                            topAvoidY: topAvoidY,
-                                            bottomAvoidY: bottomAvoidY,
-                                            clipTopAvoid: showStateNotes,
-                                            clipBottomAvoid: hasBottomCards,
-                                            compact: compact,
-                                            tl: tl,
-                                            loc: loc,
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                  // 3. Lightweight viewport chrome driven by the SAME single frame snapshot
-                                  Positioned.fill(
-                                    child:
-                                        ValueListenableBuilder<
-                                          _TimelineFrameSnapshot
-                                        >(
-                                          valueListenable: _frameNotifier,
-                                          builder: (context, rawSnap, _) {
-                                            final snap =
-                                                _alignedSnapshotForBuild(
-                                                  rawSnap,
-                                                  fallbackOffset:
-                                                      initialTargetOffset,
-                                                  topEpochH: topEpochH,
-                                                  pxPerHour: pxPerHour,
-                                                );
-                                            const pillH = 24.0;
-                                            final topSafeY = showStateNotes
-                                                ? topAvoidY
-                                                : 6.0;
-                                            final bottomSafeY = math.max(
-                                              topSafeY,
-                                              unobstructedH - pillH - 6.0,
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // 1. Horizontal axis scale header driven by single frame snapshot
+                                ValueListenableBuilder<_TimelineFrameSnapshot>(
+                                  valueListenable: _frameNotifier,
+                                  builder: (context, rawSnap, _) {
+                                    final snap = _alignedSnapshotForBuild(
+                                      rawSnap,
+                                      fallbackOffset: initialTargetOffset,
+                                      topEpochH: topEpochH,
+                                      pxPerHour: pxPerHour,
+                                    );
+                                    final statusText = snap.alignedWithNow
+                                        ? tl.dockedNowTag
+                                        : tl.dockedLiveTag(
+                                            formatCompactDateTimeFromHours(
+                                              snap.viewingEpochH,
+                                            ),
+                                          );
+                                    return TimelineHorizontalAxisBar(
+                                      totalW: viewportW,
+                                      leftPad: leftPad,
+                                      rightPad: rightPad,
+                                      railStartX: railStartX,
+                                      railEndX: railEndX,
+                                      cardLeftX: cardLeftX,
+                                      mode: _mode,
+                                      tracks: tracks,
+                                      tl: tl,
+                                      viewingStatusLabel: statusText,
+                                      isAlignedWithNow: snap.alignedWithNow,
+                                    );
+                                  },
+                                ),
+                                // 2. Scrollable timeline containing ALL cards (single instance each!)
+                                Expanded(
+                                  child: Stack(
+                                    children: [
+                                      Listener(
+                                        behavior: HitTestBehavior.translucent,
+                                        onPointerDown: _handlePointerDown,
+                                        onPointerMove: _handlePointerMove,
+                                        onPointerUp: (e) =>
+                                            _handlePointerEnd(e.pointer),
+                                        onPointerCancel: (e) =>
+                                            _handlePointerEnd(e.pointer),
+                                        child: VlScrollArea.scrollable(
+                                          builder: (context, scrollController) {
+                                            _attachScrollController(
+                                              scrollController,
                                             );
-                                            final rawNowTop =
-                                                snap.nowVpY - pillH / 2;
-                                            final clampedNowTop = rawNowTop
-                                                .clamp(topSafeY, bottomSafeY);
-                                            final pinnedTop =
-                                                rawNowTop < topSafeY;
-                                            final pinnedBottom =
-                                                rawNowTop > bottomSafeY;
-                                            final nowBtnText = pinnedTop
-                                                ? '↑ ${tl.nowLabel}'
-                                                : pinnedBottom
-                                                ? '↓ ${tl.nowLabel}'
-                                                : '• ${tl.nowLabel}';
-                                            final nowPillCenterY =
-                                                clampedNowTop + pillH / 2;
+                                            if (!_didInitialCenter &&
+                                                !_initialCenterScheduled) {
+                                              _initialCenterScheduled = true;
+                                              WidgetsBinding.instance
+                                                  .addPostFrameCallback((_) {
+                                                    _initialCenterScheduled =
+                                                        false;
+                                                    if (!mounted ||
+                                                        scrollController
+                                                                .positions
+                                                                .length !=
+                                                            1 ||
+                                                        !scrollController
+                                                            .position
+                                                            .hasContentDimensions) {
+                                                      return;
+                                                    }
+                                                    final maxExt =
+                                                        scrollController
+                                                            .position
+                                                            .maxScrollExtent;
+                                                    if (placedResult
+                                                                .canvasHeight >
+                                                            scrollViewportH &&
+                                                        maxExt <= 0.0) {
+                                                      setState(() {});
+                                                      return;
+                                                    }
+                                                    final target =
+                                                        (nowCanvasY -
+                                                                unobstructedH *
+                                                                    0.5)
+                                                            .clamp(0.0, maxExt);
+                                                    scrollController.jumpTo(
+                                                      target,
+                                                    );
+                                                    final cur =
+                                                        _frameNotifier.value;
+                                                    if ((cur.topEpochH -
+                                                                _lastTopEpochH)
+                                                            .abs() >
+                                                        1e-4 ||
+                                                        (cur.scrollOffset -
+                                                                    target)
+                                                                .abs() >
+                                                            0.5) {
+                                                      _publishFrameSnapshot(
+                                                        target,
+                                                      );
+                                                    }
+                                                    _didInitialCenter = true;
+                                                  });
+                                            }
 
-                                            final dynamicLinks =
-                                                <TimelineLeaderLink>[
-                                                  for (final d
-                                                      in snap.dockedList)
-                                                    TimelineLeaderLink(
-                                                      id: d.session.id,
-                                                      trueAnchorY:
-                                                          (_canvasTopPad +
-                                                              (d
-                                                                          .session
-                                                                          .anchorEpochH -
-                                                                      topEpochH) *
-                                                                  pxPerHour) -
-                                                          snap.scrollOffset,
-                                                      cardAttachY:
-                                                          d.topY +
-                                                          math.min(
-                                                            _doseAttachOffsetY,
-                                                            d.estimatedHeight *
-                                                                0.48,
-                                                          ),
-                                                      colors: _sessionColors(
-                                                        d.session,
-                                                        ctrl,
-                                                        pkPdCache,
-                                                      ),
-                                                      timeLabel: '',
-                                                      showTimeLabel: false,
-                                                    ),
-                                                ];
-
-                                            return Stack(
-                                              clipBehavior: Clip.none,
-                                              children: [
-                                                Positioned.fill(
-                                                  child: IgnorePointer(
-                                                    child: RepaintBoundary(
-                                                      child: CustomPaint(
-                                                        painter:
-                                                            TimelineViewingAxisPainter(
-                                                              tokens: t,
-                                                              tracks: tracks,
-                                                              viewingEpochH: snap
-                                                                  .viewingEpochH,
-                                                              viewLineY:
-                                                                  viewLineY,
-                                                              leftPad: leftPad,
-                                                              rightPad:
-                                                                  rightPad,
-                                                              railStartX:
-                                                                  railStartX,
-                                                              railEndX:
-                                                                  railEndX,
-                                                              cardLeftX:
-                                                                  cardLeftX,
-                                                              isAlignedWithNow:
-                                                                  snap.alignedWithNow,
-                                                              viewingTimeLabel:
-                                                                  formatTimeHM(
-                                                                    snap.viewingEpochH *
-                                                                        3600.0,
-                                                                  ),
-                                                              nowPillCenterY:
-                                                                  nowPillCenterY,
-                                                              dockedLinks:
-                                                                  dynamicLinks,
-                                                              liveMovingLinks:
-                                                                  _liveMovingLinks,
-                                                              topEpochH:
-                                                                  topEpochH,
-                                                              pxPerHour:
-                                                                  pxPerHour,
-                                                              topPad:
-                                                                  _canvasTopPad,
-                                                              scrollOffset: snap
-                                                                  .scrollOffset,
-                                                              repaint:
-                                                                  _liveLinkRepaintTick,
-                                                            ),
-                                                      ),
-                                                    ),
+                                            return SingleChildScrollView(
+                                              controller: scrollController,
+                                              physics:
+                                                  _activePointers.length >= 2
+                                                  ? const NeverScrollableScrollPhysics()
+                                                  : null,
+                                              padding: EdgeInsets.only(
+                                                bottom:
+                                                    bottomOverlayReserve +
+                                                    bottomCardsH +
+                                                    (hasBottomCards
+                                                        ? 12.0
+                                                        : 0.0),
+                                              ),
+                                              child:
+                                                  _buildUnifiedTimelineCanvas(
+                                                    context: context,
+                                                    ctrl: ctrl,
+                                                    pkPdCache: pkPdCache,
+                                                    totalW: viewportW,
+                                                    leftPad: leftPad,
+                                                    rightPad: rightPad,
+                                                    railStartX: railStartX,
+                                                    railEndX: railEndX,
+                                                    cardLeftX: cardLeftX,
+                                                    cardZoneWidth:
+                                                        cardZoneWidth,
+                                                    doseLaneLeftX:
+                                                        doseLaneLeftX,
+                                                    feelingLaneLeftX:
+                                                        feelingLaneLeftX,
+                                                    laneWidth: laneWidth,
+                                                    tracks: tracks,
+                                                    placedSessions:
+                                                        placedResult.doseCards,
+                                                    placedFeelings: placedResult
+                                                        .feelingCards,
+                                                    placedDaySummaries:
+                                                        placedResult
+                                                            .daySummaryCards,
+                                                    canvasHeight: placedResult
+                                                        .canvasHeight,
+                                                    labDots: labDots,
+                                                    topEpochH: topEpochH,
+                                                    bottomEpochH: bottomEpochH,
+                                                    nowH: nowH,
+                                                    pxPerHour: pxPerHour,
+                                                    initialTargetOffset:
+                                                        initialTargetOffset,
+                                                    topAvoidY: topAvoidY,
+                                                    bottomAvoidY: bottomAvoidY,
+                                                    clipTopAvoid:
+                                                        showStateNotes,
+                                                    clipBottomAvoid:
+                                                        hasBottomCards,
+                                                    compact: compact,
+                                                    tl: tl,
+                                                    loc: loc,
                                                   ),
-                                                ),
-                                                Positioned(
-                                                  key: const ValueKey(
-                                                    'timeline-now-sticky-btn',
-                                                  ),
-                                                  left: leftPad - 2.0,
-                                                  width: math.max(
-                                                    44.0,
-                                                    railStartX - leftPad - 4.0,
-                                                  ),
-                                                  top: clampedNowTop,
-                                                  height: pillH,
-                                                  child: Align(
-                                                    alignment:
-                                                        Alignment.centerRight,
-                                                    child: GestureDetector(
-                                                      behavior: HitTestBehavior
-                                                          .opaque,
-                                                      onTap: _jumpToNow,
-                                                      child: Container(
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 6,
-                                                              vertical: 3,
-                                                            ),
-                                                        decoration: BoxDecoration(
-                                                          color:
-                                                              snap.alignedWithNow
-                                                              ? t.primary.soft
-                                                              : t.primary.base,
-                                                          border: Border.all(
-                                                            color: t
-                                                                .primary
-                                                                .base
-                                                                .withValues(
-                                                                  alpha: 0.65,
-                                                                ),
-                                                            width: 0.9,
-                                                          ),
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                6,
-                                                              ),
-                                                        ),
-                                                        child: Text(
-                                                          nowBtnText,
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: TextStyle(
-                                                            color:
-                                                                snap.alignedWithNow
-                                                                ? t.primary.text
-                                                                : t.primary.ink,
-                                                            fontSize: 11.0,
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                            height: 1.1,
-                                                            fontFeatures: const [
-                                                              FontFeature.tabularFigures(),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
                                             );
                                           },
                                         ),
-                                  ),
-                                  // 4. Top floating Status Watch (`状态留意`)
-                                  if (showStateNotes)
-                                    Positioned(
-                                      key: const ValueKey(
-                                        'timeline-floating-state-notes',
                                       ),
-                                      left: leftPad,
-                                      right: rightPad,
-                                      top: _floatingStateNotesTopPad,
-                                      child: RepaintBoundary(
-                                        child: TimelineFloatingStateNotesCard(
-                                          ctrl: ctrl,
-                                          onHeightChanged:
-                                              _onStateNotesHeightChanged,
-                                        ),
+                                      // 3. Lightweight viewport chrome driven by the SAME single frame snapshot
+                                      Positioned.fill(
+                                        child:
+                                            ValueListenableBuilder<
+                                              _TimelineFrameSnapshot
+                                            >(
+                                              valueListenable: _frameNotifier,
+                                              builder: (context, rawSnap, _) {
+                                                final snap =
+                                                    _alignedSnapshotForBuild(
+                                                      rawSnap,
+                                                      fallbackOffset:
+                                                          initialTargetOffset,
+                                                      topEpochH: topEpochH,
+                                                      pxPerHour: pxPerHour,
+                                                    );
+                                                const pillH = 24.0;
+                                                final topSafeY = showStateNotes
+                                                    ? topAvoidY
+                                                    : 6.0;
+                                                final bottomSafeY = math.max(
+                                                  topSafeY,
+                                                  unobstructedH - pillH - 6.0,
+                                                );
+                                                final rawNowTop =
+                                                    snap.nowVpY - pillH / 2;
+                                                final clampedNowTop = rawNowTop
+                                                    .clamp(
+                                                      topSafeY,
+                                                      bottomSafeY,
+                                                    );
+                                                final pinnedTop =
+                                                    rawNowTop < topSafeY;
+                                                final pinnedBottom =
+                                                    rawNowTop > bottomSafeY;
+                                                final nowBtnText = pinnedTop
+                                                    ? '↑ ${tl.nowLabel}'
+                                                    : pinnedBottom
+                                                    ? '↓ ${tl.nowLabel}'
+                                                    : '• ${tl.nowLabel}';
+                                                final nowPillCenterY =
+                                                    clampedNowTop + pillH / 2;
+
+                                                final dynamicLinks =
+                                                    <TimelineLeaderLink>[
+                                                      for (final d
+                                                          in snap.dockedList)
+                                                        TimelineLeaderLink(
+                                                          id: d.session.id,
+                                                          trueAnchorY:
+                                                              (_canvasTopPad +
+                                                                  (d
+                                                                              .session
+                                                                              .anchorEpochH -
+                                                                          topEpochH) *
+                                                                      pxPerHour) -
+                                                              snap.scrollOffset,
+                                                          cardAttachY:
+                                                              d.topY +
+                                                              math.min(
+                                                                _doseAttachOffsetY,
+                                                                d.estimatedHeight *
+                                                                    0.48,
+                                                              ),
+                                                          colors:
+                                                              _sessionColors(
+                                                                d.session,
+                                                                ctrl,
+                                                                pkPdCache,
+                                                              ),
+                                                          timeLabel: '',
+                                                          showTimeLabel: false,
+                                                        ),
+                                                    ];
+
+                                                return Stack(
+                                                  clipBehavior: Clip.none,
+                                                  children: [
+                                                    Positioned.fill(
+                                                      child: IgnorePointer(
+                                                        child: RepaintBoundary(
+                                                          child: CustomPaint(
+                                                            painter:
+                                                                TimelineViewingAxisPainter(
+                                                                  tokens: t,
+                                                                  tracks:
+                                                                      tracks,
+                                                                  viewingEpochH:
+                                                                      snap.viewingEpochH,
+                                                                  viewLineY:
+                                                                      viewLineY,
+                                                                  leftPad:
+                                                                      leftPad,
+                                                                  rightPad:
+                                                                      rightPad,
+                                                                  railStartX:
+                                                                      railStartX,
+                                                                  railEndX:
+                                                                      railEndX,
+                                                                  cardLeftX:
+                                                                      cardLeftX,
+                                                                  isAlignedWithNow:
+                                                                      snap.alignedWithNow,
+                                                                  viewingTimeLabel:
+                                                                      formatTimeHM(
+                                                                        snap.viewingEpochH *
+                                                                            3600.0,
+                                                                      ),
+                                                                  nowPillCenterY:
+                                                                      nowPillCenterY,
+                                                                  dockedLinks:
+                                                                      dynamicLinks,
+                                                                  liveMovingLinks:
+                                                                      _liveMovingLinks,
+                                                                  topEpochH:
+                                                                      topEpochH,
+                                                                  pxPerHour:
+                                                                      pxPerHour,
+                                                                  topPad:
+                                                                      _canvasTopPad,
+                                                                  scrollOffset:
+                                                                      snap.scrollOffset,
+                                                                  repaint:
+                                                                      _liveLinkRepaintTick,
+                                                                ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    Positioned(
+                                                      key: const ValueKey(
+                                                        'timeline-now-sticky-btn',
+                                                      ),
+                                                      left: leftPad - 2.0,
+                                                      width: math.max(
+                                                        44.0,
+                                                        railStartX -
+                                                            leftPad -
+                                                            4.0,
+                                                      ),
+                                                      top: clampedNowTop,
+                                                      height: pillH,
+                                                      child: Align(
+                                                        alignment: Alignment
+                                                            .centerRight,
+                                                        child: GestureDetector(
+                                                          behavior:
+                                                              HitTestBehavior
+                                                                  .opaque,
+                                                          onTap: _jumpToNow,
+                                                          child: Container(
+                                                            padding:
+                                                                const EdgeInsets.symmetric(
+                                                                  horizontal: 6,
+                                                                  vertical: 3,
+                                                                ),
+                                                            decoration: BoxDecoration(
+                                                              color:
+                                                                  snap.alignedWithNow
+                                                                  ? t
+                                                                        .primary
+                                                                        .soft
+                                                                  : t
+                                                                        .primary
+                                                                        .base,
+                                                              border: Border.all(
+                                                                color: t
+                                                                    .primary
+                                                                    .base
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.65,
+                                                                    ),
+                                                                width: 0.9,
+                                                              ),
+                                                              borderRadius:
+                                                                  BorderRadius.circular(
+                                                                    6,
+                                                                  ),
+                                                            ),
+                                                            child: Text(
+                                                              nowBtnText,
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: TextStyle(
+                                                                color:
+                                                                    snap.alignedWithNow
+                                                                    ? t
+                                                                          .primary
+                                                                          .text
+                                                                    : t
+                                                                          .primary
+                                                                          .ink,
+                                                                fontSize: 11.0,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                height: 1.1,
+                                                                fontFeatures: const [
+                                                                  FontFeature.tabularFigures(),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                );
+                                              },
+                                            ),
                                       ),
-                                    ),
-                                  // 5. Bottom Tolerance card anchored in the
-                                  //    right dose lane (matched to feeling card
-                                  //    height `64.5px`, avoided by dose cards!)
-                                  if (showToleranceCard)
-                                    Positioned(
-                                      key: const ValueKey(
-                                        'timeline-bottom-dose-cards',
-                                      ),
-                                      left: doseLaneLeftX,
-                                      width: laneWidth,
-                                      bottom: bottomOverlayReserve,
-                                      child: RepaintBoundary(
-                                        child: TimelineToleranceCard(
+                                      // 4. Bottom Tolerance card anchored in the
+                                      //    right dose lane (matched to feeling card
+                                      //    height `64.5px`, avoided by dose cards!)
+                                      if (showToleranceCard)
+                                        Positioned(
                                           key: const ValueKey(
-                                            'timeline-bottom-tolerance-card',
+                                            'timeline-bottom-dose-cards',
                                           ),
-                                          ctrl: ctrl,
-                                          nowH: nowH,
-                                          onTap: () => ctrl.workbench
-                                              .openToleranceDetail(loc),
+                                          left: doseLaneLeftX,
+                                          width: laneWidth,
+                                          bottom: bottomOverlayReserve,
+                                          child: RepaintBoundary(
+                                            child: TimelineToleranceCard(
+                                              key: const ValueKey(
+                                                'timeline-bottom-tolerance-card',
+                                              ),
+                                              ctrl: ctrl,
+                                              nowH: nowH,
+                                              onTap: () => ctrl.workbench
+                                                  .openToleranceDetail(loc),
+                                            ),
+                                          ),
                                         ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            // 5. Full-timeline solid dim backdrop scrim shown
+                            //    when Status Watch expands: covers the ENTIRE
+                            //    timeline chart (axis bar + curves + cards +
+                            //    viewing axis + tolerance card) strictly BELOW
+                            //    Status Watch.
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                ignoring: !effectiveStateNotesExpanded,
+                                child: GestureDetector(
+                                  key: const ValueKey(
+                                    'timeline-state-notes-scrim',
+                                  ),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => setState(
+                                    () => _stateNotesExpanded = false,
+                                  ),
+                                  child: AnimatedOpacity(
+                                    opacity: effectiveStateNotesExpanded
+                                        ? 1.0
+                                        : 0.0,
+                                    duration: VlMotion.normal,
+                                    curve: VlMotion.decel,
+                                    child: ColoredBox(
+                                      color: Colors.black.withValues(
+                                        alpha: t.isDark ? 0.58 : 0.42,
                                       ),
                                     ),
-                                ],
+                                  ),
+                                ),
                               ),
                             ),
+                            // 6. Top floating Status Watch (`状态留意`) rendered
+                            //    strictly ABOVE the solid scrim so expanded
+                            //    content floats smoothly over the dose cards.
+                            if (showStateNotes)
+                              Positioned(
+                                key: const ValueKey(
+                                  'timeline-floating-state-notes',
+                                ),
+                                left: leftPad,
+                                right: rightPad,
+                                top: _axisBarHeight + _floatingStateNotesTopPad,
+                                child: RepaintBoundary(
+                                  child: TimelineFloatingStateNotesCard(
+                                    ctrl: ctrl,
+                                    expanded: effectiveStateNotesExpanded,
+                                    onToggleExpanded: () {
+                                      if (!hasAdvice) return;
+                                      setState(
+                                        () => _stateNotesExpanded =
+                                            !_stateNotesExpanded,
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
                           ],
                         );
                       },
@@ -2027,6 +2115,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
   bool _isDocked = false;
   int _dockIndex = 0;
   double _estimatedHeight = 76.5;
+  TimelineDoseCardDensity _density = TimelineDoseCardDensity.full;
   double _readoutEpochH = 0.0;
   String? _dockedStatusLabel;
 
@@ -2055,6 +2144,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
     bool isDocked,
     int dockIndex,
     double estH,
+    TimelineDoseCardDensity density,
     double targetVpY,
     double targetCanvasY,
   })
@@ -2068,6 +2158,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
         isDocked: true,
         dockIndex: snap.dockedIndexById[widget.session.id] ?? 0,
         estH: estH,
+        density: d.density,
         targetVpY: d.topY,
         targetCanvasY: snap.scrollOffset + d.topY,
       );
@@ -2078,6 +2169,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
         isDocked: false,
         dockIndex: 0,
         estH: estH,
+        density: TimelineDoseCardDensity.full,
         targetVpY: offVpY,
         targetCanvasY: snap.scrollOffset + offVpY,
       );
@@ -2091,6 +2183,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
       isDocked: false,
       dockIndex: 0,
       estH: estH,
+      density: TimelineDoseCardDensity.full,
       targetVpY: effectiveCanvasY - snap.scrollOffset,
       targetCanvasY: effectiveCanvasY,
     );
@@ -2104,6 +2197,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
     _isDocked = target.isDocked;
     _dockIndex = target.dockIndex;
     _estimatedHeight = target.estH;
+    _density = target.density;
     _readoutEpochH = snap.viewingEpochH;
     _dockedStatusLabel = target.isDocked ? _formatDockedLabel(snap) : null;
     _lastTopEpochH = snap.topEpochH;
@@ -2171,6 +2265,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
         (snap.topEpochH - _lastTopEpochH).abs() > 1e-4 ||
         (snap.pxPerHour - _lastPxPerHour).abs() > 0.05;
     final stateFlipped = target.isDocked != _isDocked;
+    final densityChanged = target.density != _density;
 
     if (axisRemapped || !widget.isMotionEnabled()) {
       _lastTopEpochH = snap.topEpochH;
@@ -2221,11 +2316,12 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
       }
     }
 
-    // Rebuild TimelineSessionCard ONLY when docked state flips or while docked
-    // when viewing time moved meaningfully (>= ~1 min), keeping homed cards at
-    // 0 rebuilds during 120Hz scrolling.
-    if (stateFlipped) {
+    // Rebuild TimelineSessionCard ONLY when docked state/density flips or while
+    // docked when viewing time moved meaningfully (>= ~1 min), keeping homed
+    // cards at 0 rebuilds during 120Hz scrolling.
+    if (stateFlipped || densityChanged) {
       _isDocked = target.isDocked;
+      _density = target.density;
       _readoutEpochH = snap.viewingEpochH;
       _dockedStatusLabel = target.isDocked ? _formatDockedLabel(snap) : null;
       setState(() {});
@@ -2309,6 +2405,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
     _estimatedHeight = target.estH;
     _dockIndex = target.dockIndex;
     _isDocked = target.isDocked;
+    _density = target.density;
     if (_isDocked) {
       _readoutEpochH = snap.viewingEpochH;
       _dockedStatusLabel = _formatDockedLabel(snap);
@@ -2344,6 +2441,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
           evalEpochH: _isDocked ? _readoutEpochH : widget.session.anchorEpochH,
           isDocked: _isDocked,
           dockedStatusLabel: _isDocked ? _dockedStatusLabel : null,
+          density: _isDocked ? _density : TimelineDoseCardDensity.full,
           pkPdCache: widget.pkPdCache,
           onTapDose: (dose) =>
               widget.ctrl.workbench.openDoseInspector(dose.doseId, widget.loc),

@@ -1184,6 +1184,27 @@ Set<String> resolveActiveSubstanceKeysAt({
   return active;
 }
 
+/// Progressive density tiers applied to docked dose cards when many active
+/// substances compete for vertical space between the top Status Watch and
+/// bottom Tolerance card:
+/// 1. [full] (`76.5px` single-dose): default taller card with full typography & bar
+/// 2. [matched] (`64.5px` single-dose): matches feeling card height, keeps bar
+/// 3. [noBar] (`50.5px` single-dose): drops the intensity progress bar
+/// 4. [minimal] (`34.5px` single-dose): compact single-line drug + live readout
+enum TimelineDoseCardDensity {
+  full(rowHeight: 74.0),
+  matched(rowHeight: 62.0),
+  noBar(rowHeight: 48.0),
+  minimal(rowHeight: 32.0);
+
+  const TimelineDoseCardDensity({required this.rowHeight});
+
+  final double rowHeight;
+
+  double cardHeight(int doseCount) =>
+      doseCount * rowHeight + math.max(0, doseCount - 1) * 1.0 + 2.5;
+}
+
 /// A previous dose session pinned cleanly at the top of the timeline viewport
 /// so its original card instance smoothly translates into its top slot and
 /// seamlessly detaches onto the timeline once scrolled earlier than its time.
@@ -1192,11 +1213,13 @@ class TimelineDockedSession {
     required this.session,
     required this.topY,
     required this.estimatedHeight,
+    this.density = TimelineDoseCardDensity.full,
   });
 
   final TimelineSessionGroup session;
   final double topY;
   final double estimatedHeight;
+  final TimelineDoseCardDensity density;
 }
 
 /// Tiny floating-point epsilon (~0.0036 s) so exact equality
@@ -1219,9 +1242,10 @@ const double kTimelineHomingEpsilonH = 1e-6;
 ///   already strictly LATER than what the user is currently viewing) does THAT
 ///   individual card detach and glide smoothly down onto its timeline slot —
 ///   leaving all earlier active substances docked.
-/// - If [activeSubstanceKeys] is empty, falls back to the single most recent
-///   session at or before [viewingEpochH] when no homed session is visible in
-///   the viewport below the Viewing Axis.
+/// - When bounded by [maxStackBottomY] and [estimateHeightForDensity] is
+///   supplied, progressively compresses docked cards through
+///   `full -> matched (64.5px) -> noBar (50.5px) -> minimal (34.5px)` before
+///   ever squeezing card spacing.
 List<TimelineDockedSession> selectDockedActiveSessions({
   required List<TimelineSessionGroup> allSessions,
   required Set<String> activeSubstanceKeys,
@@ -1229,6 +1253,8 @@ List<TimelineDockedSession> selectDockedActiveSessions({
   required double viewingEpochH,
   required double Function(TimelineSessionGroup s) naturalViewportYOf,
   required double Function(TimelineSessionGroup s) estimateHeightOf,
+  double Function(TimelineSessionGroup s, TimelineDoseCardDensity density)?
+  estimateHeightForDensity,
   required double unobstructedH,
   List<({double topY, double bottomY})> nonSessionVisibleRects = const [],
   double stickyTopPad = 8.0,
@@ -1290,26 +1316,47 @@ List<TimelineDockedSession> selectDockedActiveSessions({
 
   if (selectedById.isEmpty) return const [];
 
-  // 3. Stack chronologically (oldest on top, newest below). Every selected
-  //    session stays docked until `s.anchorEpochH > viewingEpochH`.
+  // 3. Stack chronologically (oldest on top, newest below) starting at full
+  //    density, then inspect blocking homed cards and bottom avoidance limit.
   final ordered = selectedById.values.toList()
     ..sort((a, b) => a.anchorEpochH.compareTo(b.anchorEpochH));
 
-  final rawDocked = <TimelineDockedSession>[];
-  var slotY = stickyTopPad;
-  for (final s in ordered) {
-    final h = estimateHeightOf(s);
-    rawDocked.add(
-      TimelineDockedSession(session: s, topY: slotY, estimatedHeight: h),
-    );
-    slotY += h + stackGap;
+  double gapForDensity(TimelineDoseCardDensity density) => switch (density) {
+    TimelineDoseCardDensity.full => stackGap,
+    TimelineDoseCardDensity.matched => stackGap,
+    TimelineDoseCardDensity.noBar => math.min(stackGap, 5.0),
+    TimelineDoseCardDensity.minimal => math.min(stackGap, 4.0),
+  };
+
+  List<TimelineDockedSession> buildStack(TimelineDoseCardDensity density) {
+    final gap = gapForDensity(density);
+    final list = <TimelineDockedSession>[];
+    var slotY = stickyTopPad;
+    for (final s in ordered) {
+      final h = estimateHeightForDensity != null
+          ? estimateHeightForDensity(s, density)
+          : estimateHeightOf(s);
+      list.add(
+        TimelineDockedSession(
+          session: s,
+          topY: slotY,
+          estimatedHeight: h,
+          density: density,
+        ),
+      );
+      slotY += h + gap;
+    }
+    return list;
   }
 
-  // 4. Independent bottom-up collision cascade against homed cards strictly
+  var chosenDensity = TimelineDoseCardDensity.full;
+  var rawDocked = buildStack(chosenDensity);
+
+  // 4. Independent bottom-up collision check against homed cards strictly
   //    below the Viewing Axis AND optional bottom avoidance ceiling
-  //    (`maxStackBottomY`, e.g. bottom Tolerance/Stats cards in the dose lane).
+  //    (`maxStackBottomY`, e.g. bottom Tolerance card or viewport floor).
   final dockedIds = {for (final d in rawDocked) d.session.id};
-  final stackBottom = rawDocked.last.topY + rawDocked.last.estimatedHeight;
+  final fullStackBottom = rawDocked.last.topY + rawDocked.last.estimatedHeight;
   final viewLineY = unobstructedH * 0.5;
   double? topmostBlockingY;
 
@@ -1318,7 +1365,7 @@ List<TimelineDockedSession> selectDockedActiveSessions({
     if (isAtOrBeforeViewingAxis(s)) continue;
     final natY = naturalViewportYOf(s);
     final h = estimateHeightOf(s);
-    if (natY + h > stickyTopPad && natY < stackBottom + stackGap) {
+    if (natY + h > stickyTopPad && natY < fullStackBottom + stackGap) {
       if (topmostBlockingY == null || natY < topmostBlockingY) {
         topmostBlockingY = natY;
       }
@@ -1327,7 +1374,7 @@ List<TimelineDockedSession> selectDockedActiveSessions({
   for (final r in nonSessionVisibleRects) {
     if (r.topY >= viewLineY - 24.0 &&
         r.bottomY > stickyTopPad &&
-        r.topY < stackBottom + stackGap) {
+        r.topY < fullStackBottom + stackGap) {
       if (topmostBlockingY == null || r.topY < topmostBlockingY) {
         topmostBlockingY = r.topY;
       }
@@ -1339,19 +1386,36 @@ List<TimelineDockedSession> selectDockedActiveSessions({
     ceilingLimit = topmostBlockingY - stackGap;
   }
   if (maxStackBottomY != null) {
-    final boundedBottom = math.max(stickyTopPad + 40.0, maxStackBottomY);
+    final boundedBottom = math.max(stickyTopPad + 34.5, maxStackBottomY);
     ceilingLimit = ceilingLimit == null
         ? boundedBottom
         : math.min(ceilingLimit, boundedBottom);
   }
 
-  if (ceilingLimit == null || stackBottom <= ceilingLimit) {
+  if (ceilingLimit == null || fullStackBottom <= ceilingLimit) {
     return rawDocked;
   }
 
-  // When a bounded safe zone (`maxStackBottomY`) is active, keep every docked
-  // card strictly inside `[stickyTopPad, ceilingLimit]` so cards never collide
-  // with the top floating Status Watch OR the bottom Tolerance/Stats cards.
+  // 5. Progressive density compression when squeezed inside `[stickyTopPad,
+  //    ceilingLimit]`: first shrink height to match feeling cards (`matched`),
+  //    then drop the progress bar (`noBar`), then streamline to single-line
+  //    minimal pills (`minimal`) before ever cascading overlap.
+  if (estimateHeightForDensity != null && maxStackBottomY != null) {
+    for (final tier in const [
+      TimelineDoseCardDensity.matched,
+      TimelineDoseCardDensity.noBar,
+      TimelineDoseCardDensity.minimal,
+    ]) {
+      chosenDensity = tier;
+      rawDocked = buildStack(tier);
+      final tierBottom = rawDocked.last.topY + rawDocked.last.estimatedHeight;
+      if (tierBottom <= ceilingLimit) {
+        return rawDocked;
+      }
+    }
+  }
+
+  final stackBottom = rawDocked.last.topY + rawDocked.last.estimatedHeight;
   final totalStackH = stackBottom - stickyTopPad;
   final availSafeH = ceilingLimit - stickyTopPad;
   if (maxStackBottomY != null && totalStackH > availSafeH) {
@@ -1362,6 +1426,7 @@ List<TimelineDockedSession> selectDockedActiveSessions({
           session: rawDocked.first.session,
           topY: stickyTopPad,
           estimatedHeight: rawDocked.first.estimatedHeight,
+          density: chosenDensity,
         ),
       ];
     }
@@ -1377,10 +1442,12 @@ List<TimelineDockedSession> selectDockedActiveSessions({
           session: rawDocked[i].session,
           topY: stickyTopPad + step * i,
           estimatedHeight: rawDocked[i].estimatedHeight,
+          density: chosenDensity,
         ),
     ];
   }
 
+  final activeGap = gapForDensity(chosenDensity);
   final resolved = List<TimelineDockedSession>.from(rawDocked);
   var ceilingY = ceilingLimit;
   for (var i = resolved.length - 1; i >= 0; i--) {
@@ -1391,8 +1458,9 @@ List<TimelineDockedSession> selectDockedActiveSessions({
         session: d.session,
         topY: maxAllowedTop,
         estimatedHeight: d.estimatedHeight,
+        density: d.density,
       );
-      ceilingY = maxAllowedTop - stackGap;
+      ceilingY = maxAllowedTop - activeGap;
     } else {
       break;
     }
