@@ -38,6 +38,7 @@ class _TimelineFrameSnapshot {
     required this.dockedList,
     required this.dockedById,
     required this.dockedIndexById,
+    required this.liveActiveSessionIds,
   });
 
   static const _TimelineFrameSnapshot empty = _TimelineFrameSnapshot(
@@ -52,6 +53,7 @@ class _TimelineFrameSnapshot {
     dockedList: [],
     dockedById: {},
     dockedIndexById: {},
+    liveActiveSessionIds: {},
   );
 
   final double scrollOffset;
@@ -65,6 +67,7 @@ class _TimelineFrameSnapshot {
   final List<TimelineDockedSession> dockedList;
   final Map<String, TimelineDockedSession> dockedById;
   final Map<String, int> dockedIndexById;
+  final Set<String> liveActiveSessionIds;
 }
 
 /// Piru-inspired mobile Vertical Timeline Home view built in Valence's design
@@ -143,9 +146,13 @@ class _MobileVerticalTimelineHomeState
       ValueNotifier<Set<String>>(const <String>{});
   // Docked sessions whose dosing timestamp falls outside the currently built
   // canvas window (e.g. long-acting depot doses > 5d ago); updated ONLY when
-  // that exact ID list changes so scrolling incurs 0 Stack rebuilds.
+  // that exact ID list changes so scrolling incurs 0 Stack rebuilds. Exiting
+  // off-canvas cards remain mounted briefly until their gentle fade-out ends.
   final ValueNotifier<List<TimelineSessionGroup>> _offCanvasDockedNotifier =
       ValueNotifier<List<TimelineSessionGroup>>(const []);
+  final Set<String> _exitingOffCanvasIds = <String>{};
+  final Map<String, TimelineSessionGroup> _exitingOffCanvasSessions =
+      <String, TimelineSessionGroup>{};
   // Live animated visual attach-Y ONLY for cards whose spring ticker is
   // actively gliding so Bézier leader threads stay welded at 120Hz with zero
   // widget rebuilds and zero post-frame callback storms.
@@ -268,6 +275,7 @@ class _MobileVerticalTimelineHomeState
         dockedList: const [],
         dockedById: const {},
         dockedIndexById: const {},
+        liveActiveSessionIds: const {},
       );
     }
 
@@ -276,6 +284,13 @@ class _MobileVerticalTimelineHomeState
       evalEpochH: viewEpochH,
       cache: cache,
       allSessions: _lastAllSessions,
+    );
+
+    final liveActiveSessionIds = selectLiveActiveSessionIds(
+      allSessions: _lastAllSessions,
+      activeSubstanceKeys: activeKeys,
+      doseKeysOf: cache.keysForDose,
+      viewingEpochH: viewEpochH,
     );
 
     double natCanvasY(TimelineSessionGroup s) {
@@ -327,6 +342,7 @@ class _MobileVerticalTimelineHomeState
       dockedList: dockedList,
       dockedById: dockedById,
       dockedIndexById: dockedIndexById,
+      liveActiveSessionIds: liveActiveSessionIds,
     );
   }
 
@@ -363,9 +379,42 @@ class _MobileVerticalTimelineHomeState
 
   void _syncOffCanvasDocked(List<TimelineDockedSession> dockedList) {
     if (_disposed) return;
-    final next = <TimelineSessionGroup>[
+    final activeOffCanvasById = <String, TimelineSessionGroup>{
       for (final d in dockedList)
-        if (!_lastPlacedTopYById.containsKey(d.session.id)) d.session,
+        if (!_lastPlacedTopYById.containsKey(d.session.id))
+          d.session.id: d.session,
+    };
+
+    // Keep exiting off-canvas cards mounted until their gentle upward fade-out
+    // finishes so scrolling forward never pops old depot cards out in 0ms.
+    if (_didInitialCenter && !_extendingEdge) {
+      for (final prev in _offCanvasDockedNotifier.value) {
+        if (activeOffCanvasById.containsKey(prev.id) ||
+            _lastPlacedTopYById.containsKey(prev.id)) {
+          _exitingOffCanvasIds.remove(prev.id);
+          _exitingOffCanvasSessions.remove(prev.id);
+        } else if (!_exitingOffCanvasIds.contains(prev.id)) {
+          _exitingOffCanvasIds.add(prev.id);
+          _exitingOffCanvasSessions[prev.id] = prev;
+        }
+      }
+    } else {
+      _exitingOffCanvasIds.clear();
+      _exitingOffCanvasSessions.clear();
+    }
+
+    _exitingOffCanvasIds.removeWhere(
+      (id) =>
+          activeOffCanvasById.containsKey(id) ||
+          _lastPlacedTopYById.containsKey(id),
+    );
+    _exitingOffCanvasSessions.removeWhere(
+      (id, _) => !_exitingOffCanvasIds.contains(id),
+    );
+
+    final next = <TimelineSessionGroup>[
+      ...activeOffCanvasById.values,
+      for (final id in _exitingOffCanvasIds) ?_exitingOffCanvasSessions[id],
     ];
     final prev = _offCanvasDockedNotifier.value;
     var same = prev.length == next.length;
@@ -379,6 +428,14 @@ class _MobileVerticalTimelineHomeState
     }
     if (!same) {
       _offCanvasDockedNotifier.value = next;
+    }
+  }
+
+  void _onOffCanvasExitComplete(String sessionId) {
+    if (_disposed) return;
+    if (_exitingOffCanvasIds.remove(sessionId)) {
+      _exitingOffCanvasSessions.remove(sessionId);
+      _syncOffCanvasDocked(_frameNotifier.value.dockedList);
     }
   }
 
@@ -539,6 +596,8 @@ class _MobileVerticalTimelineHomeState
         sc.position.hasContentDimensions) {
       sc.position.correctPixels(nextPixels);
     }
+    _lastTopEpochH = nextTopEpochH;
+    _lastPxPerHour = nextPxPerHour;
 
     setState(() {
       _selectedPreset = preset;
@@ -1073,6 +1132,16 @@ class _MobileVerticalTimelineHomeState
                           nowCanvasY - viewLineY,
                         );
 
+                        final prevCenterEpochH =
+                            (_didInitialCenter &&
+                                _lastPxPerHour > 0 &&
+                                (_lastUnobstructedH - unobstructedH).abs() >
+                                    1.0 &&
+                                (_lastTopEpochH - topEpochH).abs() < 1e-4 &&
+                                (_lastPxPerHour - pxPerHour).abs() > 0.05)
+                            ? _currentCenterEpochH()
+                            : null;
+
                         _lastCtrl = ctrl;
                         _lastNowH = nowH;
                         _lastTopEpochH = topEpochH;
@@ -1087,17 +1156,32 @@ class _MobileVerticalTimelineHomeState
                         _lastAllSessions = allSessions;
                         _lastPlacedTopYById = placedResult.doseTopYById;
 
-                        // Keep snapshot aligned if engine/layout changed while already centered
+                        // Keep snapshot & viewed timestamp aligned if engine or
+                        // viewport height changed (e.g. DDI banner appeared).
                         if (_didInitialCenter) {
                           final curOffset =
                               _safeScrollOffset() ??
                               _frameNotifier.value.scrollOffset;
                           WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted) {
-                              _publishFrameSnapshot(
-                                _safeScrollOffset() ?? curOffset,
-                              );
+                            if (!mounted) return;
+                            var targetOffset = _safeScrollOffset() ?? curOffset;
+                            if (prevCenterEpochH != null) {
+                              final sc = _attachedScrollCtrl;
+                              if (sc != null &&
+                                  sc.positions.length == 1 &&
+                                  sc.position.hasContentDimensions) {
+                                final desiredCenterY =
+                                    _canvasTopPad +
+                                    (prevCenterEpochH - _lastTopEpochH) *
+                                        _lastPxPerHour;
+                                final preserved =
+                                    (desiredCenterY - _lastUnobstructedH * 0.5)
+                                        .clamp(0.0, sc.position.maxScrollExtent);
+                                sc.position.correctPixels(preserved);
+                                targetOffset = preserved;
+                              }
                             }
+                            _publishFrameSnapshot(targetOffset);
                           });
                         }
 
@@ -2012,6 +2096,8 @@ class _MobileVerticalTimelineHomeState
                                               !_extendingEdge,
                                           onLiveLinkChanged:
                                               _reportLiveCardLink,
+                                          onExitComplete:
+                                              _onOffCanvasExitComplete,
                                         ),
                                       ),
                                   ],
@@ -2076,6 +2162,7 @@ class _ReactiveSessionCard extends StatefulWidget {
     required this.animateEntry,
     required this.isMotionEnabled,
     required this.onLiveLinkChanged,
+    this.onExitComplete,
   });
 
   final TimelineSessionGroup session;
@@ -2098,6 +2185,7 @@ class _ReactiveSessionCard extends StatefulWidget {
     bool fromDispose,
   })
   onLiveLinkChanged;
+  final ValueChanged<String>? onExitComplete;
 
   @override
   State<_ReactiveSessionCard> createState() => _ReactiveSessionCardState();
@@ -2105,20 +2193,34 @@ class _ReactiveSessionCard extends StatefulWidget {
 
 class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
     with SingleTickerProviderStateMixin {
-  final ValueNotifier<double> _translateYNotifier = ValueNotifier<double>(0.0);
+  /// Gentle exit spring frequency + opacity fade when an old docked card
+  /// expires or is superseded while scrolling forward (~500ms unhurried exit).
+  static const double _exitOmega = 6.2;
+  static const double _exitOpacityDecayRate = 4.2;
+
+  final ValueNotifier<({double dy, double opacity})> _motionNotifier =
+      ValueNotifier<({double dy, double opacity})>((dy: 0.0, opacity: 1.0));
 
   Ticker? _ticker;
   Duration _lastTick = Duration.zero;
   double _errY = 0.0;
   double _velY = 0.0;
+  double _opacity = 1.0;
+
+  bool _isExiting = false;
+  double _exitVisualVpY = 0.0;
+  double _exitTargetVpY = 0.0;
+  double _exitVelY = 0.0;
 
   bool _isDocked = false;
+  bool _isLiveActive = false;
   int _dockIndex = 0;
   double _estimatedHeight = 64.5;
   TimelineDoseCardDensity _density = TimelineDoseCardDensity.full;
   double _readoutEpochH = 0.0;
   String? _dockedStatusLabel;
 
+  double _lastScrollOffset = 0.0;
   double _lastTopEpochH = 0.0;
   double _lastPxPerHour = 0.0;
   double _lastTargetVpY = 0.0;
@@ -2130,9 +2232,8 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
     _estimatedHeight * 0.48,
   );
 
-  /// Slightly distinct natural frequency per dock slot so cards glide
-  /// independently and organically rather than moving like a rigid slab.
-  double get _omega => (19.0 - _dockIndex * 1.4).clamp(14.0, 19.5);
+  /// Slightly distinct calm frequency per dock slot (~320ms silky glide).
+  double get _omega => (10.5 - _dockIndex * 0.7).clamp(8.0, 11.0);
 
   String _formatDockedLabel(_TimelineFrameSnapshot snap) => snap.alignedWithNow
       ? widget.tl.dockedNowTag
@@ -2142,6 +2243,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
 
   ({
     bool isDocked,
+    bool isLiveActive,
     int dockIndex,
     double estH,
     TimelineDoseCardDensity density,
@@ -2150,12 +2252,14 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
   })
   _resolveTarget(_TimelineFrameSnapshot snap) {
     final d = snap.dockedById[widget.session.id];
+    final isLive = snap.liveActiveSessionIds.contains(widget.session.id);
     final estH =
         d?.estimatedHeight ??
         TimelineSessionCard.estimateHeight(widget.session.doses.length);
     if (d != null) {
       return (
         isDocked: true,
+        isLiveActive: true,
         dockIndex: snap.dockedIndexById[widget.session.id] ?? 0,
         estH: estH,
         density: d.density,
@@ -2164,9 +2268,10 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
       );
     }
     if (widget.isOffCanvasPlaceholder) {
-      final offVpY = -(estH + 16.0);
+      final offVpY = snap.topAvoidY - estH - 12.0;
       return (
         isDocked: false,
+        isLiveActive: isLive,
         dockIndex: 0,
         estH: estH,
         density: TimelineDoseCardDensity.full,
@@ -2181,6 +2286,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
     final effectiveCanvasY = widget.baseCanvasTopY + axisShiftPx;
     return (
       isDocked: false,
+      isLiveActive: isLive,
       dockIndex: 0,
       estH: estH,
       density: TimelineDoseCardDensity.full,
@@ -2195,11 +2301,13 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
     final snap = widget.initialSnapshot;
     final target = _resolveTarget(snap);
     _isDocked = target.isDocked;
+    _isLiveActive = target.isLiveActive;
     _dockIndex = target.dockIndex;
     _estimatedHeight = target.estH;
     _density = target.density;
     _readoutEpochH = snap.viewingEpochH;
     _dockedStatusLabel = target.isDocked ? _formatDockedLabel(snap) : null;
+    _lastScrollOffset = snap.scrollOffset;
     _lastTopEpochH = snap.topEpochH;
     _lastPxPerHour = snap.pxPerHour;
     _lastTargetVpY = target.targetVpY;
@@ -2208,12 +2316,18 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
     if (widget.animateEntry && target.isDocked) {
       _errY = -(target.estH + 14.0);
       _velY = 0.0;
-      _translateYNotifier.value =
-          (target.targetCanvasY + _errY) - widget.baseCanvasTopY;
+      _opacity = 0.0;
+      _motionNotifier.value = (
+        dy: (target.targetCanvasY + _errY) - widget.baseCanvasTopY,
+        opacity: _opacity,
+      );
       _ensureTickerRunning();
       _emitLiveLink(target.targetVpY + _errY);
     } else {
-      _translateYNotifier.value = target.targetCanvasY - widget.baseCanvasTopY;
+      _motionNotifier.value = (
+        dy: target.targetCanvasY - widget.baseCanvasTopY,
+        opacity: 1.0,
+      );
     }
 
     widget.frameListenable.addListener(_onFrameChanged);
@@ -2265,9 +2379,15 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
         (snap.topEpochH - _lastTopEpochH).abs() > 1e-4 ||
         (snap.pxPerHour - _lastPxPerHour).abs() > 0.05;
     final stateFlipped = target.isDocked != _isDocked;
+    final liveFlipped = target.isLiveActive != _isLiveActive;
     final densityChanged = target.density != _density;
 
     if (axisRemapped || !widget.isMotionEnabled()) {
+      final wasExitingOffCanvas = _isExiting && widget.isOffCanvasPlaceholder;
+      _isExiting = false;
+      _exitVelY = 0.0;
+      _opacity = 1.0;
+      _lastScrollOffset = snap.scrollOffset;
       _lastTopEpochH = snap.topEpochH;
       _lastPxPerHour = snap.pxPerHour;
       _lastTargetVpY = target.targetVpY;
@@ -2280,53 +2400,136 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
         _stopTicker();
         _clearLiveLink();
       }
-      _translateYNotifier.value =
-          (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY;
-    } else {
-      final oldVisualVpY = _lastTargetVpY + _errY;
-      final slotDelta = target.targetVpY - _lastTargetVpY;
-      final discreteShift =
-          stateFlipped || (target.isDocked && slotDelta.abs() > 0.5);
-
-      if (discreteShift) {
-        final nextErr = (oldVisualVpY - target.targetVpY).clamp(-600.0, 600.0);
-        if (nextErr.abs() > 0.5) {
-          _errY = nextErr;
-        }
+      _motionNotifier.value = (
+        dy: (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY,
+        opacity: _opacity,
+      );
+      if (wasExitingOffCanvas && !target.isDocked) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onExitComplete?.call(widget.session.id);
+        });
       }
+    } else {
+      final exitTopVpY = snap.topAvoidY - target.estH - 12.0;
+      final isFarAboveViewport =
+          widget.isOffCanvasPlaceholder ||
+          target.targetVpY < snap.topAvoidY - target.estH * 0.5;
+      final startUpwardExit = _isDocked && !target.isDocked && isFarAboveViewport;
 
+      _lastScrollOffset = snap.scrollOffset;
       _lastTopEpochH = snap.topEpochH;
       _lastPxPerHour = snap.pxPerHour;
-      _lastTargetVpY = target.targetVpY;
-      _lastTargetCanvasY = target.targetCanvasY;
-      _estimatedHeight = target.estH;
-      _dockIndex = target.dockIndex;
 
-      _translateYNotifier.value =
-          (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY;
-
-      if (_errY.abs() > 0.35 || _velY.abs() > 5.0) {
-        _ensureTickerRunning();
-        _emitLiveLink(_lastTargetVpY + _errY);
-      } else {
+      if (startUpwardExit) {
+        // Gentle unhurried upward exit when scrolling down expires or
+        // supersedes an old docked card (zero frame-1 teleport!).
+        final oldVisualVpY = _isExiting
+            ? _exitVisualVpY
+            : (_lastTargetVpY + _errY);
+        _isExiting = true;
+        _exitVisualVpY = oldVisualVpY;
+        _exitTargetVpY = exitTopVpY;
+        _exitVelY = _velY.clamp(-200.0, 200.0);
         _errY = 0.0;
         _velY = 0.0;
-        _stopTicker();
+        _lastTargetVpY = target.targetVpY;
+        _lastTargetCanvasY = target.targetCanvasY;
+        _estimatedHeight = target.estH;
+        _dockIndex = target.dockIndex;
         _clearLiveLink();
+        _motionNotifier.value = (
+          dy: (snap.scrollOffset + _exitVisualVpY) - widget.baseCanvasTopY,
+          opacity: _opacity.clamp(0.0, 1.0),
+        );
+        _ensureTickerRunning();
+      } else if (_isExiting && !target.isDocked) {
+        _lastTargetVpY = target.targetVpY;
+        _lastTargetCanvasY = target.targetCanvasY;
+        _estimatedHeight = target.estH;
+        _dockIndex = target.dockIndex;
+        if (!isFarAboveViewport) {
+          // User reversed scroll quickly enough that this canvas card came back
+          // into the visible lane -> smoothly cancel exit & rejoin canvas!
+          _isExiting = false;
+          _errY = (_exitVisualVpY - target.targetVpY).clamp(-400.0, 400.0);
+          _velY = _exitVelY;
+          _exitVelY = 0.0;
+          _motionNotifier.value = (
+            dy: (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY,
+            opacity: _opacity.clamp(0.0, 1.0),
+          );
+          _ensureTickerRunning();
+        } else {
+          // Stay viewport-locked at gentle exit trajectory regardless of scroll speed.
+          _exitTargetVpY = exitTopVpY;
+          _motionNotifier.value = (
+            dy: (snap.scrollOffset + _exitVisualVpY) - widget.baseCanvasTopY,
+            opacity: _opacity.clamp(0.0, 1.0),
+          );
+          _ensureTickerRunning();
+        }
+      } else {
+        final oldVisualVpY = _isExiting
+            ? _exitVisualVpY
+            : (_lastTargetVpY + _errY);
+        if (_isExiting) {
+          // Re-entered docked state mid-exit -> smoothly glide back in!
+          _isExiting = false;
+          _velY = _exitVelY;
+          _exitVelY = 0.0;
+        }
+        final slotDelta = target.targetVpY - _lastTargetVpY;
+        final discreteShift =
+            stateFlipped || (target.isDocked && slotDelta.abs() > 0.5);
+
+        if (discreteShift) {
+          final nextErr = (oldVisualVpY - target.targetVpY).clamp(
+            -600.0,
+            600.0,
+          );
+          if (nextErr.abs() > 0.5) {
+            _errY = nextErr;
+          }
+        }
+
+        _lastTargetVpY = target.targetVpY;
+        _lastTargetCanvasY = target.targetCanvasY;
+        _estimatedHeight = target.estH;
+        _dockIndex = target.dockIndex;
+
+        _motionNotifier.value = (
+          dy: (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY,
+          opacity: _opacity.clamp(0.0, 1.0),
+        );
+
+        if (_errY.abs() > 0.35 ||
+            _velY.abs() > 5.0 ||
+            (1.0 - _opacity).abs() > 0.015) {
+          _ensureTickerRunning();
+          if (_errY.abs() > 0.35 || _velY.abs() > 5.0) {
+            _emitLiveLink(_lastTargetVpY + _errY);
+          }
+        } else {
+          _errY = 0.0;
+          _velY = 0.0;
+          _opacity = 1.0;
+          _stopTicker();
+          _clearLiveLink();
+        }
       }
     }
 
-    // Rebuild TimelineSessionCard ONLY when docked state/density flips or while
-    // docked when viewing time moved meaningfully (>= ~1 min), keeping homed
-    // cards at 0 rebuilds during 120Hz scrolling.
-    if (stateFlipped || densityChanged) {
+    // Rebuild TimelineSessionCard ONLY when docked/live/density flips or while
+    // actively tracking the Viewing Axis when time moves meaningfully (~1 min).
+    if (stateFlipped || liveFlipped || densityChanged) {
       _isDocked = target.isDocked;
+      _isLiveActive = target.isLiveActive;
       _density = target.density;
       _readoutEpochH = snap.viewingEpochH;
       _dockedStatusLabel = target.isDocked ? _formatDockedLabel(snap) : null;
       setState(() {});
-    } else if (_isDocked) {
-      final nextLabel = _formatDockedLabel(snap);
+    } else if (_isDocked || _isLiveActive) {
+      final nextLabel = _isDocked ? _formatDockedLabel(snap) : null;
       if ((snap.viewingEpochH - _readoutEpochH).abs() >= 0.015 ||
           nextLabel != _dockedStatusLabel) {
         _readoutEpochH = snap.viewingEpochH;
@@ -2342,6 +2545,48 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
         : ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.001, 0.05);
     _lastTick = elapsed;
 
+    if (_isExiting) {
+      final err = _exitVisualVpY - _exitTargetVpY;
+      final decay = math.exp(-_exitOmega * dt);
+      final c = _exitVelY + _exitOmega * err;
+      final nextErr = decay * (err + c * dt);
+      final nextVel = decay * (_exitVelY - _exitOmega * c * dt);
+      _exitVisualVpY = _exitTargetVpY + nextErr;
+      _exitVelY = nextVel;
+      _opacity = _opacity * math.exp(-_exitOpacityDecayRate * dt);
+
+      final posDone = nextErr.abs() < 1.0 && nextVel.abs() < 6.0;
+      final fadeDone = _opacity < 0.025;
+      if (posDone && fadeDone) {
+        _isExiting = false;
+        _exitVelY = 0.0;
+        _errY = 0.0;
+        _velY = 0.0;
+        _stopTicker();
+        if (widget.isOffCanvasPlaceholder) {
+          _opacity = 0.0;
+          _motionNotifier.value = (
+            dy: (_lastScrollOffset + _exitTargetVpY) - widget.baseCanvasTopY,
+            opacity: 0.0,
+          );
+          widget.onExitComplete?.call(widget.session.id);
+        } else {
+          // Card's true canvas slot is already off-screen above the clip rect.
+          _opacity = 1.0;
+          _motionNotifier.value = (
+            dy: _lastTargetCanvasY - widget.baseCanvasTopY,
+            opacity: 1.0,
+          );
+        }
+      } else {
+        _motionNotifier.value = (
+          dy: (_lastScrollOffset + _exitVisualVpY) - widget.baseCanvasTopY,
+          opacity: _opacity.clamp(0.0, 1.0),
+        );
+      }
+      return;
+    }
+
     // Exact closed-form analytical solution for critically damped 2nd-order
     // spring (zeta = 1.0): unconditionally stable for any frame delta, with
     // natural ease-in / ease-out, zero overshoot, and smooth velocity handover.
@@ -2350,19 +2595,35 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
     final c = _velY + omega * _errY;
     final nextErr = decay * (_errY + c * dt);
     final nextVel = decay * (_velY - omega * c * dt);
+    final nextOpacity = _opacity < 1.0
+        ? (1.0 - (1.0 - _opacity) * math.exp(-12.0 * dt))
+        : 1.0;
 
-    if (nextErr.abs() < 0.3 && nextVel.abs() < 4.0) {
+    final posDone = nextErr.abs() < 0.3 && nextVel.abs() < 4.0;
+    final fadeDone = (1.0 - nextOpacity).abs() < 0.015;
+    if (posDone && fadeDone) {
       _errY = 0.0;
       _velY = 0.0;
+      _opacity = 1.0;
       _stopTicker();
-      _translateYNotifier.value = _lastTargetCanvasY - widget.baseCanvasTopY;
+      _motionNotifier.value = (
+        dy: _lastTargetCanvasY - widget.baseCanvasTopY,
+        opacity: 1.0,
+      );
       _clearLiveLink();
     } else {
-      _errY = nextErr;
-      _velY = nextVel;
-      _translateYNotifier.value =
-          (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY;
-      _emitLiveLink(_lastTargetVpY + _errY);
+      _errY = posDone ? 0.0 : nextErr;
+      _velY = posDone ? 0.0 : nextVel;
+      _opacity = fadeDone ? 1.0 : nextOpacity;
+      _motionNotifier.value = (
+        dy: (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY,
+        opacity: _opacity.clamp(0.0, 1.0),
+      );
+      if (!posDone) {
+        _emitLiveLink(_lastTargetVpY + _errY);
+      } else {
+        _clearLiveLink();
+      }
     }
   }
 
@@ -2383,11 +2644,12 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
         (snap.pxPerHour - _lastPxPerHour).abs() > 0.05;
 
     if (!axisChanged &&
+        !_isExiting &&
         (widget.baseCanvasTopY - oldWidget.baseCanvasTopY).abs() > 0.5 &&
         !target.isDocked &&
         widget.isMotionEnabled()) {
       final oldVisualCanvasY =
-          oldWidget.baseCanvasTopY + _translateYNotifier.value;
+          oldWidget.baseCanvasTopY + _motionNotifier.value.dy;
       final delta = (oldVisualCanvasY - target.targetCanvasY).clamp(
         -400.0,
         400.0,
@@ -2398,6 +2660,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
       }
     }
 
+    _lastScrollOffset = snap.scrollOffset;
     _lastTopEpochH = snap.topEpochH;
     _lastPxPerHour = snap.pxPerHour;
     _lastTargetVpY = target.targetVpY;
@@ -2405,15 +2668,27 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
     _estimatedHeight = target.estH;
     _dockIndex = target.dockIndex;
     _isDocked = target.isDocked;
+    _isLiveActive = target.isLiveActive;
     _density = target.density;
-    if (_isDocked) {
+    if (_isDocked || _isLiveActive) {
       _readoutEpochH = snap.viewingEpochH;
-      _dockedStatusLabel = _formatDockedLabel(snap);
+      _dockedStatusLabel = _isDocked ? _formatDockedLabel(snap) : null;
     } else {
       _dockedStatusLabel = null;
     }
-    _translateYNotifier.value =
-        (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY;
+
+    if (_isExiting && !target.isDocked) {
+      _motionNotifier.value = (
+        dy: (_lastScrollOffset + _exitVisualVpY) - widget.baseCanvasTopY,
+        opacity: _opacity.clamp(0.0, 1.0),
+      );
+    } else {
+      _isExiting = false;
+      _motionNotifier.value = (
+        dy: (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY,
+        opacity: _opacity.clamp(0.0, 1.0),
+      );
+    }
   }
 
   @override
@@ -2421,16 +2696,26 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
     widget.frameListenable.removeListener(_onFrameChanged);
     _clearLiveLink(fromDispose: true);
     _ticker?.dispose();
-    _translateYNotifier.dispose();
+    _motionNotifier.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<double>(
-      valueListenable: _translateYNotifier,
-      builder: (context, translateY, child) {
-        return Transform.translate(offset: Offset(0, translateY), child: child);
+    return ValueListenableBuilder<({double dy, double opacity})>(
+      valueListenable: _motionNotifier,
+      builder: (context, m, child) {
+        Widget result = Transform.translate(
+          offset: Offset(0, m.dy),
+          child: child,
+        );
+        if (m.opacity < 0.999) {
+          result = IgnorePointer(
+            ignoring: _isExiting || m.opacity < 0.5,
+            child: Opacity(opacity: m.opacity.clamp(0.0, 1.0), child: result),
+          );
+        }
+        return result;
       },
       child: RepaintBoundary(
         key: ValueKey('tl-card-${widget.session.id}'),
@@ -2438,7 +2723,9 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
           ctrl: widget.ctrl,
           session: widget.session,
           mode: widget.mode,
-          evalEpochH: _isDocked ? _readoutEpochH : widget.session.anchorEpochH,
+          evalEpochH: (_isDocked || _isLiveActive)
+              ? _readoutEpochH
+              : widget.session.anchorEpochH,
           isDocked: _isDocked,
           dockedStatusLabel: _isDocked ? _dockedStatusLabel : null,
           density: _isDocked ? _density : TimelineDoseCardDensity.full,

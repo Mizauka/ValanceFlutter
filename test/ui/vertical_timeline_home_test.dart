@@ -417,34 +417,32 @@ void main() {
         // Default 1D scale fits ~24h (±12h) cleanly inside one viewport
         expect(painter.pxPerHour, inInclusiveRange(16.0, 36.0));
 
-        // Chronological order (when viewing earlier than both sessions so both
-        // are homed on the timeline): earlier session (-36h) is strictly ABOVE
-        // today's session (-2h), which is strictly ABOVE the later feeling (-0.8h).
+        // Chronological order: earlier session (-36h) is strictly ABOVE
+        // today's session (-2h), which sits naturally at its own timestamp
+        // (since its natural Y is below the top sticky rail) while still
+        // strictly ABOVE the later feeling (-0.8h).
         final morningSessionCard = find.byKey(
           const ValueKey('tl-card-session-tl-caf-1'),
         );
-        // At Now (+2h after morning session), morning session is docked at top
-        // streaming live `实时 · 现在` data until Viewing Axis scrolls back to -2h!
-        expect(
-          tester
-              .widget<TimelineSessionCard>(
-                find.descendant(
-                  of: morningSessionCard,
-                  matching: find.byType(TimelineSessionCard),
-                ),
-              )
-              .isDocked,
-          isTrue,
+        final morningCardWidget = tester.widget<TimelineSessionCard>(
+          find.descendant(
+            of: morningSessionCard,
+            matching: find.byType(TimelineSessionCard),
+          ),
         );
+        expect(morningCardWidget.isDocked, isFalse);
         final prevSessionTop = tester
             .getTopLeft(find.byKey(const ValueKey('tl-card-session-tl-e2-prev')))
             .dy;
         final morningSessionTop = tester.getTopLeft(morningSessionCard).dy;
-        final feelingTop = tester
-            .getTopLeft(find.byType(TimelineFeelingCard))
+        // Dose cards are top-aligned at their anchor timestamp (`offset 0`),
+        // whereas feeling cards are vertically centered on their anchor
+        // (`offset 32.25`), so compare true anchor positions chronologically.
+        final feelingAnchorY = tester
+            .getCenter(find.byType(TimelineFeelingCard))
             .dy;
         expect(prevSessionTop, lessThan(morningSessionTop));
-        expect(morningSessionTop, lessThan(feelingTop));
+        expect(morningSessionTop, lessThan(feelingAnchorY));
 
         // Initial viewport auto-centers on `• Now` (scroll offset > 0 so scrolling UP reveals past!)
         final timelineScroll = tester
@@ -718,7 +716,7 @@ void main() {
     );
 
     test(
-      'selectDockedActiveSessions never homes prematurely on the same day or at exact timestamp, homes strictly when anchorEpochH > viewingEpochH, and cascades independently',
+      'selectDockedActiveSessions pins only while natVpY < slotY, releases seamlessly at exact slotY with 0px jump (no Viewing-Axis wall), and cascades independently',
       () {
         final sOld = TimelineSessionGroup(
           id: 'session-old',
@@ -743,78 +741,74 @@ void main() {
         const stickyTop = 8.0;
         const stackGap = 8.0;
 
-        // 1. Even when sRecent's timestamp has already entered the upper half of
-        //    the screen (natVpY = +140) on the SAME day, viewingEpochH (135.0)
-        //    is STILL later than sRecent (130.0) -> BOTH stay docked!
-        final sameDayNotYetReached = selectDockedActiveSessions(
+        // 1. While sRecent's natural viewport Y (`+100`) is still strictly ABOVE
+        //    its sticky slot (`8 + 102 + 8 = 118`), BOTH stay pinned!
+        final bothPinned = selectDockedActiveSessions(
           allSessions: [sOld, sRecent],
           activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
           doseKeysOf: (d) => {d.drugId},
           viewingEpochH: 135.0,
           naturalViewportYOf: (s) =>
-              s.id == 'session-recent' ? 140.0 : -460.0,
+              s.id == 'session-recent' ? 100.0 : -460.0,
           estimateHeightOf: (_) => 102.0,
           unobstructedH: unobstructedH,
           stickyTopPad: stickyTop,
           stackGap: stackGap,
         );
-        expect(sameDayNotYetReached.map((d) => d.session.id).toList(), [
+        expect(bothPinned.map((d) => d.session.id).toList(), [
           'session-old',
           'session-recent',
         ]);
-        expect(sameDayNotYetReached[0].topY, 8.0);
-        expect(sameDayNotYetReached[1].topY, 118.0);
+        expect(bothPinned[0].topY, 8.0);
+        expect(bothPinned[1].topY, 118.0);
 
-        // 1b. Even AT sRecent's EXACT timestamp (130.0 == 130.0), sRecent is NOT
-        //     yet strictly later than viewingEpochH -> STILL docked!
-        final atExactTimestamp = selectDockedActiveSessions(
+        // 2. The exact pixel sRecent's natural viewport Y reaches its sticky
+        //    slot (`118.0`) — EVEN BEFORE crossing the Viewing Axis (`240.0`) —
+        //    sRecent releases seamlessly with 0px jump so it glides naturally
+        //    down with scroll, while sOld stays pinned at `8.0`!
+        final recentReleasedNaturally = selectDockedActiveSessions(
           allSessions: [sOld, sRecent],
           activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
           doseKeysOf: (d) => {d.drugId},
-          viewingEpochH: 130.0,
+          viewingEpochH: 135.0,
           naturalViewportYOf: (s) =>
-              s.id == 'session-recent' ? 218.0 : -382.0,
+              s.id == 'session-recent' ? 118.0 : -442.0,
           estimateHeightOf: (_) => 102.0,
           unobstructedH: unobstructedH,
           stickyTopPad: stickyTop,
           stackGap: stackGap,
         );
-        expect(atExactTimestamp.map((d) => d.session.id).toList(), [
+        expect(recentReleasedNaturally.map((d) => d.session.id).toList(), [
           'session-old',
-          'session-recent',
         ]);
+        expect(recentReleasedNaturally[0].topY, 8.0);
 
-        // 2. ONLY once sRecent's timestamp (130.0) is strictly LATER than
-        //    viewingEpochH (129.95) does ONLY sRecent home while sOld stays docked!
-        final recentHomed = selectDockedActiveSessions(
-          allSessions: [sOld, sRecent],
-          activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
-          doseKeysOf: (d) => {d.drugId},
-          viewingEpochH: 129.95,
-          naturalViewportYOf: (s) =>
-              s.id == 'session-recent' ? 220.0 : -380.0,
-          estimateHeightOf: (_) => 102.0,
-          unobstructedH: unobstructedH,
-          stickyTopPad: stickyTop,
-          stackGap: stackGap,
+        // Live active tracking STILL includes BOTH sOld & sRecent while
+        // sRecent rides naturally between slotY and the Viewing Axis!
+        expect(
+          selectLiveActiveSessionIds(
+            allSessions: [sOld, sRecent],
+            activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
+            doseKeysOf: (d) => {d.drugId},
+            viewingEpochH: 135.0,
+          ),
+          containsAll(['session-old', 'session-recent']),
         );
-        expect(recentHomed.map((d) => d.session.id).toList(), ['session-old']);
-        expect(recentHomed[0].topY, 8.0);
 
-        // 3. Once sOld's timestamp (100.0) is strictly LATER than viewingEpochH
-        //    (99.95), sOld homes too!
-        final allHomed = selectDockedActiveSessions(
+        // 3. Once sOld's natural viewport Y also reaches stickyTop (`8.0`),
+        //    sOld releases cleanly too!
+        final allReleased = selectDockedActiveSessions(
           allSessions: [sOld, sRecent],
           activeSubstanceKeys: const {'hrt_e2'},
           doseKeysOf: (d) => {d.drugId},
-          viewingEpochH: 99.95,
-          naturalViewportYOf: (s) => s.id == 'session-recent' ? 820.0 : 220.0,
+          viewingEpochH: 105.0,
+          naturalViewportYOf: (s) => s.id == 'session-recent' ? 620.0 : 8.0,
           estimateHeightOf: (_) => 102.0,
           unobstructedH: unobstructedH,
           stickyTopPad: stickyTop,
           stackGap: stackGap,
         );
-        expect(allHomed, isEmpty);
+        expect(allReleased, isEmpty);
 
         // 4. Independent bottom-up collision cascade against homed cards at/below
         //    the Viewing Axis (topY >= viewLineY - 24 = 216): a homed card at 218
@@ -992,10 +986,9 @@ void main() {
           findsOneWidget,
         );
 
-        // 2. Scroll UP to ~14h ago (4h AFTER Citalopram's 18h-ago dose, so
-        //    18h ago has ALREADY entered the upper half of the viewport on the
-        //    same day, yet Viewing Axis has NOT reached 18h ago!) ->
-        //    BOTH cards MUST STAY DOCKED (zero premature same-day homing!).
+        // 2. Scroll UP while Citalopram's natural Y is STILL above its sticky
+        //    slot (`slotY = 149.0`, so ~`natY = 95px` at ~8.5h after Cit) ->
+        //    BOTH cards stay pinned cleanly!
         final timelineScroll = tester
             .widgetList<SingleChildScrollView>(
               find.descendant(
@@ -1015,52 +1008,57 @@ void main() {
             .map((w) => w.painter)
             .whereType<VerticalTimelinePainter>()
             .single;
-        final fourHoursAfterCitCanvasY =
-            16.0 + ((citDose.timeH + 4.0) - painter.topEpochH) * painter.pxPerHour;
+        final citNatCanvasY =
+            16.0 + (citDose.timeH - painter.topEpochH) * painter.pxPerHour;
+        // Put Cit's natural viewport Y at `100.0` (`< 149.0` Slot 1!) -> STILL docked!
         timelineScroll.controller!.jumpTo(
-          (fourHoursAfterCitCanvasY - viewLineY).clamp(0.0, 5000.0),
+          (citNatCanvasY - 100.0).clamp(0.0, 5000.0),
         );
         await tester.pumpAndSettle();
         expect(sessionWidgetOf(citCardFinder).isDocked, isTrue);
         expect(sessionWidgetOf(evCardFinder).isDocked, isTrue);
 
-        // 3a. Scroll UP right into Citalopram's early absorption ramp (+0.05h)
-        //     and right onto its exact timestamp (0.0h): Citalopram's timestamp
-        //     is NOT YET later than viewingEpochH -> BOTH cards MUST STAY DOCKED!
-        final citJustAfterCanvasY =
-            16.0 +
-            ((citDose.timeH + 0.05) - painter.topEpochH) * painter.pxPerHour;
+        // 3a. Scroll UP smoothly past Citalopram's sticky slot (`natY = 185px`,
+        //     STILL ABOVE the center Viewing Axis `viewLineY`!) ->
+        //     Cit releases naturally at `149.0` with 0px jump and glides down
+        //     at 1:1 scroll velocity (Viewing Axis is NOT a teleporting wall!),
+        //     while EV stays pinned at `78.5`!
+        final viewingAxisPaintFinder = find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is TimelineViewingAxisPainter,
+        );
+        final viewportTopScreenY = tester.getTopLeft(viewingAxisPaintFinder).dy;
+        final viewAxisScreenY = viewportTopScreenY + viewLineY;
+
         timelineScroll.controller!.jumpTo(
-          (citJustAfterCanvasY - viewLineY).clamp(0.0, 5000.0),
+          (citNatCanvasY - 185.0).clamp(0.0, 5000.0),
         );
         await tester.pumpAndSettle();
-        expect(sessionWidgetOf(citCardFinder).isDocked, isTrue);
+        expect(sessionWidgetOf(citCardFinder).isDocked, isFalse);
         expect(sessionWidgetOf(evCardFinder).isDocked, isTrue);
+        final citScreenYBeforeAxis = tester.getTopLeft(citCardFinder).dy;
+        expect(citScreenYBeforeAxis, closeTo(viewportTopScreenY + 185.0, 2.0));
+        expect(citScreenYBeforeAxis, lessThan(viewAxisScreenY));
 
-        // 3b. Scroll UP strictly EARLIER than Citalopram's dosing timestamp
-        //     (-0.15h, so citDose.timeH > viewingEpochH) ->
-        //     NOW ONLY Citalopram independently glides down & homes (`isDocked == false`),
-        //     while EV remains docked at top tracking the Viewing Axis!
+        // 3b. Keep scrolling UP right across the Viewing Axis (+0.1h -> -0.15h):
+        //     Cit moves smoothly by exact 1:1 scroll distance with ZERO jump!
         final citBeforeCanvasY =
             16.0 +
             ((citDose.timeH - 0.15) - painter.topEpochH) * painter.pxPerHour;
-        timelineScroll.controller!.jumpTo(
-          (citBeforeCanvasY - viewLineY).clamp(0.0, 5000.0),
-        );
+        final prevOffset = timelineScroll.controller!.offset;
+        final nextOffset = (citBeforeCanvasY - viewLineY).clamp(0.0, 5000.0);
+        final scrollDelta = prevOffset - nextOffset;
+        timelineScroll.controller!.jumpTo(nextOffset);
         await tester.pumpAndSettle();
 
         expect(sessionWidgetOf(citCardFinder).isDocked, isFalse);
         expect(sessionWidgetOf(evCardFinder).isDocked, isTrue);
-
-        // Homed dose card MUST start at/below the blue Viewing Axis (never
-        // shifted 24px above its timestamp so the dashed axis slices through it!)
-        final viewingAxisPaintFinder = find.byWidgetPredicate(
-          (w) => w is CustomPaint && w.painter is TimelineViewingAxisPainter,
-        );
-        final viewAxisScreenY =
-            tester.getTopLeft(viewingAxisPaintFinder).dy + viewLineY;
+        final citScreenYAfterAxis = tester.getTopLeft(citCardFinder).dy;
         expect(
-          tester.getTopLeft(citCardFinder).dy,
+          citScreenYAfterAxis - citScreenYBeforeAxis,
+          closeTo(scrollDelta, 2.0),
+        );
+        expect(
+          citScreenYAfterAxis,
           greaterThanOrEqualTo(viewAxisScreenY - 1.0),
         );
 
@@ -1075,16 +1073,14 @@ void main() {
           findsOneWidget,
         );
 
-        // Mid-flight scroll reversal (homed -> docked -> homed) must glide
-        // smoothly via GPU spring with zero exceptions and exact final state.
+        // Mid-flight scroll reversal (released -> re-docked -> released) glides
+        // smoothly with zero exceptions and exact final state.
         timelineScroll.controller!.jumpTo(
-          (citJustAfterCanvasY - viewLineY).clamp(0.0, 5000.0),
+          (citNatCanvasY - 100.0).clamp(0.0, 5000.0),
         );
         await tester.pump(const Duration(milliseconds: 50));
         expect(sessionWidgetOf(citCardFinder).isDocked, isTrue);
-        timelineScroll.controller!.jumpTo(
-          (citBeforeCanvasY - viewLineY).clamp(0.0, 5000.0),
-        );
+        timelineScroll.controller!.jumpTo(nextOffset);
         await tester.pumpAndSettle();
         expect(sessionWidgetOf(citCardFinder).isDocked, isFalse);
         expect(
@@ -1100,40 +1096,40 @@ void main() {
           findsOneWidget,
         );
 
-        // 4a. Scroll UP into EV's early absorption ramp (+0.2h after EV IM dose,
-        //     inside the 2h depot grid step) -> EV MUST STAY DOCKED!
+        // 4a. Scroll UP while EV's natural Y is still above Slot 0 (`natY = 30px < 78.5`)
+        //     -> EV stays pinned cleanly!
         final painterBeforeEv = tester
             .widgetList<CustomPaint>(find.byType(CustomPaint))
             .map((w) => w.painter)
             .whereType<VerticalTimelinePainter>()
             .single;
-        final evAfterCanvasY =
-            16.0 +
-            ((evDose.timeH + 0.2) - painterBeforeEv.topEpochH) *
-                painterBeforeEv.pxPerHour;
+        final evNatCanvasY =
+            16.0 + (evDose.timeH - painterBeforeEv.topEpochH) * painterBeforeEv.pxPerHour;
         timelineScroll.controller!.jumpTo(
-          (evAfterCanvasY - viewLineY).clamp(0.0, 5000.0),
+          (evNatCanvasY - 30.0).clamp(0.0, 5000.0),
         );
         await tester.pumpAndSettle();
         expect(sessionWidgetOf(evCardFinder).isDocked, isTrue);
 
-        // 4b. Scroll UP strictly EARLIER than EV's dosing timestamp (-0.2h, so
-        //     evDose.timeH > viewingEpochH) -> EV independently homes!
+        // 4b. Scroll UP past Slot 0 (`natY = 120px > 78.5`) -> EV releases
+        //     smoothly onto its natural scroll coordinate!
         final painterNow = tester
             .widgetList<CustomPaint>(find.byType(CustomPaint))
             .map((w) => w.painter)
             .whereType<VerticalTimelinePainter>()
             .single;
-        final evBeforeCanvasY =
-            16.0 +
-            ((evDose.timeH - 0.2) - painterNow.topEpochH) *
-                painterNow.pxPerHour;
+        final evNatCanvasYNow =
+            16.0 + (evDose.timeH - painterNow.topEpochH) * painterNow.pxPerHour;
         timelineScroll.controller!.jumpTo(
-          (evBeforeCanvasY - viewLineY).clamp(0.0, 5000.0),
+          (evNatCanvasYNow - 120.0).clamp(0.0, 5000.0),
         );
         await tester.pumpAndSettle();
 
         expect(sessionWidgetOf(evCardFinder).isDocked, isFalse);
+        expect(
+          tester.getTopLeft(evCardFinder).dy,
+          closeTo(viewportTopScreenY + 120.0, 2.0),
+        );
         expect(tester.takeException(), isNull);
       },
     );
@@ -1209,8 +1205,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(cardWidget().isDocked, isTrue);
 
-        // Scroll right into the early absorption ramp (+0.2h after 130h-ago EV
-        // dose, dwarfed by the 30-day-old 12mg historical peak) -> STILL docked!
+        // Scroll UP while 130h-ago EV's natural viewport Y is still above
+        // Slot 0 (`natY = 20px < 78.5`), dwarfed by the 30-day-old 12mg peak ->
+        // absorption-window guard keeps EV pinned cleanly!
         final viewAxis = tester
             .widgetList<CustomPaint>(find.byType(CustomPaint))
             .map((w) => w.painter)
@@ -1222,17 +1219,16 @@ void main() {
             .whereType<VerticalTimelinePainter>()
             .single;
         final recentEvH = nowH - 130.0;
-        final evRampCanvasY =
-            16.0 +
-            ((recentEvH + 0.2) - painterExt.topEpochH) * painterExt.pxPerHour;
+        final evNatCanvasY =
+            16.0 + (recentEvH - painterExt.topEpochH) * painterExt.pxPerHour;
         scrollView.controller!.jumpTo(
-          (evRampCanvasY - viewAxis.viewLineY).clamp(0.0, 10000.0),
+          (evNatCanvasY - 20.0).clamp(0.0, 10000.0),
         );
         await tester.pumpAndSettle();
         expect(cardWidget().isDocked, isTrue);
 
-        // Scroll strictly earlier than the 130h-ago EV dose (-0.2h, so
-        // recentEvH > viewingEpochH) -> NOW it homes cleanly below the Viewing Axis!
+        // Scroll UP strictly past Slot 0 and across the Viewing Axis (-0.2h) ->
+        // EV glides naturally downward onto its timeline slot with zero jump!
         final painterFinal = tester
             .widgetList<CustomPaint>(find.byType(CustomPaint))
             .map((w) => w.painter)
@@ -1804,20 +1800,31 @@ void main() {
           );
           ctrl.locale.setLocale(VlLocalePreference.zhCN);
 
-          // Collect 12 distinct-group oral drugs so each logged session stays
-          // independently active at Now without merging into another substance.
+          // Pick 12+ distinct-group long-acting oral drugs from prescription &
+          // HRT datasets so every session stays active 12h..55h post-dose and
+          // sits cleanly above the top sticky rail at Now.
+          final rxIds = <String>{
+            for (final raw
+                in loadDrugDataListSync(ValenceDrugAssets.journalPrescription))
+              if (raw is Map && raw['drug_id'] is String)
+                raw['drug_id'] as String,
+          };
+          final prioritized = [
+            ...ctrl.engine.allDrugs.where((d) => rxIds.contains(d.drugId)),
+            ...ctrl.engine.allDrugs.where((d) => d.drugId.startsWith('hrt_')),
+          ];
           final seenGroups = <String>{};
-          for (final d in ctrl.engine.allDrugs) {
+          for (final d in prioritized) {
             final hasOral = d.routes.any((r) => r.route == 'oral');
             if (!hasOral) continue;
             final groupKey = resolveDrugGroupId(d).toLowerCase();
             if (seenGroups.add(groupKey)) {
               chosenDrugs.add(d);
-              if (chosenDrugs.length >= 12) break;
+              if (chosenDrugs.length >= 14) break;
             }
           }
         });
-        expect(chosenDrugs.length, greaterThanOrEqualTo(11));
+        expect(chosenDrugs.length, greaterThanOrEqualTo(12));
 
         Future<void> addActiveDrugRaw(int idx) async {
           final d = chosenDrugs[idx];
@@ -1826,10 +1833,11 @@ void main() {
               DoseRecord(
                 doseId: 'crowd-$idx',
                 drugId: d.drugId,
-                doseAmount: 10.0,
-                // Spaced 0.6h (> 0.5h cluster gap) so each drug forms its own
-                // 1-dose session while all remain freshly active at Now.
-                timestamp: nowH - 0.5 - idx * 0.6,
+                doseAmount: 25.0,
+                // Spaced 3.5h apart (> card height in px) starting 12h ago so
+                // every card sits cleanly above the top sticky rail at Now
+                // with zero canvas anti-overlap pile-up.
+                timestamp: nowH - 12.0 - idx * 3.5,
                 route: 'oral',
                 inputUnit: d.doseUnit.isNotEmpty ? d.doseUnit : 'mg',
               ),
@@ -1974,6 +1982,141 @@ void main() {
             TimelineDoseCardDensity.minimal,
           ]),
         );
+      },
+    );
+
+    testWidgets(
+      'scrolling down plays a smooth, unhurried upward fade-out exit animation when an old docked drug card is superseded or expires',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          'valence-app-preferences-v1': jsonEncode({
+            'disclaimerAccepted': true,
+            'journalDisclaimerAccepted': true,
+            'showJournalDrugs': true,
+            'journalGroups': ['common', 'prescription'],
+          }),
+        });
+        final ctrl = ValenceAppController();
+        addTearDown(ctrl.dispose);
+        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+
+        await tester.runAsync(() async {
+          await ctrl.init(
+            presetDrugs: _presetDrugs(),
+            ddiConfigJson: loadBundledDdiConfigJsonSync(),
+            loadBundledAssets: false,
+          );
+          ctrl.locale.setLocale(VlLocalePreference.zhCN);
+          // Earlier E2 dose (-24h): pinned at Slot 0 at Now (`natY << 78.5`).
+          await ctrl.engine.addDose(
+            DoseRecord(
+              doseId: 'exit-e2-old',
+              drugId: 'hrt_e2',
+              doseAmount: 2.0,
+              timestamp: nowH - 24.0,
+              route: 'oral',
+              inputUnit: 'mg',
+            ),
+          );
+          // Newer E2 dose (+3h in future): scrolling down past +3h supersedes
+          // `exit-e2-old`, triggering its gentle upward exit animation!
+          await ctrl.engine.addDose(
+            DoseRecord(
+              doseId: 'exit-e2-new',
+              drugId: 'hrt_e2',
+              doseAmount: 2.0,
+              timestamp: nowH + 3.0,
+              route: 'oral',
+              inputUnit: 'mg',
+            ),
+          );
+        });
+
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl));
+        await tester.pumpAndSettle();
+
+        final oldCardFinder = find.byKey(
+          const ValueKey('tl-card-session-exit-e2-old'),
+        );
+        expect(
+          tester
+              .widget<TimelineSessionCard>(
+                find.descendant(
+                  of: oldCardFinder,
+                  matching: find.byType(TimelineSessionCard),
+                ),
+              )
+              .isDocked,
+          isTrue,
+        );
+        final dockedTopBefore = tester.getTopLeft(oldCardFinder).dy;
+
+        // Scroll DOWN past `exit-e2-new` (+3.5h) so `exit-e2-old` exits upward!
+        final timelineScroll = tester
+            .widgetList<SingleChildScrollView>(
+              find.descendant(
+                of: find.byType(MobileVerticalTimelineHome),
+                matching: find.byType(SingleChildScrollView),
+              ),
+            )
+            .firstWhere((s) => s.controller != null);
+        final painter = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<VerticalTimelinePainter>()
+            .single;
+        final viewAxis = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<TimelineViewingAxisPainter>()
+            .single;
+        final afterNewCanvasY =
+            16.0 + ((nowH + 3.5) - painter.topEpochH) * painter.pxPerHour;
+        timelineScroll.controller!.jumpTo(
+          (afterNewCanvasY - viewAxis.viewLineY).clamp(0.0, 5000.0),
+        );
+
+        // Step realistic 60Hz frames (~160ms total): card must STILL be gently
+        // gliding upward & fading (NOT teleported off-screen or blinked out!).
+        await tester.pump();
+        for (var f = 0; f < 10; f++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final midTop = tester.getTopLeft(oldCardFinder).dy;
+        final midOpacity = tester
+            .widget<Opacity>(
+              find
+                  .ancestor(of: oldCardFinder, matching: find.byType(Opacity))
+                  .first,
+            )
+            .opacity;
+        expect(midTop, lessThan(dockedTopBefore - 8.0));
+        expect(midTop, greaterThan(dockedTopBefore - 58.0));
+        expect(midOpacity, inExclusiveRange(0.25, 0.85));
+
+        // Another ~144ms (~304ms total): continuing smoothly upward & fading
+        for (var f = 0; f < 9; f++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final laterTop = tester.getTopLeft(oldCardFinder).dy;
+        final laterOpacity = tester
+            .widget<Opacity>(
+              find
+                  .ancestor(of: oldCardFinder, matching: find.byType(Opacity))
+                  .first,
+            )
+            .opacity;
+        expect(laterTop, lessThan(midTop - 4.0));
+        expect(laterOpacity, lessThan(midOpacity));
+        expect(laterOpacity, greaterThan(0.08));
+
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
       },
     );
   });

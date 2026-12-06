@@ -1227,24 +1227,50 @@ class TimelineDockedSession {
 /// (`s.anchorEpochH > viewingEpochH`).
 const double kTimelineHomingEpsilonH = 1e-6;
 
-/// Selects ALL previous dose session cards corresponding to substances that
-/// still have active concentration/effect at [viewingEpochH] whose exact
-/// dosing timestamp is NOT yet strictly later than the Viewing Axis.
+/// Returns the IDs of all latest dose sessions at or before [viewingEpochH]
+/// corresponding to substances that still have active concentration/effect at
+/// [viewingEpochH] (used so cards keep streaming live Viewing Axis readouts
+/// both while pinned at the top rail and while scrolling naturally between the
+/// top rail and the Viewing Axis).
+Set<String> selectLiveActiveSessionIds({
+  required List<TimelineSessionGroup> allSessions,
+  required Set<String> activeSubstanceKeys,
+  required Set<String> Function(DisplayDose dose) doseKeysOf,
+  required double viewingEpochH,
+}) {
+  if (allSessions.isEmpty || activeSubstanceKeys.isEmpty) return const {};
+  final chrono = List<TimelineSessionGroup>.from(allSessions)
+    ..sort((a, b) => a.anchorEpochH.compareTo(b.anchorEpochH));
+
+  final liveIds = <String>{};
+  for (final key in activeSubstanceKeys) {
+    for (var i = chrono.length - 1; i >= 0; i--) {
+      final s = chrono[i];
+      if (s.anchorEpochH > viewingEpochH + kTimelineHomingEpsilonH) continue;
+      if (s.doses.any((d) => doseKeysOf(d).contains(key))) {
+        liveIds.add(s.id);
+        break;
+      }
+    }
+  }
+  return liveIds;
+}
+
+/// Selects previous dose session cards that should currently be pinned at the
+/// top of the timeline viewport with seamless 1:1 sticky catch & release.
 ///
-/// Exact homing contract:
-/// - **Never homes prematurely** simply because the dosing day or timestamp
-///   entered the viewport or is approaching the Viewing Axis!
-/// - While `s.anchorEpochH <= viewingEpochH` (the dosing timestamp is earlier
-///   than or equal to the currently viewed timestamp), each active substance's
-///   latest session stays docked at the top streaming live Viewing Axis data.
-/// - **ONLY once `s.anchorEpochH > viewingEpochH`** (the dosing timestamp is
-///   already strictly LATER than what the user is currently viewing) does THAT
-///   individual card detach and glide smoothly down onto its timeline slot —
-///   leaving all earlier active substances docked.
+/// Natural scroll-driven kinematics:
+/// - **No Viewing-Axis wall**: a session pins at its top slot `slotY` ONLY
+///   while its natural timeline position is strictly above `slotY`
+///   (`naturalViewportYOf(s) < slotY`).
+/// - **0px seamless release & catch**: scrolling UP brings `natY` down to
+///   `slotY`, releasing the card cleanly onto the timeline at exact 1:1 scroll
+///   velocity so it glides naturally across the Viewing Axis with zero jump;
+///   scrolling DOWN brings `natY` up to `slotY`, catching it seamlessly.
 /// - When bounded by [maxStackBottomY] and [estimateHeightForDensity] is
-///   supplied, progressively compresses docked cards through
-///   `full (64.5px) -> noBar (50.5px) -> minimal (34.5px)` before
-///   ever squeezing card spacing.
+///   supplied, progressively compresses pinned cards through
+///   `full (64.5px) -> noBar (50.5px) -> minimal (34.5px)` before ever
+///   squeezing card spacing.
 List<TimelineDockedSession> selectDockedActiveSessions({
   required List<TimelineSessionGroup> allSessions,
   required Set<String> activeSubstanceKeys,
@@ -1266,15 +1292,11 @@ List<TimelineDockedSession> selectDockedActiveSessions({
   final chrono = List<TimelineSessionGroup>.from(allSessions)
     ..sort((a, b) => a.anchorEpochH.compareTo(b.anchorEpochH));
 
-  // Stay docked while the dose's timestamp is at or earlier than the currently
-  // viewed timestamp; home strictly once `s.anchorEpochH > viewingEpochH`
-  // (the dose timestamp is already later than the viewing timestamp).
   bool isAtOrBeforeViewingAxis(TimelineSessionGroup s) =>
       s.anchorEpochH <= viewingEpochH + kTimelineHomingEpsilonH;
 
   // 1. For every active substance at viewingEpochH, find its latest session
-  //    taken at or before the Viewing Axis. Once `s.anchorEpochH > viewingEpochH`,
-  //    that session automatically leaves the docked set and homes onto its slot!
+  //    taken at or before the Viewing Axis.
   final selectedById = <String, TimelineSessionGroup>{};
   if (activeSubstanceKeys.isNotEmpty) {
     for (final key in activeSubstanceKeys) {
@@ -1291,32 +1313,29 @@ List<TimelineDockedSession> selectDockedActiveSessions({
   }
 
   // 2. Fallback when no substance currently holds active concentration:
-  //    if no homed dose session (`anchorEpochH > viewingEpochH`) is currently
-  //    visible in the viewport, keep the single latest session at or before
-  //    the Viewing Axis docked until scrolled earlier than its timestamp.
+  //    if no session is currently visible inside the viewport, keep the single
+  //    latest session at or before the Viewing Axis pinned until it scrolls
+  //    naturally back into view.
   if (selectedById.isEmpty) {
     TimelineSessionGroup? latestBeforeViewing;
-    var hasHomedInView = false;
+    var hasVisibleInView = false;
     for (final s in chrono) {
+      final natY = naturalViewportYOf(s);
+      if (natY >= stickyTopPad && natY < unobstructedH) {
+        hasVisibleInView = true;
+      }
       if (isAtOrBeforeViewingAxis(s)) {
         latestBeforeViewing = s;
-      } else {
-        final natY = naturalViewportYOf(s);
-        if (natY >= stickyTopPad && natY < unobstructedH) {
-          hasHomedInView = true;
-          break;
-        }
       }
     }
-    if (!hasHomedInView && latestBeforeViewing != null) {
+    if (!hasVisibleInView && latestBeforeViewing != null) {
       selectedById[latestBeforeViewing.id] = latestBeforeViewing;
     }
   }
 
   if (selectedById.isEmpty) return const [];
 
-  // 3. Stack chronologically (oldest on top, newest below) starting at full
-  //    density, then inspect blocking homed cards and bottom avoidance limit.
+  // 3. Chronological candidate list (oldest on top, newest below)
   final ordered = selectedById.values.toList()
     ..sort((a, b) => a.anchorEpochH.compareTo(b.anchorEpochH));
 
@@ -1326,15 +1345,30 @@ List<TimelineDockedSession> selectDockedActiveSessions({
     TimelineDoseCardDensity.minimal => math.min(stackGap, 4.0),
   };
 
-  List<TimelineDockedSession> buildStack(TimelineDoseCardDensity density) {
+  ({
+    List<TimelineDockedSession> pinned,
+    double? ceilingLimit,
+    double stackBottom,
+  })
+  evaluateTier(TimelineDoseCardDensity density) {
     final gap = gapForDensity(density);
-    final list = <TimelineDockedSession>[];
+    final pinned = <TimelineDockedSession>[];
+    final released = <TimelineSessionGroup>[];
     var slotY = stickyTopPad;
+
     for (final s in ordered) {
+      final natY = naturalViewportYOf(s);
+      // Natural 1:1 sticky handoff: pin ONLY while natural timeline Y is
+      // strictly above the sticky slot (`natY < slotY`). Once `natY >= slotY`,
+      // release cleanly onto the scroll canvas with 0px discontinuity.
+      if (natY >= slotY) {
+        released.add(s);
+        continue;
+      }
       final h = estimateHeightForDensity != null
           ? estimateHeightForDensity(s, density)
           : estimateHeightOf(s);
-      list.add(
+      pinned.add(
         TimelineDockedSession(
           session: s,
           topY: slotY,
@@ -1344,57 +1378,74 @@ List<TimelineDockedSession> selectDockedActiveSessions({
       );
       slotY += h + gap;
     }
-    return list;
+
+    if (pinned.isEmpty) {
+      return (pinned: const [], ceilingLimit: null, stackBottom: stickyTopPad);
+    }
+
+    final pinnedIds = {for (final d in pinned) d.session.id};
+    final stackBottom = pinned.last.topY + pinned.last.estimatedHeight;
+    final viewLineY = unobstructedH * 0.5;
+    double? topmostBlockingY;
+
+    // Released active sessions riding right below the pinned stack act as a
+    // clean ceiling so the pinned stack never re-expands onto them.
+    for (final s in released) {
+      final natY = naturalViewportYOf(s);
+      if (natY > stickyTopPad && natY < stackBottom + gap) {
+        if (topmostBlockingY == null || natY < topmostBlockingY) {
+          topmostBlockingY = natY;
+        }
+      }
+    }
+    // Homed future sessions strictly below the Viewing Axis.
+    for (final s in chrono) {
+      if (pinnedIds.contains(s.id)) continue;
+      if (isAtOrBeforeViewingAxis(s)) continue;
+      final natY = naturalViewportYOf(s);
+      final h = estimateHeightOf(s);
+      if (natY + h > stickyTopPad && natY < stackBottom + gap) {
+        if (topmostBlockingY == null || natY < topmostBlockingY) {
+          topmostBlockingY = natY;
+        }
+      }
+    }
+    for (final r in nonSessionVisibleRects) {
+      if (r.topY >= viewLineY - 24.0 &&
+          r.bottomY > stickyTopPad &&
+          r.topY < stackBottom + gap) {
+        if (topmostBlockingY == null || r.topY < topmostBlockingY) {
+          topmostBlockingY = r.topY;
+        }
+      }
+    }
+
+    double? ceilingLimit;
+    if (topmostBlockingY != null) {
+      ceilingLimit = topmostBlockingY - gap;
+    }
+    if (maxStackBottomY != null) {
+      final boundedBottom = math.max(stickyTopPad + 34.5, maxStackBottomY);
+      ceilingLimit = ceilingLimit == null
+          ? boundedBottom
+          : math.min(ceilingLimit, boundedBottom);
+    }
+
+    return (
+      pinned: pinned,
+      ceilingLimit: ceilingLimit,
+      stackBottom: stackBottom,
+    );
   }
 
   var chosenDensity = TimelineDoseCardDensity.full;
-  var rawDocked = buildStack(chosenDensity);
-
-  // 4. Independent bottom-up collision check against homed cards strictly
-  //    below the Viewing Axis AND optional bottom avoidance ceiling
-  //    (`maxStackBottomY`, e.g. bottom Tolerance card or viewport floor).
-  final dockedIds = {for (final d in rawDocked) d.session.id};
-  final fullStackBottom = rawDocked.last.topY + rawDocked.last.estimatedHeight;
-  final viewLineY = unobstructedH * 0.5;
-  double? topmostBlockingY;
-
-  for (final s in chrono) {
-    if (dockedIds.contains(s.id)) continue;
-    if (isAtOrBeforeViewingAxis(s)) continue;
-    final natY = naturalViewportYOf(s);
-    final h = estimateHeightOf(s);
-    if (natY + h > stickyTopPad && natY < fullStackBottom + stackGap) {
-      if (topmostBlockingY == null || natY < topmostBlockingY) {
-        topmostBlockingY = natY;
-      }
-    }
-  }
-  for (final r in nonSessionVisibleRects) {
-    if (r.topY >= viewLineY - 24.0 &&
-        r.bottomY > stickyTopPad &&
-        r.topY < fullStackBottom + stackGap) {
-      if (topmostBlockingY == null || r.topY < topmostBlockingY) {
-        topmostBlockingY = r.topY;
-      }
-    }
+  var eval = evaluateTier(chosenDensity);
+  if (eval.pinned.isEmpty) return const [];
+  if (eval.ceilingLimit == null || eval.stackBottom <= eval.ceilingLimit!) {
+    return eval.pinned;
   }
 
-  double? ceilingLimit;
-  if (topmostBlockingY != null) {
-    ceilingLimit = topmostBlockingY - stackGap;
-  }
-  if (maxStackBottomY != null) {
-    final boundedBottom = math.max(stickyTopPad + 34.5, maxStackBottomY);
-    ceilingLimit = ceilingLimit == null
-        ? boundedBottom
-        : math.min(ceilingLimit, boundedBottom);
-  }
-
-  if (ceilingLimit == null || fullStackBottom <= ceilingLimit) {
-    return rawDocked;
-  }
-
-  // 5. Progressive density compression when squeezed inside `[stickyTopPad,
+  // 4. Progressive density compression when squeezed inside `[stickyTopPad,
   //    ceilingLimit]`: starting from feeling-card-matched `full` (`64.5px`),
   //    first drop the progress bar (`noBar`, `50.5px`), then streamline to
   //    single-line minimal pills (`minimal`, `34.5px`) before squeezing gaps.
@@ -1403,16 +1454,21 @@ List<TimelineDockedSession> selectDockedActiveSessions({
       TimelineDoseCardDensity.noBar,
       TimelineDoseCardDensity.minimal,
     ]) {
+      final tierEval = evaluateTier(tier);
       chosenDensity = tier;
-      rawDocked = buildStack(tier);
-      final tierBottom = rawDocked.last.topY + rawDocked.last.estimatedHeight;
-      if (tierBottom <= ceilingLimit) {
-        return rawDocked;
+      eval = tierEval;
+      if (eval.pinned.isEmpty) return const [];
+      if (eval.ceilingLimit == null || eval.stackBottom <= eval.ceilingLimit!) {
+        return eval.pinned;
       }
     }
   }
 
-  final stackBottom = rawDocked.last.topY + rawDocked.last.estimatedHeight;
+  final rawDocked = eval.pinned;
+  final ceilingLimit = eval.ceilingLimit;
+  if (ceilingLimit == null) return rawDocked;
+
+  final stackBottom = eval.stackBottom;
   final totalStackH = stackBottom - stickyTopPad;
   final availSafeH = ceilingLimit - stickyTopPad;
   if (maxStackBottomY != null && totalStackH > availSafeH) {
