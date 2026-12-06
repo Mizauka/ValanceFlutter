@@ -1389,32 +1389,29 @@ void main() {
         expect(doseTitleText.style?.fontSize, greaterThanOrEqualTo(15.0));
         expect(feelingTitleText.style?.fontSize, greaterThanOrEqualTo(15.0));
 
-        // Top floating Status Watch & bottom Tolerance/Stats cards in the dose
-        // lane: exact same size as dose card, strictly avoided by dose cards!
+        // Top floating Status Watch & bottom Tolerance card in the dose lane:
+        // Tolerance card matches feeling card height (`64.5px`) and dose lane
+        // width, strictly avoided by dose cards (no 30d stats card!).
         final stateNotesFinder = find.byKey(
           const ValueKey('timeline-floating-state-notes'),
         );
         final tolCardFinder = find.byKey(
           const ValueKey('timeline-bottom-tolerance-card'),
         );
-        final statsCardFinder = find.byKey(
-          const ValueKey('timeline-bottom-stats-card'),
-        );
         expect(stateNotesFinder, findsOneWidget);
         expect(tolCardFinder, findsOneWidget);
-        expect(statsCardFinder, findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('timeline-bottom-stats-card')),
+          findsNothing,
+        );
 
         final stateNotesRect = tester.getRect(stateNotesFinder);
         final tolRect = tester.getRect(tolCardFinder);
-        final statsRect = tester.getRect(statsCardFinder);
         expect(doseRect.top, greaterThanOrEqualTo(stateNotesRect.bottom - 0.5));
         expect(doseRect.bottom, lessThanOrEqualTo(tolRect.top + 0.5));
         expect(tolRect.left, closeTo(doseRect.left, 0.5));
-        expect(statsRect.left, closeTo(doseRect.left, 0.5));
         expect(tolRect.width, closeTo(doseRect.width, 0.5));
-        expect(statsRect.width, closeTo(doseRect.width, 0.5));
-        expect(tolRect.height, closeTo(doseRect.height, 0.5));
-        expect(statsRect.height, closeTo(doseRect.height, 0.5));
+        expect(tolRect.height, closeTo(feelingRect.height, 0.5));
 
         // Zero redundant metadata clutter inside compact cards
         expect(find.text('场次'), findsNothing);
@@ -1460,7 +1457,7 @@ void main() {
         expect(f1.left, closeTo(feelingRect.left, 0.5));
         expect(f0.bottom <= f1.top || f1.bottom <= f0.top, isTrue);
 
-        // Tapping bottom Tolerance / Stats cards opens their full push pages
+        // Tapping bottom Tolerance card opens Tolerance detail push page
         await tester.tap(tolCardFinder);
         await tester.pumpAndSettle();
         expect(
@@ -1470,17 +1467,8 @@ void main() {
         ctrl.workbench.closeMobileSheet();
         await tester.pumpAndSettle();
 
-        await tester.tap(statsCardFinder);
-        await tester.pumpAndSettle();
-        expect(
-          ctrl.workbench.mobileSheet?.kind,
-          MobileSheetKind.substanceStats,
-        );
-        ctrl.workbench.closeMobileSheet();
-        await tester.pumpAndSettle();
-
         // Top-right "功能调整" button opens VlPushPage where user can toggle
-        // 状态留意, 耐药卡片, and 统计卡片 cleanly off and back on.
+        // 状态留意 and 耐药卡片 cleanly off and free vertical space.
         await tester.tap(
           find.byKey(const ValueKey('mobile-timeline-options-btn')),
         );
@@ -1490,6 +1478,10 @@ void main() {
           MobileSheetKind.timelineOptions,
         );
         expect(find.text('时间轴功能调整'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('timeline-opt-stats-switch')),
+          findsNothing,
+        );
 
         await tester.tap(
           find.byKey(const ValueKey('timeline-opt-state-notes-switch')),
@@ -1497,19 +1489,14 @@ void main() {
         await tester.tap(
           find.byKey(const ValueKey('timeline-opt-tolerance-switch')),
         );
-        await tester.tap(
-          find.byKey(const ValueKey('timeline-opt-stats-switch')),
-        );
         await tester.pumpAndSettle();
         expect(ctrl.prefs.timelineShowStateNotes, isFalse);
         expect(ctrl.prefs.timelineShowToleranceCard, isFalse);
-        expect(ctrl.prefs.timelineShowStatsCard, isFalse);
 
         ctrl.workbench.closeMobileSheet();
         await tester.pumpAndSettle();
         expect(stateNotesFinder, findsNothing);
         expect(tolCardFinder, findsNothing);
-        expect(statsCardFinder, findsNothing);
         // With Status Watch hidden, docked dose card moves upward cleanly!
         expect(tester.getTopLeft(doseCard).dy, lessThan(doseTopBefore));
         expect(tester.takeException(), isNull);

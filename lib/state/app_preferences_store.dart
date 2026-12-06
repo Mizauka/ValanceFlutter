@@ -350,7 +350,6 @@ class AppPreferencesStore extends ChangeNotifier {
   MobileHomeStyle _mobileHomeStyle = MobileHomeStyle.timeline;
   bool _timelineShowStateNotes = true;
   bool _timelineShowToleranceCard = true;
-  bool _timelineShowStatsCard = true;
   SharedPreferences? _prefs;
 
   bool get disclaimerAccepted => _disclaimerAccepted;
@@ -380,7 +379,6 @@ class AppPreferencesStore extends ChangeNotifier {
   MobileHomeStyle get mobileHomeStyle => _mobileHomeStyle;
   bool get timelineShowStateNotes => _timelineShowStateNotes;
   bool get timelineShowToleranceCard => _timelineShowToleranceCard;
-  bool get timelineShowStatsCard => _timelineShowStatsCard;
 
   HomeLayoutConfig homeLayoutFor({required bool isDesktop}) =>
       isDesktop ? _desktopHomeLayout : _mobileHomeLayout;
@@ -504,9 +502,6 @@ class AppPreferencesStore extends ChangeNotifier {
         _timelineShowToleranceCard =
             parsed['timelineShowToleranceCard'] != false;
       }
-      if (parsed.containsKey('timelineShowStatsCard')) {
-        _timelineShowStatsCard = parsed['timelineShowStatsCard'] != false;
-      }
       notifyListeners();
     } on Object catch (e) {
       debugPrint('AppPreferencesStore.init failed to parse preferences: $e');
@@ -544,7 +539,6 @@ class AppPreferencesStore extends ChangeNotifier {
           'mobileHomeStyle': _mobileHomeStyle.id,
           'timelineShowStateNotes': _timelineShowStateNotes,
           'timelineShowToleranceCard': _timelineShowToleranceCard,
-          'timelineShowStatsCard': _timelineShowStatsCard,
         }),
       );
     } on Object catch (e) {
@@ -576,13 +570,6 @@ class AppPreferencesStore extends ChangeNotifier {
   void setTimelineShowToleranceCard(bool enabled) {
     if (_timelineShowToleranceCard == enabled) return;
     _timelineShowToleranceCard = enabled;
-    notifyListeners();
-    _persist();
-  }
-
-  void setTimelineShowStatsCard(bool enabled) {
-    if (_timelineShowStatsCard == enabled) return;
-    _timelineShowStatsCard = enabled;
     notifyListeners();
     _persist();
   }

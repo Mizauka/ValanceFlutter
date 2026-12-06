@@ -10,7 +10,6 @@ import '../../../i18n/i18n.dart';
 import '../../../state/app_scope.dart';
 import '../../../state/engine_store.dart';
 import '../../../state/substance_colors_store.dart';
-import '../stats/substance_stats_model.dart';
 import 'vertical_timeline_model.dart';
 
 /// Compact Piru-inspired top checklist card showing today's scheduled plan slots
@@ -425,7 +424,7 @@ class TimelineSessionCard extends StatelessWidget {
 
   /// Exact deterministic height (`76.5px` single-dose, intentionally taller
   /// than [TimelineFeelingCard]'s `64.5px`), identical between homed & docked
-  /// states and matched identically by [TimelineToleranceCard] / [TimelineStatsCard].
+  /// states.
   static double estimateHeight(int doseCount) =>
       doseCount * rowHeight + math.max(0, doseCount - 1) * 1.0 + 2.5;
 
@@ -643,7 +642,9 @@ class TimelineFeelingCard extends StatelessWidget {
   final double nowH;
   final VoidCallback onTap;
 
-  static double estimateHeight(FeelingEntry f) => 64.5;
+  static const double cardHeight = 64.5;
+
+  static double estimateHeight(FeelingEntry f) => cardHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -660,7 +661,7 @@ class TimelineFeelingCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        height: 64.5,
+        height: cardHeight,
         decoration: BoxDecoration(
           color: t.bgSurface.withValues(alpha: 0.72),
           border: Border(
@@ -1179,8 +1180,8 @@ class _TimelineFloatingStateNotesCardState
 }
 
 /// Compact tolerance summary card pinned at the bottom of the right dose lane,
-/// matching the exact width and height (`76.5px`) of a single-dose
-/// [TimelineSessionCard]. Tapping opens [ToleranceDetailView].
+/// matching the exact height of [TimelineFeelingCard] (`64.5px`) and the width
+/// of the dose lane. Tapping opens [ToleranceDetailView].
 class TimelineToleranceCard extends StatelessWidget {
   const TimelineToleranceCard({
     super.key,
@@ -1193,7 +1194,7 @@ class TimelineToleranceCard extends StatelessWidget {
   final double nowH;
   final VoidCallback onTap;
 
-  static double get cardHeight => TimelineSessionCard.estimateHeight(1);
+  static const double cardHeight = TimelineFeelingCard.cardHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -1279,7 +1280,7 @@ class TimelineToleranceCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: t.textPrimary,
-                      fontSize: 14.0,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w700,
                       height: 1.15,
                       leadingDistribution: TextLeadingDistribution.even,
@@ -1303,23 +1304,23 @@ class TimelineToleranceCard extends StatelessWidget {
                 VlIcon('chevron-right', size: 12, color: t.textMuted),
               ],
             ),
-            const SizedBox(height: 5),
+            const SizedBox(height: 3.5),
             Text(
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: top != null ? leadColor : t.textMuted,
-                fontSize: 13.0,
+                fontSize: 12.5,
                 fontWeight: top != null ? FontWeight.w700 : FontWeight.w500,
                 height: 1.15,
                 leadingDistribution: TextLeadingDistribution.even,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
             SizedBox(
-              height: 12.0,
+              height: 10.5,
               child: CustomPaint(
                 painter: _MiniToleranceBarsPainter(
                   trackColor: t.bgChip.withValues(alpha: 0.65),
@@ -1347,13 +1348,13 @@ class _MiniToleranceBarsPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final trackPaint = Paint()..color = trackColor;
     if (entries.isEmpty) {
-      final y = (size.height - 3.5) * 0.5;
-      canvas.drawRect(Rect.fromLTWH(0, y, size.width, 3.5), trackPaint);
+      final y = (size.height - 3.0) * 0.5;
+      canvas.drawRect(Rect.fromLTWH(0, y, size.width, 3.0), trackPaint);
       return;
     }
     final n = entries.length;
-    const gap = 2.0;
-    final barH = math.min(4.0, (size.height - gap * (n - 1)) / n);
+    const gap = 1.8;
+    final barH = math.min(3.5, (size.height - gap * (n - 1)) / n);
     final totalH = barH * n + gap * (n - 1);
     var y = (size.height - totalH) * 0.5;
     for (final e in entries) {
@@ -1371,171 +1372,4 @@ class _MiniToleranceBarsPainter extends CustomPainter {
   bool shouldRepaint(covariant _MiniToleranceBarsPainter oldDelegate) =>
       oldDelegate.trackColor != trackColor ||
       oldDelegate.entries.length != entries.length;
-}
-
-/// Compact 30-day usage statistics card pinned at the bottom of the right dose
-/// lane, matching the exact width and height (`76.5px`) of a single-dose
-/// [TimelineSessionCard]. Tapping opens [SubstanceStatsView].
-class TimelineStatsCard extends StatelessWidget {
-  const TimelineStatsCard({
-    super.key,
-    required this.ctrl,
-    required this.onTap,
-  });
-
-  final ValenceAppController ctrl;
-  final VoidCallback onTap;
-
-  static double get cardHeight => TimelineSessionCard.estimateHeight(1);
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.vl;
-    final loc = ctrl.locale.locale;
-    final tl = ctrl.messages.timelineHome;
-
-    final stats30 = computeSubstanceUsageStats(
-      ctrl: ctrl,
-      loc: loc,
-      window: StatsTimeWindow.d30,
-      metric: StatsMetricMode.commonDoses,
-    );
-    var totalDoses = 0;
-    for (final s in stats30.substances) {
-      totalDoses += s.count;
-    }
-    final top = stats30.substances.isNotEmpty ? stats30.substances.first : null;
-    final leadColor = top?.color ?? t.primary.base;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        height: cardHeight,
-        decoration: BoxDecoration(
-          color: t.bgSurface.withValues(alpha: 0.78),
-          border: Border(
-            left: BorderSide(color: leadColor, width: 3),
-            top: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
-            right: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
-            bottom: BorderSide(
-              color: t.dividerHairline.withValues(alpha: 0.85),
-            ),
-          ),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 9),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    tl.statsCardTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: t.textPrimary,
-                      fontSize: 14.0,
-                      fontWeight: FontWeight.w700,
-                      height: 1.15,
-                      leadingDistribution: TextLeadingDistribution.even,
-                    ),
-                  ),
-                ),
-                if (totalDoses > 0) ...[
-                  const SizedBox(width: 4),
-                  Text(
-                    tl.statsCardDoseCount(totalDoses),
-                    style: TextStyle(
-                      color: t.textMuted,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      height: 1.15,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 2),
-                VlIcon('chevron-right', size: 12, color: t.textMuted),
-              ],
-            ),
-            const SizedBox(height: 5),
-            Text(
-              top != null ? top.name : tl.statsCardEmpty,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: top != null ? leadColor : t.textMuted,
-                fontSize: 13.0,
-                fontWeight: top != null ? FontWeight.w700 : FontWeight.w500,
-                height: 1.15,
-                leadingDistribution: TextLeadingDistribution.even,
-              ),
-            ),
-            const SizedBox(height: 6),
-            SizedBox(
-              height: 14.0,
-              child: CustomPaint(
-                painter: _MiniStatsBarsPainter(
-                  tickColor: t.dividerHairline,
-                  buckets: stats30.buckets,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniStatsBarsPainter extends CustomPainter {
-  const _MiniStatsBarsPainter({
-    required this.tickColor,
-    required this.buckets,
-  });
-
-  final Color tickColor;
-  final List<StatsTimeBucket> buckets;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (buckets.isEmpty) return;
-    final n = buckets.length;
-    final slotW = size.width / n;
-    final barW = math.max(1.8, math.min(5.0, slotW * 0.68));
-    var maxTotal = 0.0;
-    for (final b in buckets) {
-      if (b.total > maxTotal) maxTotal = b.total;
-    }
-    final tickPaint = Paint()..color = tickColor;
-    final baseY = size.height;
-    for (var i = 0; i < n; i++) {
-      final b = buckets[i];
-      final cx = i * slotW + slotW * 0.5;
-      if (b.slices.isEmpty || maxTotal <= 0) {
-        canvas.drawRect(
-          Rect.fromLTWH(cx - barW * 0.5, baseY - 1.5, barW, 1.5),
-          tickPaint,
-        );
-        continue;
-      }
-      var curY = baseY;
-      for (final sl in b.slices) {
-        final h = math.max(2.0, (sl.value / maxTotal) * (size.height - 1.0));
-        final topY = math.max(0.0, curY - h);
-        canvas.drawRect(
-          Rect.fromLTRB(cx - barW * 0.5, topY, cx + barW * 0.5, curY),
-          Paint()..color = sl.color,
-        );
-        curY = topY;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _MiniStatsBarsPainter oldDelegate) =>
-      oldDelegate.tickColor != tickColor || oldDelegate.buckets != buckets;
 }

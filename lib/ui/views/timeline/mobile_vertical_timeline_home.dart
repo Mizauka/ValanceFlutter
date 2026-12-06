@@ -1032,7 +1032,6 @@ class _MobileVerticalTimelineHomeState
                             ctrl.prefs.timelineShowStateNotes;
                         final showToleranceCard =
                             ctrl.prefs.timelineShowToleranceCard;
-                        final showStatsCard = ctrl.prefs.timelineShowStatsCard;
                         final hasAdvice = ctrl.feelings.advice.isNotEmpty;
                         final stateNotesH = showStateNotes
                             ? (_measuredStateNotesH ??
@@ -1046,15 +1045,9 @@ class _MobileVerticalTimelineHomeState
                                   _floatingAvoidGap
                             : _stickyCardTopPad;
 
-                        final bottomCardUnitH =
-                            TimelineSessionCard.estimateHeight(1);
-                        final bottomCardCount =
-                            (showToleranceCard ? 1 : 0) +
-                            (showStatsCard ? 1 : 0);
-                        final bottomCardsH = bottomCardCount == 0
-                            ? 0.0
-                            : bottomCardCount * bottomCardUnitH +
-                                  (bottomCardCount - 1) * _stickyStackGap;
+                        final bottomCardsH = showToleranceCard
+                            ? TimelineToleranceCard.cardHeight
+                            : 0.0;
                         final hasBottomCards = bottomCardsH > 0.0;
                         final bottomAvoidY = hasBottomCards
                             ? math.max(
@@ -1463,9 +1456,10 @@ class _MobileVerticalTimelineHomeState
                                         ),
                                       ),
                                     ),
-                                  // 5. Bottom Tolerance & Stats cards anchored in
-                                  //    the right dose lane (exact dose card size!)
-                                  if (hasBottomCards)
+                                  // 5. Bottom Tolerance card anchored in the
+                                  //    right dose lane (matched to feeling card
+                                  //    height `64.5px`, avoided by dose cards!)
+                                  if (showToleranceCard)
                                     Positioned(
                                       key: const ValueKey(
                                         'timeline-bottom-dose-cards',
@@ -1474,36 +1468,14 @@ class _MobileVerticalTimelineHomeState
                                       width: laneWidth,
                                       bottom: bottomOverlayReserve,
                                       child: RepaintBoundary(
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            if (showToleranceCard)
-                                              TimelineToleranceCard(
-                                                key: const ValueKey(
-                                                  'timeline-bottom-tolerance-card',
-                                                ),
-                                                ctrl: ctrl,
-                                                nowH: nowH,
-                                                onTap: () => ctrl.workbench
-                                                    .openToleranceDetail(loc),
-                                              ),
-                                            if (showToleranceCard &&
-                                                showStatsCard)
-                                              const SizedBox(
-                                                height: _stickyStackGap,
-                                              ),
-                                            if (showStatsCard)
-                                              TimelineStatsCard(
-                                                key: const ValueKey(
-                                                  'timeline-bottom-stats-card',
-                                                ),
-                                                ctrl: ctrl,
-                                                onTap: () => ctrl.workbench
-                                                    .openSubstanceStats(loc),
-                                              ),
-                                          ],
+                                        child: TimelineToleranceCard(
+                                          key: const ValueKey(
+                                            'timeline-bottom-tolerance-card',
+                                          ),
+                                          ctrl: ctrl,
+                                          nowH: nowH,
+                                          onTap: () => ctrl.workbench
+                                              .openToleranceDetail(loc),
                                         ),
                                       ),
                                     ),

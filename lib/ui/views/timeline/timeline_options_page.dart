@@ -5,7 +5,7 @@ import '../../../i18n/i18n.dart';
 import '../../../state/app_scope.dart';
 
 /// Push-page configuration sheet for toggling floating modules on the mobile
-/// Vertical Timeline Home (`状态留意`, `耐药卡片`, `统计卡片`).
+/// Vertical Timeline Home (`状态留意`, `耐药卡片`).
 class TimelineOptionsPage extends StatelessWidget {
   const TimelineOptionsPage({super.key});
 
@@ -49,16 +49,6 @@ class TimelineOptionsPage extends StatelessWidget {
               description: tl.toggleToleranceCardDesc,
               value: ctrl.prefs.timelineShowToleranceCard,
               onChanged: ctrl.prefs.setTimelineShowToleranceCard,
-            ),
-            const SizedBox(height: 10),
-            _TimelineModuleToggleCard(
-              switchKey: const ValueKey('timeline-opt-stats-switch'),
-              icon: 'curve',
-              accentColor: t.primary.base,
-              title: tl.toggleStatsCardTitle,
-              description: tl.toggleStatsCardDesc,
-              value: ctrl.prefs.timelineShowStatsCard,
-              onChanged: ctrl.prefs.setTimelineShowStatsCard,
             ),
           ],
         );

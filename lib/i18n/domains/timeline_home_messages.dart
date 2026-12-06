@@ -51,16 +51,11 @@ class TimelineHomeMessages {
     required this.toggleStateNotesDesc,
     required this.toggleToleranceCardTitle,
     required this.toggleToleranceCardDesc,
-    required this.toggleStatsCardTitle,
-    required this.toggleStatsCardDesc,
     required this.stateNotesCardTitle,
     required this.stateNotesEmptyHint,
     required this.toleranceCardTitle,
     required this.toleranceCardEmpty,
     required this.toleranceActiveCount,
-    required this.statsCardTitle,
-    required this.statsCardEmpty,
-    required this.statsCardDoseCount,
   });
 
   final String mobileHomeStyleLabel;
@@ -117,16 +112,11 @@ class TimelineHomeMessages {
   final String toggleStateNotesDesc;
   final String toggleToleranceCardTitle;
   final String toggleToleranceCardDesc;
-  final String toggleStatsCardTitle;
-  final String toggleStatsCardDesc;
   final String stateNotesCardTitle;
   final String stateNotesEmptyHint;
   final String toleranceCardTitle;
   final String toleranceCardEmpty;
   final String Function(int count) toleranceActiveCount;
-  final String statsCardTitle;
-  final String statsCardEmpty;
-  final String Function(int count) statsCardDoseCount;
 }
 
 final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
@@ -178,16 +168,11 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     toggleStateNotesDesc: '在时间轴顶部浮动展示当前用药与感受的状态留意提示。',
     toggleToleranceCardTitle: '耐药卡片',
     toggleToleranceCardDesc: '在药物列底部显示当前耐受预览，点击进入耐受详情。',
-    toggleStatsCardTitle: '统计卡片',
-    toggleStatsCardDesc: '在药物列底部显示近 30 天用药统计预览，点击进入统计详情。',
     stateNotesCardTitle: '状态留意',
     stateNotesEmptyHint: '当前暂无需要特别留意的用药或状态变化',
     toleranceCardTitle: '耐受预览',
     toleranceCardEmpty: '暂无活跃耐受',
     toleranceActiveCount: (n) => '$n 项活跃',
-    statsCardTitle: '30 天统计',
-    statsCardEmpty: '近 30 天暂无记录',
-    statsCardDoseCount: (n) => '$n 次',
   ),
   VlLocale.zhTW: TimelineHomeMessages(
     mobileHomeStyleLabel: '行動端首頁樣式',
@@ -237,16 +222,11 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     toggleStateNotesDesc: '在時間軸頂部浮動展示目前用藥與感受的狀態留意提示。',
     toggleToleranceCardTitle: '耐藥卡片',
     toggleToleranceCardDesc: '在藥物列底部顯示目前耐受預覽，點擊進入耐受詳情。',
-    toggleStatsCardTitle: '統計卡片',
-    toggleStatsCardDesc: '在藥物列底部顯示近 30 天用藥統計預覽，點擊進入統計詳情。',
     stateNotesCardTitle: '狀態留意',
     stateNotesEmptyHint: '目前暫無需要特別留意的用藥或狀態變化',
     toleranceCardTitle: '耐受預覽',
     toleranceCardEmpty: '暫無活躍耐受',
     toleranceActiveCount: (n) => '$n 項活躍',
-    statsCardTitle: '30 天統計',
-    statsCardEmpty: '近 30 天暫無紀錄',
-    statsCardDoseCount: (n) => '$n 次',
   ),
   VlLocale.en: TimelineHomeMessages(
     mobileHomeStyleLabel: 'Mobile Home Style',
@@ -301,17 +281,11 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     toggleToleranceCardTitle: 'Tolerance Card',
     toggleToleranceCardDesc:
         'Pin a compact tolerance preview at the bottom of the dose lane.',
-    toggleStatsCardTitle: 'Stats Card',
-    toggleStatsCardDesc:
-        'Pin a compact 30-day usage summary at the bottom of the dose lane.',
     stateNotesCardTitle: 'State Notes',
     stateNotesEmptyHint: 'No active state notes right now',
     toleranceCardTitle: 'Tolerance',
     toleranceCardEmpty: 'No active tolerance',
     toleranceActiveCount: (n) => '$n active',
-    statsCardTitle: '30D Stats',
-    statsCardEmpty: 'No doses in 30d',
-    statsCardDoseCount: (n) => '${n}x',
   ),
   VlLocale.ja: TimelineHomeMessages(
     mobileHomeStyleLabel: 'モバイルホーム表示',
@@ -361,16 +335,11 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     toggleStateNotesDesc: '現在の服薬と気分に基づく注意ヒントをタイムライン上部にフローティング表示します。',
     toggleToleranceCardTitle: '耐性カード',
     toggleToleranceCardDesc: '服薬レーン下部に現在の耐性プレビューを表示します。タップで詳細へ。',
-    toggleStatsCardTitle: '統計カード',
-    toggleStatsCardDesc: '服薬レーン下部に30日間の服薬統計プレビューを表示します。タップで詳細へ。',
     stateNotesCardTitle: '状態メモ',
     stateNotesEmptyHint: '現在特に注意が必要な変化はありません',
     toleranceCardTitle: '耐性プレビュー',
     toleranceCardEmpty: 'アクティブ耐性なし',
     toleranceActiveCount: (n) => '$n 件',
-    statsCardTitle: '30日統計',
-    statsCardEmpty: '30日間の記録なし',
-    statsCardDoseCount: (n) => '$n 回',
   ),
 };
 
