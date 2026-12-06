@@ -208,6 +208,11 @@ void main() {
 
         final now = DateTime.now();
         final todayWd = now.weekday;
+        final nowSlotTime =
+            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+        final oppositeHour = (now.hour + 12) % 24;
+        final oppositeSlotTime =
+            '${oppositeHour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
 
         // Pre-log an active LSD dose so applying the Lithium plan triggers a danger DDI!
         await tester.runAsync(() async {
@@ -237,13 +242,13 @@ void main() {
                 PlanScheduleSlot(
                   id: 'slot-am',
                   weekday: todayWd,
-                  time: '09:00',
+                  time: nowSlotTime,
                   doseAmount: 300,
                 ),
                 PlanScheduleSlot(
                   id: 'slot-pm',
                   weekday: todayWd,
-                  time: '21:00',
+                  time: oppositeSlotTime,
                   doseAmount: 300,
                 ),
               ],
@@ -256,6 +261,7 @@ void main() {
             ctrl,
             PlanListPanel(
               embedded: true,
+              nowProvider: () => now,
               onStartNewPlan: () {},
               onEditPlan: (_) {},
             ),

@@ -10,6 +10,7 @@ import '../../state/date_time_utils.dart';
 import '../../state/engine_store.dart';
 import '../../state/substance_colors_store.dart';
 import '../../state/workbench_store.dart';
+import '../../state/zh_search_normalizer.dart';
 import '../widgets/flat_ui.dart';
 
 class DoseHistoryPanel extends StatefulWidget {
@@ -128,19 +129,20 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
     }
 
     final fMsg = ctrl.messages.feelings;
+    final normQ = normalizeSearchText(q);
     final unified = <_UnifiedEntry>[];
 
     // 1. Doses
     for (final d in ctrl.engine.doses) {
       final dispName = _resolveDoseDrugName(ctrl.engine, d, loc);
       final routeLabel = getLocalizedRouteLabel(d.routeOfAdministration, loc);
-      if (q.isNotEmpty) {
+      if (normQ.isNotEmpty) {
         final matched =
-            dispName.toLowerCase().contains(q) ||
-            d.drugName.toLowerCase().contains(q) ||
-            d.drugId.toLowerCase().contains(q) ||
-            routeLabel.toLowerCase().contains(q) ||
-            d.routeOfAdministration.toLowerCase().contains(q);
+            normalizeSearchText(dispName).contains(normQ) ||
+            normalizeSearchText(d.drugName).contains(normQ) ||
+            d.drugId.toLowerCase().contains(normQ) ||
+            normalizeSearchText(routeLabel).contains(normQ) ||
+            d.routeOfAdministration.toLowerCase().contains(normQ);
         if (!matched) continue;
       }
       final rec = ctrl.engine.getDrug(d.drugId);
@@ -164,14 +166,11 @@ class _DoseHistoryPanelState extends State<DoseHistoryPanel> {
     for (final f in feelings) {
       final zoneLabel = fMsg.zoneLabel(f.zone);
       final tagLabels = [for (final id in f.tags) fMsg.tagLabel(id)];
-      if (q.isNotEmpty) {
-        final haystack = [
-          zoneLabel,
-          ...tagLabels,
-          f.note,
-          fMsg.dockModeFeeling,
-        ].join(' ').toLowerCase();
-        if (!haystack.contains(q)) continue;
+      if (normQ.isNotEmpty) {
+        final haystack = normalizeSearchText(
+          [zoneLabel, ...tagLabels, f.note, fMsg.dockModeFeeling].join(' '),
+        );
+        if (!haystack.contains(normQ)) continue;
       }
       final title = tagLabels.isEmpty
           ? zoneLabel

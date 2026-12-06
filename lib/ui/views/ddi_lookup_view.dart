@@ -4,6 +4,7 @@ import 'package:valance_ui/valance_ui.dart';
 import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
+import '../../state/zh_search_normalizer.dart';
 import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
 
@@ -156,7 +157,7 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
             ? null
             : cfg.lookupInteraction(_checkA, _checkB);
 
-        final q = _search.trim().toLowerCase();
+        final q = normalizeSearchText(_search.trim());
         final matchedDrugClasses = <String>{};
         if (q.isNotEmpty) {
           for (final d in ctrl.engine.allDrugs) {
@@ -179,22 +180,24 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
           }
           final ca = classMap[item.a];
           final cb = classMap[item.b];
-          return [
-            ca?.zhCn ?? '',
-            ca?.zhTw ?? '',
-            ca?.en ?? '',
-            ca?.ja ?? '',
-            ca?.examples ?? '',
-            cb?.zhCn ?? '',
-            cb?.zhTw ?? '',
-            cb?.en ?? '',
-            cb?.ja ?? '',
-            cb?.examples ?? '',
-            item.zhCn,
-            item.zhTw,
-            item.en,
-            item.ja,
-          ].join(' ').toLowerCase().contains(q);
+          return normalizeSearchText(
+            [
+              ca?.zhCn ?? '',
+              ca?.zhTw ?? '',
+              ca?.en ?? '',
+              ca?.ja ?? '',
+              ca?.examples ?? '',
+              cb?.zhCn ?? '',
+              cb?.zhTw ?? '',
+              cb?.en ?? '',
+              cb?.ja ?? '',
+              cb?.examples ?? '',
+              item.zhCn,
+              item.zhTw,
+              item.en,
+              item.ja,
+            ].join(' '),
+          ).contains(q);
         }).toList();
 
         widget.onCountChanged?.call(filtered.length);

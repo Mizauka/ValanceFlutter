@@ -814,7 +814,7 @@ class WorkbenchStore extends ChangeNotifier {
       drugName: '',
       route: 'oral',
       doseUnit: 'mg',
-      weekdays: const [],
+      weekdays: const [1, 2, 3, 4, 5, 6, 7],
       slots: const [],
       reminderEnabled: false,
     );

@@ -42,11 +42,39 @@ class _PlanEditorViewState extends State<PlanEditorView> {
   late String _route;
   late String _doseUnit;
   late Set<int> _weekdays;
+  late bool _syncAcrossDays;
+  late List<PlanScheduleSlot> _templateSlots;
   late List<PlanScheduleSlot> _slots;
   late bool _reminderEnabled;
   bool _confirmDelete = false;
 
   String _lastSlotDose = '1';
+
+  List<PlanScheduleSlot> get _activeSlotList =>
+      _syncAcrossDays ? _templateSlots : _slots;
+
+  static bool _allSelectedDaysIdentical(Plan p) {
+    final days = p.weekdays.toSet().toList()..sort();
+    if (days.length < 2) return false;
+    List<String> sigFor(int wd) {
+      final list = p.slotsForWeekday(wd);
+      return [
+        for (final s in list)
+          '${s.time}|${s.doseAmount.toStringAsFixed(6)}|${p.routeForSlot(s)}|${p.doseUnitForSlot(s)}',
+      ];
+    }
+
+    final base = sigFor(days.first);
+    if (base.isEmpty) return false;
+    for (var i = 1; i < days.length; i++) {
+      final other = sigFor(days[i]);
+      if (other.length != base.length) return false;
+      for (var j = 0; j < base.length; j++) {
+        if (other[j] != base[j]) return false;
+      }
+    }
+    return true;
+  }
 
   @override
   void initState() {
@@ -59,12 +87,31 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     _route = p.route.isNotEmpty ? p.route : 'oral';
     _doseUnit = p.doseUnit.isNotEmpty ? p.doseUnit : 'mg';
     _weekdays = p.weekdays.toSet();
-    _slots = List<PlanScheduleSlot>.from(p.slots);
     _reminderEnabled = p.reminderEnabled;
-    if (_slots.isNotEmpty && _slots.first.doseAmount > 0) {
-      _lastSlotDose = formatDoseAmount(_slots.first.doseAmount);
+
+    if (!widget.isEditingExisting && p.slots.isEmpty) {
+      _syncAcrossDays = true;
+      _templateSlots = [];
+      _slots = [];
+    } else if (_allSelectedDaysIdentical(p)) {
+      _syncAcrossDays = true;
+      final seedDay = (_weekdays.toList()..sort()).first;
+      _templateSlots = [
+        for (final s in p.slotsForWeekday(seedDay))
+          s.copyWith(id: generateUuid()),
+      ];
+      _slots = [];
+    } else {
+      _syncAcrossDays = false;
+      _templateSlots = [];
+      _slots = List<PlanScheduleSlot>.from(p.slots);
     }
-    for (final slot in _slots) {
+
+    final initialActive = _activeSlotList;
+    if (initialActive.isNotEmpty && initialActive.first.doseAmount > 0) {
+      _lastSlotDose = formatDoseAmount(initialActive.first.doseAmount);
+    }
+    for (final slot in initialActive) {
       _slotDoseCtrls[slot.id] = TextEditingController(
         text: formatDoseAmount(slot.doseAmount),
       );
@@ -90,8 +137,95 @@ class _PlanEditorViewState extends State<PlanEditorView> {
   }
 
   void _removeSlotById(String id) {
-    _slots.removeWhere((s) => s.id == id);
+    _activeSlotList.removeWhere((s) => s.id == id);
     _slotDoseCtrls.remove(id)?.dispose();
+  }
+
+  void _rebuildControllersForActiveSlots() {
+    for (final c in _slotDoseCtrls.values) {
+      c.dispose();
+    }
+    _slotDoseCtrls.clear();
+    for (final slot in _activeSlotList) {
+      _slotDoseCtrls[slot.id] = TextEditingController(
+        text: formatDoseAmount(slot.doseAmount),
+      );
+    }
+  }
+
+  void _setSyncAcrossDays(bool next) {
+    if (next == _syncAcrossDays) return;
+    setState(() {
+      final sortedDays = _weekdays.toList()..sort();
+      if (next) {
+        // Switching per-day -> daily synced: seed template from the first selected day with slots
+        List<PlanScheduleSlot> seed = const [];
+        for (final wd in sortedDays) {
+          final dayList = _slots.where((s) => s.weekday == wd).toList()
+            ..sort(
+              (a, b) => a.minutesFromMidnight.compareTo(b.minutesFromMidnight),
+            );
+          if (dayList.isNotEmpty) {
+            seed = dayList;
+            break;
+          }
+        }
+        _templateSlots = [
+          for (final s in seed)
+            s.copyWith(
+              id: generateUuid(),
+              weekday: sortedDays.isNotEmpty ? sortedDays.first : 1,
+            ),
+        ];
+        _slots = [];
+      } else {
+        // Switching daily synced -> per-day custom: materialize template across every selected day
+        final ordered = List<PlanScheduleSlot>.from(_templateSlots)
+          ..sort(
+            (a, b) => a.minutesFromMidnight.compareTo(b.minutesFromMidnight),
+          );
+        _slots = [
+          for (final wd in sortedDays)
+            for (final tpl in ordered)
+              tpl.copyWith(id: generateUuid(), weekday: wd),
+        ];
+        _templateSlots = [];
+      }
+      _syncAcrossDays = next;
+      _rebuildControllersForActiveSlots();
+    });
+  }
+
+  void _copyDayToOthers(int sourceWeekday, ValenceAppController ctrl) {
+    if (_syncAcrossDays) return;
+    final sourceSlots = _slots.where((s) => s.weekday == sourceWeekday).toList()
+      ..sort((a, b) => a.minutesFromMidnight.compareTo(b.minutesFromMidnight));
+    final otherDays = _weekdays.where((wd) => wd != sourceWeekday).toList()
+      ..sort();
+    if (sourceSlots.isEmpty || otherDays.isEmpty) return;
+
+    setState(() {
+      final toRemove = _slots
+          .where((s) => s.weekday != sourceWeekday && _weekdays.contains(s.weekday))
+          .toList();
+      for (final s in toRemove) {
+        _slots.removeWhere((item) => item.id == s.id);
+        _slotDoseCtrls.remove(s.id)?.dispose();
+      }
+      for (final wd in otherDays) {
+        for (final src in sourceSlots) {
+          final cloned = src.copyWith(id: generateUuid(), weekday: wd);
+          _slots.add(cloned);
+          _slotDoseCtrls[cloned.id] = TextEditingController(
+            text: formatDoseAmount(cloned.doseAmount),
+          );
+        }
+      }
+    });
+    ctrl.toast.show(
+      ctrl.messages.workflow.planCopiedDayToast(otherDays.length),
+      tone: VlToastTone.success,
+    );
   }
 
   double get _resolvedDefaultDose {
@@ -166,14 +300,15 @@ class _PlanEditorViewState extends State<PlanEditorView> {
       _drugName = getDrugPrimaryName(drug, locale);
       _route = defaultRoute;
       _doseUnit = defaultUnit;
-      for (var i = 0; i < _slots.length; i++) {
-        final s = _slots[i];
+      final targetList = _activeSlotList;
+      for (var i = 0; i < targetList.length; i++) {
+        final s = targetList[i];
         final curRoute = s.route?.isNotEmpty == true ? s.route! : defaultRoute;
         final nextRoute = supportedRoutes.contains(curRoute)
             ? curRoute
             : defaultRoute;
         final nextUnit = _unitForRoute(nextRoute, drug);
-        _slots[i] = s.copyWith(route: nextRoute, doseUnit: nextUnit);
+        targetList[i] = s.copyWith(route: nextRoute, doseUnit: nextUnit);
       }
     });
   }
@@ -182,9 +317,11 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     setState(() {
       if (_weekdays.contains(weekday)) {
         _weekdays.remove(weekday);
-        final removed = _slots.where((s) => s.weekday == weekday).toList();
-        for (final s in removed) {
-          _removeSlotById(s.id);
+        if (!_syncAcrossDays) {
+          final removed = _slots.where((s) => s.weekday == weekday).toList();
+          for (final s in removed) {
+            _removeSlotById(s.id);
+          }
         }
       } else {
         _weekdays.add(weekday);
@@ -199,16 +336,21 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     PlanScheduleSlot? existing,
   }) async {
     final pe = ctrl.messages.planEditor;
+    final wf = ctrl.messages.workflow;
     final initialParts = (existing?.time ?? '09:00').split(':');
     final initialHour =
         (initialParts.isNotEmpty ? int.tryParse(initialParts[0]) : null) ?? 9;
     final initialMinute =
         (initialParts.length > 1 ? int.tryParse(initialParts[1]) : null) ?? 0;
 
+    final subtitle = (_syncAcrossDays && _weekdays.length > 1)
+        ? wf.planDailyScheduleHeader
+        : pe.weekdaysFull[weekday - 1];
+
     final picked = await showVlTimePickerDialog(
       context: context,
       title: existing != null ? pe.editSlotTitle : pe.addSlotTitle,
-      subtitle: pe.weekdaysFull[weekday - 1],
+      subtitle: subtitle,
       initialHour: initialHour,
       initialMinute: initialMinute,
       cancelText: pe.cancel,
@@ -219,10 +361,11 @@ class _PlanEditorViewState extends State<PlanEditorView> {
     final formattedTime =
         '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
     setState(() {
+      final list = _activeSlotList;
       if (existing != null) {
-        final idx = _slots.indexWhere((s) => s.id == existing.id);
+        final idx = list.indexWhere((s) => s.id == existing.id);
         if (idx >= 0) {
-          _slots[idx] = existing.copyWith(time: formattedTime);
+          list[idx] = existing.copyWith(time: formattedTime);
         }
       } else {
         final amount = _resolvedDefaultDose;
@@ -234,7 +377,7 @@ class _PlanEditorViewState extends State<PlanEditorView> {
           route: _route,
           doseUnit: _doseUnit,
         );
-        _slots.add(slot);
+        list.add(slot);
         _slotDoseCtrls[slot.id] = TextEditingController(
           text: formatDoseAmount(amount),
         );
@@ -300,18 +443,35 @@ class _PlanEditorViewState extends State<PlanEditorView> {
 
   Future<void> _save(ValenceAppController ctrl) async {
     final name = _nameCtrl.text.trim();
-    if (name.isEmpty || _drugId.isEmpty || _slots.isEmpty) return;
+    if (name.isEmpty ||
+        _drugId.isEmpty ||
+        _weekdays.isEmpty ||
+        _activeSlotList.isEmpty) {
+      return;
+    }
 
     final sortedDays = _weekdays.toList()..sort();
-    final validSlots =
-        _slots
-            .where((s) => _weekdays.contains(s.weekday) && _isValidSlot(s))
-            .toList()
-          ..sort((a, b) {
-            final d = a.weekday.compareTo(b.weekday);
-            if (d != 0) return d;
-            return a.minutesFromMidnight.compareTo(b.minutesFromMidnight);
-          });
+    final List<PlanScheduleSlot> validSlots;
+    if (_syncAcrossDays) {
+      final validTemplates = _templateSlots.where(_isValidSlot).toList()
+        ..sort((a, b) => a.minutesFromMidnight.compareTo(b.minutesFromMidnight));
+      validSlots = [
+        for (final wd in sortedDays)
+          for (final tpl in validTemplates)
+            tpl.copyWith(id: generateUuid(), weekday: wd),
+      ];
+    } else {
+      validSlots =
+          _slots
+              .where((s) => _weekdays.contains(s.weekday) && _isValidSlot(s))
+              .toList()
+            ..sort((a, b) {
+              final d = a.weekday.compareTo(b.weekday);
+              if (d != 0) return d;
+              return a.minutesFromMidnight.compareTo(b.minutesFromMidnight);
+            });
+    }
+    if (validSlots.isEmpty) return;
 
     final primaryRoute =
         validSlots.isNotEmpty && (validSlots.first.route?.isNotEmpty == true)
@@ -395,12 +555,13 @@ class _PlanEditorViewState extends State<PlanEditorView> {
                   )
                 : '';
 
-            final activeSlots = _slots.where(
-              (s) => _weekdays.contains(s.weekday),
-            );
+            final activeSlots = _syncAcrossDays
+                ? _templateSlots
+                : _slots.where((s) => _weekdays.contains(s.weekday));
             final canSave =
                 _nameCtrl.text.trim().isNotEmpty &&
                 _drugId.isNotEmpty &&
+                _weekdays.isNotEmpty &&
                 activeSlots.isNotEmpty &&
                 activeSlots.every(_isValidSlot);
 
@@ -419,11 +580,15 @@ class _PlanEditorViewState extends State<PlanEditorView> {
               defaultRoute: _route,
               weekdays: _weekdays,
               slots: _slots,
+              syncAcrossDays: _syncAcrossDays,
+              templateSlots: _templateSlots,
               reminderEnabled: _reminderEnabled,
               doseCtrlForSlot: _doseCtrlForSlot,
               unitForRoute: _unitForRoute,
               routeOptionsFor: _routeOptionsFor,
               onToggleWeekday: _toggleWeekday,
+              onToggleSyncAcrossDays: _setSyncAcrossDays,
+              onCopyDayToOthers: (wd) => _copyDayToOthers(wd, ctrl),
               onOpenSlotDialog: (weekday, {existing}) => _openSlotDialog(
                 context: context,
                 ctrl: ctrl,
@@ -432,9 +597,10 @@ class _PlanEditorViewState extends State<PlanEditorView> {
               ),
               onChangeSlotRoute: (slot, nextRoute, nextUnit) {
                 setState(() {
-                  final idx = _slots.indexWhere((s) => s.id == slot.id);
+                  final list = _activeSlotList;
+                  final idx = list.indexWhere((s) => s.id == slot.id);
                   if (idx >= 0) {
-                    _slots[idx] = _slots[idx].copyWith(
+                    list[idx] = list[idx].copyWith(
                       route: nextRoute,
                       doseUnit: nextUnit,
                     );
@@ -445,9 +611,10 @@ class _PlanEditorViewState extends State<PlanEditorView> {
               },
               onChangeSlotDose: (slot, parsed) {
                 setState(() {
-                  final idx = _slots.indexWhere((s) => s.id == slot.id);
+                  final list = _activeSlotList;
+                  final idx = list.indexWhere((s) => s.id == slot.id);
                   if (idx >= 0) {
-                    _slots[idx] = _slots[idx].copyWith(
+                    list[idx] = list[idx].copyWith(
                       doseAmount: parsed > 0 ? parsed : 0,
                     );
                   }

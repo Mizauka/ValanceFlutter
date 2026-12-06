@@ -15,11 +15,15 @@ class PlanEditorWeeklyScheduleCard extends StatelessWidget {
     required this.defaultRoute,
     required this.weekdays,
     required this.slots,
+    required this.syncAcrossDays,
+    required this.templateSlots,
     required this.reminderEnabled,
     required this.doseCtrlForSlot,
     required this.unitForRoute,
     required this.routeOptionsFor,
     required this.onToggleWeekday,
+    required this.onToggleSyncAcrossDays,
+    required this.onCopyDayToOthers,
     required this.onOpenSlotDialog,
     required this.onChangeSlotRoute,
     required this.onChangeSlotDose,
@@ -32,6 +36,8 @@ class PlanEditorWeeklyScheduleCard extends StatelessWidget {
   final String defaultRoute;
   final Set<int> weekdays;
   final List<PlanScheduleSlot> slots;
+  final bool syncAcrossDays;
+  final List<PlanScheduleSlot> templateSlots;
   final bool reminderEnabled;
   final TextEditingController Function(PlanScheduleSlot slot) doseCtrlForSlot;
   final String Function(String route, DrugRecord? drug) unitForRoute;
@@ -42,6 +48,8 @@ class PlanEditorWeeklyScheduleCard extends StatelessWidget {
   })
   routeOptionsFor;
   final ValueChanged<int> onToggleWeekday;
+  final ValueChanged<bool> onToggleSyncAcrossDays;
+  final ValueChanged<int> onCopyDayToOthers;
   final void Function(int weekday, {PlanScheduleSlot? existing})
   onOpenSlotDialog;
   final void Function(PlanScheduleSlot slot, String nextRoute, String nextUnit)
@@ -56,6 +64,7 @@ class PlanEditorWeeklyScheduleCard extends StatelessWidget {
     final t = context.vl;
     final scale = context.vlScale;
     final pe = ctrl.messages.planEditor;
+    final wf = ctrl.messages.workflow;
     const sunToSat = [7, 1, 2, 3, 4, 5, 6];
     final sortedDays = [
       for (final wd in sunToSat)
@@ -90,7 +99,21 @@ class PlanEditorWeeklyScheduleCard extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 18),
+        if (sortedDays.length > 1) ...[
+          const SizedBox(height: 12),
+          VlSegmentedControl<bool>(
+            value: syncAcrossDays,
+            size: VlSegmentSize.md,
+            surface: VlSegmentSurface.activity,
+            fullWidth: true,
+            options: [
+              VlSegmentOption(value: true, label: wf.planScheduleSyncMode),
+              VlSegmentOption(value: false, label: wf.planSchedulePerDayMode),
+            ],
+            onChanged: onToggleSyncAcrossDays,
+          ),
+        ],
+        const SizedBox(height: 16),
         if (sortedDays.isEmpty)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
@@ -104,15 +127,41 @@ class PlanEditorWeeklyScheduleCard extends StatelessWidget {
               style: TextStyle(color: t.textMuted, fontSize: scale.fontSm),
             ),
           )
+        else if (syncAcrossDays)
+          _PlanEditorDayScheduleSection(
+            key: const ValueKey('plan-day-synced'),
+            ctrl: ctrl,
+            drugId: drugId,
+            defaultRoute: defaultRoute,
+            weekday: sortedDays.first,
+            headerTitle: sortedDays.length > 1
+                ? wf.planDailyScheduleHeader
+                : pe.weekdaysFull[sortedDays.first - 1],
+            syncHint: sortedDays.length > 1
+                ? wf.planDailySyncHint(sortedDays.length)
+                : null,
+            slots: templateSlots,
+            filterByWeekday: false,
+            doseCtrlForSlot: doseCtrlForSlot,
+            unitForRoute: unitForRoute,
+            routeOptionsFor: routeOptionsFor,
+            onOpenSlotDialog: onOpenSlotDialog,
+            onChangeSlotRoute: onChangeSlotRoute,
+            onChangeSlotDose: onChangeSlotDose,
+            onRemoveSlot: onRemoveSlot,
+          )
         else
           for (var i = 0; i < sortedDays.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
             _PlanEditorDayScheduleSection(
+              key: ValueKey('plan-day-${sortedDays[i]}'),
               ctrl: ctrl,
               drugId: drugId,
               defaultRoute: defaultRoute,
               weekday: sortedDays[i],
               slots: slots,
+              showCopyToOthers: sortedDays.length > 1,
+              onCopyToOthers: () => onCopyDayToOthers(sortedDays[i]),
               doseCtrlForSlot: doseCtrlForSlot,
               unitForRoute: unitForRoute,
               routeOptionsFor: routeOptionsFor,
@@ -171,11 +220,17 @@ class PlanEditorWeeklyScheduleCard extends StatelessWidget {
 
 class _PlanEditorDayScheduleSection extends StatelessWidget {
   const _PlanEditorDayScheduleSection({
+    super.key,
     required this.ctrl,
     required this.drugId,
     required this.defaultRoute,
     required this.weekday,
+    this.headerTitle,
+    this.syncHint,
     required this.slots,
+    this.filterByWeekday = true,
+    this.showCopyToOthers = false,
+    this.onCopyToOthers,
     required this.doseCtrlForSlot,
     required this.unitForRoute,
     required this.routeOptionsFor,
@@ -189,7 +244,12 @@ class _PlanEditorDayScheduleSection extends StatelessWidget {
   final String drugId;
   final String defaultRoute;
   final int weekday;
+  final String? headerTitle;
+  final String? syncHint;
   final List<PlanScheduleSlot> slots;
+  final bool filterByWeekday;
+  final bool showCopyToOthers;
+  final VoidCallback? onCopyToOthers;
   final TextEditingController Function(PlanScheduleSlot slot) doseCtrlForSlot;
   final String Function(String route, DrugRecord? drug) unitForRoute;
   final List<VlSelectOption<String>> Function({
@@ -212,8 +272,14 @@ class _PlanEditorDayScheduleSection extends StatelessWidget {
     final scale = context.vlScale;
     final loc = ctrl.locale.locale;
     final pe = ctrl.messages.planEditor;
-    final daySlots = slots.where((s) => s.weekday == weekday).toList()
-      ..sort((a, b) => a.minutesFromMidnight.compareTo(b.minutesFromMidnight));
+    final wf = ctrl.messages.workflow;
+    final daySlots =
+        (filterByWeekday
+                ? slots.where((s) => s.weekday == weekday).toList()
+                : List<PlanScheduleSlot>.from(slots))
+          ..sort(
+            (a, b) => a.minutesFromMidnight.compareTo(b.minutesFromMidnight),
+          );
     final dotColor = drugId.isNotEmpty
         ? ctrl.colors.getSubstanceFlutterColor(drugId)
         : t.primary.base;
@@ -226,12 +292,23 @@ class _PlanEditorDayScheduleSection extends StatelessWidget {
           children: [
             Expanded(
               child: VlTimelineDateRow(
-                date: pe.weekdaysFull[weekday - 1],
+                date: headerTitle ?? pe.weekdaysFull[weekday - 1],
                 count: daySlots.length,
                 isFirst: true,
                 isLast: daySlots.isEmpty,
               ),
             ),
+            if (showCopyToOthers &&
+                daySlots.isNotEmpty &&
+                onCopyToOthers != null) ...[
+              const SizedBox(width: 6),
+              VlIconButton(
+                size: VlIconButtonSize.md,
+                icon: 'copy',
+                tooltip: wf.planCopyDayToOthersTooltip,
+                onPressed: onCopyToOthers,
+              ),
+            ],
             const SizedBox(width: 8),
             VlButton(
               size: VlButtonSize.md,
@@ -243,6 +320,14 @@ class _PlanEditorDayScheduleSection extends StatelessWidget {
             ),
           ],
         ),
+        if (syncHint != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(30, 2, 0, 4),
+            child: Text(
+              syncHint!,
+              style: TextStyle(color: t.textMuted, fontSize: scale.fontXs),
+            ),
+          ),
         if (daySlots.isNotEmpty)
           Align(
             alignment: Alignment.centerLeft,
@@ -265,6 +350,7 @@ class _PlanEditorDayScheduleSection extends StatelessWidget {
         else
           for (var i = 0; i < daySlots.length; i++)
             PlanEditorSlotTimelineRow(
+              key: ValueKey('plan-slot-${daySlots[i].id}'),
               pe: pe,
               weekday: weekday,
               slot: daySlots[i],

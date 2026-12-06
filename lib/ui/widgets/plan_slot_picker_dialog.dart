@@ -131,7 +131,7 @@ Future<PlanScheduleSlot?> showPlanSlotPickerDialog({
             variant: VlButtonVariant.neutral,
             shape: VlButtonShape.morph,
             block: true,
-            onPressed: () => Navigator.of(ctx).pop(nearest),
+            onPressed: () => Navigator.of(ctx).pop(null),
             child: Text(pe.cancel),
           ),
         ],

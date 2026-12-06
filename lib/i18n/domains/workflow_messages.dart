@@ -33,6 +33,20 @@ class WorkflowMessages {
     required this.windowRestore,
     required this.windowClose,
     required this.openCommandPaletteTooltip,
+    required this.planScheduleSyncMode,
+    required this.planSchedulePerDayMode,
+    required this.planDailyScheduleHeader,
+    required this.planDailySyncHint,
+    required this.planCopyDayToOthersTooltip,
+    required this.planCopiedDayToast,
+    required this.planApplyTimeTitle,
+    required this.planApplyTimeDesc,
+    required this.planApplyChooseSlotLabel,
+    required this.planApplyAtScheduledBtn,
+    required this.planApplyAtNowBtn,
+    required this.planApplyCustomTimeBtn,
+    required this.planApplyCustomPickerTitle,
+    required this.planApplyYesterdayPrefix,
   });
 
   final String undoAction;
@@ -68,6 +82,22 @@ class WorkflowMessages {
   final String windowRestore;
   final String windowClose;
   final String openCommandPaletteTooltip;
+
+  final String planScheduleSyncMode;
+  final String planSchedulePerDayMode;
+  final String planDailyScheduleHeader;
+  final String Function(int days) planDailySyncHint;
+  final String planCopyDayToOthersTooltip;
+  final String Function(int days) planCopiedDayToast;
+
+  final String planApplyTimeTitle;
+  final String Function(int diffMin) planApplyTimeDesc;
+  final String planApplyChooseSlotLabel;
+  final String Function(String timeLabel) planApplyAtScheduledBtn;
+  final String Function(String timeLabel) planApplyAtNowBtn;
+  final String planApplyCustomTimeBtn;
+  final String planApplyCustomPickerTitle;
+  final String Function(String hhmm) planApplyYesterdayPrefix;
 }
 
 final Map<VlLocale, WorkflowMessages> kWorkflowMessages = {
@@ -101,6 +131,21 @@ final Map<VlLocale, WorkflowMessages> kWorkflowMessages = {
     windowRestore: '还原窗口',
     windowClose: '关闭窗口',
     openCommandPaletteTooltip: '快速命令与药物搜索 (Ctrl+K)',
+    planScheduleSyncMode: '每日相同',
+    planSchedulePerDayMode: '按星期自订',
+    planDailyScheduleHeader: '每日排程',
+    planDailySyncHint: (days) => '修改时间或剂量将自动同步至已选 $days 天',
+    planCopyDayToOthersTooltip: '同步至其他已选日',
+    planCopiedDayToast: (days) => '已同步至其余 $days 天',
+    planApplyTimeTitle: '确认服药时间',
+    planApplyTimeDesc: (diffMin) =>
+        '当前时间与计划相差约 $diffMin 分钟，请选择本次记录的实际服药时间。',
+    planApplyChooseSlotLabel: '选择本次时段',
+    planApplyAtScheduledBtn: (timeLabel) => '按计划时间记录 ($timeLabel)',
+    planApplyAtNowBtn: (timeLabel) => '按现在时间记录 ($timeLabel)',
+    planApplyCustomTimeBtn: '自选时间…',
+    planApplyCustomPickerTitle: '选择实际服药时间',
+    planApplyYesterdayPrefix: (hhmm) => '昨日 $hhmm',
   ),
   VlLocale.zhTW: WorkflowMessages(
     undoAction: '復原',
@@ -132,6 +177,21 @@ final Map<VlLocale, WorkflowMessages> kWorkflowMessages = {
     windowRestore: '還原視窗',
     windowClose: '關閉視窗',
     openCommandPaletteTooltip: '快速命令與藥物搜尋 (Ctrl+K)',
+    planScheduleSyncMode: '每日相同',
+    planSchedulePerDayMode: '按星期自訂',
+    planDailyScheduleHeader: '每日排程',
+    planDailySyncHint: (days) => '修改時間或劑量將自動同步至已選 $days 天',
+    planCopyDayToOthersTooltip: '同步至其他已選日',
+    planCopiedDayToast: (days) => '已同步至其餘 $days 天',
+    planApplyTimeTitle: '確認服藥時間',
+    planApplyTimeDesc: (diffMin) =>
+        '目前時間與計畫相差約 $diffMin 分鐘，請選擇本次紀錄的實際服藥時間。',
+    planApplyChooseSlotLabel: '選擇本次時段',
+    planApplyAtScheduledBtn: (timeLabel) => '按計畫時間紀錄 ($timeLabel)',
+    planApplyAtNowBtn: (timeLabel) => '按現在時間紀錄 ($timeLabel)',
+    planApplyCustomTimeBtn: '自選時間…',
+    planApplyCustomPickerTitle: '選擇實際服藥時間',
+    planApplyYesterdayPrefix: (hhmm) => '昨日 $hhmm',
   ),
   VlLocale.en: WorkflowMessages(
     undoAction: 'Undo',
@@ -167,6 +227,22 @@ final Map<VlLocale, WorkflowMessages> kWorkflowMessages = {
     windowRestore: 'Restore window',
     windowClose: 'Close window',
     openCommandPaletteTooltip: 'Command & substance palette (Ctrl+K)',
+    planScheduleSyncMode: 'Same every day',
+    planSchedulePerDayMode: 'By weekday',
+    planDailyScheduleHeader: 'Daily schedule',
+    planDailySyncHint: (days) =>
+        'Edits sync automatically across all $days selected days',
+    planCopyDayToOthersTooltip: 'Copy to other selected days',
+    planCopiedDayToast: (days) => 'Synced to $days other days',
+    planApplyTimeTitle: 'Confirm dose time',
+    planApplyTimeDesc: (diffMin) =>
+        'Current time is ~$diffMin min from schedule. Choose when you took this dose.',
+    planApplyChooseSlotLabel: 'Select scheduled slot',
+    planApplyAtScheduledBtn: (timeLabel) => 'Log at scheduled time ($timeLabel)',
+    planApplyAtNowBtn: (timeLabel) => 'Log at current time ($timeLabel)',
+    planApplyCustomTimeBtn: 'Pick custom time…',
+    planApplyCustomPickerTitle: 'Pick actual dose time',
+    planApplyYesterdayPrefix: (hhmm) => 'Yesterday $hhmm',
   ),
   VlLocale.ja: WorkflowMessages(
     undoAction: '元に戻す',
@@ -198,6 +274,21 @@ final Map<VlLocale, WorkflowMessages> kWorkflowMessages = {
     windowRestore: 'ウィンドウを元に戻す',
     windowClose: 'ウィンドウを閉じる',
     openCommandPaletteTooltip: 'コマンド・物質検索 (Ctrl+K)',
+    planScheduleSyncMode: '毎日同じ',
+    planSchedulePerDayMode: '曜日ごと',
+    planDailyScheduleHeader: '毎日のスケジュール',
+    planDailySyncHint: (days) => '時刻・用量の変更は選択中の $days 日間に自動同期されます',
+    planCopyDayToOthersTooltip: '他の選択曜日にコピー',
+    planCopiedDayToast: (days) => '他の $days 日間に同期しました',
+    planApplyTimeTitle: '服用時刻を確認',
+    planApplyTimeDesc: (diffMin) =>
+        '現在時刻は予定と約 $diffMin 分差があります。実際の服用時刻を選んでください。',
+    planApplyChooseSlotLabel: '対象の予定を選択',
+    planApplyAtScheduledBtn: (timeLabel) => '予定時刻で記録 ($timeLabel)',
+    planApplyAtNowBtn: (timeLabel) => '現在時刻で記録 ($timeLabel)',
+    planApplyCustomTimeBtn: '時刻を指定…',
+    planApplyCustomPickerTitle: '実際の服用時刻を選択',
+    planApplyYesterdayPrefix: (hhmm) => '昨日 $hhmm',
   ),
 };
 

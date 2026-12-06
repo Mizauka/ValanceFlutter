@@ -10,19 +10,21 @@ import '../../state/engine_store.dart' show DisplayDose;
 import '../../state/workbench_store.dart';
 import '../views/dose_form_widgets.dart';
 import '../widgets/flat_ui.dart';
-import '../widgets/plan_slot_picker_dialog.dart';
+import '../widgets/plan_apply_time_dialog.dart';
 
 class PlanListPanel extends StatefulWidget {
   const PlanListPanel({
     super.key,
     this.hideHeader = false,
     this.embedded = false,
+    this.nowProvider,
     required this.onStartNewPlan,
     required this.onEditPlan,
   });
 
   final bool hideHeader;
   final bool embedded;
+  final DateTime Function()? nowProvider;
   final VoidCallback onStartNewPlan;
   final ValueChanged<Plan> onEditPlan;
 
@@ -46,7 +48,7 @@ class _PlanListPanelState extends State<PlanListPanel> {
         final msg = ctrl.messages;
         final clinicalMsg = getClinicalUiMessages(ctrl.locale.locale);
         final plans = ctrl.engine.plans;
-        final now = DateTime.now();
+        final now = widget.nowProvider?.call() ?? DateTime.now();
 
         Widget wrapBody(Widget child) =>
             widget.embedded ? child : Expanded(child: child);
@@ -171,20 +173,35 @@ class _PlanListPanelState extends State<PlanListPanel> {
                                     widget.onEditPlan(p);
                                   },
                                   onApply: () async {
+                                    final applyNow =
+                                        widget.nowProvider?.call() ??
+                                        DateTime.now();
                                     PlanScheduleSlot? chosenSlot;
-                                    if (p.hasVaryingDoses) {
-                                      chosenSlot =
-                                          await showPlanSlotPickerDialog(
+                                    DateTime chosenTime = applyNow;
+                                    if (shouldPromptPlanApplyTime(
+                                      p,
+                                      applyNow,
+                                    )) {
+                                      final picked =
+                                          await showPlanApplyTimeDialog(
                                             context: context,
                                             ctrl: ctrl,
                                             plan: p,
+                                            referenceTime: applyNow,
                                           );
-                                      if (chosenSlot == null) return;
+                                      if (picked == null || !context.mounted) {
+                                        return;
+                                      }
+                                      chosenSlot = picked.slot;
+                                      chosenTime = picked.takenAt;
+                                    } else {
+                                      chosenSlot = p.nearestSlotForTime(
+                                        applyNow,
+                                      );
                                     }
-                                    final applyNow = DateTime.now();
                                     final targetSlot =
                                         chosenSlot ??
-                                        p.nearestSlotForTime(applyNow);
+                                        p.nearestSlotForTime(chosenTime);
                                     if (targetSlot != null) {
                                       final drug = ctrl.engine.getDrug(
                                         p.drugId,
@@ -218,7 +235,7 @@ class _PlanListPanelState extends State<PlanListPanel> {
                                               candidateDrug: drug,
                                               candidateTimeH:
                                                   dateTimeToEpochHours(
-                                                    applyNow,
+                                                    chosenTime,
                                                   ),
                                               candidateRoute: slotRoute,
                                               candidateDoseMg: candMg,
@@ -238,6 +255,9 @@ class _PlanListPanelState extends State<PlanListPanel> {
                                     final count = await ctrl.engine.applyPlan(
                                       p.id,
                                       slot: chosenSlot,
+                                      startTimeMs: chosenTime
+                                          .millisecondsSinceEpoch
+                                          .toDouble(),
                                     );
                                     final pName = p.name.isNotEmpty
                                         ? p.name

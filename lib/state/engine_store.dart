@@ -8,6 +8,7 @@ import 'package:valence_drug_data_list/valence_drug_data_list.dart';
 
 import '../engine/index.dart';
 import 'engine_persistence.dart';
+import 'zh_search_normalizer.dart';
 
 List<DrugRecord> _parseDrugTexts(List<String> texts) {
   final records = <DrugRecord>[];
@@ -317,22 +318,25 @@ class EngineStore extends ChangeNotifier {
   String _getSearchBlob(DrugRecord d) {
     final cached = _searchIndexCache[d];
     if (cached != null) return cached;
-    final blob = [
-      d.name,
-      d.zhName ?? '',
-      d.drugId,
-      d.groupId,
-      d.category ?? '',
-      d.tags.join('\u0000'),
-      d.aliases.join('\u0000'),
-    ].join('\u0000').toLowerCase();
+    final blob = normalizeSearchText(
+      [
+        d.name,
+        d.zhName ?? '',
+        d.drugId,
+        d.groupId,
+        d.category ?? '',
+        d.tags.join('\u0000'),
+        d.aliases.join('\u0000'),
+      ].join('\u0000'),
+    );
     _searchIndexCache[d] = blob;
     return blob;
   }
 
   bool matchesDrugQuery(DrugRecord d, String queryLower) {
     if (queryLower.isEmpty) return true;
-    return _getSearchBlob(d).contains(queryLower);
+    final normalizedQuery = normalizeSearchText(queryLower);
+    return _getSearchBlob(d).contains(normalizedQuery);
   }
 
   Future<void> init({

@@ -6,9 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valence_app/engine/index.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/reminder_service.dart';
+import 'package:valence_app/ui/panels/plan_list_panel.dart';
 import 'package:valence_app/ui/views/dose_form_view.dart';
+import 'package:valence_app/ui/views/plan/plan_editor_schedule_section.dart';
 import 'package:valence_app/ui/views/plan_editor_view.dart';
 import 'package:valence_app/ui/widgets/drug_picker_panel.dart';
+import 'package:valence_app/ui/widgets/plan_apply_time_dialog.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 void main() {
@@ -235,7 +238,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('雌二醇'), findsOneWidget);
 
-        // 3. Per-day "+ 添加时间点" opens pure time picker dialog (no dose field inside) and adds a slot
+        // 3. New multi-day plan starts in Daily Sync mode (1 Add Slot button),
+        //    and switching to By Weekday exposes per-day "+ 添加时间点" buttons (Mon & Tue)
+        expect(find.text('每日相同'), findsOneWidget);
+        expect(find.text('按星期自订'), findsOneWidget);
+        expect(find.text('添加时间点'), findsOneWidget);
+        await tester.ensureVisible(find.text('按星期自订'));
+        await tester.tap(find.text('按星期自订'));
+        await tester.pumpAndSettle();
+
         final addSlotButtons = find.text('添加时间点');
         expect(addSlotButtons, findsNWidgets(2)); // Mon & Tue
         await tester.ensureVisible(addSlotButtons.first);
@@ -583,6 +594,366 @@ void main() {
           findsWidgets,
         );
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    test(
+      'cross-script Traditional/Simplified Chinese drug search and lithium clinical dosage tiers',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+        });
+        final ctrl = ValenceAppController();
+        addTearDown(ctrl.dispose);
+        await ctrl.init(
+          loadBundledAssets: false,
+          presetDrugs: [
+            {
+              'drug_id': 'journal_lithium',
+              'name': 'Lithium',
+              'zh_name': '锂盐',
+              'source': 'journal',
+              'journal_group': 'prescription',
+              'model_type': 'one_compartment',
+              'dose_unit': 'mg',
+              'display_unit': 'mg/L',
+              'parameters': {
+                'half_life': 20.0,
+                'ka': 0.65,
+                'volume_of_distribution': 0.8,
+                'bioavailability': 1.0,
+              },
+              'routes': [
+                {'route': 'oral', 'unit': 'mg'},
+              ],
+            },
+            {
+              'drug_id': 'journal_lithium_carbonate',
+              'name': 'Lithium carbonate',
+              'zh_name': '碳酸锂',
+              'aliases': ['Li2CO3', '碳酸鋰'],
+              'source': 'journal',
+              'journal_group': 'prescription',
+              'model_type': 'one_compartment',
+              'dose_unit': 'mg',
+              'display_unit': 'mg/L',
+              'parameters': {
+                'half_life': 20.0,
+                'ka': 0.65,
+                'volume_of_distribution': 0.8,
+                'bioavailability': 1.0,
+              },
+              'routes': [
+                {'route': 'oral', 'unit': 'mg'},
+              ],
+            },
+            {
+              'drug_id': 'journal_alprazolam',
+              'name': 'Alprazolam',
+              'zh_name': '阿普唑仑',
+              'source': 'journal',
+              'journal_group': 'prescription',
+              'model_type': 'one_compartment',
+              'dose_unit': 'mg',
+              'display_unit': 'ng/mL',
+              'parameters': {
+                'half_life': 11.0,
+                'ka': 1.5,
+                'volume_of_distribution': 1.1,
+                'bioavailability': 0.9,
+              },
+              'routes': [
+                {'route': 'oral', 'unit': 'mg'},
+              ],
+            },
+          ],
+        );
+
+        final li = ctrl.engine.getDrug('journal_lithium')!;
+        final liCarb = ctrl.engine.getDrug('journal_lithium_carbonate')!;
+        final alp = ctrl.engine.getDrug('journal_alprazolam')!;
+
+        // Traditional query matches Simplified zh_name & vice versa
+        expect(ctrl.engine.matchesDrugQuery(li, '鋰'), isTrue);
+        expect(ctrl.engine.matchesDrugQuery(li, '鋰鹽'), isTrue);
+        expect(ctrl.engine.matchesDrugQuery(li, '锂'), isTrue);
+        expect(ctrl.engine.matchesDrugQuery(liCarb, '鋰'), isTrue);
+        expect(ctrl.engine.matchesDrugQuery(liCarb, '碳酸鋰'), isTrue);
+        expect(ctrl.engine.matchesDrugQuery(liCarb, '碳酸锂'), isTrue);
+        expect(ctrl.engine.matchesDrugQuery(alp, '阿普唑侖'), isTrue);
+
+        // Lithium carbonate 900 mg evaluates as common (NOT danger 12.0x)
+        final tiers = getDosageTiers(liCarb, 'oral')!;
+        final eval900 = evaluateDoseSeverity(900, tiers);
+        expect(eval900.tier, DoseSeverityTier.common);
+        expect(eval900.dots, 2);
+      },
+    );
+
+    testWidgets(
+      'startNewPlan defaults to 7 days in Daily Sync mode and supports 2 independent doses on the same day',
+      (tester) async {
+        tester.view.physicalSize = const Size(420, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+        });
+        final ctrl = ValenceAppController();
+        await tester.runAsync(
+          () => ctrl.init(
+            loadBundledAssets: false,
+            presetDrugs: [
+              {
+                'drug_id': 'journal_lithium_carbonate',
+                'name': 'Lithium carbonate',
+                'zh_name': '碳酸锂',
+                'source': 'hrt',
+                'model_type': 'one_compartment',
+                'dose_unit': 'mg',
+                'display_unit': 'mg/L',
+                'parameters': {
+                  'half_life': 20.0,
+                  'ka': 0.65,
+                  'volume_of_distribution': 0.8,
+                  'bioavailability': 1.0,
+                },
+                'routes': [
+                  {'route': 'oral', 'unit': 'mg'},
+                ],
+              },
+            ],
+          ),
+        );
+        ctrl.locale.setLocale(VlLocalePreference.zhCN);
+        ctrl.workbench.updateViewportWidth(420);
+        addTearDown(ctrl.dispose);
+
+        // 1. startNewPlan pre-selects all 7 weekdays
+        ctrl.workbench.startNewPlan(VlLocale.zhCN);
+        final draft = ctrl.workbench.editingPlan!;
+        expect(draft.weekdays, [1, 2, 3, 4, 5, 6, 7]);
+
+        // Seed draft with selected drug & name and two slots in reverse-added order
+        final seeded = draft.copyWith(
+          name: '碳酸锂早晚',
+          drugId: 'journal_lithium_carbonate',
+          drugName: '碳酸锂',
+          slots: [
+            for (final wd in const [1, 2, 3, 4, 5, 6, 7]) ...[
+              PlanScheduleSlot(
+                id: 'pm-$wd',
+                weekday: wd,
+                time: '23:00',
+                doseAmount: 300,
+              ),
+              PlanScheduleSlot(
+                id: 'am-$wd',
+                weekday: wd,
+                time: '11:00',
+                doseAmount: 300,
+              ),
+            ],
+          ],
+        );
+
+        await tester.pumpWidget(
+          ValenceScope(
+            controller: ctrl,
+            child: MaterialApp(
+              theme: ctrl.theme.materialTheme,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(12),
+                  child: PlanEditorView(
+                    initialPlan: seeded,
+                    isEditingExisting: true,
+                    inSheet: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Auto-detected Daily Sync mode shows 1 daily section with both 11:00 & 23:00
+        expect(find.text('每日排程'), findsOneWidget);
+        expect(find.text('11:00'), findsOneWidget);
+        expect(find.text('23:00'), findsOneWidget);
+
+        // Change 23:00 dose to 600 while keeping 11:00 at 300
+        final slotRows = find.byType(PlanEditorSlotTimelineRow);
+        expect(slotRows, findsNWidgets(2));
+        final pmInput = find.descendant(
+          of: slotRows.last,
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(pmInput, '600');
+        await tester.pumpAndSettle();
+
+        // Verify 11:00 stayed 300 and 23:00 became 600 (NOT forced equal!)
+        final amInput = find.descendant(
+          of: slotRows.first,
+          matching: find.byType(TextField),
+        );
+        expect(tester.widget<TextField>(amInput).controller?.text, '300');
+        expect(tester.widget<TextField>(pmInput).controller?.text, '600');
+
+        // Save plan -> expands both independent doses across all 7 weekdays (14 slots)
+        await tester.ensureVisible(find.text('保存方案'));
+        await tester.tap(find.text('保存方案'));
+        await tester.pumpAndSettle();
+
+        expect(ctrl.engine.plans.length, 1);
+        final saved = ctrl.engine.plans.first;
+        expect(saved.weekdays, [1, 2, 3, 4, 5, 6, 7]);
+        expect(saved.slots.length, 14);
+        expect(saved.hasVaryingDoses, isTrue);
+        for (var wd = 1; wd <= 7; wd++) {
+          final daySlots = saved.slotsForWeekday(wd);
+          expect(daySlots.length, 2);
+          expect(daySlots[0].time, '11:00');
+          expect(daySlots[0].doseAmount, 300);
+          expect(daySlots[1].time, '23:00');
+          expect(daySlots[1].doseAmount, 600);
+        }
+      },
+    );
+
+    testWidgets(
+      'PlanListPanel auto-applies within +-10 min and prompts Piru-style time dialog outside +-10 min',
+      (tester) async {
+        tester.view.physicalSize = const Size(420, 860);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+        });
+        final ctrl = ValenceAppController();
+        await tester.runAsync(
+          () => ctrl.init(
+            loadBundledAssets: false,
+            presetDrugs: [
+              {
+                'drug_id': 'journal_lithium_carbonate',
+                'name': 'Lithium carbonate',
+                'zh_name': '碳酸锂',
+                'source': 'hrt',
+                'model_type': 'one_compartment',
+                'dose_unit': 'mg',
+                'display_unit': 'mg/L',
+                'parameters': {
+                  'half_life': 20.0,
+                  'ka': 0.65,
+                  'volume_of_distribution': 0.8,
+                  'bioavailability': 1.0,
+                },
+                'routes': [
+                  {'route': 'oral', 'unit': 'mg'},
+                ],
+              },
+            ],
+          ),
+        );
+        ctrl.locale.setLocale(VlLocalePreference.zhCN);
+        addTearDown(ctrl.dispose);
+
+        // Monday 2026-11-30
+        final onTime = DateTime(2026, 11, 30, 11, 6); // +6 min from 11:00
+        final lateTime = DateTime(2026, 11, 30, 14, 30); // +210 min from 11:00
+        const plan = Plan(
+          id: 'li-daily',
+          name: '碳酸锂每日',
+          description: '',
+          createdAt: '2026-11-30T00:00:00Z',
+          updatedAt: '2026-11-30T00:00:00Z',
+          drugId: 'journal_lithium_carbonate',
+          drugName: '碳酸锂',
+          route: 'oral',
+          doseUnit: 'mg',
+          weekdays: [1, 2, 3, 4, 5, 6, 7],
+          slots: [
+            PlanScheduleSlot(id: 'am', weekday: 1, time: '11:00', doseAmount: 300),
+            PlanScheduleSlot(id: 'pm', weekday: 1, time: '23:00', doseAmount: 600),
+          ],
+        );
+        await tester.runAsync(() => ctrl.engine.savePlan(plan));
+
+        expect(shouldPromptPlanApplyTime(plan, onTime), isFalse);
+        expect(shouldPromptPlanApplyTime(plan, lateTime), isTrue);
+
+        var currentNow = onTime;
+        await tester.pumpWidget(
+          ValenceScope(
+            controller: ctrl,
+            child: MaterialApp(
+              theme: ctrl.theme.materialTheme,
+              home: Scaffold(
+                body: PlanListPanel(
+                  embedded: true,
+                  nowProvider: () => currentNow,
+                  onStartNewPlan: () {},
+                  onEditPlan: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. Within +-10 min (11:06) -> 1-tap auto-applies 11:00 slot (300 mg) at 11:06 with NO dialog
+        await tester.tap(find.byType(VlIconButton));
+        await tester.pumpAndSettle();
+        expect(find.text('确认服药时间'), findsNothing);
+        expect(ctrl.engine.doses.length, 1);
+        expect(ctrl.engine.doses.first.doseAmount, closeTo(300, 0.01));
+        expect(
+          DateTime.fromMillisecondsSinceEpoch(
+            (ctrl.engine.doses.first.timeH * 3600000).round(),
+          ),
+          onTime,
+        );
+
+        // 2. Outside +-10 min (14:30) -> prompts Piru-style time confirmation dialog
+        currentNow = lateTime;
+        await tester.tap(find.byType(VlIconButton));
+        await tester.pumpAndSettle();
+        expect(find.text('确认服药时间'), findsOneWidget);
+        expect(find.text('按计划时间记录 (11:00)'), findsOneWidget);
+        expect(find.text('按现在时间记录 (14:30)'), findsOneWidget);
+
+        // Tap "按计划时间记录 (11:00)" -> logs 300 mg at 11:00 instead of 14:30!
+        await tester.tap(find.text('按计划时间记录 (11:00)'));
+        await tester.pumpAndSettle();
+        expect(ctrl.engine.doses.length, 2);
+        final loggedTimes = [
+          for (final d in ctrl.engine.doses)
+            DateTime.fromMillisecondsSinceEpoch((d.timeH * 3600000).round()),
+        ];
+        expect(loggedTimes, contains(DateTime(2026, 11, 30, 11, 0)));
+        expect(loggedTimes, contains(onTime));
+
+        // 3. Outside +-10 min again -> pick 23:00 (600 mg) slot and log at current time (14:30)
+        await tester.tap(find.byType(VlIconButton));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('23:00'));
+        await tester.pumpAndSettle();
+        expect(find.text('按计划时间记录 (23:00)'), findsOneWidget);
+        await tester.tap(find.text('按现在时间记录 (14:30)'));
+        await tester.pumpAndSettle();
+        expect(ctrl.engine.doses.length, 3);
+        expect(ctrl.engine.doses.last.doseAmount, closeTo(600, 0.01));
+        expect(
+          DateTime.fromMillisecondsSinceEpoch(
+            (ctrl.engine.doses.last.timeH * 3600000).round(),
+          ),
+          lateTime,
+        );
       },
     );
   });
