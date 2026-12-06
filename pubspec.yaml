@@ -19,7 +19,7 @@ dependencies:
   valence_pkpd:
     git:
       url: https://github.com/Mizauka/ValencePKPD.git
-      ref: v0.2.0-alpha.2
+      ref: v0.2.0-alpha.3
   valence_drug_data_list:
     git:
       url: https://github.com/Mizauka/ValenceDrugDataList.git

@@ -41,6 +41,7 @@ class ValencePkChart extends StatefulWidget {
     this.compactTitle,
     this.borderless = false,
     this.compactStage = false,
+    this.onWindowChanged,
   });
 
   /// Optional fixed time window `(startH, endH)` in epoch hours (e.g. a single
@@ -59,6 +60,7 @@ class ValencePkChart extends StatefulWidget {
   final String? compactTitle;
   final bool borderless;
   final bool compactStage;
+  final ValueChanged<PkTimeWindow>? onWindowChanged;
 
   @override
   State<ValencePkChart> createState() => _ValencePkChartState();
@@ -140,6 +142,12 @@ class _ValencePkChartState extends State<ValencePkChart> {
             _lastRawCount == 0) {
           if (extent.$2 < preset.$1 || extent.$1 > preset.$2) {
             _timeWindow = PkTimeWindow.all;
+            final cb = widget.onWindowChanged;
+            if (cb != null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) cb(PkTimeWindow.all);
+              });
+            }
           }
           _customRange = null;
         }
@@ -180,10 +188,13 @@ class _ValencePkChartState extends State<ValencePkChart> {
                     for (final w in allowedWindows)
                       VlSegmentOption(value: w, label: _windowLabel(w, msg)),
                   ],
-                  onWindowChanged: (w) => setState(() {
-                    _timeWindow = w;
-                    _customRange = null;
-                  }),
+                  onWindowChanged: (w) {
+                    setState(() {
+                      _timeWindow = w;
+                      _customRange = null;
+                    });
+                    widget.onWindowChanged?.call(w);
+                  },
                   actionTone: VlIconButtonTone.primary,
                   isZoomed: isZoomed && seriesList.isNotEmpty,
                   hasSeries: seriesList.isNotEmpty,

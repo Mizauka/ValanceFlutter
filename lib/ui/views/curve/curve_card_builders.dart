@@ -62,15 +62,79 @@ class EffectTileData {
   final DoseSeverityInfo? severity;
 }
 
+/// Returns true when an effect summary is still active (or upcoming) on Home.
+/// Once `phase == EffectPhase.over` and intensity <= 1%, the card hides from
+/// Home and remains available in History / DayDetailView.
+bool isEffectSummaryActiveForHome(
+  EffectSummary summary, {
+  required bool applyTolerance,
+}) {
+  final intensity = applyTolerance
+      ? summary.currentIntensity
+      : (summary.rawCurrentIntensity ?? summary.currentIntensity);
+  return summary.phase != EffectPhase.over || intensity > 0.01;
+}
+
+/// Returns true when a PK summary is active enough for the Home dashboard:
+/// current concentration is at least 0.5% of peak (and > 0.01 pg/mL), OR a
+/// dose for this substance group occurred within the past 48 hours (or future).
+bool isPkSummaryActiveForHome(
+  SubstanceSummary summary, {
+  required List<DisplayDose> doses,
+  required List<DrugRecord> allDrugs,
+  required double nowH,
+}) {
+  final cur = summary.calibratedCurrent ?? summary.current;
+  final peak = summary.calibratedPeak ?? summary.peak;
+  final curInPgMl = convertConcentration(cur, summary.unit, 'pg/mL');
+  if (cur.isFinite &&
+      cur > 0 &&
+      curInPgMl > 0.01 &&
+      peak > 0 &&
+      cur >= peak * 0.005) {
+    return true;
+  }
+
+  final groupKey = summary.groupId.isNotEmpty
+      ? summary.groupId.toLowerCase()
+      : summary.name.toLowerCase();
+  final nameKey = summary.name.toLowerCase();
+  final drugGroupById = <String, String>{
+    for (final d in allDrugs)
+      d.drugId: (d.groupId.isNotEmpty ? d.groupId : d.drugId).toLowerCase(),
+  };
+  for (final dose in doses) {
+    final doseGroup = drugGroupById[dose.drugId] ?? dose.drugId.toLowerCase();
+    if (doseGroup == groupKey || dose.drugName.toLowerCase() == nameKey) {
+      if (dose.timeH >= nowH - 48.0) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 List<PkTileData> buildPkTileList(
   ValenceAppController ctrl,
   List<DrugRecord> allDrugs,
   TvpMessages msg,
-  VlLocale loc,
-) {
+  VlLocale loc, {
+  bool includeInactive = false,
+  double? nowH,
+}) {
+  final effectiveNowH =
+      nowH ?? DateTime.now().millisecondsSinceEpoch / 3600000.0;
+  final doses = ctrl.engine.doses;
   return [
     for (final s in ctrl.engine.summaries)
-      _buildSinglePkTile(ctrl, s, allDrugs, msg, loc),
+      if (includeInactive ||
+          isPkSummaryActiveForHome(
+            s,
+            doses: doses,
+            allDrugs: allDrugs,
+            nowH: effectiveNowH,
+          ))
+        _buildSinglePkTile(ctrl, s, allDrugs, msg, loc),
   ];
 }
 

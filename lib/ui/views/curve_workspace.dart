@@ -21,12 +21,21 @@ export 'curve/curve_kpi_widgets.dart'
 /// - [wide]: `>= 1060px` (6-unit wide desktop — supports 1/3, 1/2, 2/3, full)
 enum _CurveGridBreakpoint { compact, medium, wide }
 
-class CurveWorkspace extends StatelessWidget {
+class CurveWorkspace extends StatefulWidget {
   const CurveWorkspace({super.key, this.isDesktopSurface = false});
 
   /// True when hosted inside the desktop/tablet workspace tab so desktop &
   /// mobile layouts persist independently with their own defaults.
   final bool isDesktopSurface;
+
+  @override
+  State<CurveWorkspace> createState() => _CurveWorkspaceState();
+}
+
+class _CurveWorkspaceState extends State<CurveWorkspace> {
+  PkTimeWindow _pkWindow = PkTimeWindow.week;
+
+  bool get isDesktopSurface => widget.isDesktopSurface;
 
   static _CurveGridBreakpoint _breakpointForWidth(double width) {
     if (width >= 1060.0) return _CurveGridBreakpoint.wide;
@@ -148,11 +157,15 @@ class CurveWorkspace extends StatelessWidget {
     final allEffSummaries = ctrl.engine.effectSummaries;
     final acuteSummaries = [
       for (final s in allEffSummaries)
-        if (s.pdMode != PdMode.occupancy) s,
+        if (s.pdMode != PdMode.occupancy &&
+            isEffectSummaryActiveForHome(s, applyTolerance: applyTolerance))
+          s,
     ];
     final occupancySummaries = [
       for (final s in allEffSummaries)
-        if (s.pdMode == PdMode.occupancy) s,
+        if (s.pdMode == PdMode.occupancy &&
+            isEffectSummaryActiveForHome(s, applyTolerance: applyTolerance))
+          s,
     ];
     final showSubjective =
         ctrl.prefs.showEffectCurve && acuteSummaries.isNotEmpty;
@@ -164,7 +177,13 @@ class CurveWorkspace extends StatelessWidget {
     final hasTolerance = hasActiveHomeTolerance(ctrl);
     final allDrugs = ctrl.engine.allDrugs;
 
-    final pkTiles = buildPkTileList(ctrl, allDrugs, msg, loc);
+    final pkTiles = buildPkTileList(
+      ctrl,
+      allDrugs,
+      msg,
+      loc,
+      includeInactive: _pkWindow == PkTimeWindow.all,
+    );
     final acuteTiles = buildEffectTileList(
       ctrl,
       acuteSummaries,
@@ -216,7 +235,14 @@ class CurveWorkspace extends StatelessWidget {
       }
       final Widget content = switch (id) {
         HomeCardId.pk => ChartWithKpiSection(
-          chart: ValencePkChart(compactStage: compactChart),
+          chart: ValencePkChart(
+            compactStage: compactChart,
+            onWindowChanged: (w) {
+              if (_pkWindow != w && mounted) {
+                setState(() => _pkWindow = w);
+              }
+            },
+          ),
           kpiTiles: [
             for (final tile in pkTiles)
               CurveKpiTileCard(

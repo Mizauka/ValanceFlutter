@@ -4,11 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:valance_ui/valance_ui.dart';
 import 'package:valence_app/engine/index.dart';
 import 'package:valence_app/main.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/reminder_service.dart';
 import 'package:valence_app/state/workbench_store.dart';
+import 'package:valence_app/ui/views/curve/curve_card_builders.dart';
 
 import '../support/drug_data_test_loader.dart';
 
@@ -329,6 +331,141 @@ void main() {
         await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         await tester.pumpAndSettle();
         expect(ctrl.engine.doses.length, 1);
+      },
+    );
+
+    testWidgets(
+      'Cleared month-old Alprazolam/DXM decay to 0, hide from Home Subjective/PK cards outside All window, and never blow up Y-axis via ng/dL',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'valence-app-preferences-v1': jsonEncode({
+            'disclaimerAccepted': true,
+          }),
+        });
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final hrt =
+            decodeDrugDataSync(ValenceDrugAssets.hrtDrugs) as List<dynamic>;
+        final class2 =
+            decodeDrugDataSync(ValenceDrugAssets.journalChinaClass2)
+                as List<dynamic>;
+        final e2 = hrt.firstWhere((e) => (e as Map)['drug_id'] == 'hrt_ev');
+        final alp = class2.firstWhere(
+          (e) => (e as Map)['drug_id'] == 'journal_alprazolam',
+        );
+        final dxm = class2.firstWhere(
+          (e) => (e as Map)['drug_id'] == 'journal_dextromethorphan',
+        );
+
+        final ctrl = ValenceAppController();
+        addTearDown(ctrl.dispose);
+
+        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+        await tester.runAsync(() async {
+          await ctrl.init(
+            presetDrugs: [e2, alp, dxm],
+            loadBundledAssets: false,
+          );
+          ctrl.locale.setLocale(VlLocalePreference.zhCN);
+          // Active Estradiol Valerate dosed 24h ago
+          await ctrl.engine.addDose(
+            DoseRecord(
+              doseId: 'd-ev-active',
+              drugId: 'hrt_ev',
+              doseAmount: 5.0,
+              timestamp: nowH - 24.0,
+              route: 'injection',
+            ),
+          );
+          // Alprazolam 3mg dosed 31 days ago (completely cleared)
+          await ctrl.engine.addDose(
+            DoseRecord(
+              doseId: 'd-alp-old',
+              drugId: 'journal_alprazolam',
+              doseAmount: 3.0,
+              timestamp: nowH - 31 * 24.0,
+              route: 'oral',
+            ),
+          );
+          // DXM 400mg dosed 12 days ago (completely cleared)
+          await ctrl.engine.addDose(
+            DoseRecord(
+              doseId: 'd-dxm-old',
+              drugId: 'journal_dextromethorphan',
+              doseAmount: 400.0,
+              timestamp: nowH - 12 * 24.0,
+              route: 'oral',
+            ),
+          );
+        });
+
+        // 1. Cleared drugs must decay to exact 0.0 (never frozen at 2.38 pg/mL).
+        final alpSummary = ctrl.engine.summaries.firstWhere(
+          (s) => s.groupId.toLowerCase().contains('alprazolam') ||
+              s.name.toLowerCase().contains('alprazolam'),
+        );
+        final dxmSummary = ctrl.engine.summaries.firstWhere(
+          (s) => s.groupId.toLowerCase().contains('dxm') ||
+              s.name.toLowerCase().contains('dextromethorphan'),
+        );
+        expect(alpSummary.current, 0.0);
+        expect(dxmSummary.current, 0.0);
+        expect(formatConcentration(alpSummary.current, alpSummary.unit), startsWith('0 '));
+        expect(formatConcentration(dxmSummary.current, dxmSummary.unit), startsWith('0 '));
+
+        // 2. Active PK filter keeps only Estradiol; includeInactive (All) returns all 3.
+        final activeTiles = buildPkTileList(
+          ctrl,
+          ctrl.engine.allDrugs,
+          ctrl.messages,
+          ctrl.locale.locale,
+          includeInactive: false,
+          nowH: nowH,
+        );
+        final allTiles = buildPkTileList(
+          ctrl,
+          ctrl.engine.allDrugs,
+          ctrl.messages,
+          ctrl.locale.locale,
+          includeInactive: true,
+          nowH: nowH,
+        );
+        expect(activeTiles.length, 1);
+        expect(allTiles.length, 3);
+
+        // 3. Auto unit scaling never promotes DXM/Alprazolam to ng/dL or blows up Y-axis.
+        final dxmPick = autoPickConcentrationUnit(
+          dxmSummary.peak,
+          dxmSummary.unit,
+          targetMax: 700,
+        );
+        expect(dxmPick.unit, isNot('ng/dL'));
+        expect(dxmSummary.peak * dxmPick.factor, lessThanOrEqualTo(1400));
+
+        final alpPick = autoPickConcentrationUnit(
+          alpSummary.peak,
+          alpSummary.unit,
+          targetMax: 900,
+        );
+        expect(alpPick.unit, isNot('ng/dL'));
+        expect(alpSummary.peak * alpPick.factor, lessThanOrEqualTo(1800));
+
+        // 4. Home dashboard hides the Subjective Effect card when all acute drugs are over,
+        // and only displays the 1 active PK KPI tile on default 'Week' window.
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('home-subjective-effect-chart')),
+          findsNothing,
+        );
+        expect(find.text('PK · 1 种'), findsOneWidget);
+
+        // Tapping '全部' expands PK KPI tiles to show all 3 historical substances cleanly.
+        await tester.tap(find.text('全部'));
+        await tester.pumpAndSettle();
+        expect(find.text('PK · 3 种'), findsOneWidget);
       },
     );
   });
