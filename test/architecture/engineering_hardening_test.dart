@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
 import 'package:valence_app/engine/index.dart';
 import 'package:valence_app/main.dart';
+import 'package:valence_app/state/app_preferences_store.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/reminder_service.dart';
 import 'package:valence_app/state/workbench_store.dart';
@@ -451,8 +452,9 @@ void main() {
         expect(alpPick.unit, isNot('ng/dL'));
         expect(alpSummary.peak * alpPick.factor, lessThanOrEqualTo(1800));
 
-        // 4. Home dashboard hides the Subjective Effect card when all acute drugs are over,
+        // 4. Home classic dashboard hides the Subjective Effect card when all acute drugs are over,
         // and only displays the 1 active PK KPI tile on default 'Week' window.
+        ctrl.prefs.setMobileHomeStyle(MobileHomeStyle.dashboard);
         await tester.pumpWidget(ValenceRootApp(controller: ctrl));
         await tester.pumpAndSettle();
 

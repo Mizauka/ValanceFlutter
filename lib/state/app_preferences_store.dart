@@ -149,6 +149,21 @@ HrtTargetZone evaluateHrtTargetZone(
   return HrtTargetZone.above;
 }
 
+enum MobileHomeStyle {
+  timeline('timeline'),
+  dashboard('dashboard');
+
+  const MobileHomeStyle(this.id);
+  final String id;
+
+  static MobileHomeStyle fromId(String? raw) {
+    for (final v in MobileHomeStyle.values) {
+      if (v.id == raw) return v;
+    }
+    return MobileHomeStyle.timeline;
+  }
+}
+
 enum HomeCardId {
   pk('pk'),
   subjectiveEffect('subjective_effect'),
@@ -332,6 +347,7 @@ class AppPreferencesStore extends ChangeNotifier {
   HrtTargetBands _masculinizing = kDefaultMasculinizingBands;
   HomeLayoutConfig _mobileHomeLayout = kDefaultMobileHomeLayout;
   HomeLayoutConfig _desktopHomeLayout = kDefaultDesktopHomeLayout;
+  MobileHomeStyle _mobileHomeStyle = MobileHomeStyle.timeline;
   SharedPreferences? _prefs;
 
   bool get disclaimerAccepted => _disclaimerAccepted;
@@ -358,6 +374,7 @@ class AppPreferencesStore extends ChangeNotifier {
   HrtTargetBands get masculinizingBands => _masculinizing;
   HomeLayoutConfig get mobileHomeLayout => _mobileHomeLayout;
   HomeLayoutConfig get desktopHomeLayout => _desktopHomeLayout;
+  MobileHomeStyle get mobileHomeStyle => _mobileHomeStyle;
 
   HomeLayoutConfig homeLayoutFor({required bool isDesktop}) =>
       isDesktop ? _desktopHomeLayout : _mobileHomeLayout;
@@ -469,6 +486,11 @@ class AppPreferencesStore extends ChangeNotifier {
           kDefaultDesktopHomeLayout,
         );
       }
+      if (parsed.containsKey('mobileHomeStyle')) {
+        _mobileHomeStyle = MobileHomeStyle.fromId(
+          parsed['mobileHomeStyle']?.toString(),
+        );
+      }
       notifyListeners();
     } on Object catch (e) {
       debugPrint('AppPreferencesStore.init failed to parse preferences: $e');
@@ -503,6 +525,7 @@ class AppPreferencesStore extends ChangeNotifier {
           },
           'homeLayoutMobile': _mobileHomeLayout.toJson(),
           'homeLayoutDesktop': _desktopHomeLayout.toJson(),
+          'mobileHomeStyle': _mobileHomeStyle.id,
         }),
       );
     } on Object catch (e) {
@@ -513,6 +536,13 @@ class AppPreferencesStore extends ChangeNotifier {
   void setFontScalePreference(VlFontScalePreference value) {
     if (_fontScale == value) return;
     _fontScale = value;
+    notifyListeners();
+    _persist();
+  }
+
+  void setMobileHomeStyle(MobileHomeStyle style) {
+    if (_mobileHomeStyle == style) return;
+    _mobileHomeStyle = style;
     notifyListeners();
     _persist();
   }

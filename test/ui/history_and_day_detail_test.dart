@@ -29,6 +29,7 @@ void main() {
 
         final ctrl = await createSeededTestController(tester, width: 390);
         addTearDown(ctrl.dispose);
+        ctrl.prefs.setMobileHomeStyle(MobileHomeStyle.dashboard);
 
         await tester.pumpWidget(
           ValenceScope(
@@ -290,6 +291,7 @@ void main() {
 
         final ctrl = await createSeededTestController(tester, width: 390);
         addTearDown(ctrl.dispose);
+        ctrl.prefs.setMobileHomeStyle(MobileHomeStyle.dashboard);
 
         await tester.pumpWidget(
           ValenceScope(

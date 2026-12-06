@@ -9,6 +9,7 @@ import 'package:valance_ui/valance_ui.dart';
 import '../i18n/i18n.dart';
 import '../services/system_accent_bridge.dart';
 import '../services/window_bridge.dart';
+import '../state/app_preferences_store.dart' show MobileHomeStyle;
 import '../state/app_scope.dart';
 import '../state/workbench_store.dart';
 import 'panels/dose_history_panel.dart';
@@ -20,6 +21,7 @@ import 'shell/shell_chrome_bars.dart';
 import 'shell/shell_routing.dart';
 import 'views/curve_workspace.dart';
 import 'views/help_view.dart';
+import 'views/timeline/mobile_vertical_timeline_home.dart';
 import 'widgets/command_palette_dialog.dart';
 import 'widgets/disclaimer_dialogs.dart';
 
@@ -877,7 +879,7 @@ class _ValenceShellState extends State<ValenceShell>
         : 0.0;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl.locale, ctrl.engine]),
+      listenable: Listenable.merge([ctrl.locale, ctrl.engine, ctrl.prefs]),
       builder: (context, _) {
         final msg = ctrl.messages;
         final loc = ctrl.locale.locale;
@@ -918,15 +920,19 @@ class _ValenceShellState extends State<ValenceShell>
                 id: MobileTab.curve.name,
                 child: trackTabScroll(
                   MobileTab.curve,
-                  VlScrollArea(
-                    padding: EdgeInsets.fromLTRB(
-                      scale.panePad,
-                      0,
-                      scale.panePad,
-                      dockBottomPad,
-                    ),
-                    child: const CurveWorkspace(),
-                  ),
+                  ctrl.prefs.mobileHomeStyle == MobileHomeStyle.timeline
+                      ? MobileVerticalTimelineHome(
+                          dockBottomPad: dockBottomPad,
+                        )
+                      : VlScrollArea(
+                          padding: EdgeInsets.fromLTRB(
+                            scale.panePad,
+                            0,
+                            scale.panePad,
+                            dockBottomPad,
+                          ),
+                          child: const CurveWorkspace(),
+                        ),
                 ),
               ),
               VlSnapPage(

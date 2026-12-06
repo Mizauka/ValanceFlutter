@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
 import 'package:valence_app/engine/index.dart';
 import 'package:valence_app/main.dart';
+import 'package:valence_app/state/app_preferences_store.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/date_time_utils.dart';
 
@@ -415,6 +416,7 @@ void main() {
           loadBundledAssets: false,
         ),
       );
+      c.prefs.setMobileHomeStyle(MobileHomeStyle.dashboard);
       await t.pumpWidget(ValenceRootApp(controller: c));
       await t.pumpAndSettle();
 

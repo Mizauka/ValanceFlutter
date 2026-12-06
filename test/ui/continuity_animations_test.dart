@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 import 'package:valence_app/i18n/i18n.dart';
+import 'package:valence_app/state/app_preferences_store.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/workbench_store.dart';
 import 'package:valence_app/ui/valence_shell.dart';
@@ -76,6 +77,7 @@ void main() {
 
         final ctrl = await createSeededTestController(tester, width: 390);
         addTearDown(ctrl.dispose);
+        ctrl.prefs.setMobileHomeStyle(MobileHomeStyle.dashboard);
 
         await tester.pumpWidget(_buildShellApp(ctrl));
         await tester.pumpAndSettle();

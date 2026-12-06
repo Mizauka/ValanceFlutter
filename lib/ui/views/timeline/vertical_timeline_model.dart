@@ -1,0 +1,836 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../../engine/index.dart';
+import '../../../features/feelings/domain/feeling_models.dart';
+import '../../../i18n/i18n.dart';
+import '../../../state/app_scope.dart';
+import '../../../state/engine_store.dart';
+import '../../../state/substance_colors_store.dart';
+
+/// Polymorphic display mode for the single left-hand vertical curve rail.
+enum TimelineTrackMode { combined, concentration, occupancy, effect }
+
+/// Discrete zoom anchors that also track continuous pinch-to-zoom density.
+enum TimelineZoomPreset {
+  day(pxPerHour: 60.0, futureLeadH: 3.0, minHistoryH: 24.0),
+  threeDays(pxPerHour: 24.0, futureLeadH: 8.0, minHistoryH: 72.0),
+  week(pxPerHour: 10.0, futureLeadH: 24.0, minHistoryH: 168.0),
+  month(pxPerHour: 3.2, futureLeadH: 48.0, minHistoryH: 720.0);
+
+  const TimelineZoomPreset({
+    required this.pxPerHour,
+    required this.futureLeadH,
+    required this.minHistoryH,
+  });
+
+  final double pxPerHour;
+  final double futureLeadH;
+  final double minHistoryH;
+}
+
+const double kTimelineMinPxPerHour = 2.4;
+const double kTimelineMaxPxPerHour = 108.0;
+
+/// Below this pixel density, right-hand cards collapse from Piru-style
+/// per-session detail cards into compact per-day summaries so multi-day HRT
+/// and steady-state waves read clearly.
+const double kTimelineCompactThresholdPxPerHour = 18.0;
+
+bool isCompactTimelineScale(double pxPerHour) =>
+    pxPerHour < kTimelineCompactThresholdPxPerHour;
+
+TimelineZoomPreset nearestZoomPreset(double pxPerHour) {
+  if (pxPerHour >= 40.0) return TimelineZoomPreset.day;
+  if (pxPerHour >= 16.0) return TimelineZoomPreset.threeDays;
+  if (pxPerHour >= 6.0) return TimelineZoomPreset.week;
+  return TimelineZoomPreset.month;
+}
+
+double futureLeadHoursForScale(double pxPerHour) {
+  // Keep `• Now` positioned cleanly near the upper ~160-190px of the canvas.
+  return (175.0 / pxPerHour).clamp(2.5, 72.0);
+}
+
+/// One normalized curve rendered on the left vertical rail (`normValue in [0, 1]`).
+class VerticalCurveTrack {
+  const VerticalCurveTrack({
+    required this.id,
+    required this.label,
+    required this.color,
+    required this.points,
+    required this.currentNorm,
+    required this.currentReadout,
+    this.bandMinNorm,
+    this.bandMaxNorm,
+    this.cautionLineNorm,
+    this.isOccupancy = false,
+  });
+
+  final String id;
+  final String label;
+  final Color color;
+  final List<({double epochH, double normValue})> points;
+  final double currentNorm;
+  final String currentReadout;
+  final double? bandMinNorm;
+  final double? bandMaxNorm;
+  final double? cautionLineNorm;
+  final bool isOccupancy;
+
+  /// Linearly interpolates normalized `[0, 1]` rail coordinate at [epochH].
+  double normAt(double epochH) {
+    if (points.isEmpty) return 0.0;
+    if (epochH < points.first.epochH || epochH > points.last.epochH) {
+      return 0.0;
+    }
+    var lo = 0;
+    var hi = points.length - 1;
+    while (lo < hi - 1) {
+      final mid = (lo + hi) >> 1;
+      if (points[mid].epochH <= epochH) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    final a = points[lo];
+    final b = points[hi];
+    final span = b.epochH - a.epochH;
+    if (span <= 1e-9) return a.normValue;
+    final frac = ((epochH - a.epochH) / span).clamp(0.0, 1.0);
+    return (a.normValue + (b.normValue - a.normValue) * frac).clamp(0.0, 1.0);
+  }
+}
+
+/// Mode-synchronized live readout rendered on each dose row inside a session card.
+class TimelineDoseReadout {
+  const TimelineDoseReadout({
+    required this.statusLabel,
+    required this.intensity01,
+    required this.accentColor,
+  });
+
+  final String statusLabel;
+  final double intensity01;
+  final Color accentColor;
+}
+
+/// Co-administered doses clustered into a Piru-style "Session" card.
+class TimelineSessionGroup {
+  const TimelineSessionGroup({
+    required this.id,
+    required this.anchorEpochH,
+    required this.dayDate,
+    required this.doses,
+  });
+
+  final String id;
+  final double anchorEpochH;
+  final DateTime dayDate;
+  final List<DisplayDose> doses;
+}
+
+/// Compact per-day summary rendered when zoomed out to Week / Month scale.
+class TimelineDaySummary {
+  const TimelineDaySummary({
+    required this.dayKey,
+    required this.dayDate,
+    required this.anchorEpochH,
+    required this.doses,
+    required this.feelings,
+    required this.colorKeys,
+  });
+
+  final String dayKey;
+  final DateTime dayDate;
+  final double anchorEpochH;
+  final List<DisplayDose> doses;
+  final List<FeelingEntry> feelings;
+  final List<String> colorKeys;
+}
+
+/// Today's scheduled medication checklist row shown at the top of the timeline.
+class TodayPlanSlotItem {
+  const TodayPlanSlotItem({
+    required this.plan,
+    required this.slot,
+    required this.scheduledAt,
+    required this.taken,
+  });
+
+  final Plan plan;
+  final PlanScheduleSlot slot;
+  final DateTime scheduledAt;
+  final bool taken;
+}
+
+/// Next upcoming scheduled dose used in the bottom countdown bar.
+class NextScheduledDoseInfo {
+  const NextScheduledDoseInfo({
+    required this.plan,
+    required this.slot,
+    required this.scheduledAt,
+    required this.remaining,
+  });
+
+  final Plan plan;
+  final PlanScheduleSlot slot;
+  final DateTime scheduledAt;
+  final Duration remaining;
+}
+
+/// Right-hand timeline card with both true timestamp anchor and collision-free Y.
+class TimelinePlacedCard<T> {
+  const TimelinePlacedCard({
+    required this.id,
+    required this.anchorEpochH,
+    required this.trueAnchorY,
+    required this.cardTopY,
+    required this.estimatedHeight,
+    required this.anchorColors,
+    required this.payload,
+  });
+
+  final String id;
+  final double anchorEpochH;
+  final double trueAnchorY;
+  final double cardTopY;
+  final double estimatedHeight;
+  final List<Color> anchorColors;
+  final T payload;
+
+  double get cardAttachY => cardTopY + math.min(26.0, estimatedHeight * 0.42);
+}
+
+DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
+
+String _dayKeyFor(DateTime dt) =>
+    '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+
+/// Groups co-administered doses taken within [clusterGapHours] (default 30 min)
+/// on the same calendar day into a single Piru-style session card.
+List<TimelineSessionGroup> groupDosesIntoSessions(
+  List<DisplayDose> doses, {
+  double clusterGapHours = 0.5,
+}) {
+  if (doses.isEmpty) return const [];
+  final sorted = List<DisplayDose>.from(doses)
+    ..sort((a, b) => b.timeH.compareTo(a.timeH)); // newest first
+
+  final groups = <TimelineSessionGroup>[];
+  var current = <DisplayDose>[sorted.first];
+  var currentDay = _dateOnly(
+    DateTime.fromMillisecondsSinceEpoch((sorted.first.timeH * 3600000).round()),
+  );
+
+  void flush() {
+    final anchorH = current.last.timeH;
+    groups.add(
+      TimelineSessionGroup(
+        id: 'session-${current.first.doseId}',
+        anchorEpochH: anchorH,
+        dayDate: currentDay,
+        doses: List<DisplayDose>.unmodifiable(current),
+      ),
+    );
+  }
+
+  for (var i = 1; i < sorted.length; i++) {
+    final d = sorted[i];
+    final day = _dateOnly(
+      DateTime.fromMillisecondsSinceEpoch((d.timeH * 3600000).round()),
+    );
+    final gapH = (current.last.timeH - d.timeH).abs();
+    if (day == currentDay && gapH <= clusterGapHours) {
+      current.add(d);
+    } else {
+      flush();
+      current = [d];
+      currentDay = day;
+    }
+  }
+  flush();
+  return groups;
+}
+
+/// Builds per-day macro summaries (newest day first) for zoomed-out Week / Month scale.
+List<TimelineDaySummary> buildTimelineDaySummaries({
+  required List<DisplayDose> doses,
+  required List<FeelingEntry> feelings,
+  required DrugRecord? Function(String drugId) resolveDrug,
+}) {
+  final byDayDoses = <String, List<DisplayDose>>{};
+  final byDayFeelings = <String, List<FeelingEntry>>{};
+  final byDayDate = <String, DateTime>{};
+
+  for (final d in doses) {
+    final dt = DateTime.fromMillisecondsSinceEpoch((d.timeH * 3600000).round());
+    final day = _dateOnly(dt);
+    final key = _dayKeyFor(day);
+    byDayDate[key] = day;
+    (byDayDoses[key] ??= []).add(d);
+  }
+  for (final f in feelings) {
+    final day = _dateOnly(f.timestamp);
+    final key = _dayKeyFor(day);
+    byDayDate[key] = day;
+    (byDayFeelings[key] ??= []).add(f);
+  }
+
+  final keys = byDayDate.keys.toList()
+    ..sort((a, b) => byDayDate[b]!.compareTo(byDayDate[a]!));
+
+  final out = <TimelineDaySummary>[];
+  for (final key in keys) {
+    final day = byDayDate[key]!;
+    final dayDoses = byDayDoses[key] ?? const [];
+    final dayFeelings = byDayFeelings[key] ?? const [];
+    // Anchor at average event time for natural Bézier placement on that day.
+    final allH = <double>[
+      for (final d in dayDoses) d.timeH,
+      for (final f in dayFeelings) f.timeH,
+    ];
+    final anchorH = allH.isEmpty
+        ? DateTime(day.year, day.month, day.day, 12).millisecondsSinceEpoch /
+              3600000.0
+        : allH.reduce((a, b) => a + b) / allH.length;
+
+    final colorKeys = <String>[];
+    final seenColors = <String>{};
+    for (final d in dayDoses) {
+      final rec = resolveDrug(d.drugId);
+      final ck = resolveSubstanceColorKey(
+        groupId: rec?.groupId,
+        drugId: d.drugId,
+        name: d.drugName,
+      );
+      if (seenColors.add(ck)) colorKeys.add(ck);
+    }
+
+    out.add(
+      TimelineDaySummary(
+        dayKey: key,
+        dayDate: day,
+        anchorEpochH: anchorH,
+        doses: dayDoses,
+        feelings: dayFeelings,
+        colorKeys: colorKeys,
+      ),
+    );
+  }
+  return out;
+}
+
+/// Deterministic top-to-bottom anti-overlap layout solver for right-hand cards.
+List<TimelinePlacedCard<T>> resolveTimelineCardLayout<T>({
+  required List<
+    ({
+      String id,
+      double anchorEpochH,
+      double trueAnchorY,
+      double estimatedHeight,
+      List<Color> anchorColors,
+      T payload,
+    })
+  >
+  items,
+  double minTopY = 8.0,
+  double verticalGap = 10.0,
+}) {
+  if (items.isEmpty) return const [];
+  final sorted = List.of(items)
+    ..sort((a, b) => a.trueAnchorY.compareTo(b.trueAnchorY));
+
+  final placed = <TimelinePlacedCard<T>>[];
+  var cursorY = minTopY;
+  for (final item in sorted) {
+    // Center card lightly near true anchor while preventing any overlap.
+    final desiredTop = math.max(minTopY, item.trueAnchorY - 22.0);
+    final top = math.max(desiredTop, cursorY);
+    placed.add(
+      TimelinePlacedCard<T>(
+        id: item.id,
+        anchorEpochH: item.anchorEpochH,
+        trueAnchorY: item.trueAnchorY,
+        cardTopY: top,
+        estimatedHeight: item.estimatedHeight,
+        anchorColors: item.anchorColors,
+        payload: item.payload,
+      ),
+    );
+    cursorY = top + item.estimatedHeight + verticalGap;
+  }
+  return placed;
+}
+
+/// Computes today's scheduled plan slots with greedy 1-to-1 completion matching.
+List<TodayPlanSlotItem> buildTodayPlanItems(
+  List<Plan> plans,
+  List<DisplayDose> doses,
+  DateTime now,
+) {
+  final dayStart = DateTime(now.year, now.month, now.day);
+  final dayEnd = dayStart.add(const Duration(days: 1));
+  final todayStartH = dayStart.millisecondsSinceEpoch / 3600000.0;
+  final todayEndH = dayEnd.millisecondsSinceEpoch / 3600000.0;
+
+  final todayDosesByDrug = <String, List<double>>{};
+  for (final d in doses) {
+    if (d.timeH >= todayStartH - 2.0 && d.timeH < todayEndH + 2.0) {
+      (todayDosesByDrug[d.drugId] ??= []).add(d.timeH);
+    }
+  }
+  for (final list in todayDosesByDrug.values) {
+    list.sort();
+  }
+
+  final items = <TodayPlanSlotItem>[];
+  for (final plan in plans) {
+    if (!plan.isConfigured) continue;
+    final todaySlots = plan.slotsForWeekday(now.weekday);
+    if (todaySlots.isEmpty) continue;
+    final available = List<double>.from(todayDosesByDrug[plan.drugId] ?? const []);
+
+    for (final slot in todaySlots) {
+      final h = slot.minutesFromMidnight ~/ 60;
+      final m = slot.minutesFromMidnight % 60;
+      final schedDt = DateTime(now.year, now.month, now.day, h, m);
+      final schedH = schedDt.millisecondsSinceEpoch / 3600000.0;
+
+      // Match closest dose of this drug today (preferring within +-4h, or any
+      // unused dose today so retroactive logging marks the slot complete).
+      var matchIdx = -1;
+      var bestDist = double.infinity;
+      for (var i = 0; i < available.length; i++) {
+        final dist = (available[i] - schedH).abs();
+        if (dist < bestDist) {
+          bestDist = dist;
+          matchIdx = i;
+        }
+      }
+      final taken = matchIdx >= 0;
+      if (taken) {
+        available.removeAt(matchIdx);
+      }
+      items.add(
+        TodayPlanSlotItem(
+          plan: plan,
+          slot: slot,
+          scheduledAt: schedDt,
+          taken: taken,
+        ),
+      );
+    }
+  }
+
+  items.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
+  return items;
+}
+
+/// Finds the soonest upcoming untaken scheduled dose in the next 7 days.
+NextScheduledDoseInfo? findNextScheduledDose(
+  List<Plan> plans,
+  List<DisplayDose> doses,
+  DateTime now,
+) {
+  final todayItems = buildTodayPlanItems(plans, doses, now);
+  final takenTodayKeys = <String>{
+    for (final item in todayItems)
+      if (item.taken) '${item.plan.id}|${item.slot.id}',
+  };
+
+  NextScheduledDoseInfo? best;
+  for (final plan in plans) {
+    if (!plan.isConfigured) continue;
+    for (var dayOffset = 0; dayOffset < 7; dayOffset++) {
+      final day = DateTime(now.year, now.month, now.day + dayOffset);
+      final slots = plan.slotsForWeekday(day.weekday);
+      for (final slot in slots) {
+        if (dayOffset == 0 && takenTodayKeys.contains('${plan.id}|${slot.id}')) {
+          continue;
+        }
+        final h = slot.minutesFromMidnight ~/ 60;
+        final m = slot.minutesFromMidnight % 60;
+        final schedDt = DateTime(day.year, day.month, day.day, h, m);
+        // Allow up to 15 min overdue today so a just-due dose still shows up
+        // until checked off, otherwise strictly in the future.
+        final diff = schedDt.difference(now);
+        if (diff.inMinutes < -15) continue;
+        final remaining = diff.isNegative ? Duration.zero : diff;
+        if (best == null || schedDt.isBefore(best.scheduledAt)) {
+          best = NextScheduledDoseInfo(
+            plan: plan,
+            slot: slot,
+            scheduledAt: schedDt,
+            remaining: remaining,
+          );
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/// Builds the normalized `[0, 1]` curve tracks for the left vertical rail
+/// according to the active polymorphic [TimelineTrackMode].
+List<VerticalCurveTrack> buildVerticalCurveTracks({
+  required ValenceAppController ctrl,
+  required TimelineTrackMode mode,
+  required double nowH,
+  required double minEpochH,
+  required double maxEpochH,
+}) {
+  final loc = ctrl.locale.locale;
+  final applyTolerance = ctrl.prefs.toleranceAttenuationEnabled;
+  final activeTarget = ctrl.prefs.activeHrtTarget;
+  final tracks = <VerticalCurveTrack>[];
+
+  // Index effect series by drugId & normalized groupId so `combined` avoids duplicates.
+  final effectByDrugId = <String, EffectSeries>{};
+  final effectCoveredGroups = <String>{};
+  for (final s in ctrl.engine.effectSeries) {
+    effectByDrugId[s.drugId] = s;
+    final rec = ctrl.engine.getDrug(s.drugId);
+    if (rec != null) {
+      effectCoveredGroups.add(resolveDrugGroupId(rec).toLowerCase());
+    }
+  }
+  final effectSummaryByDrug = <String, EffectSummary>{
+    for (final s in ctrl.engine.effectSummaries) s.drugId: s,
+  };
+
+  List<({double epochH, double normValue})> sampleEffect(EffectSeries s) {
+    final vals = (!applyTolerance && s.rawIntensity.length == s.timeH.length)
+        ? s.rawIntensity
+        : s.intensity;
+    final pts = <({double epochH, double normValue})>[];
+    for (var i = 0; i < s.timeH.length; i++) {
+      final th = s.timeH[i];
+      if (th < minEpochH - 24 || th > maxEpochH + 24) continue;
+      pts.add((epochH: th, normValue: vals[i].clamp(0.0, 1.0)));
+    }
+    return pts;
+  }
+
+  DrugRecord? findDrugForOutput(SimulationOutput r) {
+    final gLower = r.groupId.toLowerCase();
+    for (final d in ctrl.engine.allDrugs) {
+      if (resolveDrugGroupId(d).toLowerCase() == gLower ||
+          d.name.toLowerCase() == r.drugName.toLowerCase()) {
+        return d;
+      }
+    }
+    return null;
+  }
+
+  List<({double epochH, double normValue})> samplePk(
+    SimulationOutput r,
+    CalibrationBand? band,
+    double scaleMax,
+  ) {
+    final denom = math.max(scaleMax, 1e-6);
+    final pts = <({double epochH, double normValue})>[];
+    final useCal = band != null && band.calibrated.length == r.timeH.length;
+    for (var i = 0; i < r.timeH.length; i++) {
+      final th = r.timeH[i];
+      if (th < minEpochH - 24 || th > maxEpochH + 24) continue;
+      final c = useCal ? band.calibrated[i] : r.concentrations[i];
+      pts.add((epochH: th, normValue: (c / denom).clamp(0.0, 1.0)));
+    }
+    return pts;
+  }
+
+  double resolvePkScaleMax(SimulationOutput r, CalibrationBand? band) {
+    if (activeTarget != null &&
+        r.groupId.toLowerCase() == activeTarget.groupId.toLowerCase()) {
+      final high = convertConcentration(
+        activeTarget.bands.highMax,
+        activeTarget.unit,
+        r.displayUnit,
+      );
+      if (high > 0) {
+        return high * 1.15;
+      }
+    }
+    final drug = findDrugForOutput(r);
+    final tr = resolveTherapeuticRange(drug);
+    if (tr != null) {
+      final high = convertConcentration(tr.highMax, tr.unit, r.displayUnit);
+      if (high > 0) return high * 1.1;
+    }
+    var peak = 0.0;
+    final src = (band != null && band.calibrated.length == r.timeH.length)
+        ? band.calibrated
+        : r.concentrations;
+    for (final v in src) {
+      if (v > peak) peak = v;
+    }
+    return peak > 0 ? peak * 1.1 : 1.0;
+  }
+
+  String formatEffectReadout(EffectSeries s, EffectSummary? sum, double cur) {
+    final pct = (cur * 100).round();
+    if (s.pdMode == PdMode.occupancy) {
+      final targetLabel = ctrl.messages.clinical.targetGroupLabel(
+        s.targetGroup,
+      );
+      return '$targetLabel $pct%';
+    }
+    if (sum != null && sum.phase != EffectPhase.over && cur > 0.01) {
+      return '${getLocalizedEffectPhaseLabel(sum.phase, loc)} · $pct%';
+    }
+    return '$pct%';
+  }
+
+  // 1. Effect / Occupancy tracks (for combined, occupancy, effect modes)
+  if (mode != TimelineTrackMode.concentration) {
+    for (final s in ctrl.engine.effectSeries) {
+      final isOcc = s.pdMode == PdMode.occupancy;
+      if (mode == TimelineTrackMode.occupancy && !isOcc) continue;
+      if (mode == TimelineTrackMode.effect && isOcc) continue;
+
+      final pts = sampleEffect(s);
+      if (pts.isEmpty) continue;
+      final sum = effectSummaryByDrug[s.drugId];
+      final rec = ctrl.engine.getDrug(s.drugId);
+      final colorKey = resolveSubstanceColorKey(
+        groupId: rec?.groupId,
+        drugId: s.drugId,
+        name: s.name,
+      );
+      final label = resolveDisplayDrugName(
+        s.drugId,
+        s.name,
+        ctrl.engine.allDrugs,
+        loc,
+      );
+      final cur = (sum != null
+              ? ((!applyTolerance && sum.rawCurrentIntensity != null)
+                    ? sum.rawCurrentIntensity!
+                    : sum.currentIntensity)
+              : 0.0)
+          .clamp(0.0, 1.0);
+      tracks.add(
+        VerticalCurveTrack(
+          id: 'eff-${s.drugId}',
+          label: label,
+          color: ctrl.colors.getSubstanceFlutterColor(colorKey),
+          points: pts,
+          currentNorm: cur,
+          currentReadout: formatEffectReadout(s, sum, cur),
+          bandMinNorm: isOcc ? (s.therapeuticLow ?? 0.6) : null,
+          bandMaxNorm: isOcc ? (s.therapeuticHigh ?? 0.85) : null,
+          cautionLineNorm: !isOcc ? (s.cautionLevel ?? 0.85) : null,
+          isOccupancy: isOcc,
+        ),
+      );
+    }
+  }
+
+  // 2. PK Concentration tracks (all in `concentration` mode; PK-only/HRT in `combined`)
+  if (mode == TimelineTrackMode.concentration ||
+      mode == TimelineTrackMode.combined) {
+    for (final r in ctrl.engine.rawResults) {
+      if (mode == TimelineTrackMode.combined &&
+          effectCoveredGroups.contains(r.groupId.toLowerCase())) {
+        continue;
+      }
+      final band = ctrl.engine.calibrationBands[r.groupId];
+      final scaleMax = resolvePkScaleMax(r, band);
+      final pts = samplePk(r, band, scaleMax);
+      if (pts.isEmpty) continue;
+
+      final curConc =
+          (band != null && band.calibrated.length == r.timeH.length
+              ? interpolateConcentration(r.timeH, band.calibrated, nowH)
+              : interpolateConcentration(r.timeH, r.concentrations, nowH)) ??
+          0.0;
+      final matchedDrug = findDrugForOutput(r);
+      final colorKey = resolveSubstanceColorKey(
+        groupId: r.groupId,
+        drugId: matchedDrug?.drugId,
+        name: r.drugName,
+      );
+      final label = getDrugPrimaryNameFromParts(
+        drugId: matchedDrug?.drugId ?? r.groupId,
+        name: r.drugName,
+        zhName: r.zhName ?? matchedDrug?.zhName,
+        locale: loc,
+      );
+
+      double? bandMin;
+      double? bandMax;
+      if (activeTarget != null &&
+          r.groupId.toLowerCase() == activeTarget.groupId.toLowerCase()) {
+        final lo = convertConcentration(
+          activeTarget.bands.midMin,
+          activeTarget.unit,
+          r.displayUnit,
+        );
+        final hi = convertConcentration(
+          activeTarget.bands.midMax,
+          activeTarget.unit,
+          r.displayUnit,
+        );
+        if (lo > 0 && hi > 0 && scaleMax > 0) {
+          bandMin = (lo / scaleMax).clamp(0.0, 1.0);
+          bandMax = (hi / scaleMax).clamp(0.0, 1.0);
+        }
+      }
+
+      tracks.add(
+        VerticalCurveTrack(
+          id: 'pk-${r.groupId}',
+          label: label,
+          color: ctrl.colors.getSubstanceFlutterColor(colorKey),
+          points: pts,
+          currentNorm: (curConc / math.max(scaleMax, 1e-6)).clamp(0.0, 1.0),
+          currentReadout: formatConcentration(curConc, r.displayUnit),
+          bandMinNorm: bandMin,
+          bandMaxNorm: bandMax,
+        ),
+      );
+    }
+  }
+
+  return tracks;
+}
+
+/// Computes the mode-aware status readout for a single dose row inside a card.
+TimelineDoseReadout resolveDoseCardReadout({
+  required DisplayDose dose,
+  required ValenceAppController ctrl,
+  required TimelineTrackMode mode,
+  required double nowH,
+  required Color defaultColor,
+}) {
+  final loc = ctrl.locale.locale;
+  final applyTolerance = ctrl.prefs.toleranceAttenuationEnabled;
+  final drug = ctrl.engine.getDrug(dose.drugId);
+  final groupId = drug != null ? resolveDrugGroupId(drug) : dose.drugId;
+
+  // Lookup matching EffectSummary & PK SimulationOutput
+  EffectSummary? effSum;
+  for (final s in ctrl.engine.effectSummaries) {
+    if (s.drugId == dose.drugId) {
+      effSum = s;
+      break;
+    }
+  }
+  SimulationOutput? pkOut;
+  for (final r in ctrl.engine.rawResults) {
+    if (r.groupId.toLowerCase() == groupId.toLowerCase() ||
+        r.drugName.toLowerCase() == dose.drugName.toLowerCase()) {
+      pkOut = r;
+      break;
+    }
+  }
+
+  TimelineDoseReadout buildConcReadout() {
+    if (pkOut == null) {
+      return TimelineDoseReadout(
+        statusLabel: '—',
+        intensity01: 0,
+        accentColor: defaultColor,
+      );
+    }
+    final band = ctrl.engine.calibrationBands[pkOut.groupId];
+    final useCal = band != null && band.calibrated.length == pkOut.timeH.length;
+    final cur =
+        (useCal
+            ? interpolateConcentration(pkOut.timeH, band.calibrated, nowH)
+            : interpolateConcentration(
+                pkOut.timeH,
+                pkOut.concentrations,
+                nowH,
+              )) ??
+        0.0;
+    var peak = 0.0;
+    final src = useCal ? band.calibrated : pkOut.concentrations;
+    for (final v in src) {
+      if (v > peak) peak = v;
+    }
+    final norm = peak > 0 ? (cur / peak).clamp(0.0, 1.0) : 0.0;
+    return TimelineDoseReadout(
+      statusLabel: formatConcentration(cur, pkOut.displayUnit),
+      intensity01: norm,
+      accentColor: defaultColor,
+    );
+  }
+
+  TimelineDoseReadout buildEffectReadout(EffectSummary s) {
+    final cur =
+        ((!applyTolerance && s.rawCurrentIntensity != null)
+                ? s.rawCurrentIntensity!
+                : s.currentIntensity)
+            .clamp(0.0, 1.0);
+    final pct = (cur * 100).round();
+    if (s.pdMode == PdMode.occupancy) {
+      final tgt = ctrl.messages.clinical.targetGroupLabel(s.targetGroup);
+      return TimelineDoseReadout(
+        statusLabel: '$tgt $pct%',
+        intensity01: cur,
+        accentColor: defaultColor,
+      );
+    }
+    final phaseLabel = getLocalizedEffectPhaseLabel(s.phase, loc);
+    return TimelineDoseReadout(
+      statusLabel: s.phase == EffectPhase.over
+          ? phaseLabel
+          : '$phaseLabel · $pct%',
+      intensity01: cur,
+      accentColor: defaultColor,
+    );
+  }
+
+  switch (mode) {
+    case TimelineTrackMode.concentration:
+      return buildConcReadout();
+    case TimelineTrackMode.occupancy:
+      if (effSum != null && effSum.pdMode == PdMode.occupancy) {
+        return buildEffectReadout(effSum);
+      }
+      return buildConcReadout();
+    case TimelineTrackMode.effect:
+      if (effSum != null && effSum.pdMode != PdMode.occupancy) {
+        return buildEffectReadout(effSum);
+      }
+      return buildConcReadout();
+    case TimelineTrackMode.combined:
+      if (effSum != null) {
+        return buildEffectReadout(effSum);
+      }
+      return buildConcReadout();
+  }
+}
+
+/// Formats relative elapsed time (`刚刚`, `1 小时前`, `2 天前`, etc.).
+String formatTimelineRelativeTime(
+  double doseEpochH,
+  double nowH,
+  TimelineHomeMessages msg,
+) {
+  final diffMin = ((nowH - doseEpochH) * 60.0).round();
+  if (diffMin.abs() < 2) return msg.relativeJustNow;
+  if (diffMin < 0) {
+    final aheadMin = -diffMin;
+    if (aheadMin < 60) return msg.relativeInMinutes(aheadMin);
+    return msg.relativeInHours((aheadMin / 60.0).round());
+  }
+  if (diffMin < 60) return msg.relativeMinutesAgo(diffMin);
+  final diffH = (diffMin / 60.0).round();
+  if (diffH < 24) return msg.relativeHoursAgo(diffH);
+  return msg.relativeDaysAgo((diffH / 24.0).round());
+}
+
+/// Formats remaining duration to the next scheduled dose.
+String formatTimelineCountdown(Duration remaining, TimelineHomeMessages msg) {
+  final totalMin = math.max(1, remaining.inMinutes);
+  if (totalMin < 60) return msg.countdownMins(totalMin);
+  final hours = totalMin ~/ 60;
+  final mins = totalMin % 60;
+  if (hours < 24) return msg.countdownHoursMins(hours, mins);
+  return msg.countdownDaysHours(hours ~/ 24, hours % 24);
+}

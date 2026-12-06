@@ -77,6 +77,7 @@ void main() {
           ),
         );
         ctrl.locale.setLocale(VlLocalePreference.zhCN);
+        ctrl.prefs.setMobileHomeStyle(MobileHomeStyle.dashboard);
         ctrl.workbench.updateViewportWidth(390);
         final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
         await tester.runAsync(() async {
@@ -188,6 +189,7 @@ void main() {
 
         final mobileCtrl = await createSeededTestController(tester, width: 390);
         addTearDown(mobileCtrl.dispose);
+        mobileCtrl.prefs.setMobileHomeStyle(MobileHomeStyle.dashboard);
 
         await tester.pumpWidget(
           ValenceScope(

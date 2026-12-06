@@ -6,6 +6,7 @@ import 'domains/dashboard_messages.dart';
 import 'domains/drug_insert_messages.dart';
 import 'domains/feelings_messages.dart';
 import 'domains/library_safety_messages.dart';
+import 'domains/timeline_home_messages.dart';
 import 'domains/tolerance_stats_messages.dart';
 import 'domains/workflow_messages.dart';
 import 'en.dart';
@@ -20,6 +21,7 @@ export 'domains/drug_insert_messages.dart';
 export 'domains/emergency_hotlines_i18n.dart';
 export 'domains/feelings_messages.dart';
 export 'domains/library_safety_messages.dart';
+export 'domains/timeline_home_messages.dart';
 export 'domains/tolerance_stats_messages.dart';
 export 'domains/workflow_messages.dart';
 export 'messages.dart';
@@ -41,6 +43,8 @@ extension TvpDomainMessages on TvpMessages {
   FeelingsMessages get feelings => getFeelingsMessages(_resolvedLocale);
   WorkflowMessages get workflow => getWorkflowMessages(_resolvedLocale);
   DrugInsertMessages get drugInsert => getDrugInsertMessages(_resolvedLocale);
+  TimelineHomeMessages get timelineHome =>
+      getTimelineHomeMessages(_resolvedLocale);
 }
 
 final Map<VlLocale, TvpMessages> kTvpMessages = {

@@ -7,6 +7,7 @@ import 'package:valance_ui/valance_ui.dart';
 import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
 import '../../services/window_bridge.dart';
+import '../../state/app_preferences_store.dart' show MobileHomeStyle;
 import '../../state/app_scope.dart';
 import '../../state/workbench_store.dart';
 import '../widgets/command_palette_dialog.dart';
@@ -137,7 +138,12 @@ class ShellTitleBar extends StatelessWidget {
     final t = context.vl;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl.engine, ctrl.workbench, ctrl.locale]),
+      listenable: Listenable.merge([
+        ctrl.engine,
+        ctrl.workbench,
+        ctrl.locale,
+        ctrl.prefs,
+      ]),
       builder: (context, _) {
         final msg = ctrl.messages;
         final tb = msg.titleBar;
@@ -229,7 +235,8 @@ class ShellTitleBar extends StatelessWidget {
 
         Widget rightWidget;
         if (isMobile) {
-          if (wb.mobileTab == MobileTab.curve) {
+          if (wb.mobileTab == MobileTab.curve &&
+              ctrl.prefs.mobileHomeStyle == MobileHomeStyle.dashboard) {
             final editing = wb.homeLayoutEditing;
             rightWidget = VlButton(
               key: const ValueKey('mobile-home-layout-btn'),

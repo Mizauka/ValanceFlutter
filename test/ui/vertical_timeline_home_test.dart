@@ -1,0 +1,513 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:valance_ui/valance_ui.dart';
+import 'package:valence_app/engine/index.dart';
+import 'package:valence_app/main.dart';
+import 'package:valence_app/state/app_preferences_store.dart';
+import 'package:valence_app/state/app_scope.dart';
+import 'package:valence_app/state/engine_store.dart';
+import 'package:valence_app/state/workbench_store.dart';
+import 'package:valence_app/ui/views/curve_workspace.dart';
+import 'package:valence_app/ui/views/day_detail_view.dart';
+import 'package:valence_app/ui/views/timeline/mobile_vertical_timeline_home.dart';
+import 'package:valence_app/ui/views/timeline/vertical_timeline_cards.dart';
+import 'package:valence_app/ui/views/timeline/vertical_timeline_model.dart';
+
+import '../support/drug_data_test_loader.dart';
+
+List<dynamic> _presetDrugs() => [
+  ...loadDrugDataListSync(ValenceDrugAssets.hrtDrugs),
+  ...loadDrugDataListSync(ValenceDrugAssets.journalCommon),
+  ...loadDrugDataListSync(ValenceDrugAssets.journalPrescription),
+];
+
+DisplayDose _makeDose(String id, String drugId, String name, DateTime at) {
+  final tsSec = at.millisecondsSinceEpoch / 1000.0;
+  return DisplayDose(
+    doseId: id,
+    drugId: drugId,
+    doseAmount: 10.0,
+    displayAmount: 10.0,
+    displayUnit: 'mg',
+    timestamp: tsSec,
+    timeH: tsSec / 3600.0,
+    routeOfAdministration: 'oral',
+    drugName: name,
+  );
+}
+
+Future<ValenceAppController> _bootSeededTimelineController() async {
+  SharedPreferences.setMockInitialValues({
+    'valence-app-preferences-v1': jsonEncode({
+      'disclaimerAccepted': true,
+      'journalDisclaimerAccepted': true,
+      'showJournalDrugs': true,
+      'journalGroups': ['common', 'prescription'],
+    }),
+  });
+  final ctrl = ValenceAppController();
+  await ctrl.init(
+    presetDrugs: _presetDrugs(),
+    ddiConfigJson: loadBundledDdiConfigJsonSync(),
+    loadBundledAssets: false,
+  );
+  ctrl.locale.setLocale(VlLocalePreference.zhCN);
+
+  final now = DateTime.now();
+  final nowH = now.millisecondsSinceEpoch / 3600000.0;
+
+  // Co-administered morning session (within 10 min): Estradiol + Citalopram + Caffeine
+  await ctrl.engine.addDose(
+    DoseRecord(
+      doseId: 'tl-e2-1',
+      drugId: 'hrt_e2',
+      doseAmount: 2.0,
+      timestamp: nowH - 2.0,
+      route: 'oral',
+      inputUnit: 'mg',
+    ),
+  );
+  await ctrl.engine.addDose(
+    DoseRecord(
+      doseId: 'tl-cit-1',
+      drugId: 'journal_citalopram',
+      doseAmount: 20.0,
+      timestamp: nowH - 1.9,
+      route: 'oral',
+      inputUnit: 'mg',
+    ),
+  );
+  await ctrl.engine.addDose(
+    DoseRecord(
+      doseId: 'tl-caf-1',
+      drugId: 'journal_caffeine',
+      doseAmount: 150.0,
+      timestamp: nowH - 1.85,
+      route: 'oral',
+      inputUnit: 'mg',
+    ),
+  );
+
+  // An earlier-day dose to exercise multi-day compact cards on Week zoom
+  await ctrl.engine.addDose(
+    DoseRecord(
+      doseId: 'tl-e2-prev',
+      drugId: 'hrt_e2',
+      doseAmount: 2.0,
+      timestamp: nowH - 36.0,
+      route: 'oral',
+      inputUnit: 'mg',
+    ),
+  );
+
+  // Four-quadrant feeling interleaved between sessions
+  await ctrl.feelings.addFeeling(
+    timeH: nowH - 0.8,
+    valence: 0.45,
+    arousal: 0.25,
+    spread: 0.18,
+    tags: const ['focused'],
+    note: '思路很清晰',
+  );
+
+  // Daily plan with one past slot (already matched by today's dose) and one upcoming slot
+  final pastTime = now.subtract(const Duration(hours: 2));
+  final futureTime = now.add(const Duration(hours: 2));
+  String fmtHm(DateTime dt) =>
+      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+
+  final slots = <PlanScheduleSlot>[];
+  for (var wd = 1; wd <= 7; wd++) {
+    slots.add(
+      PlanScheduleSlot(
+        id: 'e2-am-$wd',
+        weekday: wd,
+        time: fmtHm(pastTime),
+        doseAmount: 2.0,
+      ),
+    );
+    slots.add(
+      PlanScheduleSlot(
+        id: 'e2-pm-$wd',
+        weekday: wd,
+        time: fmtHm(futureTime),
+        doseAmount: 2.0,
+      ),
+    );
+  }
+  await ctrl.engine.savePlan(
+    Plan(
+      id: 'plan-daily-e2',
+      name: '每日早晚雌二醇',
+      description: '',
+      createdAt: '2026-12-01T00:00:00Z',
+      updatedAt: '2026-12-01T00:00:00Z',
+      drugId: 'hrt_e2',
+      drugName: 'Estradiol',
+      route: 'oral',
+      doseUnit: 'mg',
+      weekdays: const [1, 2, 3, 4, 5, 6, 7],
+      slots: slots,
+      reminderEnabled: false,
+    ),
+  );
+
+  return ctrl;
+}
+
+void main() {
+  group('Vertical timeline pure-Dart model', () {
+    test(
+      'groupDosesIntoSessions clusters co-administered doses <=30min on same day and splits separated/cross-day doses',
+      () {
+        final d1 = _makeDose('1', 'a', 'A', DateTime(2026, 12, 6, 8, 0));
+        final d2 = _makeDose('2', 'b', 'B', DateTime(2026, 12, 6, 8, 12));
+        final d3 = _makeDose('3', 'c', 'C', DateTime(2026, 12, 6, 8, 25));
+        final d4 = _makeDose('4', 'a', 'A', DateTime(2026, 12, 6, 12, 30));
+        final dPrev = _makeDose('5', 'a', 'A', DateTime(2026, 12, 5, 23, 55));
+
+        final groups = groupDosesIntoSessions([d1, d2, d3, d4, dPrev]);
+        expect(groups.length, 3);
+        expect(groups[0].doses.map((d) => d.doseId), ['4']);
+        expect(groups[1].doses.map((d) => d.doseId), ['3', '2', '1']);
+        expect(groups[2].doses.map((d) => d.doseId), ['5']);
+      },
+    );
+
+    test(
+      'resolveTimelineCardLayout eliminates overlap deterministically while keeping trueAnchorY intact',
+      () {
+        final items = [
+          (
+            id: 'a',
+            anchorEpochH: 100.0,
+            trueAnchorY: 120.0,
+            estimatedHeight: 80.0,
+            anchorColors: const [Color(0xFF0000FF)],
+            payload: 'a',
+          ),
+          (
+            id: 'b',
+            anchorEpochH: 100.0,
+            trueAnchorY: 120.0,
+            estimatedHeight: 64.0,
+            anchorColors: const [Color(0xFF00FF00)],
+            payload: 'b',
+          ),
+          (
+            id: 'c',
+            anchorEpochH: 99.9,
+            trueAnchorY: 126.0,
+            estimatedHeight: 72.0,
+            anchorColors: const [Color(0xFFFF0000)],
+            payload: 'c',
+          ),
+        ];
+
+        final placed = resolveTimelineCardLayout<String>(
+          items: items,
+          minTopY: 16.0,
+          verticalGap: 12.0,
+        );
+
+        expect(placed.length, 3);
+        expect(placed[0].trueAnchorY, 120.0);
+        expect(placed[1].trueAnchorY, 120.0);
+        expect(placed[2].trueAnchorY, 126.0);
+        for (var i = 1; i < placed.length; i++) {
+          final prevBottom =
+              placed[i - 1].cardTopY + placed[i - 1].estimatedHeight;
+          expect(placed[i].cardTopY, greaterThanOrEqualTo(prevBottom + 12.0));
+        }
+      },
+    );
+
+    test(
+      'buildTodayPlanItems & findNextScheduledDose match taken slots and roll over cleanly across days',
+      () {
+        final now = DateTime(2026, 12, 6, 10, 0); // Sunday (weekday 7)
+        final plan = Plan(
+          id: 'p1',
+          name: 'Daily E2',
+          description: '',
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+          drugId: 'hrt_e2',
+          drugName: 'Estradiol',
+          route: 'oral',
+          doseUnit: 'mg',
+          weekdays: const [1, 2, 3, 4, 5, 6, 7],
+          slots: [
+            for (var wd = 1; wd <= 7; wd++) ...[
+              PlanScheduleSlot(
+                id: 'am-$wd',
+                weekday: wd,
+                time: '08:00',
+                doseAmount: 2.0,
+              ),
+              PlanScheduleSlot(
+                id: 'pm-$wd',
+                weekday: wd,
+                time: '20:00',
+                doseAmount: 2.0,
+              ),
+            ],
+          ],
+        );
+        final morningDose = _makeDose(
+          'd-am',
+          'hrt_e2',
+          'Estradiol',
+          DateTime(2026, 12, 6, 8, 5),
+        );
+
+        final todayItems = buildTodayPlanItems([plan], [morningDose], now);
+        expect(todayItems.length, 2);
+        expect(todayItems[0].taken, isTrue);
+        expect(todayItems[1].taken, isFalse);
+
+        final next = findNextScheduledDose([plan], [morningDose], now);
+        expect(next, isNotNull);
+        expect(next!.slot.time, '20:00');
+        expect(next.remaining.inHours, 10);
+
+        // Once evening dose is also logged, next dose rolls over to tomorrow 08:00.
+        final eveningDose = _makeDose(
+          'd-pm',
+          'hrt_e2',
+          'Estradiol',
+          DateTime(2026, 12, 6, 19, 58),
+        );
+        final nextTomorrow = findNextScheduledDose(
+          [plan],
+          [morningDose, eveningDose],
+          DateTime(2026, 12, 6, 21, 0),
+        );
+        expect(nextTomorrow, isNotNull);
+        expect(nextTomorrow!.slot.time, '08:00');
+        expect(nextTomorrow.scheduledAt.day, 7);
+      },
+    );
+
+    test(
+      'buildVerticalCurveTracks normalizes HRT + occupancy + acute cleanly onto 0..1 across all 4 polymorphic modes',
+      () async {
+        final ctrl = await _bootSeededTimelineController();
+        addTearDown(ctrl.dispose);
+
+        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+        final combined = buildVerticalCurveTracks(
+          ctrl: ctrl,
+          mode: TimelineTrackMode.combined,
+          nowH: nowH,
+          minEpochH: nowH - 48.0,
+          maxEpochH: nowH + 6.0,
+        );
+        final conc = buildVerticalCurveTracks(
+          ctrl: ctrl,
+          mode: TimelineTrackMode.concentration,
+          nowH: nowH,
+          minEpochH: nowH - 48.0,
+          maxEpochH: nowH + 6.0,
+        );
+        final occ = buildVerticalCurveTracks(
+          ctrl: ctrl,
+          mode: TimelineTrackMode.occupancy,
+          nowH: nowH,
+          minEpochH: nowH - 48.0,
+          maxEpochH: nowH + 6.0,
+        );
+        final eff = buildVerticalCurveTracks(
+          ctrl: ctrl,
+          mode: TimelineTrackMode.effect,
+          nowH: nowH,
+          minEpochH: nowH - 48.0,
+          maxEpochH: nowH + 6.0,
+        );
+
+        // Combined blends HRT PK + SERT occupancy + Caffeine acute effect into 3 normalized tracks
+        expect(combined.length, 3);
+        for (final tr in [...combined, ...conc, ...occ, ...eff]) {
+          expect(tr.currentNorm, inInclusiveRange(0.0, 1.0));
+          for (final pt in tr.points) {
+            expect(pt.normValue, inInclusiveRange(0.0, 1.0));
+          }
+        }
+        // Concentration mode includes PK series for Estradiol, Citalopram, and Caffeine
+        expect(conc.length, greaterThanOrEqualTo(3));
+        expect(conc.every((t) => t.id.startsWith('pk-')), isTrue);
+        // Occupancy mode isolates steady-state occupancy (Citalopram)
+        expect(occ.length, 1);
+        expect(occ.first.isOccupancy, isTrue);
+        // Effect mode isolates acute effect (Caffeine)
+        expect(eff.length, 1);
+        expect(eff.first.isOccupancy, isFalse);
+      },
+    );
+  });
+
+  group('Mobile Vertical Timeline Home widget & Settings toggle', () {
+    testWidgets(
+      'mobile defaults to Vertical Timeline with polymorphic modes, zoom collapse, session/feeling navigation, and Settings toggle to Classic Dashboard',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ctrl = await tester.runAsync(_bootSeededTimelineController);
+        addTearDown(ctrl!.dispose);
+
+        expect(ctrl.prefs.mobileHomeStyle, MobileHomeStyle.timeline);
+
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl));
+        await tester.pumpAndSettle();
+
+        // 1. Default mobile Home renders MobileVerticalTimelineHome (not CurveWorkspace),
+        // keeps all 4 bottom dock tabs, and shows "+ 记录用药" (not "调整布局") in the top bar.
+        expect(find.byType(MobileVerticalTimelineHome), findsOneWidget);
+        expect(find.byType(CurveWorkspace), findsNothing);
+        expect(
+          find.byKey(const ValueKey('mobile-home-layout-btn')),
+          findsNothing,
+        );
+        expect(find.byType(VlBottomDock), findsOneWidget);
+
+        // Sticky polymorphic capsule + zoom pill + Today's checklist + Session + Feeling + Next dose bar
+        expect(
+          find.byKey(const ValueKey('timeline-track-mode-capsule')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('timeline-zoom-cycle-btn')),
+          findsOneWidget,
+        );
+        expect(find.byType(TimelineTodayPlanCard), findsOneWidget);
+        expect(find.byType(TimelineSessionCard), findsWidgets);
+        expect(find.byType(TimelineFeelingCard), findsOneWidget);
+        expect(find.byType(TimelineNextDoseBar), findsOneWidget);
+        expect(find.text('今日用药'), findsOneWidget);
+        expect(find.text('思路很清晰'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // 2. Switching polymorphic track mode updates dose readouts smoothly
+        await tester.tap(find.text('浓度'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(RegExp(r'pg/mL|ng/mL|mg/L')),
+          findsWidgets,
+        );
+
+        await tester.tap(find.text('占有率'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('5-HT'), findsWidgets);
+
+        await tester.tap(find.text('综合'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        // 3. Cycling zoom preset (日 -> 3日 -> 周) collapses detail cards into TimelineCompactDayCard
+        final zoomBtn = find.byKey(const ValueKey('timeline-zoom-cycle-btn'));
+        await tester.tap(zoomBtn); // -> 3日
+        await tester.pumpAndSettle();
+        expect(find.text('3日'), findsOneWidget);
+
+        await tester.tap(zoomBtn); // -> 周 (compact mode!)
+        await tester.pumpAndSettle();
+        expect(find.text('周'), findsOneWidget);
+        expect(find.byType(TimelineCompactDayCard), findsWidgets);
+        expect(find.byType(TimelineSessionCard), findsNothing);
+
+        // Cycle back to 日 (周 -> 月 -> 日)
+        await tester.tap(zoomBtn); // -> 月
+        await tester.pumpAndSettle();
+        await tester.tap(zoomBtn); // -> 日
+        await tester.pumpAndSettle();
+        expect(find.byType(TimelineSessionCard), findsWidgets);
+
+        // 4. Tapping '场次' inside the session card opens DayDetailView
+        final sessionLink = find.text('场次').first;
+        await Scrollable.ensureVisible(
+          tester.element(sessionLink),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(sessionLink);
+        await tester.pumpAndSettle();
+        expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.dayDetail);
+        expect(find.byType(DayDetailView), findsOneWidget);
+        ctrl.workbench.closeMobileSheet();
+        await tester.pumpAndSettle();
+
+        // 5. Tapping the interleaved 4-quadrant feeling card opens Feeling Inspector
+        final feelingCard = find.byType(TimelineFeelingCard).first;
+        await Scrollable.ensureVisible(
+          tester.element(feelingCard),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(feelingCard);
+        await tester.pumpAndSettle();
+        expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.feelingDetail);
+        ctrl.workbench.closeMobileSheet();
+        await tester.pumpAndSettle();
+
+        // 6. Opening Settings lets user toggle to Classic Dashboard and back live
+        ctrl.workbench.openSettingsPage(ctrl.locale.locale);
+        await tester.pumpAndSettle();
+        final homeStyleSeg = find.byKey(
+          const ValueKey('settings-mobile-home-style-seg'),
+        );
+        await Scrollable.ensureVisible(
+          tester.element(homeStyleSeg),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
+        expect(homeStyleSeg, findsOneWidget);
+
+        await tester.tap(find.text('经典仪表盘'));
+        await tester.pumpAndSettle();
+        expect(ctrl.prefs.mobileHomeStyle, MobileHomeStyle.dashboard);
+
+        ctrl.workbench.closeMobileSheet();
+        await tester.pumpAndSettle();
+        expect(find.byType(CurveWorkspace), findsOneWidget);
+        expect(find.byType(MobileVerticalTimelineHome), findsNothing);
+        expect(
+          find.byKey(const ValueKey('mobile-home-layout-btn')),
+          findsOneWidget,
+        );
+
+        // Switch back to Vertical Timeline via prefs and confirm instant update
+        ctrl.prefs.setMobileHomeStyle(MobileHomeStyle.timeline);
+        await tester.pumpAndSettle();
+        expect(find.byType(MobileVerticalTimelineHome), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'desktop viewport always keeps the classic 3-pane CurveWorkspace regardless of MobileHomeStyle.timeline',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 840);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ctrl = await tester.runAsync(_bootSeededTimelineController);
+        addTearDown(ctrl!.dispose);
+
+        expect(ctrl.prefs.mobileHomeStyle, MobileHomeStyle.timeline);
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(CurveWorkspace), findsOneWidget);
+        expect(find.byType(MobileVerticalTimelineHome), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+}

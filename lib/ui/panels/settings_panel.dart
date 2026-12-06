@@ -7,7 +7,8 @@ import 'package:valance_ui/valance_ui.dart';
 import '../../engine/index.dart' show JournalGroup;
 import '../../i18n/i18n.dart';
 import '../../services/platform_bridge.dart';
-import '../../state/app_preferences_store.dart' show VlFontScalePreference;
+import '../../state/app_preferences_store.dart'
+    show MobileHomeStyle, VlFontScalePreference;
 import '../../state/app_scope.dart';
 import '../../state/engine_persistence.dart'
     show UnsupportedBackupVersionException;
@@ -237,6 +238,41 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               onSelectWithOrigin: (acc, origin) => ctrl.theme
                                   .setAccentScheme(acc, origin: origin),
                               onChanged: (_) {},
+                            ),
+                            const SizedBox(height: 12),
+                            _SettingsFieldLabel(
+                              msg.timelineHome.mobileHomeStyleLabel,
+                            ),
+                            VlSegmentedControl<MobileHomeStyle>(
+                              key: const ValueKey(
+                                'settings-mobile-home-style-seg',
+                              ),
+                              value: ctrl.prefs.mobileHomeStyle,
+                              variant: VlSegmentVariant.morphGrid,
+                              columns: 2,
+                              options: [
+                                VlSegmentOption(
+                                  value: MobileHomeStyle.timeline,
+                                  label:
+                                      msg.timelineHome.mobileHomeStyleTimeline,
+                                ),
+                                VlSegmentOption(
+                                  value: MobileHomeStyle.dashboard,
+                                  label:
+                                      msg.timelineHome.mobileHomeStyleDashboard,
+                                ),
+                              ],
+                              onChanged: (style) =>
+                                  ctrl.prefs.setMobileHomeStyle(style),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              msg.timelineHome.mobileHomeStyleHint,
+                              style: TextStyle(
+                                color: t.textMuted,
+                                fontSize: scale.fontXs,
+                                height: 1.4,
+                              ),
                             ),
                             const SizedBox(height: 12),
                             if (!ctrl.workbench.isMobile) ...[
