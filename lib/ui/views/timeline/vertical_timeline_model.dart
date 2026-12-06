@@ -1233,6 +1233,7 @@ List<TimelineDockedSession> selectDockedActiveSessions({
   List<({double topY, double bottomY})> nonSessionVisibleRects = const [],
   double stickyTopPad = 8.0,
   double stackGap = 8.0,
+  double? maxStackBottomY,
 }) {
   if (allSessions.isEmpty || unobstructedH < 120.0) return const [];
 
@@ -1304,9 +1305,9 @@ List<TimelineDockedSession> selectDockedActiveSessions({
     slotY += h + stackGap;
   }
 
-  // 4. Independent bottom-up collision cascade ONLY against homed cards
-  //    whose timestamp is strictly later than viewingEpochH (below the Viewing
-  //    Axis), so upper-half cards never push docked active cards prematurely.
+  // 4. Independent bottom-up collision cascade against homed cards strictly
+  //    below the Viewing Axis AND optional bottom avoidance ceiling
+  //    (`maxStackBottomY`, e.g. bottom Tolerance/Stats cards in the dose lane).
   final dockedIds = {for (final d in rawDocked) d.session.id};
   final stackBottom = rawDocked.last.topY + rawDocked.last.estimatedHeight;
   final viewLineY = unobstructedH * 0.5;
@@ -1333,10 +1334,55 @@ List<TimelineDockedSession> selectDockedActiveSessions({
     }
   }
 
-  if (topmostBlockingY == null) return rawDocked;
+  double? ceilingLimit;
+  if (topmostBlockingY != null) {
+    ceilingLimit = topmostBlockingY - stackGap;
+  }
+  if (maxStackBottomY != null) {
+    final boundedBottom = math.max(stickyTopPad + 40.0, maxStackBottomY);
+    ceilingLimit = ceilingLimit == null
+        ? boundedBottom
+        : math.min(ceilingLimit, boundedBottom);
+  }
+
+  if (ceilingLimit == null || stackBottom <= ceilingLimit) {
+    return rawDocked;
+  }
+
+  // When a bounded safe zone (`maxStackBottomY`) is active, keep every docked
+  // card strictly inside `[stickyTopPad, ceilingLimit]` so cards never collide
+  // with the top floating Status Watch OR the bottom Tolerance/Stats cards.
+  final totalStackH = stackBottom - stickyTopPad;
+  final availSafeH = ceilingLimit - stickyTopPad;
+  if (maxStackBottomY != null && totalStackH > availSafeH) {
+    final n = rawDocked.length;
+    if (n == 1) {
+      return [
+        TimelineDockedSession(
+          session: rawDocked.first.session,
+          topY: stickyTopPad,
+          estimatedHeight: rawDocked.first.estimatedHeight,
+        ),
+      ];
+    }
+    final lastTop = math.max(
+      stickyTopPad,
+      ceilingLimit - rawDocked.last.estimatedHeight,
+    );
+    final span = math.max(0.0, lastTop - stickyTopPad);
+    final step = span / (n - 1);
+    return [
+      for (var i = 0; i < n; i++)
+        TimelineDockedSession(
+          session: rawDocked[i].session,
+          topY: stickyTopPad + step * i,
+          estimatedHeight: rawDocked[i].estimatedHeight,
+        ),
+    ];
+  }
 
   final resolved = List<TimelineDockedSession>.from(rawDocked);
-  var ceilingY = topmostBlockingY - stackGap;
+  var ceilingY = ceilingLimit;
   for (var i = resolved.length - 1; i >= 0; i--) {
     final d = resolved[i];
     final maxAllowedTop = ceilingY - d.estimatedHeight;

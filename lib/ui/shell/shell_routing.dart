@@ -24,6 +24,7 @@ import '../views/help_view.dart';
 import '../views/lab_form_view.dart';
 import '../views/plan_editor_view.dart';
 import '../views/substance_stats_view.dart';
+import '../views/timeline/timeline_options_page.dart';
 import '../views/tolerance_detail_view.dart';
 import '../widgets/emergency_help_sheet.dart';
 
@@ -184,6 +185,7 @@ String resolveMobileSheetTitle(
     MobileSheetKind.feelingCanvas => msg.feelings.fullCanvasTitle,
     MobileSheetKind.feelingNote => msg.feelings.noteEditorTitle,
     MobileSheetKind.feelingDetail => msg.feelings.inspectFeelingTitle,
+    MobileSheetKind.timelineOptions => msg.timelineHome.featureAdjustTitle,
   };
 }
 
@@ -233,6 +235,7 @@ Widget buildMobileSheetBody(
       inSheet: true,
       onClose: onClose,
     ),
+    MobileSheetKind.timelineOptions => const TimelineOptionsPage(),
   };
 }
 

@@ -348,6 +348,9 @@ class AppPreferencesStore extends ChangeNotifier {
   HomeLayoutConfig _mobileHomeLayout = kDefaultMobileHomeLayout;
   HomeLayoutConfig _desktopHomeLayout = kDefaultDesktopHomeLayout;
   MobileHomeStyle _mobileHomeStyle = MobileHomeStyle.timeline;
+  bool _timelineShowStateNotes = true;
+  bool _timelineShowToleranceCard = true;
+  bool _timelineShowStatsCard = true;
   SharedPreferences? _prefs;
 
   bool get disclaimerAccepted => _disclaimerAccepted;
@@ -375,6 +378,9 @@ class AppPreferencesStore extends ChangeNotifier {
   HomeLayoutConfig get mobileHomeLayout => _mobileHomeLayout;
   HomeLayoutConfig get desktopHomeLayout => _desktopHomeLayout;
   MobileHomeStyle get mobileHomeStyle => _mobileHomeStyle;
+  bool get timelineShowStateNotes => _timelineShowStateNotes;
+  bool get timelineShowToleranceCard => _timelineShowToleranceCard;
+  bool get timelineShowStatsCard => _timelineShowStatsCard;
 
   HomeLayoutConfig homeLayoutFor({required bool isDesktop}) =>
       isDesktop ? _desktopHomeLayout : _mobileHomeLayout;
@@ -491,6 +497,16 @@ class AppPreferencesStore extends ChangeNotifier {
           parsed['mobileHomeStyle']?.toString(),
         );
       }
+      if (parsed.containsKey('timelineShowStateNotes')) {
+        _timelineShowStateNotes = parsed['timelineShowStateNotes'] != false;
+      }
+      if (parsed.containsKey('timelineShowToleranceCard')) {
+        _timelineShowToleranceCard =
+            parsed['timelineShowToleranceCard'] != false;
+      }
+      if (parsed.containsKey('timelineShowStatsCard')) {
+        _timelineShowStatsCard = parsed['timelineShowStatsCard'] != false;
+      }
       notifyListeners();
     } on Object catch (e) {
       debugPrint('AppPreferencesStore.init failed to parse preferences: $e');
@@ -526,6 +542,9 @@ class AppPreferencesStore extends ChangeNotifier {
           'homeLayoutMobile': _mobileHomeLayout.toJson(),
           'homeLayoutDesktop': _desktopHomeLayout.toJson(),
           'mobileHomeStyle': _mobileHomeStyle.id,
+          'timelineShowStateNotes': _timelineShowStateNotes,
+          'timelineShowToleranceCard': _timelineShowToleranceCard,
+          'timelineShowStatsCard': _timelineShowStatsCard,
         }),
       );
     } on Object catch (e) {
@@ -543,6 +562,27 @@ class AppPreferencesStore extends ChangeNotifier {
   void setMobileHomeStyle(MobileHomeStyle style) {
     if (_mobileHomeStyle == style) return;
     _mobileHomeStyle = style;
+    notifyListeners();
+    _persist();
+  }
+
+  void setTimelineShowStateNotes(bool enabled) {
+    if (_timelineShowStateNotes == enabled) return;
+    _timelineShowStateNotes = enabled;
+    notifyListeners();
+    _persist();
+  }
+
+  void setTimelineShowToleranceCard(bool enabled) {
+    if (_timelineShowToleranceCard == enabled) return;
+    _timelineShowToleranceCard = enabled;
+    notifyListeners();
+    _persist();
+  }
+
+  void setTimelineShowStatsCard(bool enabled) {
+    if (_timelineShowStatsCard == enabled) return;
+    _timelineShowStatsCard = enabled;
     notifyListeners();
     _persist();
   }

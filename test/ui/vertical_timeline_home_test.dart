@@ -368,13 +368,18 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1. Default mobile Home renders MobileVerticalTimelineHome (not CurveWorkspace),
-        // keeps all 4 bottom dock tabs, and shows "+ 记录用药" (not "调整布局") in the top bar.
+        // keeps all 4 bottom dock tabs, and shows "功能调整" (not "调整布局") in the top bar.
         expect(find.byType(MobileVerticalTimelineHome), findsOneWidget);
         expect(find.byType(CurveWorkspace), findsNothing);
         expect(
           find.byKey(const ValueKey('mobile-home-layout-btn')),
           findsNothing,
         );
+        expect(
+          find.byKey(const ValueKey('mobile-timeline-options-btn')),
+          findsOneWidget,
+        );
+        expect(find.text('功能调整'), findsOneWidget);
         expect(find.byType(VlBottomDock), findsOneWidget);
 
         // Sticky standard-sized (md) polymorphic capsule + zoom pill + Today's checklist + Session + Feeling + Next dose bar
@@ -836,6 +841,29 @@ void main() {
           pushed.first.topY + pushed.first.estimatedHeight + stackGap,
           closeTo(pushed.last.topY, 0.5),
         );
+
+        // 5. Bounded safe zone (`stickyTopPad` + `maxStackBottomY`) keeps every
+        //    docked card strictly between the top Status Watch and bottom
+        //    Tolerance/Stats cards with zero overlap on either boundary!
+        final bounded = selectDockedActiveSessions(
+          allSessions: [sOld, sRecent],
+          activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
+          doseKeysOf: (d) => {d.drugId},
+          viewingEpochH: 148.0,
+          naturalViewportYOf: (s) =>
+              s.id == 'session-recent' ? -240.0 : -800.0,
+          estimateHeightOf: (_) => 76.5,
+          unobstructedH: unobstructedH,
+          stickyTopPad: 72.0,
+          stackGap: 6.0,
+          maxStackBottomY: 200.0,
+        );
+        expect(bounded.length, 2);
+        expect(bounded.first.topY, greaterThanOrEqualTo(72.0));
+        expect(
+          bounded.last.topY + bounded.last.estimatedHeight,
+          lessThanOrEqualTo(200.01),
+        );
       },
     );
 
@@ -954,8 +982,8 @@ void main() {
           tester.getTopLeft(evCardFinder).dy,
           lessThan(tester.getTopLeft(citCardFinder).dy),
         );
-        expect(tester.getSize(evCardFinder).height, lessThanOrEqualTo(66.0));
-        expect(tester.getSize(citCardFinder).height, lessThanOrEqualTo(66.0));
+        expect(tester.getSize(evCardFinder).height, closeTo(76.5, 0.5));
+        expect(tester.getSize(citCardFinder).height, closeTo(76.5, 0.5));
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('timeline-horizontal-axis-bar')),
@@ -1313,14 +1341,11 @@ void main() {
           feelingRect.right,
           closeTo(tlCanvasLeft + tlPainter.railEndX, 0.5),
         );
-        // Sub-pixel identical taller compact card height (64.5px each!) with
-        // larger 15px readable typography and translucent surfaces over curves.
-        expect(
-          (doseRect.height - feelingRect.height).abs(),
-          lessThanOrEqualTo(0.5),
-        );
-        expect(doseRect.height, closeTo(64.5, 0.5));
+        // Dose card (76.5px) is strictly taller than feeling card (64.5px),
+        // with larger readable typography and translucent surfaces over curves.
+        expect(doseRect.height, closeTo(76.5, 0.5));
         expect(feelingRect.height, closeTo(64.5, 0.5));
+        expect(doseRect.height, greaterThan(feelingRect.height));
         final doseContainer = tester.widget<Container>(
           find
               .descendant(
@@ -1363,6 +1388,33 @@ void main() {
         );
         expect(doseTitleText.style?.fontSize, greaterThanOrEqualTo(15.0));
         expect(feelingTitleText.style?.fontSize, greaterThanOrEqualTo(15.0));
+
+        // Top floating Status Watch & bottom Tolerance/Stats cards in the dose
+        // lane: exact same size as dose card, strictly avoided by dose cards!
+        final stateNotesFinder = find.byKey(
+          const ValueKey('timeline-floating-state-notes'),
+        );
+        final tolCardFinder = find.byKey(
+          const ValueKey('timeline-bottom-tolerance-card'),
+        );
+        final statsCardFinder = find.byKey(
+          const ValueKey('timeline-bottom-stats-card'),
+        );
+        expect(stateNotesFinder, findsOneWidget);
+        expect(tolCardFinder, findsOneWidget);
+        expect(statsCardFinder, findsOneWidget);
+
+        final stateNotesRect = tester.getRect(stateNotesFinder);
+        final tolRect = tester.getRect(tolCardFinder);
+        final statsRect = tester.getRect(statsCardFinder);
+        expect(doseRect.top, greaterThanOrEqualTo(stateNotesRect.bottom - 0.5));
+        expect(doseRect.bottom, lessThanOrEqualTo(tolRect.top + 0.5));
+        expect(tolRect.left, closeTo(doseRect.left, 0.5));
+        expect(statsRect.left, closeTo(doseRect.left, 0.5));
+        expect(tolRect.width, closeTo(doseRect.width, 0.5));
+        expect(statsRect.width, closeTo(doseRect.width, 0.5));
+        expect(tolRect.height, closeTo(doseRect.height, 0.5));
+        expect(statsRect.height, closeTo(doseRect.height, 0.5));
 
         // Zero redundant metadata clutter inside compact cards
         expect(find.text('场次'), findsNothing);
@@ -1407,6 +1459,59 @@ void main() {
         expect(f0.left, closeTo(feelingRect.left, 0.5));
         expect(f1.left, closeTo(feelingRect.left, 0.5));
         expect(f0.bottom <= f1.top || f1.bottom <= f0.top, isTrue);
+
+        // Tapping bottom Tolerance / Stats cards opens their full push pages
+        await tester.tap(tolCardFinder);
+        await tester.pumpAndSettle();
+        expect(
+          ctrl.workbench.mobileSheet?.kind,
+          MobileSheetKind.toleranceDetail,
+        );
+        ctrl.workbench.closeMobileSheet();
+        await tester.pumpAndSettle();
+
+        await tester.tap(statsCardFinder);
+        await tester.pumpAndSettle();
+        expect(
+          ctrl.workbench.mobileSheet?.kind,
+          MobileSheetKind.substanceStats,
+        );
+        ctrl.workbench.closeMobileSheet();
+        await tester.pumpAndSettle();
+
+        // Top-right "功能调整" button opens VlPushPage where user can toggle
+        // 状态留意, 耐药卡片, and 统计卡片 cleanly off and back on.
+        await tester.tap(
+          find.byKey(const ValueKey('mobile-timeline-options-btn')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          ctrl.workbench.mobileSheet?.kind,
+          MobileSheetKind.timelineOptions,
+        );
+        expect(find.text('时间轴功能调整'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey('timeline-opt-state-notes-switch')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('timeline-opt-tolerance-switch')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('timeline-opt-stats-switch')),
+        );
+        await tester.pumpAndSettle();
+        expect(ctrl.prefs.timelineShowStateNotes, isFalse);
+        expect(ctrl.prefs.timelineShowToleranceCard, isFalse);
+        expect(ctrl.prefs.timelineShowStatsCard, isFalse);
+
+        ctrl.workbench.closeMobileSheet();
+        await tester.pumpAndSettle();
+        expect(stateNotesFinder, findsNothing);
+        expect(tolCardFinder, findsNothing);
+        expect(statsCardFinder, findsNothing);
+        // With Status Watch hidden, docked dose card moves upward cleanly!
+        expect(tester.getTopLeft(doseCard).dy, lessThan(doseTopBefore));
         expect(tester.takeException(), isNull);
       },
     );

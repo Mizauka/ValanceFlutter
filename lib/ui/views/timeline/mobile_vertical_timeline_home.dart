@@ -33,6 +33,8 @@ class _TimelineFrameSnapshot {
     required this.viewingEpochH,
     required this.nowVpY,
     required this.alignedWithNow,
+    required this.topAvoidY,
+    required this.bottomAvoidY,
     required this.dockedList,
     required this.dockedById,
     required this.dockedIndexById,
@@ -45,6 +47,8 @@ class _TimelineFrameSnapshot {
     viewingEpochH: 0.0,
     nowVpY: 0.0,
     alignedWithNow: true,
+    topAvoidY: 8.0,
+    bottomAvoidY: 500.0,
     dockedList: [],
     dockedById: {},
     dockedIndexById: {},
@@ -56,6 +60,8 @@ class _TimelineFrameSnapshot {
   final double viewingEpochH;
   final double nowVpY;
   final bool alignedWithNow;
+  final double topAvoidY;
+  final double bottomAvoidY;
   final List<TimelineDockedSession> dockedList;
   final Map<String, TimelineDockedSession> dockedById;
   final Map<String, int> dockedIndexById;
@@ -101,8 +107,10 @@ class _MobileVerticalTimelineHomeState
   static const double _axisBarHeight = 26.0;
   static const double _stickyCardTopPad = 8.0;
   static const double _stickyStackGap = 6.0;
+  static const double _floatingStateNotesTopPad = 6.0;
+  static const double _floatingAvoidGap = 8.0;
   static const double _doseAnchorTopOffset = 0.0;
-  static const double _doseAttachOffsetY = 16.0;
+  static const double _doseAttachOffsetY = 18.0;
   static const double _feelingAnchorTopOffset = 32.25;
   static const double _feelingAttachOffsetY = 32.25;
   static const double _edgeExtendThresholdPx = 360.0;
@@ -119,6 +127,7 @@ class _MobileVerticalTimelineHomeState
   double _pastSpanH = TimelineZoomPreset.day.initialPastH;
   double _futureSpanH = TimelineZoomPreset.day.initialFutureH;
   double? _scrubEpochH;
+  double? _measuredStateNotesH;
 
   ScrollController? _attachedScrollCtrl;
   bool _disposed = false;
@@ -161,6 +170,9 @@ class _MobileVerticalTimelineHomeState
   double _lastNowCanvasY = 0.0;
   double _lastPxPerHour = TimelineZoomPreset.day.pxPerHour;
   double _lastUnobstructedH = 500.0;
+  double _lastTopAvoidY = _stickyCardTopPad;
+  double _lastBottomAvoidY = 500.0;
+  bool _lastHasBottomCards = false;
   double _lastMaxPastSpanH = 365.0 * 24.0;
   TimelineZoomPreset _lastZoomPreset = TimelineZoomPreset.day;
   bool _lastCompact = false;
@@ -230,6 +242,14 @@ class _MobileVerticalTimelineHomeState
     return pos.pixels;
   }
 
+  void _onStateNotesHeightChanged(double height) {
+    if (!mounted || height <= 0) return;
+    if (_measuredStateNotesH == null ||
+        (_measuredStateNotesH! - height).abs() > 0.5) {
+      setState(() => _measuredStateNotesH = height);
+    }
+  }
+
   _TimelineFrameSnapshot _buildFrameSnapshot(double scrollOffset) {
     final ctrl = _lastCtrl;
     final cache = _pkPdCache;
@@ -252,6 +272,8 @@ class _MobileVerticalTimelineHomeState
         viewingEpochH: viewEpochH,
         nowVpY: nowVpY,
         alignedWithNow: aligned,
+        topAvoidY: _lastTopAvoidY,
+        bottomAvoidY: _lastBottomAvoidY,
         dockedList: const [],
         dockedById: const {},
         dockedIndexById: const {},
@@ -273,8 +295,9 @@ class _MobileVerticalTimelineHomeState
           _doseAnchorTopOffset;
     }
 
-    // Feelings occupy their own independent right-hand lane, so left-lane
-    // docked dose cards NEVER collide with or get bumped by feeling inserts.
+    // Feelings occupy the independent left lane over the curve rail, while
+    // right-lane docked dose cards avoid BOTH the top floating Status Watch
+    // (`_lastTopAvoidY`) and bottom Tolerance/Stats cards (`_lastBottomAvoidY`).
     final dockedList = selectDockedActiveSessions(
       allSessions: _lastAllSessions,
       activeSubstanceKeys: activeKeys,
@@ -284,8 +307,9 @@ class _MobileVerticalTimelineHomeState
       estimateHeightOf: (s) =>
           TimelineSessionCard.estimateHeight(s.doses.length),
       unobstructedH: _lastUnobstructedH,
-      stickyTopPad: _stickyCardTopPad,
+      stickyTopPad: _lastTopAvoidY,
       stackGap: _stickyStackGap,
+      maxStackBottomY: _lastHasBottomCards ? _lastBottomAvoidY : null,
     );
 
     final dockedById = <String, TimelineDockedSession>{};
@@ -303,6 +327,8 @@ class _MobileVerticalTimelineHomeState
       viewingEpochH: viewEpochH,
       nowVpY: nowVpY,
       alignedWithNow: aligned,
+      topAvoidY: _lastTopAvoidY,
+      bottomAvoidY: _lastBottomAvoidY,
       dockedList: dockedList,
       dockedById: dockedById,
       dockedIndexById: dockedIndexById,
@@ -311,7 +337,8 @@ class _MobileVerticalTimelineHomeState
 
   /// Ensures consumers in `build()` NEVER read a stale 1-frame-behind snapshot
   /// (e.g. on initial mount before jumpTo, or immediately after `_pastSpanH`
-  /// auto-extend / zoom / window resize) without mutating notifiers during build.
+  /// auto-extend / zoom / window resize / floating module toggle) without
+  /// mutating notifiers during build.
   _TimelineFrameSnapshot _alignedSnapshotForBuild(
     _TimelineFrameSnapshot raw, {
     required double fallbackOffset,
@@ -320,7 +347,9 @@ class _MobileVerticalTimelineHomeState
   }) {
     if (!_didInitialCenter ||
         (raw.topEpochH - topEpochH).abs() > 1e-4 ||
-        (raw.pxPerHour - pxPerHour).abs() > 0.05) {
+        (raw.pxPerHour - pxPerHour).abs() > 0.05 ||
+        (raw.topAvoidY - _lastTopAvoidY).abs() > 0.5 ||
+        (raw.bottomAvoidY - _lastBottomAvoidY).abs() > 0.5) {
       final offset = _didInitialCenter
           ? (_safeScrollOffset() ?? fallbackOffset)
           : fallbackOffset;
@@ -999,6 +1028,43 @@ class _MobileVerticalTimelineHomeState
                           compact: compact,
                         );
 
+                        final showStateNotes =
+                            ctrl.prefs.timelineShowStateNotes;
+                        final showToleranceCard =
+                            ctrl.prefs.timelineShowToleranceCard;
+                        final showStatsCard = ctrl.prefs.timelineShowStatsCard;
+                        final hasAdvice = ctrl.feelings.advice.isNotEmpty;
+                        final stateNotesH = showStateNotes
+                            ? (_measuredStateNotesH ??
+                                  TimelineFloatingStateNotesCard.defaultHeight(
+                                    hasAdvice: hasAdvice,
+                                  ))
+                            : 0.0;
+                        final topAvoidY = showStateNotes
+                            ? _floatingStateNotesTopPad +
+                                  stateNotesH +
+                                  _floatingAvoidGap
+                            : _stickyCardTopPad;
+
+                        final bottomCardUnitH =
+                            TimelineSessionCard.estimateHeight(1);
+                        final bottomCardCount =
+                            (showToleranceCard ? 1 : 0) +
+                            (showStatsCard ? 1 : 0);
+                        final bottomCardsH = bottomCardCount == 0
+                            ? 0.0
+                            : bottomCardCount * bottomCardUnitH +
+                                  (bottomCardCount - 1) * _stickyStackGap;
+                        final hasBottomCards = bottomCardsH > 0.0;
+                        final bottomAvoidY = hasBottomCards
+                            ? math.max(
+                                topAvoidY + 80.0,
+                                unobstructedH -
+                                    bottomCardsH -
+                                    _floatingAvoidGap,
+                              )
+                            : unobstructedH;
+
                         final viewLineY = unobstructedH * 0.5;
                         final nowCanvasY =
                             _canvasTopPad + (nowH - topEpochH) * pxPerHour;
@@ -1013,6 +1079,9 @@ class _MobileVerticalTimelineHomeState
                         _lastNowCanvasY = nowCanvasY;
                         _lastPxPerHour = pxPerHour;
                         _lastUnobstructedH = unobstructedH;
+                        _lastTopAvoidY = topAvoidY;
+                        _lastBottomAvoidY = bottomAvoidY;
+                        _lastHasBottomCards = hasBottomCards;
                         _lastMaxPastSpanH = maxPastSpanH;
                         _lastZoomPreset = zoomPreset;
                         _lastCompact = compact;
@@ -1136,7 +1205,10 @@ class _MobileVerticalTimelineHomeState
                                               ? const NeverScrollableScrollPhysics()
                                               : null,
                                           padding: EdgeInsets.only(
-                                            bottom: bottomOverlayReserve,
+                                            bottom:
+                                                bottomOverlayReserve +
+                                                bottomCardsH +
+                                                (hasBottomCards ? 12.0 : 0.0),
                                           ),
                                           child: _buildUnifiedTimelineCanvas(
                                             context: context,
@@ -1168,6 +1240,10 @@ class _MobileVerticalTimelineHomeState
                                             pxPerHour: pxPerHour,
                                             initialTargetOffset:
                                                 initialTargetOffset,
+                                            topAvoidY: topAvoidY,
+                                            bottomAvoidY: bottomAvoidY,
+                                            clipTopAvoid: showStateNotes,
+                                            clipBottomAvoid: hasBottomCards,
                                             compact: compact,
                                             tl: tl,
                                             loc: loc,
@@ -1193,7 +1269,9 @@ class _MobileVerticalTimelineHomeState
                                                   pxPerHour: pxPerHour,
                                                 );
                                             const pillH = 24.0;
-                                            const topSafeY = 6.0;
+                                            final topSafeY = showStateNotes
+                                                ? topAvoidY
+                                                : 6.0;
                                             final bottomSafeY = math.max(
                                               topSafeY,
                                               unobstructedH - pillH - 6.0,
@@ -1368,6 +1446,67 @@ class _MobileVerticalTimelineHomeState
                                           },
                                         ),
                                   ),
+                                  // 4. Top floating Status Watch (`状态留意`)
+                                  if (showStateNotes)
+                                    Positioned(
+                                      key: const ValueKey(
+                                        'timeline-floating-state-notes',
+                                      ),
+                                      left: leftPad,
+                                      right: rightPad,
+                                      top: _floatingStateNotesTopPad,
+                                      child: RepaintBoundary(
+                                        child: TimelineFloatingStateNotesCard(
+                                          ctrl: ctrl,
+                                          onHeightChanged:
+                                              _onStateNotesHeightChanged,
+                                        ),
+                                      ),
+                                    ),
+                                  // 5. Bottom Tolerance & Stats cards anchored in
+                                  //    the right dose lane (exact dose card size!)
+                                  if (hasBottomCards)
+                                    Positioned(
+                                      key: const ValueKey(
+                                        'timeline-bottom-dose-cards',
+                                      ),
+                                      left: doseLaneLeftX,
+                                      width: laneWidth,
+                                      bottom: bottomOverlayReserve,
+                                      child: RepaintBoundary(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            if (showToleranceCard)
+                                              TimelineToleranceCard(
+                                                key: const ValueKey(
+                                                  'timeline-bottom-tolerance-card',
+                                                ),
+                                                ctrl: ctrl,
+                                                nowH: nowH,
+                                                onTap: () => ctrl.workbench
+                                                    .openToleranceDetail(loc),
+                                              ),
+                                            if (showToleranceCard &&
+                                                showStatsCard)
+                                              const SizedBox(
+                                                height: _stickyStackGap,
+                                              ),
+                                            if (showStatsCard)
+                                              TimelineStatsCard(
+                                                key: const ValueKey(
+                                                  'timeline-bottom-stats-card',
+                                                ),
+                                                ctrl: ctrl,
+                                                onTap: () => ctrl.workbench
+                                                    .openSubstanceStats(loc),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -1547,6 +1686,10 @@ class _MobileVerticalTimelineHomeState
     required double nowH,
     required double pxPerHour,
     required double initialTargetOffset,
+    required double topAvoidY,
+    required double bottomAvoidY,
+    required bool clipTopAvoid,
+    required bool clipBottomAvoid,
     required bool compact,
     required TimelineHomeMessages tl,
     required VlLocale loc,
@@ -1708,91 +1851,116 @@ class _MobileVerticalTimelineHomeState
                     ),
                   ),
                 ),
-            // 3a. Independent RIGHT lane: per-card isolated single-instance
-            //     dose cards whose Positioned slot NEVER relayouts on scroll
-            //     and whose critically damped spring runs 100% on GPU!
-            if (!compact)
-              for (final card in placedSessions)
-                Positioned(
-                  key: ValueKey('tl-slot-${card.payload.id}'),
-                  left: doseLaneLeftX,
-                  top: card.cardTopY,
-                  width: laneWidth,
-                  child: _ReactiveSessionCard(
-                    session: card.payload,
-                    baseCanvasTopY: card.cardTopY,
-                    canvasTopEpochH: topEpochH,
-                    isOffCanvasPlaceholder: false,
-                    frameListenable: _frameNotifier,
-                    initialSnapshot: initialBuildSnap,
-                    ctrl: ctrl,
-                    pkPdCache: pkPdCache,
-                    mode: _mode,
-                    tl: tl,
-                    loc: loc,
-                    sessionColors: card.anchorColors,
-                    animateEntry: false,
-                    isMotionEnabled: () => _didInitialCenter && !_extendingEdge,
-                    onLiveLinkChanged: _reportLiveCardLink,
-                  ),
-                ),
-            // 3b. Active docked sessions whose dosing timestamp falls outside
-            //     the currently loaded canvas window (e.g. depot doses > 5d ago)
+            // 3. Independent RIGHT dose lane (placed sessions + off-canvas
+            //    docked sessions) clipped cleanly to `[topAvoidY .. bottomAvoidY]`
+            //    via zero-rebuild GPU CustomClipper so dose cards NEVER bleed
+            //    behind the top floating Status Watch or bottom Tolerance/Stats!
             if (!compact)
               Positioned.fill(
-                child: ValueListenableBuilder<List<TimelineSessionGroup>>(
-                  valueListenable: _offCanvasDockedNotifier,
-                  builder: (context, offCanvasList, _) {
-                    final activeOffCanvas = _didInitialCenter
-                        ? offCanvasList
-                        : [
-                            for (final d in initialBuildSnap.dockedList)
-                              if (!_lastPlacedTopYById.containsKey(
-                                d.session.id,
-                              ))
-                                d.session,
-                          ];
-                    if (activeOffCanvas.isEmpty) {
-                      return const SizedBox.shrink();
-                    }
-                    final curSnap = _alignedSnapshotForBuild(
-                      _frameNotifier.value,
-                      fallbackOffset: initialTargetOffset,
-                      topEpochH: topEpochH,
-                      pxPerHour: pxPerHour,
-                    );
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        for (final s in activeOffCanvas)
-                          Positioned(
-                            key: ValueKey('tl-slot-off-${s.id}'),
-                            left: doseLaneLeftX,
-                            top: 0.0,
-                            width: laneWidth,
-                            child: _ReactiveSessionCard(
-                              session: s,
-                              baseCanvasTopY: 0.0,
-                              canvasTopEpochH: topEpochH,
-                              isOffCanvasPlaceholder: true,
-                              frameListenable: _frameNotifier,
-                              initialSnapshot: curSnap,
-                              ctrl: ctrl,
-                              pkPdCache: pkPdCache,
-                              mode: _mode,
-                              tl: tl,
-                              loc: loc,
-                              sessionColors: _sessionColors(s, ctrl, pkPdCache),
-                              animateEntry:
-                                  _didInitialCenter && !_extendingEdge,
-                              isMotionEnabled: () =>
-                                  _didInitialCenter && !_extendingEdge,
-                              onLiveLinkChanged: _reportLiveCardLink,
-                            ),
+                child: ClipRect(
+                  clipper: _DoseLaneSafeZoneClipper(
+                    frameListenable: _frameNotifier,
+                    fallbackScrollOffset: initialTargetOffset,
+                    topAvoidY: topAvoidY,
+                    bottomAvoidY: bottomAvoidY,
+                    clipTop: clipTopAvoid,
+                    clipBottom: clipBottomAvoid,
+                  ),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      for (final card in placedSessions)
+                        Positioned(
+                          key: ValueKey('tl-slot-${card.payload.id}'),
+                          left: doseLaneLeftX,
+                          top: card.cardTopY,
+                          width: laneWidth,
+                          child: _ReactiveSessionCard(
+                            session: card.payload,
+                            baseCanvasTopY: card.cardTopY,
+                            canvasTopEpochH: topEpochH,
+                            isOffCanvasPlaceholder: false,
+                            frameListenable: _frameNotifier,
+                            initialSnapshot: initialBuildSnap,
+                            ctrl: ctrl,
+                            pkPdCache: pkPdCache,
+                            mode: _mode,
+                            tl: tl,
+                            loc: loc,
+                            sessionColors: card.anchorColors,
+                            animateEntry: false,
+                            isMotionEnabled: () =>
+                                _didInitialCenter && !_extendingEdge,
+                            onLiveLinkChanged: _reportLiveCardLink,
                           ),
-                      ],
-                    );
-                  },
+                        ),
+                      Positioned.fill(
+                        child:
+                            ValueListenableBuilder<List<TimelineSessionGroup>>(
+                              valueListenable: _offCanvasDockedNotifier,
+                              builder: (context, offCanvasList, _) {
+                                final activeOffCanvas = _didInitialCenter
+                                    ? offCanvasList
+                                    : [
+                                        for (final d
+                                            in initialBuildSnap.dockedList)
+                                          if (!_lastPlacedTopYById.containsKey(
+                                            d.session.id,
+                                          ))
+                                            d.session,
+                                      ];
+                                if (activeOffCanvas.isEmpty) {
+                                  return const SizedBox.shrink();
+                                }
+                                final curSnap = _alignedSnapshotForBuild(
+                                  _frameNotifier.value,
+                                  fallbackOffset: initialTargetOffset,
+                                  topEpochH: topEpochH,
+                                  pxPerHour: pxPerHour,
+                                );
+                                return Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    for (final s in activeOffCanvas)
+                                      Positioned(
+                                        key: ValueKey('tl-slot-off-${s.id}'),
+                                        left: doseLaneLeftX,
+                                        top: 0.0,
+                                        width: laneWidth,
+                                        child: _ReactiveSessionCard(
+                                          session: s,
+                                          baseCanvasTopY: 0.0,
+                                          canvasTopEpochH: topEpochH,
+                                          isOffCanvasPlaceholder: true,
+                                          frameListenable: _frameNotifier,
+                                          initialSnapshot: curSnap,
+                                          ctrl: ctrl,
+                                          pkPdCache: pkPdCache,
+                                          mode: _mode,
+                                          tl: tl,
+                                          loc: loc,
+                                          sessionColors: _sessionColors(
+                                            s,
+                                            ctrl,
+                                            pkPdCache,
+                                          ),
+                                          animateEntry:
+                                              _didInitialCenter &&
+                                              !_extendingEdge,
+                                          isMotionEnabled: () =>
+                                              _didInitialCenter &&
+                                              !_extendingEdge,
+                                          onLiveLinkChanged:
+                                              _reportLiveCardLink,
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
+                            ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             if (_scrubEpochH != null)
@@ -1886,7 +2054,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
 
   bool _isDocked = false;
   int _dockIndex = 0;
-  double _estimatedHeight = 64.5;
+  double _estimatedHeight = 76.5;
   double _readoutEpochH = 0.0;
   String? _dockedStatusLabel;
 
@@ -2349,6 +2517,50 @@ class _IndependentCanvasCardState extends State<_IndependentCanvasCard>
       child: widget.child,
     );
   }
+}
+
+/// Zero-rebuild GPU scissor clipper for the right dose lane so scrolling homed
+/// dose cards cleanly avoid overlapping the translucent top floating Status
+/// Watch and bottom Tolerance / Stats cards.
+class _DoseLaneSafeZoneClipper extends CustomClipper<Rect> {
+  _DoseLaneSafeZoneClipper({
+    required this.frameListenable,
+    required this.fallbackScrollOffset,
+    required this.topAvoidY,
+    required this.bottomAvoidY,
+    required this.clipTop,
+    required this.clipBottom,
+  }) : super(reclip: frameListenable);
+
+  final ValueListenable<_TimelineFrameSnapshot> frameListenable;
+  final double fallbackScrollOffset;
+  final double topAvoidY;
+  final double bottomAvoidY;
+  final bool clipTop;
+  final bool clipBottom;
+
+  @override
+  Rect getClip(Size size) {
+    if (!clipTop && !clipBottom) {
+      return Rect.fromLTRB(0.0, 0.0, size.width, size.height);
+    }
+    final snap = frameListenable.value;
+    final scroll = snap.pxPerHour > 0 ? snap.scrollOffset : fallbackScrollOffset;
+    final top = clipTop ? math.max(0.0, scroll + topAvoidY - 2.0) : 0.0;
+    final bottom = clipBottom
+        ? math.min(size.height, math.max(top, scroll + bottomAvoidY + 2.0))
+        : size.height;
+    return Rect.fromLTRB(0.0, top, size.width, bottom);
+  }
+
+  @override
+  bool shouldReclip(covariant _DoseLaneSafeZoneClipper oldClipper) =>
+      oldClipper.topAvoidY != topAvoidY ||
+      oldClipper.bottomAvoidY != bottomAvoidY ||
+      oldClipper.clipTop != clipTop ||
+      oldClipper.clipBottom != clipBottom ||
+      oldClipper.fallbackScrollOffset != fallbackScrollOffset ||
+      !identical(oldClipper.frameListenable, frameListenable);
 }
 
 class _ScrubReadoutBanner extends StatelessWidget {

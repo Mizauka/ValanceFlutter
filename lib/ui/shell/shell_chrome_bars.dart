@@ -249,6 +249,17 @@ class ShellTitleBar extends StatelessWidget {
               onPressed: wb.toggleHomeLayoutEditing,
               child: Text(homeLayoutActionLabel(loc, editing: editing)),
             );
+          } else if (wb.mobileTab == MobileTab.curve &&
+              ctrl.prefs.mobileHomeStyle == MobileHomeStyle.timeline) {
+            rightWidget = VlButton(
+              key: const ValueKey('mobile-timeline-options-btn'),
+              size: VlButtonSize.md,
+              variant: VlButtonVariant.secondary,
+              shape: VlButtonShape.pill,
+              icon: 'sliders',
+              onPressed: () => wb.openTimelineOptionsPage(loc),
+              child: Text(msg.timelineHome.featureAdjustBtn),
+            );
           } else {
             late final String actionLabel;
             late final VoidCallback onAction;

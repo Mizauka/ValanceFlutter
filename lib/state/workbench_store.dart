@@ -49,6 +49,7 @@ enum MobileSheetKind {
   feelingCanvas,
   feelingNote,
   feelingDetail,
+  timelineOptions,
 }
 
 class MobileSheetState {
@@ -593,6 +594,18 @@ class WorkbenchStore extends ChangeNotifier {
       return;
     }
     setActivitySection(ActivitySection.settings);
+  }
+
+  void openTimelineOptionsPage(VlLocale locale) {
+    if (!isMobile) return;
+    _mobileDrawerOpen = false;
+    _pushMobileSheet(
+      MobileSheetState(
+        kind: MobileSheetKind.timelineOptions,
+        title: getTvpMessages(locale).timelineHome.featureAdjustTitle,
+      ),
+    );
+    notifyListeners();
   }
 
   void closeMobileSheet() {

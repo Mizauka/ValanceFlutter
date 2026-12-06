@@ -4,11 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../../engine/index.dart';
+import '../../../features/feelings/domain/feeling_advice_engine.dart';
 import '../../../features/feelings/domain/feeling_models.dart';
 import '../../../i18n/i18n.dart';
 import '../../../state/app_scope.dart';
 import '../../../state/engine_store.dart';
 import '../../../state/substance_colors_store.dart';
+import '../stats/substance_stats_model.dart';
 import 'vertical_timeline_model.dart';
 
 /// Compact Piru-inspired top checklist card showing today's scheduled plan slots
@@ -419,10 +421,11 @@ class TimelineSessionCard extends StatelessWidget {
   final String? dockedStatusLabel;
   final TimelinePkPdCache? pkPdCache;
 
-  static const double rowHeight = 62.0;
+  static const double rowHeight = 74.0;
 
-  /// Exact deterministic height matching [TimelineFeelingCard]'s 64.5px
-  /// single-entry footprint, and 100% identical between homed & docked states.
+  /// Exact deterministic height (`76.5px` single-dose, intentionally taller
+  /// than [TimelineFeelingCard]'s `64.5px`), identical between homed & docked
+  /// states and matched identically by [TimelineToleranceCard] / [TimelineStatsCard].
   static double estimateHeight(int doseCount) =>
       doseCount * rowHeight + math.max(0, doseCount - 1) * 1.0 + 2.5;
 
@@ -539,7 +542,7 @@ class _SessionDoseRow extends StatelessWidget {
       child: SizedBox(
         height: TimelineSessionCard.rowHeight,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 9),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -547,14 +550,14 @@ class _SessionDoseRow extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    width: 7.5,
-                    height: 7.5,
+                    width: 8.0,
+                    height: 8.0,
                     decoration: BoxDecoration(
                       color: dotColor,
                       shape: BoxShape.circle,
                     ),
                   ),
-                  const SizedBox(width: 5),
+                  const SizedBox(width: 5.5),
                   Expanded(
                     child: Text(
                       drugName,
@@ -562,7 +565,7 @@ class _SessionDoseRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: t.textPrimary,
-                        fontSize: 15.0,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w700,
                         height: 1.15,
                         leadingDistribution: TextLeadingDistribution.even,
@@ -576,7 +579,7 @@ class _SessionDoseRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: t.textMuted,
-                      fontSize: 13.0,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w600,
                       height: 1.15,
                       leadingDistribution: TextLeadingDistribution.even,
@@ -585,23 +588,23 @@ class _SessionDoseRow extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 6.5),
               Text(
                 readout.statusLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: dotColor,
-                  fontSize: 13.5,
+                  fontSize: 14.0,
                   fontWeight: FontWeight.w700,
                   height: 1.15,
                   leadingDistribution: TextLeadingDistribution.even,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(height: 5.5),
+              const SizedBox(height: 8.0),
               SizedBox(
-                height: 3.5,
+                height: 4.0,
                 child: ClipRect(
                   child: Stack(
                     children: [
@@ -857,4 +860,682 @@ class TimelineCompactDayCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Floating top Status Watch (`状态留意`) banner overlaid at the top of the
+/// vertical timeline viewport; reports its exact rendered height so dose cards
+/// automatically avoid it with zero overlap.
+class TimelineFloatingStateNotesCard extends StatefulWidget {
+  const TimelineFloatingStateNotesCard({
+    super.key,
+    required this.ctrl,
+    required this.onHeightChanged,
+  });
+
+  final ValenceAppController ctrl;
+  final ValueChanged<double> onHeightChanged;
+
+  static double defaultHeight({required bool hasAdvice}) => 54.0;
+
+  @override
+  State<TimelineFloatingStateNotesCard> createState() =>
+      _TimelineFloatingStateNotesCardState();
+}
+
+class _TimelineFloatingStateNotesCardState
+    extends State<TimelineFloatingStateNotesCard> {
+  final GlobalKey _cardKey = GlobalKey();
+  bool _expanded = false;
+  double _lastReportedH = -1.0;
+
+  void _scheduleHeightReport() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final box = _cardKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final h = box.size.height;
+      if ((h - _lastReportedH).abs() > 0.5) {
+        _lastReportedH = h;
+        widget.onHeightChanged(h);
+      }
+    });
+  }
+
+  FeelingAdviceItem _localizeSubject(
+    FeelingAdviceItem item,
+    ValenceAppController ctrl,
+    VlLocale loc,
+  ) {
+    final id = item.subjectDrugId;
+    final rawName = item.subjectName;
+    if ((id == null || id.isEmpty) && (rawName == null || rawName.isEmpty)) {
+      return item;
+    }
+    final direct = id != null ? ctrl.engine.getDrug(id) : null;
+    if (direct != null) {
+      return item.withSubjectName(getDrugPrimaryName(direct, loc));
+    }
+    final resolved = resolveDisplayDrugName(
+      id ?? '',
+      rawName ?? '',
+      ctrl.engine.allDrugs,
+      loc,
+    );
+    return item.withSubjectName(resolved.isNotEmpty ? resolved : rawName);
+  }
+
+  Color _accentFor(FeelingAdviceSeverity severity, VlThemeTokens t) =>
+      switch (severity) {
+        FeelingAdviceSeverity.warning => t.danger.base,
+        FeelingAdviceSeverity.caution => t.warning.base,
+        FeelingAdviceSeverity.info => t.info.base,
+        FeelingAdviceSeverity.positive => t.success.base,
+      };
+
+  String _iconFor(FeelingAdviceSeverity severity) => switch (severity) {
+    FeelingAdviceSeverity.warning => 'warning',
+    FeelingAdviceSeverity.caution => 'alert-circle',
+    FeelingAdviceSeverity.info => 'info',
+    FeelingAdviceSeverity.positive => 'check-circle',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = widget.ctrl;
+    final t = context.vl;
+    final loc = ctrl.locale.locale;
+    final fMsg = ctrl.messages.feelings;
+    final tl = ctrl.messages.timelineHome;
+
+    final allAdvice = [
+      for (final item in ctrl.feelings.advice)
+        _localizeSubject(item, ctrl, loc),
+    ];
+    _scheduleHeightReport();
+
+    if (allAdvice.isEmpty) {
+      return Container(
+        key: _cardKey,
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        decoration: BoxDecoration(
+          color: t.bgElevated.withValues(alpha: 0.90),
+          border: Border(
+            left: BorderSide(color: t.secondary.base, width: 3),
+            top: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
+            right: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
+            bottom: BorderSide(
+              color: t.dividerHairline.withValues(alpha: 0.85),
+            ),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                VlIcon('compass', size: 14, color: t.secondary.base),
+                const SizedBox(width: 6),
+                Text(
+                  tl.stateNotesCardTitle,
+                  style: TextStyle(
+                    color: t.textPrimary,
+                    fontSize: 13.0,
+                    fontWeight: FontWeight.w700,
+                    height: 1.2,
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              tl.stateNotesEmptyHint,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: t.textMuted,
+                fontSize: 11.5,
+                height: 1.25,
+                leadingDistribution: TextLeadingDistribution.even,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final first = allAdvice.first;
+    final firstCopy = fMsg.adviceCopy(first);
+    final accent = _accentFor(first.severity, t);
+    final icon = _iconFor(first.severity);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _expanded = !_expanded),
+      child: Container(
+        key: _cardKey,
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        decoration: BoxDecoration(
+          color: t.bgElevated.withValues(alpha: 0.90),
+          border: Border(
+            left: BorderSide(color: accent, width: 3),
+            top: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
+            right: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
+            bottom: BorderSide(
+              color: t.dividerHairline.withValues(alpha: 0.85),
+            ),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                VlIcon(icon, size: 14, color: accent),
+                const SizedBox(width: 6),
+                Text(
+                  tl.stateNotesCardTitle,
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 12.0,
+                    fontWeight: FontWeight.w700,
+                    height: 1.2,
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
+                ),
+                if (allAdvice.length > 1) ...[
+                  const SizedBox(width: 5),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                    ),
+                    child: Text(
+                      '${allAdvice.length}',
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.1,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    firstCopy.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: t.textPrimary,
+                      fontSize: 13.0,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                AnimatedRotation(
+                  turns: _expanded ? 0.5 : 0.0,
+                  duration: VlMotion.fast,
+                  curve: VlMotion.standard,
+                  child: VlIcon('chevron-down', size: 13, color: t.textMuted),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            if (!_expanded)
+              Text(
+                firstCopy.body,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: t.textSecondary,
+                  fontSize: 11.5,
+                  height: 1.25,
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 168),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        firstCopy.body,
+                        style: TextStyle(
+                          color: t.textSecondary,
+                          fontSize: 12.0,
+                          height: 1.4,
+                        ),
+                      ),
+                      for (var i = 1; i < allAdvice.length; i++) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: t.dividerHairline,
+                          ),
+                        ),
+                        () {
+                          final item = allAdvice[i];
+                          final copy = fMsg.adviceCopy(item);
+                          final c = _accentFor(item.severity, t);
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  VlIcon(_iconFor(item.severity), size: 13, color: c),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      copy.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: t.textPrimary,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                copy.body,
+                                style: TextStyle(
+                                  color: t.textSecondary,
+                                  fontSize: 11.5,
+                                  height: 1.38,
+                                ),
+                              ),
+                            ],
+                          );
+                        }(),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact tolerance summary card pinned at the bottom of the right dose lane,
+/// matching the exact width and height (`76.5px`) of a single-dose
+/// [TimelineSessionCard]. Tapping opens [ToleranceDetailView].
+class TimelineToleranceCard extends StatelessWidget {
+  const TimelineToleranceCard({
+    super.key,
+    required this.ctrl,
+    required this.nowH,
+    required this.onTap,
+  });
+
+  final ValenceAppController ctrl;
+  final double nowH;
+  final VoidCallback onTap;
+
+  static double get cardHeight => TimelineSessionCard.estimateHeight(1);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final loc = ctrl.locale.locale;
+    final tl = ctrl.messages.timelineHome;
+
+    final tolStartH = nowH - 60.0 * 24.0;
+    final tolEndH = nowH + 7.0 * 24.0;
+    final tolStates = [
+      for (final s in ctrl.engine.toleranceStates)
+        if (s.segments.any(
+              (seg) => seg.endH >= tolStartH && seg.startH <= tolEndH,
+            ) ||
+            s.isActive)
+          s,
+    ]..sort((a, b) => b.currentTolerance.compareTo(a.currentTolerance));
+
+    final top = tolStates.isNotEmpty ? tolStates.first : null;
+    final Color leadColor;
+    final String subtitle;
+    if (top != null) {
+      final ck = resolveSubstanceColorKey(
+        groupId: top.groupId,
+        drugId: top.drugId,
+        name: top.name,
+      );
+      leadColor = ctrl.colors.getSubstanceFlutterColor(ck);
+      final name = getDrugPrimaryNameFromParts(
+        drugId: top.drugId,
+        name: top.name,
+        zhName: top.zhName,
+        locale: loc,
+      );
+      final pct = (top.currentTolerance * 100).round();
+      subtitle = '$name · $pct%';
+    } else {
+      leadColor = t.dividerStrong;
+      subtitle = tl.toleranceCardEmpty;
+    }
+
+    final barEntries = <({Color color, double ratio})>[
+      for (final s in tolStates.take(3))
+        (
+          color: ctrl.colors.getSubstanceFlutterColor(
+            resolveSubstanceColorKey(
+              groupId: s.groupId,
+              drugId: s.drugId,
+              name: s.name,
+            ),
+          ),
+          ratio: s.currentTolerance.clamp(0.0, 1.0),
+        ),
+    ];
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: cardHeight,
+        decoration: BoxDecoration(
+          color: t.bgSurface.withValues(alpha: 0.78),
+          border: Border(
+            left: BorderSide(color: leadColor, width: 3),
+            top: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
+            right: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
+            bottom: BorderSide(
+              color: t.dividerHairline.withValues(alpha: 0.85),
+            ),
+          ),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tl.toleranceCardTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: t.textPrimary,
+                      fontSize: 14.0,
+                      fontWeight: FontWeight.w700,
+                      height: 1.15,
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
+                  ),
+                ),
+                if (tolStates.isNotEmpty) ...[
+                  const SizedBox(width: 4),
+                  Text(
+                    tl.toleranceActiveCount(tolStates.length),
+                    style: TextStyle(
+                      color: t.textMuted,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.15,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 2),
+                VlIcon('chevron-right', size: 12, color: t.textMuted),
+              ],
+            ),
+            const SizedBox(height: 5),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: top != null ? leadColor : t.textMuted,
+                fontSize: 13.0,
+                fontWeight: top != null ? FontWeight.w700 : FontWeight.w500,
+                height: 1.15,
+                leadingDistribution: TextLeadingDistribution.even,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 12.0,
+              child: CustomPaint(
+                painter: _MiniToleranceBarsPainter(
+                  trackColor: t.bgChip.withValues(alpha: 0.65),
+                  entries: barEntries,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniToleranceBarsPainter extends CustomPainter {
+  const _MiniToleranceBarsPainter({
+    required this.trackColor,
+    required this.entries,
+  });
+
+  final Color trackColor;
+  final List<({Color color, double ratio})> entries;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final trackPaint = Paint()..color = trackColor;
+    if (entries.isEmpty) {
+      final y = (size.height - 3.5) * 0.5;
+      canvas.drawRect(Rect.fromLTWH(0, y, size.width, 3.5), trackPaint);
+      return;
+    }
+    final n = entries.length;
+    const gap = 2.0;
+    final barH = math.min(4.0, (size.height - gap * (n - 1)) / n);
+    final totalH = barH * n + gap * (n - 1);
+    var y = (size.height - totalH) * 0.5;
+    for (final e in entries) {
+      canvas.drawRect(Rect.fromLTWH(0, y, size.width, barH), trackPaint);
+      final fillW = math.max(3.0, size.width * e.ratio);
+      canvas.drawRect(
+        Rect.fromLTWH(0, y, fillW, barH),
+        Paint()..color = e.color,
+      );
+      y += barH + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MiniToleranceBarsPainter oldDelegate) =>
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.entries.length != entries.length;
+}
+
+/// Compact 30-day usage statistics card pinned at the bottom of the right dose
+/// lane, matching the exact width and height (`76.5px`) of a single-dose
+/// [TimelineSessionCard]. Tapping opens [SubstanceStatsView].
+class TimelineStatsCard extends StatelessWidget {
+  const TimelineStatsCard({
+    super.key,
+    required this.ctrl,
+    required this.onTap,
+  });
+
+  final ValenceAppController ctrl;
+  final VoidCallback onTap;
+
+  static double get cardHeight => TimelineSessionCard.estimateHeight(1);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final loc = ctrl.locale.locale;
+    final tl = ctrl.messages.timelineHome;
+
+    final stats30 = computeSubstanceUsageStats(
+      ctrl: ctrl,
+      loc: loc,
+      window: StatsTimeWindow.d30,
+      metric: StatsMetricMode.commonDoses,
+    );
+    var totalDoses = 0;
+    for (final s in stats30.substances) {
+      totalDoses += s.count;
+    }
+    final top = stats30.substances.isNotEmpty ? stats30.substances.first : null;
+    final leadColor = top?.color ?? t.primary.base;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: cardHeight,
+        decoration: BoxDecoration(
+          color: t.bgSurface.withValues(alpha: 0.78),
+          border: Border(
+            left: BorderSide(color: leadColor, width: 3),
+            top: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
+            right: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
+            bottom: BorderSide(
+              color: t.dividerHairline.withValues(alpha: 0.85),
+            ),
+          ),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tl.statsCardTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: t.textPrimary,
+                      fontSize: 14.0,
+                      fontWeight: FontWeight.w700,
+                      height: 1.15,
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
+                  ),
+                ),
+                if (totalDoses > 0) ...[
+                  const SizedBox(width: 4),
+                  Text(
+                    tl.statsCardDoseCount(totalDoses),
+                    style: TextStyle(
+                      color: t.textMuted,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.15,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 2),
+                VlIcon('chevron-right', size: 12, color: t.textMuted),
+              ],
+            ),
+            const SizedBox(height: 5),
+            Text(
+              top != null ? top.name : tl.statsCardEmpty,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: top != null ? leadColor : t.textMuted,
+                fontSize: 13.0,
+                fontWeight: top != null ? FontWeight.w700 : FontWeight.w500,
+                height: 1.15,
+                leadingDistribution: TextLeadingDistribution.even,
+              ),
+            ),
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 14.0,
+              child: CustomPaint(
+                painter: _MiniStatsBarsPainter(
+                  tickColor: t.dividerHairline,
+                  buckets: stats30.buckets,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniStatsBarsPainter extends CustomPainter {
+  const _MiniStatsBarsPainter({
+    required this.tickColor,
+    required this.buckets,
+  });
+
+  final Color tickColor;
+  final List<StatsTimeBucket> buckets;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (buckets.isEmpty) return;
+    final n = buckets.length;
+    final slotW = size.width / n;
+    final barW = math.max(1.8, math.min(5.0, slotW * 0.68));
+    var maxTotal = 0.0;
+    for (final b in buckets) {
+      if (b.total > maxTotal) maxTotal = b.total;
+    }
+    final tickPaint = Paint()..color = tickColor;
+    final baseY = size.height;
+    for (var i = 0; i < n; i++) {
+      final b = buckets[i];
+      final cx = i * slotW + slotW * 0.5;
+      if (b.slices.isEmpty || maxTotal <= 0) {
+        canvas.drawRect(
+          Rect.fromLTWH(cx - barW * 0.5, baseY - 1.5, barW, 1.5),
+          tickPaint,
+        );
+        continue;
+      }
+      var curY = baseY;
+      for (final sl in b.slices) {
+        final h = math.max(2.0, (sl.value / maxTotal) * (size.height - 1.0));
+        final topY = math.max(0.0, curY - h);
+        canvas.drawRect(
+          Rect.fromLTRB(cx - barW * 0.5, topY, cx + barW * 0.5, curY),
+          Paint()..color = sl.color,
+        );
+        curY = topY;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MiniStatsBarsPainter oldDelegate) =>
+      oldDelegate.tickColor != tickColor || oldDelegate.buckets != buckets;
 }
