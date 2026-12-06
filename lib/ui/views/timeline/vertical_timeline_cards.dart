@@ -400,8 +400,7 @@ class TimelineSessionCard extends StatelessWidget {
     required this.onTapDose,
     required this.onOpenDayDetail,
     this.isDocked = false,
-    this.dockedBannerLabel,
-    this.maxHeight,
+    this.dockedStatusLabel,
   });
 
   final ValenceAppController ctrl;
@@ -411,11 +410,11 @@ class TimelineSessionCard extends StatelessWidget {
   final ValueChanged<DisplayDose> onTapDose;
   final VoidCallback onOpenDayDetail;
   final bool isDocked;
-  final String? dockedBannerLabel;
-  final double? maxHeight;
+  final String? dockedStatusLabel;
 
-  static double estimateHeight(int doseCount, {bool isDocked = false}) =>
-      doseCount * 68.0 + 34.0 + (isDocked ? 24.0 : 0.0);
+  /// Card height stays 100% identical between homed and docked states so
+  /// handing off onto the timeline produces zero vertical jump.
+  static double estimateHeight(int doseCount) => doseCount * 78.0 + 38.0;
 
   @override
   Widget build(BuildContext context) {
@@ -424,93 +423,37 @@ class TimelineSessionCard extends StatelessWidget {
     final loc = ctrl.locale.locale;
     final tl = ctrl.messages.timelineHome;
 
-    final doseRows = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < session.doses.length; i++) ...[
-          if (i > 0)
-            Divider(height: 1, thickness: 1, color: t.dividerHairline),
-          _SessionDoseRow(
-            ctrl: ctrl,
-            dose: session.doses[i],
-            mode: mode,
-            evalEpochH: isDocked ? evalEpochH : session.doses[i].timeH,
-            refNowH: evalEpochH,
-            loc: loc,
-            tl: tl,
-            onTap: () => onTapDose(session.doses[i]),
-          ),
-        ],
-      ],
-    );
-
     return Container(
-      constraints: maxHeight != null
-          ? BoxConstraints(maxHeight: maxHeight!)
-          : null,
       decoration: BoxDecoration(
-        color: isDocked ? t.bgElevated : t.bgSurface,
+        color: t.bgSurface,
         border: Border(
           top: BorderSide(
             color: isDocked ? t.secondary.base : t.dividerHairline,
-            width: isDocked ? 2.0 : 1.0,
+            width: isDocked ? 1.5 : 1.0,
           ),
           left: BorderSide(color: t.dividerHairline),
           right: BorderSide(color: t.dividerHairline),
           bottom: BorderSide(color: t.dividerHairline),
         ),
-        boxShadow: isDocked
-            ? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ]
-            : null,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (isDocked && dockedBannerLabel != null) ...[
-            Container(
-              color: t.secondary.soft.withValues(alpha: 0.65),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: Row(
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: t.secondary.base,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      dockedBannerLabel!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.secondary.text,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          for (var i = 0; i < session.doses.length; i++) ...[
+            if (i > 0)
+              Divider(height: 1, thickness: 1, color: t.dividerHairline),
+            _SessionDoseRow(
+              ctrl: ctrl,
+              dose: session.doses[i],
+              mode: mode,
+              evalEpochH: isDocked ? evalEpochH : session.doses[i].timeH,
+              refNowH: evalEpochH,
+              loc: loc,
+              tl: tl,
+              onTap: () => onTapDose(session.doses[i]),
             ),
-            Divider(height: 1, thickness: 1, color: t.dividerHairline),
           ],
-          if (maxHeight != null)
-            Flexible(child: SingleChildScrollView(child: doseRows))
-          else
-            doseRows,
           Divider(height: 1, thickness: 1, color: t.dividerHairline),
           GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -518,8 +461,33 @@ class TimelineSessionCard extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  if (isDocked && dockedStatusLabel != null) ...[
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: t.secondary.base,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        dockedStatusLabel!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: t.secondary.text,
+                          fontSize: scale.fontXs,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ] else
+                    const Spacer(),
                   Text(
                     tl.sessionActionLabel,
                     style: TextStyle(
@@ -650,9 +618,9 @@ class _SessionDoseRow extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 96),
+              constraints: const BoxConstraints(maxWidth: 84),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 mainAxisSize: MainAxisSize.min,

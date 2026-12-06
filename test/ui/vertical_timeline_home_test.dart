@@ -618,7 +618,7 @@ void main() {
     );
 
     test(
-      'selectDockedPreviousSession docks latest past session, hands off at stickyTopPad with 0px jump, and relays to earlier session after exiting bottom',
+      'selectDockedActiveSessions stacks ALL active-concentration substances chronologically, peels each seamlessly at slotY with 0px jump, and yields smoothly to approaching cards',
       () {
         final sOld = TimelineSessionGroup(
           id: 'session-old',
@@ -631,58 +631,91 @@ void main() {
           anchorEpochH: 130.0,
           dayDate: DateTime(2026, 12, 5),
           doses: [
-            _makeDose('rec', 'journal_caffeine', 'Caff', DateTime(2026, 12, 5, 14)),
+            _makeDose(
+              'rec',
+              'journal_citalopram',
+              'Cit',
+              DateTime(2026, 12, 5, 14),
+            ),
           ],
         );
         const unobstructedH = 480.0;
         const stickyTop = 8.0;
+        const stackGap = 8.0;
 
-        // 1. Both above viewport -> docks most recent previous session (sRecent) at top=8
-        final d1 = selectDockedPreviousSession(
+        // 1. Both E2 and Citalopram are active at viewingEpochH=148 and above viewport
+        //    -> BOTH dock chronologically (sOld at 8, sRecent at 8 + 102 + 8 = 118)
+        final both = selectDockedActiveSessions(
           allSessions: [sOld, sRecent],
-          naturalViewportYOf: (s) => s.id == 'session-recent' ? -240.0 : -800.0,
+          activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
+          doseKeysOf: (d) => {d.drugId},
+          viewingEpochH: 148.0,
+          naturalViewportYOf: (s) =>
+              s.id == 'session-recent' ? -240.0 : -800.0,
           estimateHeightOf: (_) => 102.0,
           unobstructedH: unobstructedH,
           stickyTopPad: stickyTop,
+          stackGap: stackGap,
         );
-        expect(d1?.session.id, 'session-recent');
-        expect(d1?.topY, stickyTop);
+        expect(both.map((d) => d.session.id).toList(), [
+          'session-old',
+          'session-recent',
+        ]);
+        expect(both[0].topY, 8.0);
+        expect(both[1].topY, 118.0);
 
-        // 2. Just before handoff (7.5 < 8.0) -> still docked at 8.0
-        final dJustBefore = selectDockedPreviousSession(
+        // 2. Scroll UP until sRecent reaches its exact slotY (118.0) -> sRecent peels
+        //    seamlessly onto the canvas (0px jump!) while sOld stays docked at 8.0
+        final recentHomed = selectDockedActiveSessions(
           allSessions: [sOld, sRecent],
-          naturalViewportYOf: (s) => s.id == 'session-recent' ? 7.5 : -552.5,
+          activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
+          doseKeysOf: (d) => {d.drugId},
+          viewingEpochH: 130.0,
+          naturalViewportYOf: (s) =>
+              s.id == 'session-recent' ? 118.0 : -442.0,
           estimateHeightOf: (_) => 102.0,
           unobstructedH: unobstructedH,
           stickyTopPad: stickyTop,
+          stackGap: stackGap,
         );
-        expect(dJustBefore?.session.id, 'session-recent');
+        expect(recentHomed.map((d) => d.session.id).toList(), ['session-old']);
+        expect(recentHomed[0].topY, 8.0);
 
-        // 3. Reached natural timeline slot (8.0 >= 8.0) -> homes in seamlessly (returns null)
-        final dHomed = selectDockedPreviousSession(
+        // 3. Scroll UP until sOld also reaches 8.0 -> both homed on timeline
+        final allHomed = selectDockedActiveSessions(
           allSessions: [sOld, sRecent],
-          naturalViewportYOf: (s) => s.id == 'session-recent' ? 8.0 : -552.0,
+          activeSubstanceKeys: const {'hrt_e2'},
+          doseKeysOf: (d) => {d.drugId},
+          viewingEpochH: 100.0,
+          naturalViewportYOf: (s) => s.id == 'session-recent' ? 568.0 : 8.0,
           estimateHeightOf: (_) => 102.0,
           unobstructedH: unobstructedH,
           stickyTopPad: stickyTop,
+          stackGap: stackGap,
         );
-        expect(dHomed, isNull);
+        expect(allHomed, isEmpty);
 
-        // 4. After sRecent scrolls off bottom (>= 480) -> sOld takes over at top=8!
-        final dRelay = selectDockedPreviousSession(
+        // 4. Visible feeling card rising from below (topY=160 vs stackBottom=220)
+        //    pushes the docked stack smoothly upward with zero overlap
+        final pushed = selectDockedActiveSessions(
           allSessions: [sOld, sRecent],
-          naturalViewportYOf: (s) => s.id == 'session-recent' ? 500.0 : -60.0,
+          activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
+          doseKeysOf: (d) => {d.drugId},
+          viewingEpochH: 148.0,
+          naturalViewportYOf: (s) =>
+              s.id == 'session-recent' ? -240.0 : -800.0,
           estimateHeightOf: (_) => 102.0,
           unobstructedH: unobstructedH,
+          nonSessionVisibleRects: const [(topY: 160.0, bottomY: 224.0)],
           stickyTopPad: stickyTop,
+          stackGap: stackGap,
         );
-        expect(dRelay?.session.id, 'session-old');
-        expect(dRelay?.topY, stickyTop);
+        expect(pushed.last.topY + pushed.last.estimatedHeight, closeTo(152.0, 0.5));
       },
     );
 
     testWidgets(
-      'docked previous dose card appears at top when viewport has no recent dose, streams live Viewing Axis data, homes cleanly on scroll-up, and relays to earlier dose',
+      'all active-concentration drugs dock their original card smoothly without overlay duplicates or shadow, stream live Viewing Axis data, and home sequentially on scroll-up',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -708,18 +741,18 @@ void main() {
             loadBundledAssets: false,
           );
           ctrl.locale.setLocale(VlLocalePreference.zhCN);
-          // Session 1: 48h ago (Estradiol)
+          // Session 1: 48h ago (Estradiol Valerate IM — still active concentration at Now!)
           await ctrl.engine.addDose(
             DoseRecord(
-              doseId: 'dock-e2-48h',
-              drugId: 'hrt_e2',
-              doseAmount: 2.0,
+              doseId: 'dock-ev-48h',
+              drugId: 'hrt_ev',
+              doseAmount: 4.0,
               timestamp: nowH - 48.0,
-              route: 'oral',
+              route: 'im',
               inputUnit: 'mg',
             ),
           );
-          // Session 2: 18h ago (Citalopram) — outside default +-12h window!
+          // Session 2: 18h ago (Citalopram — also still active concentration at Now!)
           await ctrl.engine.addDose(
             DoseRecord(
               doseId: 'dock-cit-18h',
@@ -732,9 +765,12 @@ void main() {
           );
         });
 
-        // Verify arbitrary-time readout gives distinct values at dosing time vs +4h later
+        // Verify arbitrary-time readout gives distinct values at dosing time vs Now
         final citDose = ctrl.engine.doses.firstWhere(
           (d) => d.doseId == 'dock-cit-18h',
+        );
+        final evDose = ctrl.engine.doses.firstWhere(
+          (d) => d.doseId == 'dock-ev-48h',
         );
         final readoutAtDose = resolveDoseCardReadout(
           dose: citDose,
@@ -755,22 +791,56 @@ void main() {
         await tester.pumpWidget(ValenceRootApp(controller: ctrl));
         await tester.pumpAndSettle();
 
-        // 1. At Now (+-12h), no dose occurred in the last 12h -> Citalopram (18h ago) docks at top
-        //    showing live data synced to `实时 · 现在`!
-        final dockedFinder = find.byKey(
-          const ValueKey('timeline-docked-session-card'),
+        // 1. Single-instance continuity: exactly 2 TimelineSessionCard widgets total
+        //    (NO separate overlay duplicate!), and ZERO boxShadow on any card.
+        final allSessionCards = tester
+            .widgetList<TimelineSessionCard>(find.byType(TimelineSessionCard))
+            .toList();
+        expect(allSessionCards.length, 2);
+        for (final c in find
+            .descendant(
+              of: find.byType(TimelineSessionCard),
+              matching: find.byType(Container),
+            )
+            .evaluate()) {
+          final dec = (c.widget as Container).decoration;
+          if (dec is BoxDecoration) {
+            expect(dec.boxShadow, isNull);
+          }
+        }
+
+        // BOTH active-concentration substances (EV 48h ago & Citalopram 18h ago)
+        // are docked sequentially at top showing live `实时 · 现在` data!
+        final evCardFinder = find.byKey(
+          const ValueKey('tl-card-session-dock-ev-48h'),
         );
-        expect(dockedFinder, findsOneWidget);
+        final citCardFinder = find.byKey(
+          const ValueKey('tl-card-session-dock-cit-18h'),
+        );
+        expect(evCardFinder, findsOneWidget);
+        expect(citCardFinder, findsOneWidget);
+
+        TimelineSessionCard sessionWidgetOf(Finder f) => tester.widget(
+          find.descendant(of: f, matching: find.byType(TimelineSessionCard)),
+        );
+        expect(sessionWidgetOf(evCardFinder).isDocked, isTrue);
+        expect(sessionWidgetOf(citCardFinder).isDocked, isTrue);
         expect(
-          find.descendant(of: dockedFinder, matching: find.text('西酞普兰')),
+          tester.getTopLeft(evCardFinder).dy,
+          lessThan(tester.getTopLeft(citCardFinder).dy),
+        );
+        expect(
+          find.descendant(of: evCardFinder, matching: find.text('实时 · 现在')),
           findsOneWidget,
         );
         expect(
-          find.descendant(of: dockedFinder, matching: find.text('实时 · 现在')),
+          find.descendant(of: citCardFinder, matching: find.text('实时 · 现在')),
           findsOneWidget,
         );
 
-        // 2. Scroll UP to ~18h ago so Citalopram homes back onto the timeline -> docked card clears
+        // 2. Scroll UP to ~18h ago -> Citalopram's original card seamlessly homes
+        //    onto the timeline (`isDocked == false`) while EV stays docked tracking
+        //    the Viewing Axis (`isDocked == true`, `观察轴 · ...`)!
         final timelineScroll = tester
             .widgetList<SingleChildScrollView>(
               find.descendant(
@@ -784,26 +854,31 @@ void main() {
             .map((w) => w.painter)
             .whereType<VerticalTimelinePainter>()
             .single;
-        final citCanvasY = 16.0 + (citDose.timeH - painter.topEpochH) * painter.pxPerHour;
-        timelineScroll.controller!.jumpTo((citCanvasY - 120.0).clamp(0.0, 5000.0));
+        final citCanvasY =
+            16.0 + (citDose.timeH - painter.topEpochH) * painter.pxPerHour;
+        timelineScroll.controller!.jumpTo((citCanvasY - 180.0).clamp(0.0, 5000.0));
         await tester.pumpAndSettle();
-        expect(dockedFinder, findsNothing);
 
-        // 3. Scroll further UP to ~36h ago (between 48h Estradiol and 18h Citalopram,
-        //    so Citalopram exited the bottom and Estradiol is still above) -> Estradiol docks at top!
-        final mid36CanvasY =
-            16.0 + ((nowH - 34.0) - painter.topEpochH) * painter.pxPerHour;
-        timelineScroll.controller!.jumpTo((mid36CanvasY - 220.0).clamp(400.0, 5000.0));
+        expect(sessionWidgetOf(citCardFinder).isDocked, isFalse);
+        expect(sessionWidgetOf(evCardFinder).isDocked, isTrue);
+        expect(
+          find.descendant(of: evCardFinder, matching: find.textContaining('观察轴')),
+          findsOneWidget,
+        );
+
+        // 3. Scroll further UP to ~48h ago -> EV's original card ALSO seamlessly
+        //    homes onto its true timeline position (`isDocked == false`)!
+        final painterNow = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<VerticalTimelinePainter>()
+            .single;
+        final evCanvasY =
+            16.0 + (evDose.timeH - painterNow.topEpochH) * painterNow.pxPerHour;
+        timelineScroll.controller!.jumpTo((evCanvasY - 140.0).clamp(0.0, 5000.0));
         await tester.pumpAndSettle();
-        expect(dockedFinder, findsOneWidget);
-        expect(
-          find.descendant(of: dockedFinder, matching: find.text('雌二醇')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: dockedFinder, matching: find.textContaining('观察轴')),
-          findsOneWidget,
-        );
+
+        expect(sessionWidgetOf(evCardFinder).isDocked, isFalse);
         expect(tester.takeException(), isNull);
       },
     );

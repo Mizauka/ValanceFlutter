@@ -29,12 +29,14 @@ import 'vertical_timeline_painter.dart';
 /// - Horizontal scale legend aligned above the time gutter, curve rail
 ///   (`0% · 50% · 100%` or peak conc), and card area.
 /// - Stationary center Viewing Axis that merges cleanly into `• Now` when
-///   aligned, plus an edge-docking `• Now` pill button that tracks `Now`'s
-///   exact Y and clamps to the top (`↑ Now`) or bottom (`↓ Now`) when off-screen.
-/// - Sticky previous dose card that docks at the viewport top whenever no
-///   natural dose card occupies the screen, streaming live PK/PD readouts for
-///   the Viewing Axis timestamp until scrolled up to its true timestamp where
-///   it hands off seamlessly (`0px` jump) back onto the timeline.
+///   aligned, plus an edge-docking `• Now` pill button at exact `Now` height
+///   clamping to top (`↑ Now`) or bottom (`↓ Now`) when off-screen.
+/// - Unified single-instance card kinematics (NO duplicate overlay, NO shadow):
+///   every substance still holding active concentration at `viewingEpochH`
+///   finds its latest previous session card and smoothly translates that exact
+///   card into its top slot with live Viewing Axis data — gliding seamlessly
+///   back onto its true timeline position (`0px` jump) when scrolled up to its
+///   dosing timestamp.
 class MobileVerticalTimelineHome extends StatefulWidget {
   const MobileVerticalTimelineHome({
     super.key,
@@ -56,6 +58,7 @@ class _MobileVerticalTimelineHomeState
   static const double _canvasBottomPad = 24.0;
   static const double _axisBarHeight = 26.0;
   static const double _stickyCardTopPad = 8.0;
+  static const double _stickyStackGap = 8.0;
   static const double _edgeExtendThresholdPx = 360.0;
   static const double _maxFutureSpanH = 30.0 * 24.0;
   static const double _nowAlignTolerancePx = 8.0;
@@ -80,54 +83,108 @@ class _MobileVerticalTimelineHomeState
   final ValueNotifier<double> _scrollOffsetNotifier = ValueNotifier<double>(
     0.0,
   );
-  final ValueNotifier<String?> _dockedSessionIdNotifier =
-      ValueNotifier<String?>(null);
+  final ValueNotifier<Set<String>> _dockedSessionIdsNotifier =
+      ValueNotifier<Set<String>>(const <String>{});
 
-  // Latest layout snapshot for pinch/zoom anchor preservation & overlay sync
+  // Latest layout snapshot for pinch/zoom anchor preservation & docked sync
   double _lastNowH = 0.0;
   double _lastTopEpochH = 0.0;
   double _lastPxPerHour = TimelineZoomPreset.day.pxPerHour;
   double _lastUnobstructedH = 500.0;
   bool _lastCompact = false;
+  ValenceAppController? _lastCtrl;
   List<TimelineSessionGroup> _lastAllSessions = const [];
   Map<String, double> _lastPlacedTopYById = const {};
+  List<TimelinePlacedCard<Object>> _lastNonSessionCards = const [];
 
   @override
   void dispose() {
     _scrollOffsetNotifier.dispose();
-    _dockedSessionIdNotifier.dispose();
+    _dockedSessionIdsNotifier.dispose();
     super.dispose();
   }
 
   double _effectivePxPerHour(double unobstructedH) =>
       _customPxPerHour ?? zoomPresetPxPerHour(_selectedPreset, unobstructedH);
 
-  double _naturalCanvasTopYOf(TimelineSessionGroup s) {
-    final placed = _lastPlacedTopYById[s.id];
-    if (placed != null) return placed;
-    return _canvasTopPad +
-        (s.anchorEpochH - _lastTopEpochH) * _lastPxPerHour -
-        22.0;
+  Set<String> _doseKeysOf(DisplayDose d, ValenceAppController ctrl) {
+    final rec = ctrl.engine.getDrug(d.drugId);
+    final keys = <String>{d.drugId.toLowerCase()};
+    if (rec != null) {
+      keys.add(resolveDrugGroupId(rec).toLowerCase());
+      if (rec.groupId.isNotEmpty) {
+        keys.add(rec.groupId.toLowerCase());
+      }
+    }
+    return keys;
   }
 
-  void _syncDockedSessionId(double scrollOffset) {
-    if (_lastCompact || _lastAllSessions.isEmpty) {
-      if (_dockedSessionIdNotifier.value != null) {
-        _dockedSessionIdNotifier.value = null;
-      }
-      return;
+  List<TimelineDockedSession> _computeDockedSessions({
+    required ValenceAppController ctrl,
+    required double scrollOffset,
+    required double topEpochH,
+    required double pxPerHour,
+    required double unobstructedH,
+    required bool compact,
+    required List<TimelineSessionGroup> allSessions,
+    required Map<String, double> placedTopYById,
+    required List<TimelinePlacedCard<Object>> nonSessionCards,
+  }) {
+    if (compact || allSessions.isEmpty) return const [];
+    final viewLineY = unobstructedH * 0.5;
+    final viewEpochH =
+        topEpochH + (scrollOffset + viewLineY - _canvasTopPad) / pxPerHour;
+    final activeKeys = resolveActiveSubstanceKeysAt(
+      ctrl: ctrl,
+      evalEpochH: viewEpochH,
+    );
+    final nonSessionRects = <({double topY, double bottomY})>[
+      for (final c in nonSessionCards)
+        (
+          topY: c.cardTopY - scrollOffset,
+          bottomY: c.cardTopY + c.estimatedHeight - scrollOffset,
+        ),
+    ];
+
+    double natCanvasY(TimelineSessionGroup s) {
+      final placed = placedTopYById[s.id];
+      if (placed != null) return placed;
+      return _canvasTopPad + (s.anchorEpochH - topEpochH) * pxPerHour - 22.0;
     }
-    final docked = selectDockedPreviousSession(
-      allSessions: _lastAllSessions,
-      naturalViewportYOf: (s) => _naturalCanvasTopYOf(s) - scrollOffset,
+
+    return selectDockedActiveSessions(
+      allSessions: allSessions,
+      activeSubstanceKeys: activeKeys,
+      doseKeysOf: (d) => _doseKeysOf(d, ctrl),
+      viewingEpochH: viewEpochH,
+      naturalViewportYOf: (s) => natCanvasY(s) - scrollOffset,
       estimateHeightOf: (s) =>
           TimelineSessionCard.estimateHeight(s.doses.length),
-      unobstructedH: _lastUnobstructedH,
+      unobstructedH: unobstructedH,
+      nonSessionVisibleRects: nonSessionRects,
       stickyTopPad: _stickyCardTopPad,
+      stackGap: _stickyStackGap,
     );
-    final nextId = docked?.session.id;
-    if (_dockedSessionIdNotifier.value != nextId) {
-      _dockedSessionIdNotifier.value = nextId;
+  }
+
+  void _syncDockedSessionIds(double scrollOffset) {
+    final ctrl = _lastCtrl;
+    if (ctrl == null) return;
+    final docked = _computeDockedSessions(
+      ctrl: ctrl,
+      scrollOffset: scrollOffset,
+      topEpochH: _lastTopEpochH,
+      pxPerHour: _lastPxPerHour,
+      unobstructedH: _lastUnobstructedH,
+      compact: _lastCompact,
+      allSessions: _lastAllSessions,
+      placedTopYById: _lastPlacedTopYById,
+      nonSessionCards: _lastNonSessionCards,
+    );
+    final nextIds = {for (final d in docked) d.session.id};
+    final prev = _dockedSessionIdsNotifier.value;
+    if (prev.length != nextIds.length || !prev.containsAll(nextIds)) {
+      _dockedSessionIdsNotifier.value = nextIds;
     }
   }
 
@@ -179,7 +236,7 @@ class _MobileVerticalTimelineHomeState
           ? _scrollCtrl!.offset
           : _scrollOffsetNotifier.value;
       _scrollOffsetNotifier.value = cur;
-      _syncDockedSessionId(cur);
+      _syncDockedSessionIds(cur);
     });
   }
 
@@ -272,14 +329,13 @@ class _MobileVerticalTimelineHomeState
     if (_scrollOffsetNotifier.value != pixels) {
       _scrollOffsetNotifier.value = pixels;
     }
-    _syncDockedSessionId(pixels);
+    _syncDockedSessionIds(pixels);
 
     if (!_didInitialCenter || n is! ScrollUpdateNotification || _extendingEdge) {
       return;
     }
 
-    // Seamless upward auto-load (past): prepend past span and shift pixels
-    // synchronously BEFORE next layout so the visible timeline never jumps.
+    // Seamless upward auto-load (past) with synchronous pixel compensation
     if (pixels < _edgeExtendThresholdPx && _pastSpanH < maxPastSpanH) {
       final addH = math.min(zoomPreset.pastChunkH, maxPastSpanH - _pastSpanH);
       if (addH > 1.0) {
@@ -298,13 +354,13 @@ class _MobileVerticalTimelineHomeState
               ? _scrollCtrl!.offset
               : _scrollOffsetNotifier.value;
           _scrollOffsetNotifier.value = cur;
-          _syncDockedSessionId(cur);
+          _syncDockedSessionIds(cur);
         });
         return;
       }
     }
 
-    // Seamless downward auto-load (future decay prediction)
+    // Seamless downward auto-load (future)
     if (maxExtent - pixels < _edgeExtendThresholdPx &&
         _futureSpanH < _maxFutureSpanH) {
       final addH = math.min(
@@ -395,6 +451,23 @@ class _MobileVerticalTimelineHomeState
     }
   }
 
+  List<Color> _sessionColors(
+    TimelineSessionGroup s,
+    ValenceAppController ctrl,
+  ) {
+    final colors = <Color>[];
+    for (final d in s.doses) {
+      final rec = ctrl.engine.getDrug(d.drugId);
+      final ck = resolveSubstanceColorKey(
+        groupId: rec?.groupId,
+        drugId: d.drugId,
+        name: d.drugName,
+      );
+      colors.add(ctrl.colors.getSubstanceFlutterColor(ck));
+    }
+    return colors;
+  }
+
   @override
   Widget build(BuildContext context) {
     final ctrl = ValenceScope.of(context);
@@ -454,8 +527,7 @@ class _MobileVerticalTimelineHomeState
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Standard-sized sticky polymorphic mode capsule + zoom chip,
-                // seated cleanly below VlCollapsibleMobileBar.
+                // Standard-sized sticky polymorphic mode capsule + zoom chip
                 Container(
                   padding: EdgeInsets.fromLTRB(
                     scale.panePad,
@@ -562,7 +634,7 @@ class _MobileVerticalTimelineHomeState
                           ctrl.workbench.setMobileTab(MobileTab.help),
                     ),
                   ),
-                // Main bidirectional timeline area (horizontal axis + viewport)
+                // Main bidirectional timeline area (horizontal axis + scrollable canvas)
                 Expanded(
                   child: VlExpandableHeaderTopInset.consume(
                     child: LayoutBuilder(
@@ -606,6 +678,7 @@ class _MobileVerticalTimelineHomeState
                         );
 
                         if (!hasAnyRecords) {
+                          _lastCtrl = ctrl;
                           _lastNowH = nowH;
                           _lastTopEpochH = topEpochH;
                           _lastPxPerHour = pxPerHour;
@@ -613,6 +686,7 @@ class _MobileVerticalTimelineHomeState
                           _lastCompact = compact;
                           _lastAllSessions = const [];
                           _lastPlacedTopYById = const {};
+                          _lastNonSessionCards = const [];
                           return VlScrollArea(
                             padding: EdgeInsets.fromLTRB(
                               scale.panePad,
@@ -662,7 +736,6 @@ class _MobileVerticalTimelineHomeState
                               ),
                         ];
 
-                        // Precompute placed cards once per state change (NOT per scroll pixel!)
                         final placedResult = _computePlacedCards(
                           t: t,
                           ctrl: ctrl,
@@ -673,7 +746,12 @@ class _MobileVerticalTimelineHomeState
                           pxPerHour: pxPerHour,
                           compact: compact,
                         );
+                        final nonSessionCards = [
+                          for (final c in placedResult.cards)
+                            if (c.payload is! TimelineSessionGroup) c,
+                        ];
 
+                        _lastCtrl = ctrl;
                         _lastNowH = nowH;
                         _lastTopEpochH = topEpochH;
                         _lastPxPerHour = pxPerHour;
@@ -681,6 +759,7 @@ class _MobileVerticalTimelineHomeState
                         _lastCompact = compact;
                         _lastAllSessions = allSessions;
                         _lastPlacedTopYById = placedResult.topYById;
+                        _lastNonSessionCards = nonSessionCards;
 
                         final viewLineY = unobstructedH * 0.5;
                         final nowCanvasY =
@@ -723,7 +802,8 @@ class _MobileVerticalTimelineHomeState
                                 );
                               },
                             ),
-                            // 2. Scrollable timeline canvas + lightweight 120Hz viewport overlays
+                            // 2. Scrollable timeline containing ALL cards (single instance each!)
+                            //    plus lightweight non-blocking Viewing Axis + sticky Now pill
                             Expanded(
                               child: Stack(
                                 children: [
@@ -776,7 +856,7 @@ class _MobileVerticalTimelineHomeState
                                                   _didInitialCenter = true;
                                                   _scrollOffsetNotifier.value =
                                                       target;
-                                                  _syncDockedSessionId(target);
+                                                  _syncDockedSessionIds(target);
                                                 });
                                           }
 
@@ -788,7 +868,7 @@ class _MobileVerticalTimelineHomeState
                                             padding: EdgeInsets.only(
                                               bottom: bottomOverlayReserve,
                                             ),
-                                            child: _buildTimelineCanvas(
+                                            child: _buildUnifiedTimelineCanvas(
                                               context: context,
                                               ctrl: ctrl,
                                               totalW: viewportW,
@@ -800,12 +880,19 @@ class _MobileVerticalTimelineHomeState
                                               cardWidth: cardWidth,
                                               tracks: tracks,
                                               placedCards: placedResult.cards,
+                                              placedTopYById:
+                                                  placedResult.topYById,
+                                              nonSessionCards: nonSessionCards,
+                                              allSessions: allSessions,
                                               canvasHeight:
                                                   placedResult.canvasHeight,
+                                              unobstructedH: unobstructedH,
                                               labDots: labDots,
                                               topEpochH: topEpochH,
                                               bottomEpochH: bottomEpochH,
                                               nowH: nowH,
+                                              nowCanvasY: nowCanvasY,
+                                              viewLineY: viewLineY,
                                               pxPerHour: pxPerHour,
                                               compact: compact,
                                               tl: tl,
@@ -816,10 +903,9 @@ class _MobileVerticalTimelineHomeState
                                       ),
                                     ),
                                   ),
-                                  // 3. Lightweight viewport overlay driven ONLY by _scrollOffsetNotifier:
-                                  //    - Stationary Viewing Axis (merges into Now when aligned)
-                                  //    - Edge-clamped interactive `• Now` pill button at exact Now Y
-                                  //    - Sticky previous dose session card docked at top with live Viewing Axis data
+                                  // 3. Lightweight viewport chrome driven ONLY by _scrollOffsetNotifier:
+                                  //    - Viewing Axis + dynamic cubic Bézier leader links for docked cards
+                                  //    - Interactive edge-clamped `• Now` pill button at exact Now Y
                                   Positioned.fill(
                                     child: ValueListenableBuilder<double>(
                                       valueListenable: _scrollOffsetNotifier,
@@ -858,21 +944,43 @@ class _MobileVerticalTimelineHomeState
                                         final nowPillCenterY =
                                             clampedNowTop + pillH / 2;
 
-                                        final docked = compact
-                                            ? null
-                                            : selectDockedPreviousSession(
-                                                allSessions: allSessions,
-                                                naturalViewportYOf: (s) =>
-                                                    _naturalCanvasTopYOf(s) -
-                                                    scrollOffset,
-                                                estimateHeightOf: (s) =>
-                                                    TimelineSessionCard
-                                                        .estimateHeight(
-                                                          s.doses.length,
-                                                        ),
-                                                unobstructedH: unobstructedH,
-                                                stickyTopPad: _stickyCardTopPad,
-                                              );
+                                        final dockedList =
+                                            _computeDockedSessions(
+                                              ctrl: ctrl,
+                                              scrollOffset: scrollOffset,
+                                              topEpochH: topEpochH,
+                                              pxPerHour: pxPerHour,
+                                              unobstructedH: unobstructedH,
+                                              compact: compact,
+                                              allSessions: allSessions,
+                                              placedTopYById:
+                                                  placedResult.topYById,
+                                              nonSessionCards: nonSessionCards,
+                                            );
+                                        final dockedLinks = <TimelineLeaderLink>[
+                                          for (final d in dockedList)
+                                            TimelineLeaderLink(
+                                              id: d.session.id,
+                                              trueAnchorY:
+                                                  (_canvasTopPad +
+                                                      (d.session.anchorEpochH -
+                                                              topEpochH) *
+                                                          pxPerHour) -
+                                                  scrollOffset,
+                                              cardAttachY:
+                                                  d.topY +
+                                                  math.min(
+                                                    26.0,
+                                                    d.estimatedHeight * 0.42,
+                                                  ),
+                                              colors: _sessionColors(
+                                                d.session,
+                                                ctrl,
+                                              ),
+                                              timeLabel: '',
+                                              showTimeLabel: false,
+                                            ),
+                                        ];
 
                                         return Stack(
                                           clipBehavior: Clip.none,
@@ -891,6 +999,7 @@ class _MobileVerticalTimelineHomeState
                                                         rightPad: rightPad,
                                                         railStartX: railStartX,
                                                         railEndX: railEndX,
+                                                        cardLeftX: cardLeftX,
                                                         isAlignedWithNow:
                                                             alignedWithNow,
                                                         viewingTimeLabel:
@@ -900,52 +1009,12 @@ class _MobileVerticalTimelineHomeState
                                                             ),
                                                         nowPillCenterY:
                                                             nowPillCenterY,
+                                                        dockedLinks:
+                                                            dockedLinks,
                                                       ),
                                                 ),
                                               ),
                                             ),
-                                            if (docked != null)
-                                              Positioned(
-                                                key: const ValueKey(
-                                                  'timeline-docked-session-card',
-                                                ),
-                                                left: cardLeftX,
-                                                top: docked.topY,
-                                                width: cardWidth,
-                                                child: TimelineSessionCard(
-                                                  ctrl: ctrl,
-                                                  session: docked.session,
-                                                  mode: _mode,
-                                                  evalEpochH: viewEpochH,
-                                                  isDocked: true,
-                                                  maxHeight: math.max(
-                                                    96.0,
-                                                    viewLineY -
-                                                        _stickyCardTopPad -
-                                                        10.0,
-                                                  ),
-                                                  dockedBannerLabel:
-                                                      alignedWithNow
-                                                      ? tl.dockedNowTag
-                                                      : tl.dockedLiveTag(
-                                                          formatCompactDateTimeFromHours(
-                                                            viewEpochH,
-                                                          ),
-                                                        ),
-                                                  onTapDose: (dose) => ctrl
-                                                      .workbench
-                                                      .openDoseInspector(
-                                                        dose.doseId,
-                                                        loc,
-                                                      ),
-                                                  onOpenDayDetail: () => ctrl
-                                                      .workbench
-                                                      .openDayDetail(
-                                                        docked.session.dayDate,
-                                                        loc,
-                                                      ),
-                                                ),
-                                              ),
                                             Positioned(
                                               key: const ValueKey(
                                                 'timeline-now-sticky-btn',
@@ -1103,22 +1172,12 @@ class _MobileVerticalTimelineHomeState
     } else {
       final sessions = groupDosesIntoSessions(visibleDoses);
       for (final s in sessions) {
-        final colors = <Color>[];
-        for (final d in s.doses) {
-          final rec = ctrl.engine.getDrug(d.drugId);
-          final ck = resolveSubstanceColorKey(
-            groupId: rec?.groupId,
-            drugId: d.drugId,
-            name: d.drugName,
-          );
-          colors.add(ctrl.colors.getSubstanceFlutterColor(ck));
-        }
         rawItems.add((
           id: s.id,
           anchorEpochH: s.anchorEpochH,
           trueAnchorY: yForEpochH(s.anchorEpochH),
           estimatedHeight: TimelineSessionCard.estimateHeight(s.doses.length),
-          anchorColors: colors,
+          anchorColors: _sessionColors(s, ctrl),
           payload: s,
         ));
       }
@@ -1159,7 +1218,7 @@ class _MobileVerticalTimelineHomeState
     return (cards: placedCards, topYById: topYById, canvasHeight: canvasHeight);
   }
 
-  Widget _buildTimelineCanvas({
+  Widget _buildUnifiedTimelineCanvas({
     required BuildContext context,
     required ValenceAppController ctrl,
     required double totalW,
@@ -1171,11 +1230,17 @@ class _MobileVerticalTimelineHomeState
     required double cardWidth,
     required List<VerticalCurveTrack> tracks,
     required List<TimelinePlacedCard<Object>> placedCards,
+    required Map<String, double> placedTopYById,
+    required List<TimelinePlacedCard<Object>> nonSessionCards,
+    required List<TimelineSessionGroup> allSessions,
     required double canvasHeight,
+    required double unobstructedH,
     required List<({double epochH, Color color})> labDots,
     required double topEpochH,
     required double bottomEpochH,
     required double nowH,
+    required double nowCanvasY,
+    required double viewLineY,
     required double pxPerHour,
     required bool compact,
     required TimelineHomeMessages tl,
@@ -1189,12 +1254,27 @@ class _MobileVerticalTimelineHomeState
     final links = <TimelineLeaderLink>[
       for (final card in placedCards)
         TimelineLeaderLink(
+          id: card.id,
           trueAnchorY: card.trueAnchorY,
           cardAttachY: card.cardAttachY,
           colors: card.anchorColors,
           timeLabel: compact ? '' : formatTimeHM(card.anchorEpochH * 3600.0),
           showTimeLabel: !compact,
         ),
+    ];
+
+    final placedSessions = <TimelinePlacedCard<TimelineSessionGroup>>[
+      for (final card in placedCards)
+        if (card.payload is TimelineSessionGroup)
+          TimelinePlacedCard<TimelineSessionGroup>(
+            id: card.id,
+            anchorEpochH: card.anchorEpochH,
+            trueAnchorY: card.trueAnchorY,
+            cardTopY: card.cardTopY,
+            estimatedHeight: card.estimatedHeight,
+            anchorColors: card.anchorColors,
+            payload: card.payload as TimelineSessionGroup,
+          ),
     ];
 
     void updateScrub(Offset localPos) {
@@ -1216,6 +1296,7 @@ class _MobileVerticalTimelineHomeState
         child: Stack(
           clipBehavior: Clip.none,
           children: [
+            // 1. Static background curves, ticks & natural leader links
             Positioned.fill(
               child: CustomPaint(
                 painter: VerticalTimelinePainter(
@@ -1234,42 +1315,20 @@ class _MobileVerticalTimelineHomeState
                   cardLeftX: cardLeftX,
                   nowLabel: tl.nowLabel,
                   yesterdayLabel: tl.yesterdayLabel,
+                  hiddenLinkIds: _dockedSessionIdsNotifier,
                   scrubEpochH: _scrubEpochH,
                   labDots: labDots,
                 ),
               ),
             ),
-            for (final card in placedCards)
+            // 2. Non-session cards (4-quadrant feelings & compact macro day pills)
+            for (final card in nonSessionCards)
               Positioned(
                 key: ValueKey('tl-card-${card.id}'),
                 left: cardLeftX,
                 top: card.cardTopY,
                 width: cardWidth,
                 child: switch (card.payload) {
-                  final TimelineSessionGroup session =>
-                    ValueListenableBuilder<String?>(
-                      valueListenable: _dockedSessionIdNotifier,
-                      builder: (context, dockedId, child) {
-                        final hidden = dockedId == session.id;
-                        return IgnorePointer(
-                          ignoring: hidden,
-                          child: Opacity(
-                            opacity: hidden ? 0.0 : 1.0,
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: TimelineSessionCard(
-                        ctrl: ctrl,
-                        session: session,
-                        mode: _mode,
-                        evalEpochH: session.anchorEpochH,
-                        onTapDose: (dose) =>
-                            ctrl.workbench.openDoseInspector(dose.doseId, loc),
-                        onOpenDayDetail: () =>
-                            ctrl.workbench.openDayDetail(session.dayDate, loc),
-                      ),
-                    ),
                   final FeelingEntry feeling => TimelineFeelingCard(
                     ctrl: ctrl,
                     feeling: feeling,
@@ -1285,6 +1344,129 @@ class _MobileVerticalTimelineHomeState
                   ),
                   _ => const SizedBox.shrink(),
                 },
+              ),
+            // 3. Unified single-instance dose session cards inside the scrollable
+            //    canvas: each card seamlessly glides between its top-docked
+            //    slot (`scrollOffset + docked.topY`) and its true timeline
+            //    position (`card.cardTopY`) with zero duplicate widgets!
+            if (!compact)
+              Positioned.fill(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _scrollOffsetNotifier,
+                  builder: (context, scrollOffset, _) {
+                    final viewEpochH =
+                        topEpochH +
+                        (scrollOffset + viewLineY - _canvasTopPad) / pxPerHour;
+                    final nowVpY = nowCanvasY - scrollOffset;
+                    final alignedWithNow =
+                        (nowVpY - viewLineY).abs() <= _nowAlignTolerancePx;
+
+                    final dockedList = _computeDockedSessions(
+                      ctrl: ctrl,
+                      scrollOffset: scrollOffset,
+                      topEpochH: topEpochH,
+                      pxPerHour: pxPerHour,
+                      unobstructedH: unobstructedH,
+                      compact: compact,
+                      allSessions: allSessions,
+                      placedTopYById: placedTopYById,
+                      nonSessionCards: nonSessionCards,
+                    );
+                    final dockedById = <String, TimelineDockedSession>{
+                      for (final d in dockedList) d.session.id: d,
+                    };
+
+                    // Union of all placed sessions + any earlier docked active
+                    // sessions outside the currently loaded canvas top edge.
+                    final renderList =
+                        <
+                          ({
+                            TimelineSessionGroup session,
+                            double canvasTopY,
+                            double viewportTopY,
+                            double estimatedHeight,
+                            bool isDocked,
+                          })
+                        >[];
+                    final seenIds = <String>{};
+
+                    for (final card in placedSessions) {
+                      final s = card.payload;
+                      seenIds.add(s.id);
+                      final d = dockedById[s.id];
+                      if (d != null) {
+                        renderList.add((
+                          session: s,
+                          canvasTopY: scrollOffset + d.topY,
+                          viewportTopY: d.topY,
+                          estimatedHeight: d.estimatedHeight,
+                          isDocked: true,
+                        ));
+                      } else {
+                        renderList.add((
+                          session: s,
+                          canvasTopY: card.cardTopY,
+                          viewportTopY: card.cardTopY - scrollOffset,
+                          estimatedHeight: card.estimatedHeight,
+                          isDocked: false,
+                        ));
+                      }
+                    }
+                    for (final d in dockedList) {
+                      if (seenIds.add(d.session.id)) {
+                        renderList.add((
+                          session: d.session,
+                          canvasTopY: scrollOffset + d.topY,
+                          viewportTopY: d.topY,
+                          estimatedHeight: d.estimatedHeight,
+                          isDocked: true,
+                        ));
+                      }
+                    }
+
+                    final dockedStatusLabel = alignedWithNow
+                        ? tl.dockedNowTag
+                        : tl.dockedLiveTag(
+                            formatCompactDateTimeFromHours(viewEpochH),
+                          );
+
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        for (final item in renderList)
+                          Positioned(
+                            key: ValueKey('tl-card-${item.session.id}'),
+                            left: cardLeftX,
+                            top: item.canvasTopY,
+                            width: cardWidth,
+                            child: _SmoothDisplacedCardBody(
+                              viewportTopY: item.viewportTopY,
+                              scrollOffset: scrollOffset,
+                              estimatedHeight: item.estimatedHeight,
+                              isDocked: item.isDocked,
+                              animateEntry: _didInitialCenter && item.isDocked,
+                              child: TimelineSessionCard(
+                                ctrl: ctrl,
+                                session: item.session,
+                                mode: _mode,
+                                evalEpochH: item.isDocked
+                                    ? viewEpochH
+                                    : item.session.anchorEpochH,
+                                isDocked: item.isDocked,
+                                dockedStatusLabel: item.isDocked
+                                    ? dockedStatusLabel
+                                    : null,
+                                onTapDose: (dose) => ctrl.workbench
+                                    .openDoseInspector(dose.doseId, loc),
+                                onOpenDayDetail: () => ctrl.workbench
+                                    .openDayDetail(item.session.dayDate, loc),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
               ),
             if (_scrubEpochH != null)
               Positioned(
@@ -1302,6 +1484,100 @@ class _MobileVerticalTimelineHomeState
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Applies GPU-composited smooth displacement to a single session card when
+/// entering the top-docked stack or shifting slots, while staying 1:1 zero-lag
+/// during continuous scrolling and 0px homing handoff.
+class _SmoothDisplacedCardBody extends StatefulWidget {
+  const _SmoothDisplacedCardBody({
+    required this.viewportTopY,
+    required this.scrollOffset,
+    required this.estimatedHeight,
+    required this.isDocked,
+    required this.animateEntry,
+    required this.child,
+  });
+
+  final double viewportTopY;
+  final double scrollOffset;
+  final double estimatedHeight;
+  final bool isDocked;
+  final bool animateEntry;
+  final Widget child;
+
+  @override
+  State<_SmoothDisplacedCardBody> createState() =>
+      _SmoothDisplacedCardBodyState();
+}
+
+class _SmoothDisplacedCardBodyState extends State<_SmoothDisplacedCardBody>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim;
+  double _startDeltaY = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+    if (widget.animateEntry) {
+      _startDeltaY = -(widget.estimatedHeight + 16.0);
+      unawaited(_anim.forward(from: 0.0));
+    } else {
+      _anim.value = 1.0;
+    }
+  }
+
+  double get _currentVisualOffset {
+    if (_anim.value >= 1.0 || _startDeltaY == 0.0) return 0.0;
+    final t = VlMotion.decel.transform(_anim.value);
+    return _startDeltaY * (1.0 - t);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SmoothDisplacedCardBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldVisualVpY = oldWidget.viewportTopY + _currentVisualOffset;
+    final vpDelta = widget.viewportTopY - oldWidget.viewportTopY;
+    final scrollDelta = widget.scrollOffset - oldWidget.scrollOffset;
+
+    final isDiscreteSlotShift =
+        widget.isDocked &&
+        oldWidget.isDocked &&
+        vpDelta.abs() > 14.0 &&
+        (vpDelta + scrollDelta).abs() > 14.0;
+    final isDiscreteDockReentry =
+        widget.isDocked &&
+        !oldWidget.isDocked &&
+        vpDelta.abs() > 14.0;
+
+    if (isDiscreteSlotShift || isDiscreteDockReentry) {
+      _startDeltaY = oldVisualVpY - widget.viewportTopY;
+      unawaited(_anim.forward(from: 0.0));
+    }
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _anim,
+      builder: (context, child) {
+        final dy = _currentVisualOffset;
+        if (dy == 0.0) return child!;
+        return Transform.translate(offset: Offset(0, dy), child: child);
+      },
+      child: widget.child,
     );
   }
 }

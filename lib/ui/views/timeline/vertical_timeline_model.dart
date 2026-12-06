@@ -908,9 +908,54 @@ TimelineDoseReadout resolveDoseCardReadout({
   }
 }
 
+/// Returns lowercase substance/group keys that still have active plasma
+/// concentration or active pharmacodynamic effect at [evalEpochH].
+Set<String> resolveActiveSubstanceKeysAt({
+  required ValenceAppController ctrl,
+  required double evalEpochH,
+}) {
+  final active = <String>{};
+  final applyTolerance = ctrl.prefs.toleranceAttenuationEnabled;
+
+  for (final r in ctrl.engine.rawResults) {
+    final band = ctrl.engine.calibrationBands[r.groupId];
+    final useCal = band != null && band.calibrated.length == r.timeH.length;
+    final src = useCal ? band.calibrated : r.concentrations;
+    final cur = interpolateConcentration(r.timeH, src, evalEpochH) ?? 0.0;
+    var peak = 0.0;
+    for (final v in src) {
+      if (v > peak) peak = v;
+    }
+    final curInPgMl = convertConcentration(cur, r.displayUnit, 'pg/mL');
+    if (cur.isFinite &&
+        cur > 0 &&
+        curInPgMl > 0.01 &&
+        peak > 0 &&
+        cur >= peak * 0.005) {
+      active.add(r.groupId.toLowerCase());
+    }
+  }
+
+  for (final s in ctrl.engine.effectSeries) {
+    final vals = (!applyTolerance && s.rawIntensity.length == s.timeH.length)
+        ? s.rawIntensity
+        : s.intensity;
+    final cur = _interpolateSeriesAt(s.timeH, vals, evalEpochH);
+    if (cur > 0.01) {
+      active.add(s.drugId.toLowerCase());
+      final rec = ctrl.engine.getDrug(s.drugId);
+      if (rec != null) {
+        active.add(resolveDrugGroupId(rec).toLowerCase());
+      }
+    }
+  }
+
+  return active;
+}
+
 /// A previous dose session pinned cleanly at the top of the timeline viewport
-/// when no natural dose card currently occupies the screen, handing off
-/// seamlessly onto its true timeline position once scrolled up to its time.
+/// so its original card instance smoothly translates into its top slot and
+/// seamlessly detaches onto the timeline once scrolled up to its true time.
 class TimelineDockedSession {
   const TimelineDockedSession({
     required this.session,
@@ -923,47 +968,142 @@ class TimelineDockedSession {
   final double estimatedHeight;
 }
 
-/// Selects the previous dose session to dock at [stickyTopPad] when no natural
-/// dose session card currently occupies `[stickyTopPad, unobstructedH)`.
+/// Selects ALL previous dose session cards corresponding to substances that
+/// still have active concentration/effect at [viewingEpochH] and sit above
+/// their assigned top slot, stacked chronologically (older on top, newer below).
 ///
-/// Lifecycle while scrolling UP into the past:
-/// 1. At `Now` with no recent card in view -> latest previous session `S_n`
-///    docks at `stickyTopPad` (displaying live data at `viewingEpochH`).
-/// 2. Scrolling up until `naturalViewportY(S_n) >= stickyTopPad` -> `S_n`
-///    releases seamlessly onto the canvas at the exact same pixel (`0px` jump)
-///    and displays its own dosing-time data.
-/// 3. Scrolling further up until `S_n` exits off the bottom (`>= unobstructedH`)
-///    with no natural card in view again -> `S_{n-1}` automatically docks at
-///    `stickyTopPad`, and so on sequentially through history.
-TimelineDockedSession? selectDockedPreviousSession({
+/// Behavior:
+/// 1. Every substance in [activeSubstanceKeys] looks up its most recent
+///    session taken at or before [viewingEpochH] (deduplicated across
+///    co-administered sessions).
+/// 2. If [activeSubstanceKeys] is empty and NO natural dose session card
+///    occupies `[stickyTopPad, unobstructedH)`, falls back to the single most
+///    recent previous session strictly above the viewport so empty spans stay
+///    informative.
+/// 3. Candidates are stacked chronologically (older at top, newer below) so
+///    scrolling UP peels each card seamlessly onto its exact timeline position
+///    at `natVpY == slotY` (`0px` jump), one after another.
+/// 4. If any visible non-docked card (e.g. a feeling card) rises into the
+///    docked zone from below, the docked stack smoothly yields upward so two
+///    cards never overlap.
+List<TimelineDockedSession> selectDockedActiveSessions({
   required List<TimelineSessionGroup> allSessions,
+  required Set<String> activeSubstanceKeys,
+  required Set<String> Function(DisplayDose dose) doseKeysOf,
+  required double viewingEpochH,
   required double Function(TimelineSessionGroup s) naturalViewportYOf,
   required double Function(TimelineSessionGroup s) estimateHeightOf,
   required double unobstructedH,
+  List<({double topY, double bottomY})> nonSessionVisibleRects = const [],
   double stickyTopPad = 8.0,
+  double stackGap = 8.0,
 }) {
-  if (allSessions.isEmpty || unobstructedH < 120.0) return null;
+  if (allSessions.isEmpty || unobstructedH < 120.0) return const [];
 
-  TimelineSessionGroup? latestAbove;
-  for (final s in allSessions) {
-    final natY = naturalViewportYOf(s);
-    if (natY >= stickyTopPad && natY < unobstructedH) {
-      // A natural dose session card is already visible in the viewport.
-      return null;
-    }
-    if (natY < stickyTopPad) {
-      if (latestAbove == null || s.anchorEpochH > latestAbove.anchorEpochH) {
-        latestAbove = s;
+  // Sort chronologically ascending (oldest -> newest)
+  final chrono = List<TimelineSessionGroup>.from(allSessions)
+    ..sort((a, b) => a.anchorEpochH.compareTo(b.anchorEpochH));
+
+  // 1. For every active substance at viewingEpochH, find its latest session
+  //    taken at or before viewingEpochH (small tolerance for rounding).
+  final selectedById = <String, TimelineSessionGroup>{};
+  if (activeSubstanceKeys.isNotEmpty) {
+    for (final key in activeSubstanceKeys) {
+      for (var i = chrono.length - 1; i >= 0; i--) {
+        final s = chrono[i];
+        if (s.anchorEpochH > viewingEpochH + 0.05) continue;
+        final matches = s.doses.any((d) => doseKeysOf(d).contains(key));
+        if (matches) {
+          selectedById[s.id] = s;
+          break;
+        }
       }
     }
   }
 
-  if (latestAbove == null) return null;
-  return TimelineDockedSession(
-    session: latestAbove,
-    topY: stickyTopPad,
-    estimatedHeight: estimateHeightOf(latestAbove),
-  );
+  // 2. Fallback when no substance has active concentration at viewingEpochH:
+  //    if no natural session is visible on screen, keep the latest previous
+  //    session above the viewport docked until scrolled up to its timestamp.
+  if (selectedById.isEmpty) {
+    TimelineSessionGroup? latestAbove;
+    var hasNaturalInView = false;
+    for (final s in chrono) {
+      final natY = naturalViewportYOf(s);
+      if (natY >= stickyTopPad && natY < unobstructedH) {
+        hasNaturalInView = true;
+        break;
+      }
+      if (natY < stickyTopPad) {
+        latestAbove = s;
+      }
+    }
+    if (!hasNaturalInView && latestAbove != null) {
+      selectedById[latestAbove.id] = latestAbove;
+    }
+  }
+
+  if (selectedById.isEmpty) return const [];
+
+  // 3. Stack chronologically (older at top, newer below) and dock ONLY those
+  //    strictly above their assigned top slot (`natY < slotY`). Once scrolling
+  //    UP brings `natY >= slotY`, that exact card seamlessly detaches onto its
+  //    natural canvas position with 0px jump!
+  final ordered = selectedById.values.toList()
+    ..sort((a, b) => a.anchorEpochH.compareTo(b.anchorEpochH));
+
+  final rawDocked = <TimelineDockedSession>[];
+  var slotY = stickyTopPad;
+  for (final s in ordered) {
+    final natY = naturalViewportYOf(s);
+    final h = estimateHeightOf(s);
+    if (natY < slotY) {
+      rawDocked.add(
+        TimelineDockedSession(session: s, topY: slotY, estimatedHeight: h),
+      );
+      slotY += h + stackGap;
+    }
+  }
+
+  if (rawDocked.isEmpty) return const [];
+
+  // 4. Smoothly push the docked stack upward if any visible non-docked card
+  //    (session or feeling) rises into the docked zone from below, guaranteeing
+  //    zero overlap on screen.
+  final dockedIds = {for (final d in rawDocked) d.session.id};
+  final stackBottom = rawDocked.last.topY + rawDocked.last.estimatedHeight;
+  double? topmostBlockingY;
+
+  for (final s in chrono) {
+    if (dockedIds.contains(s.id)) continue;
+    final natY = naturalViewportYOf(s);
+    final h = estimateHeightOf(s);
+    if (natY + h > stickyTopPad && natY < stackBottom + stackGap) {
+      if (topmostBlockingY == null || natY < topmostBlockingY) {
+        topmostBlockingY = natY;
+      }
+    }
+  }
+  for (final r in nonSessionVisibleRects) {
+    if (r.bottomY > stickyTopPad && r.topY < stackBottom + stackGap) {
+      if (topmostBlockingY == null || r.topY < topmostBlockingY) {
+        topmostBlockingY = r.topY;
+      }
+    }
+  }
+
+  if (topmostBlockingY == null) return rawDocked;
+
+  final pushOffset = (topmostBlockingY - stackGap) - stackBottom;
+  if (pushOffset >= 0.0) return rawDocked;
+
+  return [
+    for (final d in rawDocked)
+      TimelineDockedSession(
+        session: d.session,
+        topY: d.topY + pushOffset,
+        estimatedHeight: d.estimatedHeight,
+      ),
+  ];
 }
 
 /// Formats relative elapsed time (`刚刚`, `1 小时前`, `2 天前`, etc.).

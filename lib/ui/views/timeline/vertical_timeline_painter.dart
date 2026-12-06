@@ -1,14 +1,17 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import 'vertical_timeline_model.dart';
 
-/// Anchor metadata used by [VerticalTimelinePainter] to draw dots on the `0%`
-/// timeline axis and graceful cubic Bézier leader threads to right-hand cards.
+/// Anchor metadata used by [VerticalTimelinePainter] and
+/// [TimelineViewingAxisPainter] to draw dots on the `0%` timeline axis and
+/// graceful cubic Bézier leader threads to right-hand cards.
 class TimelineLeaderLink {
   const TimelineLeaderLink({
+    required this.id,
     required this.trueAnchorY,
     required this.cardAttachY,
     required this.colors,
@@ -16,6 +19,7 @@ class TimelineLeaderLink {
     this.showTimeLabel = true,
   });
 
+  final String id;
   final double trueAnchorY;
   final double cardAttachY;
   final List<Color> colors;
@@ -31,7 +35,7 @@ class TimelineLeaderLink {
 /// - Right card zone (`cardLeftX .. size.width - rightPad`): horizontal grid
 ///   hairlines and cubic Bézier leader threads from anchor dots to cards.
 class VerticalTimelinePainter extends CustomPainter {
-  const VerticalTimelinePainter({
+  VerticalTimelinePainter({
     required this.tokens,
     required this.tracks,
     required this.links,
@@ -47,9 +51,10 @@ class VerticalTimelinePainter extends CustomPainter {
     required this.cardLeftX,
     required this.nowLabel,
     required this.yesterdayLabel,
+    this.hiddenLinkIds,
     this.scrubEpochH,
     this.labDots = const [],
-  });
+  }) : super(repaint: hiddenLinkIds);
 
   final VlThemeTokens tokens;
   final List<VerticalCurveTrack> tracks;
@@ -66,6 +71,7 @@ class VerticalTimelinePainter extends CustomPainter {
   final double cardLeftX;
   final String nowLabel;
   final String yesterdayLabel;
+  final ValueListenable<Set<String>>? hiddenLinkIds;
   final double? scrubEpochH;
   final List<({double epochH, Color color})> labDots;
 
@@ -423,8 +429,10 @@ class VerticalTimelinePainter extends CustomPainter {
   }
 
   void _paintLeaderLinks(Canvas canvas, Size size, double nowY) {
+    final hidden = hiddenLinkIds?.value ?? const <String>{};
     final paintedLinkLabelYs = <double>[nowY];
     for (final link in links) {
+      if (hidden.contains(link.id)) continue;
       if (link.trueAnchorY < -20 || link.trueAnchorY > size.height + 20) {
         continue;
       }
@@ -601,9 +609,11 @@ class TimelineViewingAxisPainter extends CustomPainter {
     required this.rightPad,
     required this.railStartX,
     required this.railEndX,
+    required this.cardLeftX,
     required this.isAlignedWithNow,
     required this.viewingTimeLabel,
     required this.nowPillCenterY,
+    this.dockedLinks = const [],
   });
 
   final VlThemeTokens tokens;
@@ -614,9 +624,11 @@ class TimelineViewingAxisPainter extends CustomPainter {
   final double rightPad;
   final double railStartX;
   final double railEndX;
+  final double cardLeftX;
   final bool isAlignedWithNow;
   final String viewingTimeLabel;
   final double nowPillCenterY;
+  final List<TimelineLeaderLink> dockedLinks;
 
   double _xForNorm(double norm) {
     final span = math.max(24.0, railEndX - railStartX - 4.0);
@@ -625,6 +637,50 @@ class TimelineViewingAxisPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // 1. Live cubic Bézier leader threads connecting docked cards back to the
+    //    0% axis (anchoring gently at y=0 while true timestamp is above view,
+    //    and gliding smoothly down the rail as the card nears its home slot!)
+    for (final link in dockedLinks) {
+      if (link.cardAttachY < -24 || link.cardAttachY > size.height + 24) {
+        continue;
+      }
+      final leadColor = link.colors.isNotEmpty
+          ? link.colors.first
+          : tokens.secondary.base;
+      final anchorY = link.trueAnchorY.clamp(2.0, size.height);
+      final start = Offset(railStartX + 4.0, anchorY);
+      final end = Offset(cardLeftX, link.cardAttachY);
+      final ctrlSpan = (end.dx - start.dx) * 0.52;
+      final path = Path()
+        ..moveTo(start.dx, start.dy)
+        ..cubicTo(
+          start.dx + ctrlSpan,
+          start.dy,
+          end.dx - ctrlSpan,
+          end.dy,
+          end.dx,
+          end.dy,
+        );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = leadColor.withValues(alpha: 0.36)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.35
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawCircle(
+        Offset(railStartX, anchorY),
+        3.4,
+        Paint()..color = tokens.bgBase,
+      );
+      canvas.drawCircle(
+        Offset(railStartX, anchorY),
+        2.4,
+        Paint()..color = leadColor,
+      );
+    }
+
     if (viewLineY < 0 || viewLineY > size.height) return;
     if (isAlignedWithNow) {
       // Viewing axis coincides with `Now`: show a subtle locking ring on the
@@ -728,5 +784,22 @@ class TimelineViewingAxisPainter extends CustomPainter {
       oldDelegate.viewingTimeLabel != viewingTimeLabel ||
       (oldDelegate.nowPillCenterY - nowPillCenterY).abs() > 0.5 ||
       oldDelegate.railStartX != railStartX ||
-      oldDelegate.railEndX != railEndX;
+      oldDelegate.railEndX != railEndX ||
+      oldDelegate.cardLeftX != cardLeftX ||
+      oldDelegate.dockedLinks.length != dockedLinks.length ||
+      _linksMoved(oldDelegate.dockedLinks, dockedLinks);
+
+  static bool _linksMoved(
+    List<TimelineLeaderLink> a,
+    List<TimelineLeaderLink> b,
+  ) {
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].id != b[i].id ||
+          (a[i].trueAnchorY - b[i].trueAnchorY).abs() > 0.5 ||
+          (a[i].cardAttachY - b[i].cardAttachY).abs() > 0.5) {
+        return true;
+      }
+    }
+    return false;
+  }
 }
