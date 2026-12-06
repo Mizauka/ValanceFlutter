@@ -290,7 +290,7 @@ class _MobileVerticalTimelineHomeState
     // right-lane docked dose cards avoid BOTH the top floating Status Watch
     // (`_lastTopAvoidY`, locked to collapsed height) and bottom Tolerance /
     // viewport ceiling (`_lastBottomAvoidY`), progressively compressing through
-    // `full -> matched -> noBar -> minimal` whenever crowded.
+    // `full (64.5px) -> noBar (50.5px) -> minimal (34.5px)` whenever crowded.
     final dockedList = selectDockedActiveSessions(
       allSessions: _lastAllSessions,
       activeSubstanceKeys: activeKeys,
@@ -2114,7 +2114,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
 
   bool _isDocked = false;
   int _dockIndex = 0;
-  double _estimatedHeight = 76.5;
+  double _estimatedHeight = 64.5;
   TimelineDoseCardDensity _density = TimelineDoseCardDensity.full;
   double _readoutEpochH = 0.0;
   String? _dockedStatusLabel;

@@ -1187,13 +1187,12 @@ Set<String> resolveActiveSubstanceKeysAt({
 /// Progressive density tiers applied to docked dose cards when many active
 /// substances compete for vertical space between the top Status Watch and
 /// bottom Tolerance card:
-/// 1. [full] (`76.5px` single-dose): default taller card with full typography & bar
-/// 2. [matched] (`64.5px` single-dose): matches feeling card height, keeps bar
-/// 3. [noBar] (`50.5px` single-dose): drops the intensity progress bar
-/// 4. [minimal] (`34.5px` single-dose): compact single-line drug + live readout
+/// 1. [full] (`64.5px` single-dose): default height matching feeling cards,
+///    with full typography & progress bar
+/// 2. [noBar] (`50.5px` single-dose): drops the intensity progress bar
+/// 3. [minimal] (`34.5px` single-dose): compact single-line drug + live readout
 enum TimelineDoseCardDensity {
-  full(rowHeight: 74.0),
-  matched(rowHeight: 62.0),
+  full(rowHeight: 62.0),
   noBar(rowHeight: 48.0),
   minimal(rowHeight: 32.0);
 
@@ -1244,7 +1243,7 @@ const double kTimelineHomingEpsilonH = 1e-6;
 ///   leaving all earlier active substances docked.
 /// - When bounded by [maxStackBottomY] and [estimateHeightForDensity] is
 ///   supplied, progressively compresses docked cards through
-///   `full -> matched (64.5px) -> noBar (50.5px) -> minimal (34.5px)` before
+///   `full (64.5px) -> noBar (50.5px) -> minimal (34.5px)` before
 ///   ever squeezing card spacing.
 List<TimelineDockedSession> selectDockedActiveSessions({
   required List<TimelineSessionGroup> allSessions,
@@ -1323,7 +1322,6 @@ List<TimelineDockedSession> selectDockedActiveSessions({
 
   double gapForDensity(TimelineDoseCardDensity density) => switch (density) {
     TimelineDoseCardDensity.full => stackGap,
-    TimelineDoseCardDensity.matched => stackGap,
     TimelineDoseCardDensity.noBar => math.min(stackGap, 5.0),
     TimelineDoseCardDensity.minimal => math.min(stackGap, 4.0),
   };
@@ -1397,12 +1395,11 @@ List<TimelineDockedSession> selectDockedActiveSessions({
   }
 
   // 5. Progressive density compression when squeezed inside `[stickyTopPad,
-  //    ceilingLimit]`: first shrink height to match feeling cards (`matched`),
-  //    then drop the progress bar (`noBar`), then streamline to single-line
-  //    minimal pills (`minimal`) before ever cascading overlap.
+  //    ceilingLimit]`: starting from feeling-card-matched `full` (`64.5px`),
+  //    first drop the progress bar (`noBar`, `50.5px`), then streamline to
+  //    single-line minimal pills (`minimal`, `34.5px`) before squeezing gaps.
   if (estimateHeightForDensity != null && maxStackBottomY != null) {
     for (final tier in const [
-      TimelineDoseCardDensity.matched,
       TimelineDoseCardDensity.noBar,
       TimelineDoseCardDensity.minimal,
     ]) {

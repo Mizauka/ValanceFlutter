@@ -390,12 +390,12 @@ class TimelineHorizontalAxisBar extends StatelessWidget {
 /// of the vertical timeline.
 ///
 /// Omits redundant metadata already conveyed by the timeline axis (no session
-/// footer, no relative time, no route pill, no timestamp label). When docked
-/// under vertical crowding, progressively compresses through
-/// [TimelineDoseCardDensity.full] (`76.5px`) -> [TimelineDoseCardDensity.matched]
-/// (`64.5px`, matching [TimelineFeelingCard]) -> [TimelineDoseCardDensity.noBar]
-/// (`50.5px`, omits progress bar) -> [TimelineDoseCardDensity.minimal] (`34.5px`,
-/// compact single-line name + live readout).
+/// footer, no relative time, no route pill, no timestamp label). Its default
+/// height (`64.5px` single-dose) matches [TimelineFeelingCard.cardHeight]; when
+/// docked under vertical crowding, it smoothly animates height and content
+/// through [TimelineDoseCardDensity.full] (`64.5px`) ->
+/// [TimelineDoseCardDensity.noBar] (`50.5px`, omits progress bar) ->
+/// [TimelineDoseCardDensity.minimal] (`34.5px`, single-line name + readout).
 ///
 /// When [isDocked] is `true`, readouts reflect live values at [evalEpochH]
 /// (the Viewing Axis timestamp); when homed (`isDocked == false`), readouts
@@ -426,7 +426,7 @@ class TimelineSessionCard extends StatelessWidget {
   final TimelineDoseCardDensity density;
   final TimelinePkPdCache? pkPdCache;
 
-  static const double rowHeight = 74.0;
+  static const double rowHeight = 62.0;
 
   /// Exact deterministic height for a given [doseCount] and [density] tier.
   static double estimateHeight(
@@ -450,6 +450,7 @@ class TimelineSessionCard extends StatelessWidget {
           );
 
     return Container(
+      padding: EdgeInsets.only(top: isDocked ? 0.0 : 0.5),
       decoration: BoxDecoration(
         color: t.bgSurface.withValues(alpha: 0.72),
         border: Border(
@@ -541,26 +542,88 @@ class _SessionDoseRow extends StatelessWidget {
       cache: pkPdCache,
     );
 
+    final Widget content;
     if (density == TimelineDoseCardDensity.minimal) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: SizedBox(
-          height: density.rowHeight,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 7),
-            child: Row(
+      content = Padding(
+        key: const ValueKey(TimelineDoseCardDensity.minimal),
+        padding: const EdgeInsets.symmetric(horizontal: 7),
+        child: Row(
+          children: [
+            Container(
+              width: 6.0,
+              height: 6.0,
+              decoration: BoxDecoration(
+                color: dotColor,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 4.5),
+            Expanded(
+              child: Text(
+                drugName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: t.textPrimary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.15,
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 74),
+              child: Text(
+                readout.statusLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  color: dotColor,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.15,
+                  leadingDistribution: TextLeadingDistribution.even,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      final amountText =
+          '${formatDoseAmount(dose.displayAmount)}${dose.displayUnit}';
+      final isFull = density == TimelineDoseCardDensity.full;
+      final hPad = isFull ? 8.5 : 8.0;
+      final dotSize = isFull ? 7.5 : 6.5;
+      final dotGap = isFull ? 5.0 : 4.5;
+      final nameFont = isFull ? 15.0 : 13.5;
+      final amountFont = isFull ? 12.5 : 11.5;
+      final statusGap = isFull ? 4.0 : 3.5;
+      final statusFont = isFull ? 13.5 : 12.5;
+
+      content = Padding(
+        key: ValueKey(density),
+        padding: EdgeInsets.symmetric(horizontal: hPad),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
                 Container(
-                  width: 6.0,
-                  height: 6.0,
+                  width: dotSize,
+                  height: dotSize,
                   decoration: BoxDecoration(
                     color: dotColor,
                     shape: BoxShape.circle,
                   ),
                 ),
-                const SizedBox(width: 4.5),
+                SizedBox(width: dotGap),
                 Expanded(
                   child: Text(
                     drugName,
@@ -568,7 +631,7 @@ class _SessionDoseRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: t.textPrimary,
-                      fontSize: 12.5,
+                      fontSize: nameFont,
                       fontWeight: FontWeight.w700,
                       height: 1.15,
                       leadingDistribution: TextLeadingDistribution.even,
@@ -576,182 +639,83 @@ class _SessionDoseRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 74),
-                  child: Text(
-                    readout.statusLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      color: dotColor,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      height: 1.15,
-                      leadingDistribution: TextLeadingDistribution.even,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                Text(
+                  amountText,
+                  key: ValueKey('dose-row-amount-${dose.doseId}'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: t.textMuted,
+                    fontSize: amountFont,
+                    fontWeight: FontWeight.w600,
+                    height: 1.15,
+                    leadingDistribution: TextLeadingDistribution.even,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
             ),
-          ),
+            SizedBox(height: statusGap),
+            Text(
+              readout.statusLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: dotColor,
+                fontSize: statusFont,
+                fontWeight: FontWeight.w700,
+                height: 1.15,
+                leadingDistribution: TextLeadingDistribution.even,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (isFull) ...[
+              const SizedBox(height: 5.5),
+              SizedBox(
+                key: ValueKey('dose-row-progress-bar-${dose.doseId}'),
+                height: 3.5,
+                child: ClipRect(
+                  child: Stack(
+                    children: [
+                      Container(color: t.bgChip.withValues(alpha: 0.65)),
+                      FractionallySizedBox(
+                        widthFactor: readout.intensity01.clamp(0.0, 1.0),
+                        alignment: Alignment.centerLeft,
+                        child: Container(color: dotColor),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       );
     }
-
-    final amountText =
-        '${formatDoseAmount(dose.displayAmount)}${dose.displayUnit}';
-    final (
-      double hPad,
-      double dotSize,
-      double dotGap,
-      double nameFont,
-      double amountFont,
-      double statusGap,
-      double statusFont,
-      double barGap,
-      double barHeight,
-      bool showBar,
-    ) = switch (density) {
-      TimelineDoseCardDensity.full => (
-        9.0,
-        8.0,
-        5.5,
-        15.5,
-        13.5,
-        6.5,
-        14.0,
-        8.0,
-        4.0,
-        true,
-      ),
-      TimelineDoseCardDensity.matched => (
-        8.5,
-        7.0,
-        5.0,
-        14.5,
-        12.5,
-        4.5,
-        13.0,
-        5.5,
-        3.0,
-        true,
-      ),
-      TimelineDoseCardDensity.noBar => (
-        8.0,
-        6.5,
-        4.5,
-        13.5,
-        11.5,
-        3.5,
-        12.5,
-        0.0,
-        0.0,
-        false,
-      ),
-      TimelineDoseCardDensity.minimal => (
-        7.0,
-        6.0,
-        4.5,
-        12.5,
-        11.0,
-        0.0,
-        11.5,
-        0.0,
-        0.0,
-        false,
-      ),
-    };
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
-      child: SizedBox(
+      child: AnimatedContainer(
+        duration: VlMotion.normal,
+        curve: VlMotion.decel,
         height: density.rowHeight,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: hPad),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: dotSize,
-                    height: dotSize,
-                    decoration: BoxDecoration(
-                      color: dotColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  SizedBox(width: dotGap),
-                  Expanded(
-                    child: Text(
-                      drugName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.textPrimary,
-                        fontSize: nameFont,
-                        fontWeight: FontWeight.w700,
-                        height: 1.15,
-                        leadingDistribution: TextLeadingDistribution.even,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    amountText,
-                    key: ValueKey('dose-row-amount-${dose.doseId}'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: t.textMuted,
-                      fontSize: amountFont,
-                      fontWeight: FontWeight.w600,
-                      height: 1.15,
-                      leadingDistribution: TextLeadingDistribution.even,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: statusGap),
-              Text(
-                readout.statusLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: dotColor,
-                  fontSize: statusFont,
-                  fontWeight: FontWeight.w700,
-                  height: 1.15,
-                  leadingDistribution: TextLeadingDistribution.even,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              if (showBar) ...[
-                SizedBox(height: barGap),
-                SizedBox(
-                  key: ValueKey('dose-row-progress-bar-${dose.doseId}'),
-                  height: barHeight,
-                  child: ClipRect(
-                    child: Stack(
-                      children: [
-                        Container(color: t.bgChip.withValues(alpha: 0.65)),
-                        FractionallySizedBox(
-                          widthFactor: readout.intensity01.clamp(0.0, 1.0),
-                          alignment: Alignment.centerLeft,
-                          child: Container(color: dotColor),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
+        clipBehavior: Clip.hardEdge,
+        decoration: const BoxDecoration(),
+        child: OverflowBox(
+          minHeight: 0,
+          maxHeight: double.infinity,
+          alignment: Alignment.center,
+          child: AnimatedSwitcher(
+            duration: VlMotion.fast,
+            switchInCurve: VlMotion.decel,
+            switchOutCurve: VlMotion.standard,
+            layoutBuilder: (currentChild, previousChildren) => Stack(
+              alignment: Alignment.center,
+              children: [...previousChildren, ?currentChild],
+            ),
+            child: content,
           ),
         ),
       ),

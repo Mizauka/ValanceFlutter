@@ -982,8 +982,8 @@ void main() {
           tester.getTopLeft(evCardFinder).dy,
           lessThan(tester.getTopLeft(citCardFinder).dy),
         );
-        expect(tester.getSize(evCardFinder).height, closeTo(76.5, 0.5));
-        expect(tester.getSize(citCardFinder).height, closeTo(76.5, 0.5));
+        expect(tester.getSize(evCardFinder).height, closeTo(64.5, 0.5));
+        expect(tester.getSize(citCardFinder).height, closeTo(64.5, 0.5));
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('timeline-horizontal-axis-bar')),
@@ -1341,11 +1341,11 @@ void main() {
           feelingRect.right,
           closeTo(tlCanvasLeft + tlPainter.railEndX, 0.5),
         );
-        // Dose card (76.5px) is strictly taller than feeling card (64.5px),
-        // with larger readable typography and translucent surfaces over curves.
-        expect(doseRect.height, closeTo(76.5, 0.5));
+        // Default dose card height matches feeling card height (`64.5px`),
+        // with large readable typography and translucent surfaces over curves.
+        expect(doseRect.height, closeTo(64.5, 0.5));
         expect(feelingRect.height, closeTo(64.5, 0.5));
-        expect(doseRect.height, greaterThan(feelingRect.height));
+        expect(doseRect.height, closeTo(feelingRect.height, 0.5));
         final doseContainer = tester.widget<Container>(
           find
               .descendant(
@@ -1505,7 +1505,7 @@ void main() {
     );
 
     test(
-      'selectDockedActiveSessions progressively compresses density tiers full -> matched (64.5px) -> noBar (50.5px) -> minimal (34.5px)',
+      'selectDockedActiveSessions progressively compresses density tiers full (64.5px) -> noBar (50.5px) -> minimal (34.5px)',
       () {
         final sessions = [
           for (var i = 0; i < 5; i++)
@@ -1540,33 +1540,23 @@ void main() {
               maxStackBottomY: floorY,
             );
 
-        // 1. Plenty of room (`avail = 421.5px >= 406.5px`) -> full (`76.5px`)
-        final full = runWithFloor(500.0);
+        // 1. Plenty of room (`avail = 361.5px >= 346.5px`) -> full (`64.5px`, matches feeling card!)
+        final full = runWithFloor(440.0);
         expect(full.length, 5);
         expect(
           full.every((d) => d.density == TimelineDoseCardDensity.full),
           isTrue,
         );
-        expect(full.first.estimatedHeight, closeTo(76.5, 0.01));
-        expect(full.last.topY + full.last.estimatedHeight, lessThanOrEqualTo(500.0));
-
-        // 2. Mild crowding (`avail = 361.5px`) -> matched (`64.5px`, feeling card height)
-        final matched = runWithFloor(440.0);
-        expect(matched.length, 5);
         expect(
-          matched.every((d) => d.density == TimelineDoseCardDensity.matched),
-          isTrue,
-        );
-        expect(
-          matched.first.estimatedHeight,
+          full.first.estimatedHeight,
           closeTo(TimelineFeelingCard.cardHeight, 0.01),
         );
         expect(
-          matched.last.topY + matched.last.estimatedHeight,
+          full.last.topY + full.last.estimatedHeight,
           lessThanOrEqualTo(440.0),
         );
 
-        // 3. Moderate crowding (`avail = 281.5px`) -> noBar (`50.5px`)
+        // 2. Moderate crowding (`avail = 281.5px`) -> noBar (`50.5px`)
         final noBar = runWithFloor(360.0);
         expect(noBar.length, 5);
         expect(
@@ -1579,7 +1569,7 @@ void main() {
           lessThanOrEqualTo(360.0),
         );
 
-        // 4. Heavy crowding (`avail = 201.5px`) -> minimal (`34.5px`)
+        // 3. Heavy crowding (`avail = 201.5px`) -> minimal (`34.5px`)
         final minimal = runWithFloor(280.0);
         expect(minimal.length, 5);
         expect(
@@ -1786,7 +1776,7 @@ void main() {
     );
 
     testWidgets(
-      'docked dose cards progressively compress full -> matched -> noBar -> minimal as many active drugs crowd the dose safe zone',
+      'docked dose cards start at feeling-card height (64.5px) and smoothly animate height across full -> noBar -> minimal as active drugs crowd the safe zone',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -1829,7 +1819,7 @@ void main() {
         });
         expect(chosenDrugs.length, greaterThanOrEqualTo(11));
 
-        Future<void> addActiveDrug(int idx) async {
+        Future<void> addActiveDrugRaw(int idx) async {
           final d = chosenDrugs[idx];
           await tester.runAsync(
             () => ctrl.engine.addDose(
@@ -1845,12 +1835,12 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
         }
 
-        // Start with 2 active drugs -> full (`76.5px`), with progress bar & amount
-        await addActiveDrug(0);
-        await addActiveDrug(1);
+        // Start with 2 active drugs -> full (`64.5px`, matching feeling card),
+        // with progress bar & dose amount visible.
+        await addActiveDrugRaw(0);
+        await addActiveDrugRaw(1);
         await tester.pumpWidget(ValenceRootApp(controller: ctrl));
         await tester.pumpAndSettle();
 
@@ -1859,6 +1849,9 @@ void main() {
         );
         final tolCardFinder = find.byKey(
           const ValueKey('timeline-bottom-tolerance-card'),
+        );
+        final card0Finder = find.byKey(
+          const ValueKey('tl-card-session-crowd-0'),
         );
 
         List<TimelineSessionCard> dockedCards() => tester
@@ -1884,6 +1877,10 @@ void main() {
           isTrue,
         );
         expect(
+          tester.getRect(card0Finder).height,
+          closeTo(TimelineFeelingCard.cardHeight, 0.5),
+        );
+        expect(
           find.byKey(const ValueKey('dose-row-progress-bar-crowd-0')),
           findsOneWidget,
         );
@@ -1893,25 +1890,49 @@ void main() {
         );
         assertAllWithinSafeZone();
 
-        // Add active drugs one-by-one and record every compression tier reached
+        // Add active drugs one-by-one, verify animated intermediate height
+        // interpolation whenever a tier transition fires, and record all 3 tiers.
         final observedTiers = <TimelineDoseCardDensity>{
           TimelineDoseCardDensity.full,
         };
+        var prevTier = TimelineDoseCardDensity.full;
+        var verifiedHeightAnimation = false;
+
         for (var i = 2; i < chosenDrugs.length; i++) {
-          await addActiveDrug(i);
+          final prevHeight = tester.getRect(card0Finder).height;
+          await addActiveDrugRaw(i);
+          // Frame 1: controller update + post-frame snapshot publish
+          await tester.pump();
+          await tester.pump();
+          final midTier = dockedCards().first.density;
+          if (midTier != prevTier) {
+            // Mid-flight (~65ms into VlMotion.normal): AnimatedContainer height
+            // must be smoothly interpolating strictly between old & new heights!
+            await tester.pump(const Duration(milliseconds: 65));
+            final midHeight = tester.getRect(card0Finder).height;
+            final targetHeight = midTier.cardHeight(1);
+            expect(midHeight, lessThan(prevHeight - 0.5));
+            expect(midHeight, greaterThan(targetHeight + 0.5));
+            expect(tester.takeException(), isNull);
+            verifiedHeightAnimation = true;
+          }
+          await tester.pumpAndSettle();
+
           final docked = dockedCards();
           expect(docked, isNotEmpty);
           final tier = docked.first.density;
           observedTiers.add(tier);
+          prevTier = tier;
           expect(docked.every((c) => c.density == tier), isTrue);
 
-          final card0Rect = tester.getRect(
-            find.byKey(const ValueKey('tl-card-session-crowd-0')),
-          );
+          final card0Rect = tester.getRect(card0Finder);
           expect(card0Rect.height, closeTo(tier.cardHeight(1), 0.5));
 
-          if (tier == TimelineDoseCardDensity.matched) {
-            expect(card0Rect.height, closeTo(TimelineFeelingCard.cardHeight, 0.5));
+          if (tier == TimelineDoseCardDensity.full) {
+            expect(
+              card0Rect.height,
+              closeTo(TimelineFeelingCard.cardHeight, 0.5),
+            );
             expect(
               find.byKey(const ValueKey('dose-row-progress-bar-crowd-0')),
               findsOneWidget,
@@ -1943,12 +1964,12 @@ void main() {
           expect(tester.takeException(), isNull);
         }
 
-        // All 4 progressive compression tiers must have been exercised cleanly!
+        expect(verifiedHeightAnimation, isTrue);
+        // All 3 simplified progressive tiers must have been exercised cleanly!
         expect(
           observedTiers,
           containsAll([
             TimelineDoseCardDensity.full,
-            TimelineDoseCardDensity.matched,
             TimelineDoseCardDensity.noBar,
             TimelineDoseCardDensity.minimal,
           ]),
