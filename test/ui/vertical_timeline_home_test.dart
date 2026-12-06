@@ -961,6 +961,47 @@ void main() {
 
         expect(sessionWidgetOf(citCardFinder).isDocked, isFalse);
         expect(sessionWidgetOf(evCardFinder).isDocked, isTrue);
+
+        // Homed dose card MUST start at/below the blue Viewing Axis (never
+        // shifted 24px above its timestamp so the dashed axis slices through it!)
+        final viewingAxisPaintFinder = find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is TimelineViewingAxisPainter,
+        );
+        final viewAxisScreenY =
+            tester.getTopLeft(viewingAxisPaintFinder).dy + viewLineY;
+        expect(
+          tester.getTopLeft(citCardFinder).dy,
+          greaterThanOrEqualTo(viewAxisScreenY - 1.0),
+        );
+
+        // Layer isolation: heavy VerticalTimelinePainter paints static background
+        // only (`paintLinksInline == false`), paired with featherweight
+        // TimelineStaticLinksPainter, both isolated in RepaintBoundary layers.
+        expect(painter.paintLinksInline, isFalse);
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is CustomPaint && w.painter is TimelineStaticLinksPainter,
+          ),
+          findsOneWidget,
+        );
+
+        // Mid-flight scroll reversal (homed -> docked -> homed) must glide
+        // smoothly via GPU spring with zero exceptions and exact final state.
+        timelineScroll.controller!.jumpTo(
+          (citJustAfterCanvasY - viewLineY).clamp(0.0, 5000.0),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(sessionWidgetOf(citCardFinder).isDocked, isTrue);
+        timelineScroll.controller!.jumpTo(
+          (citBeforeCanvasY - viewLineY).clamp(0.0, 5000.0),
+        );
+        await tester.pumpAndSettle();
+        expect(sessionWidgetOf(citCardFinder).isDocked, isFalse);
+        expect(
+          tester.getTopLeft(citCardFinder).dy,
+          greaterThanOrEqualTo(viewAxisScreenY - 1.0),
+        );
+
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('timeline-horizontal-axis-bar')),
@@ -1034,10 +1075,10 @@ void main() {
                 'route': 'injection',
                 'extras': {'drug_id': 'hrt_ev', 'input_unit': 'mg'},
               },
-              // Smaller recent dose 80h ago (beyond initial 72h span -> exercises auto-extend!)
+              // Smaller recent dose 130h ago (beyond initial 120h span -> exercises auto-extend!)
               {
-                'id': 'recent-ev-80h',
-                'timeH': nowH - 80.0,
+                'id': 'recent-ev-130h',
+                'timeH': nowH - 130.0,
                 'doseMG': 3.0,
                 'route': 'injection',
                 'extras': {'drug_id': 'hrt_ev', 'input_unit': 'mg'},
@@ -1056,7 +1097,7 @@ void main() {
         // requiring manual clicks or hot reloads.
         expect(find.byType(MobileVerticalTimelineHome), findsOneWidget);
         final evCard = find.byKey(
-          const ValueKey('tl-card-session-recent-ev-80h'),
+          const ValueKey('tl-card-session-recent-ev-130h'),
         );
         expect(evCard, findsOneWidget);
         TimelineSessionCard cardWidget() => tester.widget(
@@ -1064,8 +1105,8 @@ void main() {
         );
         expect(cardWidget().isDocked, isTrue);
 
-        // Trigger upward auto-extend by scrolling near top of initial 72h span:
-        // the 80h-ago EV card MUST remain docked across the auto-extend shift!
+        // Trigger upward auto-extend by scrolling near top of initial 120h span:
+        // the 130h-ago EV card MUST remain docked across the auto-extend shift!
         final scrollView = tester
             .widgetList<SingleChildScrollView>(
               find.descendant(
@@ -1078,7 +1119,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(cardWidget().isDocked, isTrue);
 
-        // Scroll right into the early absorption ramp (+0.2h after 80h-ago EV
+        // Scroll right into the early absorption ramp (+0.2h after 130h-ago EV
         // dose, dwarfed by the 30-day-old 12mg historical peak) -> STILL docked!
         final viewAxis = tester
             .widgetList<CustomPaint>(find.byType(CustomPaint))
@@ -1090,7 +1131,7 @@ void main() {
             .map((w) => w.painter)
             .whereType<VerticalTimelinePainter>()
             .single;
-        final recentEvH = nowH - 80.0;
+        final recentEvH = nowH - 130.0;
         final evRampCanvasY =
             16.0 +
             ((recentEvH + 0.2) - painterExt.topEpochH) * painterExt.pxPerHour;
@@ -1100,8 +1141,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(cardWidget().isDocked, isTrue);
 
-        // Scroll strictly earlier than the 80h-ago EV dose (-0.2h, so
-        // recentEvH > viewingEpochH) -> NOW it homes cleanly!
+        // Scroll strictly earlier than the 130h-ago EV dose (-0.2h, so
+        // recentEvH > viewingEpochH) -> NOW it homes cleanly below the Viewing Axis!
         final painterFinal = tester
             .widgetList<CustomPaint>(find.byType(CustomPaint))
             .map((w) => w.painter)
@@ -1116,6 +1157,15 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(cardWidget().isDocked, isFalse);
+        final axisPaint = find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is TimelineViewingAxisPainter,
+        );
+        expect(
+          tester.getTopLeft(evCard).dy,
+          greaterThanOrEqualTo(
+            tester.getTopLeft(axisPaint).dy + viewAxis.viewLineY - 1.0,
+          ),
+        );
         expect(tester.takeException(), isNull);
       },
     );
@@ -1180,10 +1230,13 @@ void main() {
         // Equal half-width lanes placed strictly left (dose) and right (feeling)
         expect(doseRect.right, lessThan(feelingRect.left));
         expect((doseRect.width - feelingRect.width).abs(), lessThan(1.5));
-        // Matching compact card height (~50px each!)
-        expect((doseRect.height - feelingRect.height).abs(), lessThanOrEqualTo(6.0));
-        expect(doseRect.height, lessThanOrEqualTo(56.0));
-        expect(feelingRect.height, lessThanOrEqualTo(56.0));
+        // Sub-pixel identical compact card height (46.5px each!)
+        expect(
+          (doseRect.height - feelingRect.height).abs(),
+          lessThanOrEqualTo(0.5),
+        );
+        expect(doseRect.height, lessThanOrEqualTo(48.0));
+        expect(feelingRect.height, lessThanOrEqualTo(48.0));
 
         // Zero redundant metadata clutter inside compact cards
         expect(find.text('场次'), findsNothing);

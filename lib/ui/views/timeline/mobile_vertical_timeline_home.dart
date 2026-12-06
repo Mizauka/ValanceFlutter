@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/scheduler.dart'
     show SchedulerBinding, SchedulerPhase, Ticker;
 import 'package:material_ui/material_ui.dart';
@@ -99,7 +100,11 @@ class _MobileVerticalTimelineHomeState
   static const double _canvasBottomPad = 24.0;
   static const double _axisBarHeight = 26.0;
   static const double _stickyCardTopPad = 8.0;
-  static const double _stickyStackGap = 8.0;
+  static const double _stickyStackGap = 6.0;
+  static const double _doseAnchorTopOffset = 0.0;
+  static const double _doseAttachOffsetY = 11.0;
+  static const double _feelingAnchorTopOffset = 22.0;
+  static const double _feelingAttachOffsetY = 23.0;
   static const double _edgeExtendThresholdPx = 360.0;
   static const double _maxFutureSpanH = 30.0 * 24.0;
   static const double _nowAlignTolerancePx = 8.0;
@@ -127,16 +132,27 @@ class _MobileVerticalTimelineHomeState
       ValueNotifier<_TimelineFrameSnapshot>(_TimelineFrameSnapshot.empty);
   final ValueNotifier<Set<String>> _dockedSessionIdsNotifier =
       ValueNotifier<Set<String>>(const <String>{});
-  // Live animated visual attach-Y per docked card so Bézier leader threads stay
-  // welded to each independently moving card at 120Hz.
-  final Map<String, double> _liveAttachYById = <String, double>{};
+  // Docked sessions whose dosing timestamp falls outside the currently built
+  // canvas window (e.g. long-acting depot doses > 5d ago); updated ONLY when
+  // that exact ID list changes so scrolling incurs 0 Stack rebuilds.
+  final ValueNotifier<List<TimelineSessionGroup>> _offCanvasDockedNotifier =
+      ValueNotifier<List<TimelineSessionGroup>>(const []);
+  // Live animated visual attach-Y ONLY for cards whose spring ticker is
+  // actively gliding so Bézier leader threads stay welded at 120Hz with zero
+  // widget rebuilds and zero post-frame callback storms.
+  final Map<String, TimelineLiveLinkState> _liveMovingLinks =
+      <String, TimelineLiveLinkState>{};
   final ValueNotifier<int> _liveLinkRepaintTick = ValueNotifier<int>(0);
   bool _liveLinkFlushScheduled = false;
 
-  // Cached O(log N) PK/PD lookup table rebuilt only on engine/prefs revision change
+  // Cached O(log N) PK/PD lookup table rebuilt only on engine/prefs/locale/color change
   TimelinePkPdCache? _pkPdCache;
   int _cachedEngineRevision = -1;
   bool _cachedApplyTolerance = true;
+  VlLocale? _cachedLocale;
+  SubstanceColorsStore? _attachedColorsStore;
+  int _colorsVersion = 0;
+  int _cachedColorsVersion = -1;
 
   // Latest layout snapshot consumed synchronously by _onScrollTick
   ValenceAppController? _lastCtrl;
@@ -151,13 +167,25 @@ class _MobileVerticalTimelineHomeState
   List<TimelineSessionGroup> _lastAllSessions = const [];
   Map<String, double> _lastPlacedTopYById = const {};
 
+  void _onColorsChanged() => _colorsVersion++;
+
+  void _attachColorsStore(SubstanceColorsStore store) {
+    if (identical(_attachedColorsStore, store)) return;
+    _attachedColorsStore?.removeListener(_onColorsChanged);
+    _attachedColorsStore = store;
+    _attachedColorsStore!.addListener(_onColorsChanged);
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _attachedScrollCtrl?.removeListener(_onScrollTick);
     _attachedScrollCtrl = null;
+    _attachedColorsStore?.removeListener(_onColorsChanged);
+    _attachedColorsStore = null;
     _frameNotifier.dispose();
     _dockedSessionIdsNotifier.dispose();
+    _offCanvasDockedNotifier.dispose();
     _liveLinkRepaintTick.dispose();
     super.dispose();
   }
@@ -170,16 +198,22 @@ class _MobileVerticalTimelineHomeState
   }
 
   TimelinePkPdCache _ensurePkPdCache(ValenceAppController ctrl) {
+    _attachColorsStore(ctrl.colors);
     final rev = ctrl.engine.revision;
     final tol = ctrl.prefs.toleranceAttenuationEnabled;
+    final loc = ctrl.locale.locale;
     final existing = _pkPdCache;
     if (existing != null &&
         _cachedEngineRevision == rev &&
-        _cachedApplyTolerance == tol) {
+        _cachedApplyTolerance == tol &&
+        _cachedLocale == loc &&
+        _cachedColorsVersion == _colorsVersion) {
       return existing;
     }
     _cachedEngineRevision = rev;
     _cachedApplyTolerance = tol;
+    _cachedLocale = loc;
+    _cachedColorsVersion = _colorsVersion;
     final next = TimelinePkPdCache.fromController(ctrl);
     _pkPdCache = next;
     return next;
@@ -236,7 +270,7 @@ class _MobileVerticalTimelineHomeState
       if (placed != null) return placed;
       return _canvasTopPad +
           (s.anchorEpochH - _lastTopEpochH) * _lastPxPerHour -
-          24.0;
+          _doseAnchorTopOffset;
     }
 
     // Feelings occupy their own independent right-hand lane, so left-lane
@@ -299,12 +333,34 @@ class _MobileVerticalTimelineHomeState
     if (_disposed) return;
     final snap = _buildFrameSnapshot(scrollOffset);
     _frameNotifier.value = snap;
+    _syncOffCanvasDocked(snap.dockedList);
     _syncHiddenStaticLinkIds(snap.dockedById.keys);
+  }
+
+  void _syncOffCanvasDocked(List<TimelineDockedSession> dockedList) {
+    if (_disposed) return;
+    final next = <TimelineSessionGroup>[
+      for (final d in dockedList)
+        if (!_lastPlacedTopYById.containsKey(d.session.id)) d.session,
+    ];
+    final prev = _offCanvasDockedNotifier.value;
+    var same = prev.length == next.length;
+    if (same) {
+      for (var i = 0; i < prev.length; i++) {
+        if (prev[i].id != next[i].id) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if (!same) {
+      _offCanvasDockedNotifier.value = next;
+    }
   }
 
   void _syncHiddenStaticLinkIds(Iterable<String> dockedIds) {
     if (_disposed) return;
-    final nextIds = <String>{...dockedIds, ..._liveAttachYById.keys};
+    final nextIds = <String>{...dockedIds, ..._liveMovingLinks.keys};
     final prevIds = _dockedSessionIdsNotifier.value;
     if (prevIds.length != nextIds.length || !prevIds.containsAll(nextIds)) {
       _dockedSessionIdsNotifier.value = nextIds;
@@ -391,9 +447,9 @@ class _MobileVerticalTimelineHomeState
     }
   }
 
-  void _reportLiveCardAttachY(
+  void _reportLiveCardLink(
     String sessionId,
-    double? attachVpY, {
+    TimelineLiveLinkState? state, {
     bool fromDispose = false,
   }) {
     if (_disposed) return;
@@ -401,8 +457,8 @@ class _MobileVerticalTimelineHomeState
         fromDispose ||
         SchedulerBinding.instance.schedulerPhase ==
             SchedulerPhase.persistentCallbacks;
-    if (attachVpY == null) {
-      if (_liveAttachYById.remove(sessionId) != null) {
+    if (state == null) {
+      if (_liveMovingLinks.remove(sessionId) != null) {
         if (inBuildPhase) {
           _scheduleLiveLinkFlush();
         } else {
@@ -412,10 +468,10 @@ class _MobileVerticalTimelineHomeState
       }
       return;
     }
-    final prev = _liveAttachYById[sessionId];
-    if (prev == null || (prev - attachVpY).abs() > 0.35) {
+    final prev = _liveMovingLinks[sessionId];
+    if (prev == null || (prev.attachVpY - state.attachVpY).abs() > 0.25) {
       final added = prev == null;
-      _liveAttachYById[sessionId] = attachVpY;
+      _liveMovingLinks[sessionId] = state;
       if (inBuildPhase) {
         _scheduleLiveLinkFlush();
       } else {
@@ -630,8 +686,13 @@ class _MobileVerticalTimelineHomeState
 
   List<Color> _sessionColors(
     TimelineSessionGroup s,
-    ValenceAppController ctrl,
-  ) {
+    ValenceAppController ctrl, [
+    TimelinePkPdCache? cache,
+  ]) {
+    final effectiveCache = cache ?? _pkPdCache;
+    if (effectiveCache != null) {
+      return [for (final d in s.doses) effectiveCache.colorFor(d, ctrl)];
+    }
     final colors = <Color>[];
     for (final d in s.doses) {
       final rec = ctrl.engine.getDrug(d.drugId);
@@ -1056,7 +1117,6 @@ class _MobileVerticalTimelineHomeState
                                                     (nowCanvasY -
                                                             unobstructedH * 0.5)
                                                         .clamp(0.0, maxExt);
-                                                _didInitialCenter = true;
                                                 scrollController.jumpTo(target);
                                                 final cur =
                                                     _frameNotifier.value;
@@ -1069,6 +1129,7 @@ class _MobileVerticalTimelineHomeState
                                                         0.5) {
                                                   _publishFrameSnapshot(target);
                                                 }
+                                                _didInitialCenter = true;
                                               });
                                         }
 
@@ -1157,109 +1218,85 @@ class _MobileVerticalTimelineHomeState
                                                 clampedNowTop + pillH / 2;
 
                                             final dynamicLinks =
-                                                <TimelineLeaderLink>[];
-                                            final dynamicSeen = <String>{};
-                                            for (final d in snap.dockedList) {
-                                              dynamicSeen.add(d.session.id);
-                                              dynamicLinks.add(
-                                                TimelineLeaderLink(
-                                                  id: d.session.id,
-                                                  trueAnchorY:
-                                                      (_canvasTopPad +
-                                                          (d
-                                                                      .session
-                                                                      .anchorEpochH -
-                                                                  topEpochH) *
-                                                              pxPerHour) -
-                                                      snap.scrollOffset,
-                                                  cardAttachY:
-                                                      d.topY +
-                                                      math.min(
-                                                        24.0,
-                                                        d.estimatedHeight *
-                                                            0.48,
+                                                <TimelineLeaderLink>[
+                                                  for (final d
+                                                      in snap.dockedList)
+                                                    TimelineLeaderLink(
+                                                      id: d.session.id,
+                                                      trueAnchorY:
+                                                          (_canvasTopPad +
+                                                              (d
+                                                                          .session
+                                                                          .anchorEpochH -
+                                                                      topEpochH) *
+                                                                  pxPerHour) -
+                                                          snap.scrollOffset,
+                                                      cardAttachY:
+                                                          d.topY +
+                                                          math.min(
+                                                            _doseAttachOffsetY,
+                                                            d.estimatedHeight *
+                                                                0.48,
+                                                          ),
+                                                      colors: _sessionColors(
+                                                        d.session,
+                                                        ctrl,
+                                                        pkPdCache,
                                                       ),
-                                                  colors: _sessionColors(
-                                                    d.session,
-                                                    ctrl,
-                                                  ),
-                                                  timeLabel: '',
-                                                  showTimeLabel: false,
-                                                ),
-                                              );
-                                            }
-                                            // Keep live leader threads welded to cards mid-glide
-                                            // while detaching from top down onto their timeline slot!
-                                            for (final entry
-                                                in _liveAttachYById.entries) {
-                                              if (!dynamicSeen.add(entry.key)) {
-                                                continue;
-                                              }
-                                              TimelineSessionGroup? found;
-                                              for (final s in allSessions) {
-                                                if (s.id == entry.key) {
-                                                  found = s;
-                                                  break;
-                                                }
-                                              }
-                                              if (found == null) continue;
-                                              dynamicLinks.add(
-                                                TimelineLeaderLink(
-                                                  id: found.id,
-                                                  trueAnchorY:
-                                                      (_canvasTopPad +
-                                                          (found.anchorEpochH -
-                                                                  topEpochH) *
-                                                              pxPerHour) -
-                                                      snap.scrollOffset,
-                                                  cardAttachY: entry.value,
-                                                  colors: _sessionColors(
-                                                    found,
-                                                    ctrl,
-                                                  ),
-                                                  timeLabel: '',
-                                                  showTimeLabel: false,
-                                                ),
-                                              );
-                                            }
+                                                      timeLabel: '',
+                                                      showTimeLabel: false,
+                                                    ),
+                                                ];
 
                                             return Stack(
                                               clipBehavior: Clip.none,
                                               children: [
                                                 Positioned.fill(
                                                   child: IgnorePointer(
-                                                    child: CustomPaint(
-                                                      painter:
-                                                          TimelineViewingAxisPainter(
-                                                            tokens: t,
-                                                            tracks: tracks,
-                                                            viewingEpochH: snap
-                                                                .viewingEpochH,
-                                                            viewLineY:
-                                                                viewLineY,
-                                                            leftPad: leftPad,
-                                                            rightPad: rightPad,
-                                                            railStartX:
-                                                                railStartX,
-                                                            railEndX: railEndX,
-                                                            cardLeftX:
-                                                                cardLeftX,
-                                                            isAlignedWithNow:
-                                                                snap.alignedWithNow,
-                                                            viewingTimeLabel:
-                                                                formatTimeHM(
-                                                                  snap.viewingEpochH *
-                                                                      3600.0,
-                                                                ),
-                                                            nowPillCenterY:
-                                                                nowPillCenterY,
-                                                            dockedLinks:
-                                                                dynamicLinks,
-                                                            liveAttachYById:
-                                                                _liveAttachYById,
-                                                            repaint:
-                                                                _liveLinkRepaintTick,
-                                                          ),
+                                                    child: RepaintBoundary(
+                                                      child: CustomPaint(
+                                                        painter:
+                                                            TimelineViewingAxisPainter(
+                                                              tokens: t,
+                                                              tracks: tracks,
+                                                              viewingEpochH: snap
+                                                                  .viewingEpochH,
+                                                              viewLineY:
+                                                                  viewLineY,
+                                                              leftPad: leftPad,
+                                                              rightPad:
+                                                                  rightPad,
+                                                              railStartX:
+                                                                  railStartX,
+                                                              railEndX:
+                                                                  railEndX,
+                                                              cardLeftX:
+                                                                  cardLeftX,
+                                                              isAlignedWithNow:
+                                                                  snap.alignedWithNow,
+                                                              viewingTimeLabel:
+                                                                  formatTimeHM(
+                                                                    snap.viewingEpochH *
+                                                                        3600.0,
+                                                                  ),
+                                                              nowPillCenterY:
+                                                                  nowPillCenterY,
+                                                              dockedLinks:
+                                                                  dynamicLinks,
+                                                              liveMovingLinks:
+                                                                  _liveMovingLinks,
+                                                              topEpochH:
+                                                                  topEpochH,
+                                                              pxPerHour:
+                                                                  pxPerHour,
+                                                              topPad:
+                                                                  _canvasTopPad,
+                                                              scrollOffset: snap
+                                                                  .scrollOffset,
+                                                              repaint:
+                                                                  _liveLinkRepaintTick,
+                                                            ),
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
@@ -1455,12 +1492,16 @@ class _MobileVerticalTimelineHomeState
       doseCards = resolveTimelineCardLayout<TimelineSessionGroup>(
         items: doseItems,
         minTopY: _canvasTopPad + 8.0,
-        verticalGap: 8.0,
+        verticalGap: 6.0,
+        anchorTopOffset: _doseAnchorTopOffset,
+        attachOffsetY: _doseAttachOffsetY,
       );
       feelingCards = resolveTimelineCardLayout<FeelingEntry>(
         items: feelingItems,
         minTopY: _canvasTopPad + 8.0,
-        verticalGap: 8.0,
+        verticalGap: 6.0,
+        anchorTopOffset: _feelingAnchorTopOffset,
+        attachOffsetY: _feelingAttachOffsetY,
       );
     }
 
@@ -1581,6 +1622,13 @@ class _MobileVerticalTimelineHomeState
       }
     }
 
+    final initialBuildSnap = _alignedSnapshotForBuild(
+      _frameNotifier.value,
+      fallbackOffset: initialTargetOffset,
+      topEpochH: topEpochH,
+      pxPerHour: pxPerHour,
+    );
+
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onLongPressStart: (d) => updateScrub(d.localPosition),
@@ -1592,28 +1640,48 @@ class _MobileVerticalTimelineHomeState
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            // 1. Static background curves, ticks & natural leader links (0 repaints during scroll)
+            // 1a. Heavy static background curves, grid & hour ticks isolated in
+            //     its own RepaintBoundary (0 repaints during scroll or springs!)
             Positioned.fill(
-              child: CustomPaint(
-                painter: VerticalTimelinePainter(
-                  tokens: t,
-                  tracks: tracks,
-                  links: links,
-                  topEpochH: topEpochH,
-                  bottomEpochH: bottomEpochH,
-                  nowH: nowH,
-                  pxPerHour: pxPerHour,
-                  topPad: _canvasTopPad,
-                  leftPad: leftPad,
-                  rightPad: rightPad,
-                  railStartX: railStartX,
-                  railEndX: railEndX,
-                  cardLeftX: cardLeftX,
-                  nowLabel: tl.nowLabel,
-                  yesterdayLabel: tl.yesterdayLabel,
-                  hiddenLinkIds: _dockedSessionIdsNotifier,
-                  scrubEpochH: _scrubEpochH,
-                  labDots: labDots,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: VerticalTimelinePainter(
+                    tokens: t,
+                    tracks: tracks,
+                    links: links,
+                    topEpochH: topEpochH,
+                    bottomEpochH: bottomEpochH,
+                    nowH: nowH,
+                    pxPerHour: pxPerHour,
+                    topPad: _canvasTopPad,
+                    leftPad: leftPad,
+                    rightPad: rightPad,
+                    railStartX: railStartX,
+                    railEndX: railEndX,
+                    cardLeftX: cardLeftX,
+                    nowLabel: tl.nowLabel,
+                    yesterdayLabel: tl.yesterdayLabel,
+                    paintLinksInline: false,
+                    scrubEpochH: _scrubEpochH,
+                    labDots: labDots,
+                  ),
+                ),
+              ),
+            ),
+            // 1b. Featherweight static leader links layer (< 0.15ms repaint only
+            //     when a moving card hides/restores its static homed thread)
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: TimelineStaticLinksPainter(
+                    tokens: t,
+                    links: links,
+                    nowY: yForEpochH(nowH),
+                    leftPad: leftPad,
+                    railStartX: railStartX,
+                    cardLeftX: cardLeftX,
+                    hiddenLinkIds: _dockedSessionIdsNotifier,
+                  ),
                 ),
               ),
             ),
@@ -1633,12 +1701,12 @@ class _MobileVerticalTimelineHomeState
                   ),
                 ),
             // 2b. Independent RIGHT half-width lane: 4-quadrant feeling cards
-            //     with per-card async spring motion (0 rebuilds on scroll, zero
-            //     collision or jump against left-lane dose cards!)
+            //     with per-card GPU-composited async spring (0 rebuilds on scroll,
+            //     zero collision or jump against left-lane dose cards!)
             if (!compact)
               for (final card in placedFeelings)
                 Positioned(
-                  key: ValueKey('tl-card-${card.id}'),
+                  key: ValueKey('tl-slot-${card.id}'),
                   left: feelingLaneLeftX,
                   top: card.cardTopY,
                   width: laneWidth,
@@ -1647,122 +1715,100 @@ class _MobileVerticalTimelineHomeState
                     topEpochH: topEpochH,
                     pxPerHour: pxPerHour,
                     animateEntry: _didInitialCenter,
-                    child: TimelineFeelingCard(
-                      ctrl: ctrl,
-                      feeling: card.payload,
-                      nowH: nowH,
-                      onTap: () => ctrl.workbench.openFeelingInspector(
-                        card.payload.id,
-                        loc,
+                    child: RepaintBoundary(
+                      key: ValueKey('tl-card-${card.id}'),
+                      child: TimelineFeelingCard(
+                        ctrl: ctrl,
+                        feeling: card.payload,
+                        nowH: nowH,
+                        onTap: () => ctrl.workbench.openFeelingInspector(
+                          card.payload.id,
+                          loc,
+                        ),
                       ),
                     ),
                   ),
                 ),
-            // 3. Independent LEFT half-width lane: single-instance dose session
-            //    cards with per-card async spring motion & live Viewing Axis sync
+            // 3a. Independent LEFT half-width lane: per-card isolated single-
+            //     instance dose cards whose Positioned slot NEVER relayouts on
+            //     scroll and whose critically damped spring runs 100% on GPU!
+            if (!compact)
+              for (final card in placedSessions)
+                Positioned(
+                  key: ValueKey('tl-slot-${card.payload.id}'),
+                  left: doseLaneLeftX,
+                  top: card.cardTopY,
+                  width: laneWidth,
+                  child: _ReactiveSessionCard(
+                    session: card.payload,
+                    baseCanvasTopY: card.cardTopY,
+                    canvasTopEpochH: topEpochH,
+                    isOffCanvasPlaceholder: false,
+                    frameListenable: _frameNotifier,
+                    initialSnapshot: initialBuildSnap,
+                    ctrl: ctrl,
+                    pkPdCache: pkPdCache,
+                    mode: _mode,
+                    tl: tl,
+                    loc: loc,
+                    sessionColors: card.anchorColors,
+                    animateEntry: false,
+                    isMotionEnabled: () => _didInitialCenter && !_extendingEdge,
+                    onLiveLinkChanged: _reportLiveCardLink,
+                  ),
+                ),
+            // 3b. Active docked sessions whose dosing timestamp falls outside
+            //     the currently loaded canvas window (e.g. depot doses > 5d ago)
             if (!compact)
               Positioned.fill(
-                child: ValueListenableBuilder<_TimelineFrameSnapshot>(
-                  valueListenable: _frameNotifier,
-                  builder: (context, rawSnap, _) {
-                    final snap = _alignedSnapshotForBuild(
-                      rawSnap,
+                child: ValueListenableBuilder<List<TimelineSessionGroup>>(
+                  valueListenable: _offCanvasDockedNotifier,
+                  builder: (context, offCanvasList, _) {
+                    final activeOffCanvas = _didInitialCenter
+                        ? offCanvasList
+                        : [
+                            for (final d in initialBuildSnap.dockedList)
+                              if (!_lastPlacedTopYById.containsKey(
+                                d.session.id,
+                              ))
+                                d.session,
+                          ];
+                    if (activeOffCanvas.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+                    final curSnap = _alignedSnapshotForBuild(
+                      _frameNotifier.value,
                       fallbackOffset: initialTargetOffset,
                       topEpochH: topEpochH,
                       pxPerHour: pxPerHour,
                     );
-                    final renderList =
-                        <
-                          ({
-                            TimelineSessionGroup session,
-                            double canvasTopY,
-                            double viewportTopY,
-                            double estimatedHeight,
-                            bool isDocked,
-                            int dockIndex,
-                          })
-                        >[];
-                    final seenIds = <String>{};
-
-                    for (final card in placedSessions) {
-                      final s = card.payload;
-                      seenIds.add(s.id);
-                      final d = snap.dockedById[s.id];
-                      if (d != null) {
-                        renderList.add((
-                          session: s,
-                          canvasTopY: snap.scrollOffset + d.topY,
-                          viewportTopY: d.topY,
-                          estimatedHeight: d.estimatedHeight,
-                          isDocked: true,
-                          dockIndex: snap.dockedIndexById[s.id] ?? 0,
-                        ));
-                      } else {
-                        renderList.add((
-                          session: s,
-                          canvasTopY: card.cardTopY,
-                          viewportTopY: card.cardTopY - snap.scrollOffset,
-                          estimatedHeight: card.estimatedHeight,
-                          isDocked: false,
-                          dockIndex: 0,
-                        ));
-                      }
-                    }
-                    for (var i = 0; i < snap.dockedList.length; i++) {
-                      final d = snap.dockedList[i];
-                      if (seenIds.add(d.session.id)) {
-                        renderList.add((
-                          session: d.session,
-                          canvasTopY: snap.scrollOffset + d.topY,
-                          viewportTopY: d.topY,
-                          estimatedHeight: d.estimatedHeight,
-                          isDocked: true,
-                          dockIndex: i,
-                        ));
-                      }
-                    }
-
-                    final dockedStatusLabel = snap.alignedWithNow
-                        ? tl.dockedNowTag
-                        : tl.dockedLiveTag(
-                            formatCompactDateTimeFromHours(snap.viewingEpochH),
-                          );
-
                     return Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        for (final item in renderList)
+                        for (final s in activeOffCanvas)
                           Positioned(
-                            key: ValueKey('tl-card-${item.session.id}'),
+                            key: ValueKey('tl-slot-off-${s.id}'),
                             left: doseLaneLeftX,
-                            top: item.canvasTopY,
+                            top: 0.0,
                             width: laneWidth,
-                            child: _IndependentSpringCard(
-                              sessionId: item.session.id,
-                              targetViewportY: item.viewportTopY,
-                              scrollOffset: snap.scrollOffset,
-                              estimatedHeight: item.estimatedHeight,
-                              isDocked: item.isDocked,
-                              dockIndex: item.dockIndex,
-                              animateEntry: _didInitialCenter && item.isDocked,
-                              onLiveAttachYChanged: _reportLiveCardAttachY,
-                              child: TimelineSessionCard(
-                                ctrl: ctrl,
-                                session: item.session,
-                                mode: _mode,
-                                evalEpochH: item.isDocked
-                                    ? snap.viewingEpochH
-                                    : item.session.anchorEpochH,
-                                isDocked: item.isDocked,
-                                dockedStatusLabel: item.isDocked
-                                    ? dockedStatusLabel
-                                    : null,
-                                pkPdCache: pkPdCache,
-                                onTapDose: (dose) => ctrl.workbench
-                                    .openDoseInspector(dose.doseId, loc),
-                                onOpenDayDetail: () => ctrl.workbench
-                                    .openDayDetail(item.session.dayDate, loc),
-                              ),
+                            child: _ReactiveSessionCard(
+                              session: s,
+                              baseCanvasTopY: 0.0,
+                              canvasTopEpochH: topEpochH,
+                              isOffCanvasPlaceholder: true,
+                              frameListenable: _frameNotifier,
+                              initialSnapshot: curSnap,
+                              ctrl: ctrl,
+                              pkPdCache: pkPdCache,
+                              mode: _mode,
+                              tl: tl,
+                              loc: loc,
+                              sessionColors: _sessionColors(s, ctrl, pkPdCache),
+                              animateEntry:
+                                  _didInitialCenter && !_extendingEdge,
+                              isMotionEnabled: () =>
+                                  _didInitialCenter && !_extendingEdge,
+                              onLiveLinkChanged: _reportLiveCardLink,
                             ),
                           ),
                       ],
@@ -1790,67 +1836,174 @@ class _MobileVerticalTimelineHomeState
   }
 }
 
-/// Per-card independent asynchronous exponential-damper follower.
+/// Per-card isolated reactive container driving GPU-composited motion via an
+/// exact analytical critically damped 2nd-order spring (`zeta = 1.0`).
 ///
-/// Unlike a shared/restarting `AnimationController`, each card owns its own
-/// lightweight [Ticker] and individual response rate (`omega`):
-/// - Normal 1:1 scrolling and exact `natVpY == slotY` homing handoff have
-///   **0ms lag** (instantaneous, zero stutter).
-/// - When THIS card enters the top docked set or shifts to a different slot,
-///   ONLY THIS card smoothly and asynchronously chases its new target without
-///   restarting or coupling to sibling cards — and reports its live visual Y
-///   so its cubic Bézier leader thread stays welded at 120Hz.
-class _IndependentSpringCard extends StatefulWidget {
-  const _IndependentSpringCard({
-    required this.sessionId,
-    required this.targetViewportY,
-    required this.scrollOffset,
-    required this.estimatedHeight,
-    required this.isDocked,
-    required this.dockIndex,
+/// Key performance & kinematics guarantees:
+/// - **Zero `RenderStack.performLayout()` on scroll or spring ticks**: the
+///   outer `Positioned` stays fixed at `baseCanvasTopY`; all vertical motion
+///   flows through `_translateYNotifier` -> `Transform.translate` wrapping a
+///   `RepaintBoundary` around `TimelineSessionCard`.
+/// - **Zero `setState()` during 120Hz spring glide**: card textures slide
+///   purely on the GPU; `TimelineSessionCard` only rebuilds when `isDocked`
+///   flips or while docked when `viewingEpochH` advances by `>= 0.015h`.
+/// - **Zero repaint cascade**: `VerticalTimelinePainter` and sibling cards
+///   NEVER repaint while this card glides.
+/// - **Independent asynchronous tempo**: each dock slot uses a slightly
+///   staggered natural frequency (`omega`) and preserves spring velocity across
+///   mid-air scroll direction reversals.
+class _ReactiveSessionCard extends StatefulWidget {
+  const _ReactiveSessionCard({
+    required this.session,
+    required this.baseCanvasTopY,
+    required this.canvasTopEpochH,
+    required this.isOffCanvasPlaceholder,
+    required this.frameListenable,
+    required this.initialSnapshot,
+    required this.ctrl,
+    required this.pkPdCache,
+    required this.mode,
+    required this.tl,
+    required this.loc,
+    required this.sessionColors,
     required this.animateEntry,
-    required this.onLiveAttachYChanged,
-    required this.child,
+    required this.isMotionEnabled,
+    required this.onLiveLinkChanged,
   });
 
-  final String sessionId;
-  final double targetViewportY;
-  final double scrollOffset;
-  final double estimatedHeight;
-  final bool isDocked;
-  final int dockIndex;
+  final TimelineSessionGroup session;
+  final double baseCanvasTopY;
+  final double canvasTopEpochH;
+  final bool isOffCanvasPlaceholder;
+  final ValueListenable<_TimelineFrameSnapshot> frameListenable;
+  final _TimelineFrameSnapshot initialSnapshot;
+  final ValenceAppController ctrl;
+  final TimelinePkPdCache pkPdCache;
+  final TimelineTrackMode mode;
+  final TimelineHomeMessages tl;
+  final VlLocale loc;
+  final List<Color> sessionColors;
   final bool animateEntry;
+  final bool Function() isMotionEnabled;
   final void Function(
     String sessionId,
-    double? attachVpY, {
+    TimelineLiveLinkState? state, {
     bool fromDispose,
   })
-  onLiveAttachYChanged;
-  final Widget child;
+  onLiveLinkChanged;
 
   @override
-  State<_IndependentSpringCard> createState() => _IndependentSpringCardState();
+  State<_ReactiveSessionCard> createState() => _ReactiveSessionCardState();
 }
 
-class _IndependentSpringCardState extends State<_IndependentSpringCard>
+class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
     with SingleTickerProviderStateMixin {
+  final ValueNotifier<double> _translateYNotifier = ValueNotifier<double>(0.0);
+
   Ticker? _ticker;
   Duration _lastTick = Duration.zero;
-  double _visualOffsetY = 0.0;
+  double _errY = 0.0;
+  double _velY = 0.0;
 
-  double get _attachOffset => math.min(24.0, widget.estimatedHeight * 0.48);
+  bool _isDocked = false;
+  int _dockIndex = 0;
+  double _estimatedHeight = 46.5;
+  double _readoutEpochH = 0.0;
+  String? _dockedStatusLabel;
 
-  /// Distinct natural response speed per card slot so multiple cards glide
-  /// independently and asynchronously rather than as a rigid slab.
-  double get _omega => (26.0 - widget.dockIndex * 3.5).clamp(16.0, 28.0);
+  double _lastTopEpochH = 0.0;
+  double _lastPxPerHour = 0.0;
+  double _lastTargetVpY = 0.0;
+  double _lastTargetCanvasY = 0.0;
+  bool _reportingLiveLink = false;
+
+  double get _attachOffset => math.min(
+    _MobileVerticalTimelineHomeState._doseAttachOffsetY,
+    _estimatedHeight * 0.48,
+  );
+
+  /// Slightly distinct natural frequency per dock slot so cards glide
+  /// independently and organically rather than moving like a rigid slab.
+  double get _omega => (19.0 - _dockIndex * 1.4).clamp(14.0, 19.5);
+
+  String _formatDockedLabel(_TimelineFrameSnapshot snap) => snap.alignedWithNow
+      ? widget.tl.dockedNowTag
+      : widget.tl.dockedLiveTag(
+          formatCompactDateTimeFromHours(snap.viewingEpochH),
+        );
+
+  ({
+    bool isDocked,
+    int dockIndex,
+    double estH,
+    double targetVpY,
+    double targetCanvasY,
+  })
+  _resolveTarget(_TimelineFrameSnapshot snap) {
+    final d = snap.dockedById[widget.session.id];
+    final estH =
+        d?.estimatedHeight ??
+        TimelineSessionCard.estimateHeight(widget.session.doses.length);
+    if (d != null) {
+      return (
+        isDocked: true,
+        dockIndex: snap.dockedIndexById[widget.session.id] ?? 0,
+        estH: estH,
+        targetVpY: d.topY,
+        targetCanvasY: snap.scrollOffset + d.topY,
+      );
+    }
+    if (widget.isOffCanvasPlaceholder) {
+      final offVpY = -(estH + 16.0);
+      return (
+        isDocked: false,
+        dockIndex: 0,
+        estH: estH,
+        targetVpY: offVpY,
+        targetCanvasY: snap.scrollOffset + offVpY,
+      );
+    }
+    // Account for 1-frame auto-extend topEpochH shift before parent rebuilds
+    // `baseCanvasTopY` so homed cards stay pixel-locked with 0 flash.
+    final axisShiftPx =
+        (widget.canvasTopEpochH - snap.topEpochH) * snap.pxPerHour;
+    final effectiveCanvasY = widget.baseCanvasTopY + axisShiftPx;
+    return (
+      isDocked: false,
+      dockIndex: 0,
+      estH: estH,
+      targetVpY: effectiveCanvasY - snap.scrollOffset,
+      targetCanvasY: effectiveCanvasY,
+    );
+  }
 
   @override
   void initState() {
     super.initState();
-    if (widget.animateEntry) {
-      _visualOffsetY = -(widget.estimatedHeight + 14.0);
+    final snap = widget.initialSnapshot;
+    final target = _resolveTarget(snap);
+    _isDocked = target.isDocked;
+    _dockIndex = target.dockIndex;
+    _estimatedHeight = target.estH;
+    _readoutEpochH = snap.viewingEpochH;
+    _dockedStatusLabel = target.isDocked ? _formatDockedLabel(snap) : null;
+    _lastTopEpochH = snap.topEpochH;
+    _lastPxPerHour = snap.pxPerHour;
+    _lastTargetVpY = target.targetVpY;
+    _lastTargetCanvasY = target.targetCanvasY;
+
+    if (widget.animateEntry && target.isDocked) {
+      _errY = -(target.estH + 14.0);
+      _velY = 0.0;
+      _translateYNotifier.value =
+          (target.targetCanvasY + _errY) - widget.baseCanvasTopY;
       _ensureTickerRunning();
+      _emitLiveLink(target.targetVpY + _errY);
+    } else {
+      _translateYNotifier.value = target.targetCanvasY - widget.baseCanvasTopY;
     }
+
+    widget.frameListenable.addListener(_onFrameChanged);
   }
 
   void _ensureTickerRunning() {
@@ -1870,91 +2023,225 @@ class _IndependentSpringCardState extends State<_IndependentSpringCard>
     _lastTick = Duration.zero;
   }
 
+  void _emitLiveLink(double visualVpY) {
+    _reportingLiveLink = true;
+    widget.onLiveLinkChanged(widget.session.id, (
+      attachVpY: visualVpY + _attachOffset,
+      anchorEpochH: widget.session.anchorEpochH,
+      colors: widget.sessionColors,
+    ));
+  }
+
+  void _clearLiveLink({bool fromDispose = false}) {
+    if (!_reportingLiveLink && !fromDispose) return;
+    _reportingLiveLink = false;
+    widget.onLiveLinkChanged(
+      widget.session.id,
+      null,
+      fromDispose: fromDispose,
+    );
+  }
+
+  void _onFrameChanged() {
+    if (!mounted) return;
+    final snap = widget.frameListenable.value;
+    if (snap.pxPerHour <= 0) return;
+
+    final target = _resolveTarget(snap);
+    final axisRemapped =
+        (snap.topEpochH - _lastTopEpochH).abs() > 1e-4 ||
+        (snap.pxPerHour - _lastPxPerHour).abs() > 0.05;
+    final stateFlipped = target.isDocked != _isDocked;
+
+    if (axisRemapped || !widget.isMotionEnabled()) {
+      _lastTopEpochH = snap.topEpochH;
+      _lastPxPerHour = snap.pxPerHour;
+      _lastTargetVpY = target.targetVpY;
+      _lastTargetCanvasY = target.targetCanvasY;
+      _estimatedHeight = target.estH;
+      _dockIndex = target.dockIndex;
+      if (!widget.isMotionEnabled()) {
+        _errY = 0.0;
+        _velY = 0.0;
+        _stopTicker();
+        _clearLiveLink();
+      }
+      _translateYNotifier.value =
+          (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY;
+    } else {
+      final oldVisualVpY = _lastTargetVpY + _errY;
+      final slotDelta = target.targetVpY - _lastTargetVpY;
+      final discreteShift =
+          stateFlipped || (target.isDocked && slotDelta.abs() > 0.5);
+
+      if (discreteShift) {
+        final nextErr = (oldVisualVpY - target.targetVpY).clamp(-600.0, 600.0);
+        if (nextErr.abs() > 0.5) {
+          _errY = nextErr;
+        }
+      }
+
+      _lastTopEpochH = snap.topEpochH;
+      _lastPxPerHour = snap.pxPerHour;
+      _lastTargetVpY = target.targetVpY;
+      _lastTargetCanvasY = target.targetCanvasY;
+      _estimatedHeight = target.estH;
+      _dockIndex = target.dockIndex;
+
+      _translateYNotifier.value =
+          (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY;
+
+      if (_errY.abs() > 0.35 || _velY.abs() > 5.0) {
+        _ensureTickerRunning();
+        _emitLiveLink(_lastTargetVpY + _errY);
+      } else {
+        _errY = 0.0;
+        _velY = 0.0;
+        _stopTicker();
+        _clearLiveLink();
+      }
+    }
+
+    // Rebuild TimelineSessionCard ONLY when docked state flips or while docked
+    // when viewing time moved meaningfully (>= ~1 min), keeping homed cards at
+    // 0 rebuilds during 120Hz scrolling.
+    if (stateFlipped) {
+      _isDocked = target.isDocked;
+      _readoutEpochH = snap.viewingEpochH;
+      _dockedStatusLabel = target.isDocked ? _formatDockedLabel(snap) : null;
+      setState(() {});
+    } else if (_isDocked) {
+      final nextLabel = _formatDockedLabel(snap);
+      if ((snap.viewingEpochH - _readoutEpochH).abs() >= 0.015 ||
+          nextLabel != _dockedStatusLabel) {
+        _readoutEpochH = snap.viewingEpochH;
+        _dockedStatusLabel = nextLabel;
+        setState(() {});
+      }
+    }
+  }
+
   void _onTick(Duration elapsed) {
-    final dtSec = _lastTick == Duration.zero
+    final dt = _lastTick == Duration.zero
         ? (1.0 / 60.0)
         : ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.001, 0.05);
     _lastTick = elapsed;
 
-    // Frame-rate-independent exact exponential decay toward 0.0 (never restarts!)
-    final decay = math.exp(-_omega * dtSec);
-    final nextOffset = _visualOffsetY * decay;
+    // Exact closed-form analytical solution for critically damped 2nd-order
+    // spring (zeta = 1.0): unconditionally stable for any frame delta, with
+    // natural ease-in / ease-out, zero overshoot, and smooth velocity handover.
+    final omega = _omega;
+    final decay = math.exp(-omega * dt);
+    final c = _velY + omega * _errY;
+    final nextErr = decay * (_errY + c * dt);
+    final nextVel = decay * (_velY - omega * c * dt);
 
-    if (nextOffset.abs() < 0.35) {
-      _visualOffsetY = 0.0;
+    if (nextErr.abs() < 0.3 && nextVel.abs() < 4.0) {
+      _errY = 0.0;
+      _velY = 0.0;
       _stopTicker();
+      _translateYNotifier.value = _lastTargetCanvasY - widget.baseCanvasTopY;
+      _clearLiveLink();
     } else {
-      _visualOffsetY = nextOffset;
-    }
-
-    if (mounted) {
-      setState(() {});
-      _notifyLiveAttachY();
-    }
-  }
-
-  void _notifyLiveAttachY() {
-    if (widget.isDocked || _visualOffsetY != 0.0) {
-      widget.onLiveAttachYChanged(
-        widget.sessionId,
-        widget.targetViewportY + _visualOffsetY + _attachOffset,
-      );
-    } else {
-      widget.onLiveAttachYChanged(widget.sessionId, null);
+      _errY = nextErr;
+      _velY = nextVel;
+      _translateYNotifier.value =
+          (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY;
+      _emitLiveLink(_lastTargetVpY + _errY);
     }
   }
 
   @override
-  void didUpdateWidget(covariant _IndependentSpringCard oldWidget) {
+  void didUpdateWidget(covariant _ReactiveSessionCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final oldVisualVpY = oldWidget.targetViewportY + _visualOffsetY;
-    final vpDelta = widget.targetViewportY - oldWidget.targetViewportY;
-    final scrollDelta = widget.scrollOffset - oldWidget.scrollOffset;
+    if (!identical(oldWidget.frameListenable, widget.frameListenable)) {
+      oldWidget.frameListenable.removeListener(_onFrameChanged);
+      widget.frameListenable.addListener(_onFrameChanged);
+    }
 
-    // Engage THIS card's independent asynchronous glide whenever its state
-    // flips (docked <-> homed) or its slot shifts due to relayout — NEVER
-    // cancelling an active mid-glide during continuous 1:1 scrolling!
-    final nonScrollJump = (vpDelta + scrollDelta).abs();
-    final stateFlipped = widget.isDocked != oldWidget.isDocked;
-    final isDiscreteShift =
-        stateFlipped || (vpDelta.abs() > 2.0 && nonScrollJump > 2.0);
+    final snap = widget.frameListenable.value.pxPerHour > 0
+        ? widget.frameListenable.value
+        : widget.initialSnapshot;
+    final target = _resolveTarget(snap);
+    final axisChanged =
+        (widget.canvasTopEpochH - oldWidget.canvasTopEpochH).abs() > 1e-4 ||
+        (snap.pxPerHour - _lastPxPerHour).abs() > 0.05;
 
-    if (isDiscreteShift && (oldVisualVpY - widget.targetViewportY).abs() > 1.0) {
-      _visualOffsetY = (oldVisualVpY - widget.targetViewportY).clamp(
-        -600.0,
-        600.0,
+    if (!axisChanged &&
+        (widget.baseCanvasTopY - oldWidget.baseCanvasTopY).abs() > 0.5 &&
+        !target.isDocked &&
+        widget.isMotionEnabled()) {
+      final oldVisualCanvasY =
+          oldWidget.baseCanvasTopY + _translateYNotifier.value;
+      final delta = (oldVisualCanvasY - target.targetCanvasY).clamp(
+        -400.0,
+        400.0,
       );
-      _ensureTickerRunning();
+      if (delta.abs() > 1.0) {
+        _errY = delta;
+        _ensureTickerRunning();
+      }
     }
 
-    if (stateFlipped || _visualOffsetY != 0.0 || widget.isDocked) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _notifyLiveAttachY();
-      });
+    _lastTopEpochH = snap.topEpochH;
+    _lastPxPerHour = snap.pxPerHour;
+    _lastTargetVpY = target.targetVpY;
+    _lastTargetCanvasY = target.targetCanvasY;
+    _estimatedHeight = target.estH;
+    _dockIndex = target.dockIndex;
+    _isDocked = target.isDocked;
+    if (_isDocked) {
+      _readoutEpochH = snap.viewingEpochH;
+      _dockedStatusLabel = _formatDockedLabel(snap);
+    } else {
+      _dockedStatusLabel = null;
     }
+    _translateYNotifier.value =
+        (_lastTargetCanvasY + _errY) - widget.baseCanvasTopY;
   }
 
   @override
   void dispose() {
-    widget.onLiveAttachYChanged(widget.sessionId, null, fromDispose: true);
+    widget.frameListenable.removeListener(_onFrameChanged);
+    _clearLiveLink(fromDispose: true);
     _ticker?.dispose();
+    _translateYNotifier.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_visualOffsetY == 0.0) return widget.child;
-    return Transform.translate(
-      offset: Offset(0, _visualOffsetY),
-      child: widget.child,
+    return ValueListenableBuilder<double>(
+      valueListenable: _translateYNotifier,
+      builder: (context, translateY, child) {
+        return Transform.translate(offset: Offset(0, translateY), child: child);
+      },
+      child: RepaintBoundary(
+        key: ValueKey('tl-card-${widget.session.id}'),
+        child: TimelineSessionCard(
+          ctrl: widget.ctrl,
+          session: widget.session,
+          mode: widget.mode,
+          evalEpochH: _isDocked ? _readoutEpochH : widget.session.anchorEpochH,
+          isDocked: _isDocked,
+          dockedStatusLabel: _isDocked ? _dockedStatusLabel : null,
+          pkPdCache: widget.pkPdCache,
+          onTapDose: (dose) =>
+              widget.ctrl.workbench.openDoseInspector(dose.doseId, widget.loc),
+          onOpenDayDetail: () => widget.ctrl.workbench.openDayDetail(
+            widget.session.dayDate,
+            widget.loc,
+          ),
+        ),
+      ),
     );
   }
 }
 
-/// Per-card independent asynchronous spring wrapper for right-lane feeling
-/// cards: incurs **0 rebuilds during 120Hz scrolling**, gently fades/glides in
-/// when a new feeling is inserted, and independently springs any sibling
-/// feeling that shifts within the right lane — with zero jump and zero
+/// Per-card GPU-composited independent spring wrapper for right-lane feeling
+/// cards: incurs **0 rebuilds during 120Hz scrolling**, smoothly eases in when
+/// a new feeling is inserted, and independently springs any sibling feeling
+/// that shifts within the right lane — with zero canvas repaints and zero
 /// coupling to left-lane dose cards.
 class _IndependentCanvasCard extends StatefulWidget {
   const _IndependentCanvasCard({
@@ -1977,19 +2264,25 @@ class _IndependentCanvasCard extends StatefulWidget {
 
 class _IndependentCanvasCardState extends State<_IndependentCanvasCard>
     with SingleTickerProviderStateMixin {
-  static const double _omega = 22.0;
+  static const double _omega = 18.0;
+
+  final ValueNotifier<({double dy, double opacity})> _motionNotifier =
+      ValueNotifier<({double dy, double opacity})>((dy: 0.0, opacity: 1.0));
 
   Ticker? _ticker;
   Duration _lastTick = Duration.zero;
-  double _visualOffsetY = 0.0;
+  double _errY = 0.0;
+  double _velY = 0.0;
   double _opacity = 1.0;
 
   @override
   void initState() {
     super.initState();
     if (widget.animateEntry) {
-      _visualOffsetY = 10.0;
+      _errY = 12.0;
+      _velY = 0.0;
       _opacity = 0.0;
+      _motionNotifier.value = (dy: _errY, opacity: _opacity);
       _ensureTickerRunning();
     }
   }
@@ -2007,30 +2300,32 @@ class _IndependentCanvasCardState extends State<_IndependentCanvasCard>
   }
 
   void _onTick(Duration elapsed) {
-    final dtSec = _lastTick == Duration.zero
+    final dt = _lastTick == Duration.zero
         ? (1.0 / 60.0)
         : ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.001, 0.05);
     _lastTick = elapsed;
 
-    final decay = math.exp(-_omega * dtSec);
-    final nextOffset = _visualOffsetY * decay;
-    final nextOpacity = 1.0 - (1.0 - _opacity) * decay;
+    final decay = math.exp(-_omega * dt);
+    final c = _velY + _omega * _errY;
+    final nextErr = decay * (_errY + c * dt);
+    final nextVel = decay * (_velY - _omega * c * dt);
+    final nextOpacity = 1.0 - (1.0 - _opacity) * math.exp(-16.0 * dt);
 
-    final offsetDone = nextOffset.abs() < 0.35;
+    final offsetDone = nextErr.abs() < 0.3 && nextVel.abs() < 4.0;
     final opacityDone = (1.0 - nextOpacity).abs() < 0.015;
     if (offsetDone && opacityDone) {
-      _visualOffsetY = 0.0;
+      _errY = 0.0;
+      _velY = 0.0;
       _opacity = 1.0;
       _ticker?.stop();
       _lastTick = Duration.zero;
     } else {
-      _visualOffsetY = offsetDone ? 0.0 : nextOffset;
+      _errY = offsetDone ? 0.0 : nextErr;
+      _velY = offsetDone ? 0.0 : nextVel;
       _opacity = opacityDone ? 1.0 : nextOpacity;
     }
 
-    if (mounted) {
-      setState(() {});
-    }
+    _motionNotifier.value = (dy: _errY, opacity: _opacity);
   }
 
   @override
@@ -2040,13 +2335,13 @@ class _IndependentCanvasCardState extends State<_IndependentCanvasCard>
         (widget.topEpochH - oldWidget.topEpochH).abs() < 1e-4 &&
         (widget.pxPerHour - oldWidget.pxPerHour).abs() < 0.05;
     if (!axisUnchanged) {
-      // Auto-extend or zoom coordinate remap: stay locked with 0ms jump.
       return;
     }
-    final oldVisualY = oldWidget.canvasTopY + _visualOffsetY;
+    final oldVisualY = oldWidget.canvasTopY + _errY;
     final delta = oldVisualY - widget.canvasTopY;
     if (delta.abs() > 1.0) {
-      _visualOffsetY = delta.clamp(-300.0, 300.0);
+      _errY = delta.clamp(-300.0, 300.0);
+      _motionNotifier.value = (dy: _errY, opacity: _opacity);
       _ensureTickerRunning();
     }
   }
@@ -2054,22 +2349,26 @@ class _IndependentCanvasCardState extends State<_IndependentCanvasCard>
   @override
   void dispose() {
     _ticker?.dispose();
+    _motionNotifier.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    Widget result = widget.child;
-    if (_visualOffsetY != 0.0) {
-      result = Transform.translate(
-        offset: Offset(0, _visualOffsetY),
-        child: result,
-      );
-    }
-    if (_opacity < 1.0) {
-      result = Opacity(opacity: _opacity.clamp(0.0, 1.0), child: result);
-    }
-    return result;
+    return ValueListenableBuilder<({double dy, double opacity})>(
+      valueListenable: _motionNotifier,
+      builder: (context, m, child) {
+        var result = child!;
+        if (m.dy != 0.0) {
+          result = Transform.translate(offset: Offset(0, m.dy), child: result);
+        }
+        if (m.opacity < 1.0) {
+          result = Opacity(opacity: m.opacity.clamp(0.0, 1.0), child: result);
+        }
+        return result;
+      },
+      child: widget.child,
+    );
   }
 }
 

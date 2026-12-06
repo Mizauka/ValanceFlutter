@@ -416,22 +416,27 @@ class TimelineSessionCard extends StatelessWidget {
   final String? dockedStatusLabel;
   final TimelinePkPdCache? pkPdCache;
 
-  /// Matches [TimelineFeelingCard]'s compact ~50px single-entry footprint, and
-  /// stays 100% identical between homed and docked states (zero vertical jump).
-  static double estimateHeight(int doseCount) => doseCount * 48.0 + 2.0;
+  static const double rowHeight = 44.0;
+
+  /// Exact deterministic height matching [TimelineFeelingCard]'s 46.5px
+  /// single-entry footprint, and 100% identical between homed & docked states.
+  static double estimateHeight(int doseCount) =>
+      doseCount * rowHeight + math.max(0, doseCount - 1) * 1.0 + 2.5;
 
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
     final loc = ctrl.locale.locale;
     final firstDose = session.doses.first;
-    final firstRec = ctrl.engine.getDrug(firstDose.drugId);
-    final leadColorKey = resolveSubstanceColorKey(
-      groupId: firstRec?.groupId,
-      drugId: firstDose.drugId,
-      name: firstDose.drugName,
-    );
-    final leadColor = ctrl.colors.getSubstanceFlutterColor(leadColorKey);
+    final leadColor = pkPdCache != null
+        ? pkPdCache!.colorFor(firstDose, ctrl)
+        : ctrl.colors.getSubstanceFlutterColor(
+            resolveSubstanceColorKey(
+              groupId: ctrl.engine.getDrug(firstDose.drugId)?.groupId,
+              drugId: firstDose.drugId,
+              name: firstDose.drugName,
+            ),
+          );
 
     return Container(
       decoration: BoxDecoration(
@@ -494,19 +499,23 @@ class _SessionDoseRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
-    final rec = ctrl.engine.getDrug(dose.drugId);
-    final colorKey = resolveSubstanceColorKey(
-      groupId: rec?.groupId,
-      drugId: dose.drugId,
-      name: dose.drugName,
-    );
-    final dotColor = ctrl.colors.getSubstanceFlutterColor(colorKey);
-    final drugName = resolveDisplayDrugName(
-      dose.drugId,
-      dose.drugName,
-      ctrl.engine.allDrugs,
-      loc,
-    );
+    final dotColor = pkPdCache != null
+        ? pkPdCache!.colorFor(dose, ctrl)
+        : ctrl.colors.getSubstanceFlutterColor(
+            resolveSubstanceColorKey(
+              groupId: ctrl.engine.getDrug(dose.drugId)?.groupId,
+              drugId: dose.drugId,
+              name: dose.drugName,
+            ),
+          );
+    final drugName = pkPdCache != null
+        ? pkPdCache!.displayNameFor(dose, ctrl)
+        : resolveDisplayDrugName(
+            dose.drugId,
+            dose.drugName,
+            ctrl.engine.allDrugs,
+            loc,
+          );
     final amountText =
         '${formatDoseAmount(dose.displayAmount)}${dose.displayUnit}';
     final readout = resolveDoseCardReadout(
@@ -522,81 +531,84 @@ class _SessionDoseRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(7, 6, 7, 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: dotColor,
-                    shape: BoxShape.circle,
+      child: SizedBox(
+        height: TimelineSessionCard.rowHeight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    drugName,
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      drugName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.textPrimary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.15,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    amountText,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: t.textPrimary,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
+                      color: t.textMuted,
+                      fontSize: 10.0,
+                      fontWeight: FontWeight.w600,
                       height: 1.15,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                readout.statusLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: dotColor,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.15,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-                const SizedBox(width: 4),
-                Text(
-                  amountText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: t.textMuted,
-                    fontSize: 10.0,
-                    fontWeight: FontWeight.w600,
-                    height: 1.15,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              const SizedBox(height: 3),
+              SizedBox(
+                height: 2.5,
+                child: ClipRect(
+                  child: Stack(
+                    children: [
+                      Container(color: t.bgChip),
+                      FractionallySizedBox(
+                        widthFactor: readout.intensity01.clamp(0.0, 1.0),
+                        alignment: Alignment.centerLeft,
+                        child: Container(color: dotColor),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 3),
-            Text(
-              readout.statusLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: dotColor,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                height: 1.15,
-                fontFeatures: const [FontFeature.tabularFigures()],
               ),
-            ),
-            const SizedBox(height: 3),
-            SizedBox(
-              height: 2.5,
-              child: ClipRect(
-                child: Stack(
-                  children: [
-                    Container(color: t.bgChip),
-                    FractionallySizedBox(
-                      widthFactor: readout.intensity01.clamp(0.0, 1.0),
-                      alignment: Alignment.centerLeft,
-                      child: Container(color: dotColor),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -619,7 +631,7 @@ class TimelineFeelingCard extends StatelessWidget {
   final double nowH;
   final VoidCallback onTap;
 
-  static double estimateHeight(FeelingEntry f) => 50.0;
+  static double estimateHeight(FeelingEntry f) => 46.5;
 
   @override
   Widget build(BuildContext context) {
@@ -636,6 +648,7 @@ class TimelineFeelingCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
+        height: 46.5,
         decoration: BoxDecoration(
           color: t.bgSurface,
           border: Border(
@@ -645,7 +658,7 @@ class TimelineFeelingCard extends StatelessWidget {
             bottom: BorderSide(color: t.dividerHairline),
           ),
         ),
-        padding: const EdgeInsets.fromLTRB(7, 6, 7, 6),
+        padding: const EdgeInsets.symmetric(horizontal: 7),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [

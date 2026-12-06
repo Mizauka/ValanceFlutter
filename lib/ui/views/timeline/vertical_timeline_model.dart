@@ -16,9 +16,9 @@ enum TimelineTrackMode { combined, concentration, occupancy, effect }
 enum TimelineZoomPreset {
   day(
     pxPerHour: 22.0,
-    initialPastH: 72.0,
+    initialPastH: 120.0,
     initialFutureH: 36.0,
-    pastChunkH: 72.0,
+    pastChunkH: 120.0,
     futureChunkH: 48.0,
   ),
   threeDays(
@@ -243,6 +243,7 @@ class TimelinePlacedCard<T> {
     required this.estimatedHeight,
     required this.anchorColors,
     required this.payload,
+    this.attachOffsetY = 24.0,
   });
 
   final String id;
@@ -252,8 +253,10 @@ class TimelinePlacedCard<T> {
   final double estimatedHeight;
   final List<Color> anchorColors;
   final T payload;
+  final double attachOffsetY;
 
-  double get cardAttachY => cardTopY + math.min(24.0, estimatedHeight * 0.48);
+  double get cardAttachY =>
+      cardTopY + math.min(attachOffsetY, estimatedHeight * 0.48);
 }
 
 DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
@@ -390,6 +393,8 @@ List<TimelinePlacedCard<T>> resolveTimelineCardLayout<T>({
   items,
   double minTopY = 8.0,
   double verticalGap = 10.0,
+  double anchorTopOffset = 24.0,
+  double attachOffsetY = 24.0,
 }) {
   if (items.isEmpty) return const [];
   final sorted = List.of(items)
@@ -398,8 +403,8 @@ List<TimelinePlacedCard<T>> resolveTimelineCardLayout<T>({
   final placed = <TimelinePlacedCard<T>>[];
   var cursorY = minTopY;
   for (final item in sorted) {
-    // Center card cleanly near true anchor while preventing any overlap.
-    final desiredTop = math.max(minTopY, item.trueAnchorY - 24.0);
+    // Align card cleanly near its true anchor while preventing any overlap.
+    final desiredTop = math.max(minTopY, item.trueAnchorY - anchorTopOffset);
     final top = math.max(desiredTop, cursorY);
     placed.add(
       TimelinePlacedCard<T>(
@@ -410,6 +415,7 @@ List<TimelinePlacedCard<T>> resolveTimelineCardLayout<T>({
         estimatedHeight: item.estimatedHeight,
         anchorColors: item.anchorColors,
         payload: item.payload,
+        attachOffsetY: attachOffsetY,
       ),
     );
     cursorY = top + item.estimatedHeight + verticalGap;
@@ -764,10 +770,13 @@ class TimelinePkPdCache {
     required this.effEntries,
     required this.effByDrugId,
     required this.doseKeysByDrugId,
+    required this.displayNameByDrugId,
+    required this.colorByDrugId,
   });
 
   factory TimelinePkPdCache.fromController(ValenceAppController ctrl) {
     final applyTolerance = ctrl.prefs.toleranceAttenuationEnabled;
+    final loc = ctrl.locale.locale;
 
     final pkEntries = <TimelineCachedPkEntry>[];
     final pkByGroupLower = <String, TimelineCachedPkEntry>{};
@@ -822,12 +831,21 @@ class TimelinePkPdCache {
     }
 
     final doseKeysByDrugId = <String, Set<String>>{};
+    final displayNameByDrugId = <String, String>{};
+    final colorByDrugId = <String, Color>{};
     for (final d in ctrl.engine.allDrugs) {
       final keys = <String>{d.drugId.toLowerCase()};
       keys.add(resolveDrugGroupId(d).toLowerCase());
       if (d.groupId.isNotEmpty) keys.add(d.groupId.toLowerCase());
       if (d.name.isNotEmpty) keys.add(d.name.toLowerCase());
       doseKeysByDrugId[d.drugId] = keys;
+      displayNameByDrugId[d.drugId] = getDrugPrimaryName(d, loc);
+      final ck = resolveSubstanceColorKey(
+        groupId: d.groupId,
+        drugId: d.drugId,
+        name: d.name,
+      );
+      colorByDrugId[d.drugId] = ctrl.colors.getSubstanceFlutterColor(ck);
     }
 
     return TimelinePkPdCache._(
@@ -837,6 +855,8 @@ class TimelinePkPdCache {
       effEntries: effEntries,
       effByDrugId: effByDrugId,
       doseKeysByDrugId: doseKeysByDrugId,
+      displayNameByDrugId: displayNameByDrugId,
+      colorByDrugId: colorByDrugId,
     );
   }
 
@@ -846,6 +866,8 @@ class TimelinePkPdCache {
   final List<TimelineCachedEffEntry> effEntries;
   final Map<String, TimelineCachedEffEntry> effByDrugId;
   final Map<String, Set<String>> doseKeysByDrugId;
+  final Map<String, String> displayNameByDrugId;
+  final Map<String, Color> colorByDrugId;
 
   Set<String> keysForDose(DisplayDose dose) {
     final cached = doseKeysByDrugId[dose.drugId];
@@ -854,6 +876,29 @@ class TimelinePkPdCache {
       dose.drugId.toLowerCase(),
       if (dose.drugName.isNotEmpty) dose.drugName.toLowerCase(),
     };
+  }
+
+  String displayNameFor(DisplayDose dose, ValenceAppController ctrl) {
+    final cached = displayNameByDrugId[dose.drugId];
+    if (cached != null) return cached;
+    return resolveDisplayDrugName(
+      dose.drugId,
+      dose.drugName,
+      ctrl.engine.allDrugs,
+      ctrl.locale.locale,
+    );
+  }
+
+  Color colorFor(DisplayDose dose, ValenceAppController ctrl) {
+    final cached = colorByDrugId[dose.drugId];
+    if (cached != null) return cached;
+    final rec = ctrl.engine.getDrug(dose.drugId);
+    final ck = resolveSubstanceColorKey(
+      groupId: rec?.groupId,
+      drugId: dose.drugId,
+      name: dose.drugName,
+    );
+    return ctrl.colors.getSubstanceFlutterColor(ck);
   }
 }
 
