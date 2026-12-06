@@ -351,25 +351,28 @@ class TimelineHorizontalAxisBar extends StatelessWidget {
                   Container(
                     width: 6,
                     height: 6,
-                    margin: const EdgeInsets.only(right: 4),
+                    margin: const EdgeInsets.only(right: 3),
                     decoration: BoxDecoration(
                       color: tr.color,
                       shape: BoxShape.circle,
                     ),
                   ),
-                const Spacer(),
-                Flexible(
-                  child: Text(
-                    viewingStatusLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: isAlignedWithNow
-                          ? t.primary.text
-                          : t.secondary.text,
-                      fontSize: scale.fontXs,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      viewingStatusLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: isAlignedWithNow
+                            ? t.primary.text
+                            : t.secondary.text,
+                        fontSize: scale.fontXs,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ),
@@ -382,7 +385,7 @@ class TimelineHorizontalAxisBar extends StatelessWidget {
   }
 }
 
-/// Ultra-compact half-width dose session card rendered in the left card lane
+/// Ultra-compact half-width dose session card rendered in the right card lane
 /// of the vertical timeline, matched to [TimelineFeelingCard]'s compact scale.
 ///
 /// Omits redundant metadata already conveyed by the timeline axis (no session
@@ -802,7 +805,7 @@ class TimelineCompactDayCard extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: estimatedHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           color: t.bgSurface,
           border: Border.all(color: t.dividerHairline),
@@ -818,19 +821,19 @@ class TimelineCompactDayCard extends StatelessWidget {
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            const SizedBox(width: 8),
-            for (final ck in summary.colorKeys.take(4)) ...[
+            const SizedBox(width: 6),
+            for (final ck in summary.colorKeys.take(3)) ...[
               Container(
-                width: 7,
-                height: 7,
-                margin: const EdgeInsets.only(right: 4),
+                width: 6,
+                height: 6,
+                margin: const EdgeInsets.only(right: 3),
                 decoration: BoxDecoration(
                   color: ctrl.colors.getSubstanceFlutterColor(ck),
                   shape: BoxShape.circle,
                 ),
               ),
             ],
-            const SizedBox(width: 4),
+            const SizedBox(width: 3),
             Expanded(
               child: Text(
                 countText,
@@ -842,74 +845,6 @@ class TimelineCompactDayCard extends StatelessWidget {
             VlIcon('chevron-right', size: 11, color: t.textMuted),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Compact floating next-dose countdown bar inspired by Piru's bottom strip,
-/// anchored cleanly above `VlDockSheet`.
-class TimelineNextDoseBar extends StatelessWidget {
-  const TimelineNextDoseBar({
-    super.key,
-    required this.ctrl,
-    required this.nextDose,
-    required this.onQuickApply,
-  });
-
-  final ValenceAppController ctrl;
-  final NextScheduledDoseInfo nextDose;
-  final VoidCallback onQuickApply;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.vl;
-    final scale = context.vlScale;
-    final loc = ctrl.locale.locale;
-    final tl = ctrl.messages.timelineHome;
-
-    final drugName = resolveDisplayDrugName(
-      nextDose.plan.drugId,
-      nextDose.plan.drugName,
-      ctrl.engine.allDrugs,
-      loc,
-    );
-    final countdown = formatTimelineCountdown(nextDose.remaining, tl);
-
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.fromLTRB(14, 0, 6, 0),
-      decoration: BoxDecoration(
-        color: t.bgElevated,
-        border: Border.all(color: t.dividerHairline),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Row(
-        children: [
-          VlIcon('clock', size: 15, color: t.primary.text),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              tl.nextDoseBanner(drugName, countdown),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: t.textPrimary,
-                fontSize: scale.fontSm,
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          VlIconButton(
-            key: const ValueKey('timeline-next-dose-apply-btn'),
-            icon: 'plus',
-            size: VlIconButtonSize.md,
-            tone: VlIconButtonTone.primary,
-            onPressed: onQuickApply,
-          ),
-        ],
       ),
     );
   }

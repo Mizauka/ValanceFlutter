@@ -737,11 +737,6 @@ class _MobileVerticalTimelineHomeState
           allDoses,
           now,
         );
-        final nextDose = findNextScheduledDose(
-          ctrl.engine.plans,
-          allDoses,
-          now,
-        );
         final activeDdi = ctrl.engine.activeDdiWarnings;
         final headerTop = VlExpandableHeaderTopInset.of(context);
 
@@ -757,8 +752,7 @@ class _MobileVerticalTimelineHomeState
           (nowH - earliestDataH) + 30.0 * 24.0,
         );
 
-        final bottomOverlayReserve =
-            widget.dockBottomPad + (nextDose != null ? 58.0 : 12.0);
+        final bottomOverlayReserve = widget.dockBottomPad + 12.0;
 
         return Stack(
           fit: StackFit.expand,
@@ -907,21 +901,24 @@ class _MobileVerticalTimelineHomeState
                         final rightPad = math.min(scale.panePad, 12.0);
                         const timeColW = 46.0;
                         final railStartX = leftPad + timeColW + 6.0;
-                        final railSpanW = (viewportW * 0.145).clamp(48.0, 68.0);
-                        final railEndX = railStartX + railSpanW;
-                        final cardLeftX = railEndX + 8.0;
+                        const feelingInsetX = 6.0;
+                        const laneGap = 8.0;
+                        final feelingLaneLeftX = railStartX + feelingInsetX;
+                        final laneWidth = math.max(
+                          92.0,
+                          (viewportW - feelingLaneLeftX - rightPad - laneGap) /
+                              2.0,
+                        );
+                        // Curve rail spans underneath the left feeling lane so
+                        // the 100% axis aligns strictly to the feeling cards'
+                        // right edge, while dose cards occupy the right lane.
+                        final railEndX = feelingLaneLeftX + laneWidth;
+                        final doseLaneLeftX = railEndX + laneGap;
+                        final cardLeftX = doseLaneLeftX;
                         final cardZoneWidth = math.max(
-                          170.0,
+                          92.0,
                           viewportW - cardLeftX - rightPad,
                         );
-                        const laneGap = 6.0;
-                        final laneWidth = math.max(
-                          82.0,
-                          (cardZoneWidth - laneGap) / 2.0,
-                        );
-                        final doseLaneLeftX = cardLeftX;
-                        final feelingLaneLeftX =
-                            doseLaneLeftX + laneWidth + laneGap;
 
                         if (!hasAnyRecords) {
                           _lastCtrl = ctrl;
@@ -1382,25 +1379,6 @@ class _MobileVerticalTimelineHomeState
                 ),
               ],
             ),
-            if (nextDose != null)
-              Positioned(
-                left: scale.panePad,
-                right: scale.panePad,
-                bottom: math.max(12.0, widget.dockBottomPad - 4.0),
-                child: TimelineNextDoseBar(
-                  ctrl: ctrl,
-                  nextDose: nextDose,
-                  onQuickApply: () => unawaited(
-                    _quickApplyPlanSlot(
-                      context,
-                      ctrl,
-                      nextDose.plan,
-                      nextDose.slot,
-                      now,
-                    ),
-                  ),
-                ),
-              ),
           ],
         );
       },
@@ -1588,7 +1566,7 @@ class _MobileVerticalTimelineHomeState
           timeLabel: formatTimeHM(card.anchorEpochH * 3600.0),
           showTimeLabel: true,
           targetX: doseLaneLeftX,
-          strokeAlpha: 0.42,
+          strokeAlpha: 0.34,
         ),
       for (final card in placedFeelings)
         TimelineLeaderLink(
@@ -1599,7 +1577,7 @@ class _MobileVerticalTimelineHomeState
           timeLabel: formatTimeHM(card.anchorEpochH * 3600.0),
           showTimeLabel: true,
           targetX: feelingLaneLeftX,
-          strokeAlpha: 0.24,
+          strokeAlpha: 0.45,
         ),
       for (final card in placedDaySummaries)
         TimelineLeaderLink(
@@ -1610,7 +1588,7 @@ class _MobileVerticalTimelineHomeState
           timeLabel: '',
           showTimeLabel: false,
           targetX: cardLeftX,
-          strokeAlpha: 0.42,
+          strokeAlpha: 0.38,
         ),
     ];
 
@@ -1700,9 +1678,10 @@ class _MobileVerticalTimelineHomeState
                         ctrl.workbench.openDayDetail(card.payload.dayDate, loc),
                   ),
                 ),
-            // 2b. Independent RIGHT half-width lane: 4-quadrant feeling cards
-            //     with per-card GPU-composited async spring (0 rebuilds on scroll,
-            //     zero collision or jump against left-lane dose cards!)
+            // 2b. Independent LEFT lane overlaid directly over the expanded
+            //     curve rail (`railStartX+6 .. railEndX`, with 100% flush to
+            //     the feeling card's right edge): 4-quadrant feeling cards with
+            //     per-card GPU-composited async spring (0 rebuilds on scroll).
             if (!compact)
               for (final card in placedFeelings)
                 Positioned(
@@ -1729,9 +1708,9 @@ class _MobileVerticalTimelineHomeState
                     ),
                   ),
                 ),
-            // 3a. Independent LEFT half-width lane: per-card isolated single-
-            //     instance dose cards whose Positioned slot NEVER relayouts on
-            //     scroll and whose critically damped spring runs 100% on GPU!
+            // 3a. Independent RIGHT lane: per-card isolated single-instance
+            //     dose cards whose Positioned slot NEVER relayouts on scroll
+            //     and whose critically damped spring runs 100% on GPU!
             if (!compact)
               for (final card in placedSessions)
                 Positioned(

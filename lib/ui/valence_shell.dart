@@ -22,6 +22,7 @@ import 'shell/shell_routing.dart';
 import 'views/curve_workspace.dart';
 import 'views/help_view.dart';
 import 'views/timeline/mobile_vertical_timeline_home.dart';
+import 'views/timeline/vertical_timeline_model.dart';
 import 'widgets/command_palette_dialog.dart';
 import 'widgets/disclaimer_dialogs.dart';
 
@@ -1005,14 +1006,34 @@ class _ValenceShellState extends State<ValenceShell>
   Widget _buildMobileDock(BuildContext context, ValenceAppController ctrl) {
     final wb = ctrl.workbench;
     return ListenableBuilder(
-      listenable: ctrl.locale,
+      listenable: Listenable.merge([ctrl.locale, ctrl.engine]),
       builder: (context, _) {
         final t = context.vl;
         final msg = ctrl.messages;
+        final tl = msg.timelineHome;
         final dash = msg.dashboard;
         final expandText = dash.dockExpand;
         final fullText = dash.dockFull;
         final collapseText = dash.dockCollapse;
+
+        final nextDose = findNextScheduledDose(
+          ctrl.engine.plans,
+          ctrl.engine.doses,
+          DateTime.now(),
+        );
+        final String dockTitle;
+        if (nextDose != null) {
+          final drugName = resolveDisplayDrugName(
+            nextDose.plan.drugId,
+            nextDose.plan.drugName,
+            ctrl.engine.allDrugs,
+            ctrl.locale.locale,
+          );
+          final countdown = formatTimelineCountdown(nextDose.remaining, tl);
+          dockTitle = tl.nextDoseBanner(drugName, countdown);
+        } else {
+          dockTitle = msg.doseForm.dockSheetTitle;
+        }
 
         return VlDockSheet(
           detent: wb.mobileDockDetent,
@@ -1020,7 +1041,7 @@ class _ValenceShellState extends State<ValenceShell>
             if (next == VlDockDetent.docked) _dismissKeyboard();
             wb.setMobileDockDetent(next);
           },
-          title: msg.doseForm.dockSheetTitle,
+          title: dockTitle,
           actionIcon: 'plus',
           expandPillText: expandText,
           fullPillText: fullText,

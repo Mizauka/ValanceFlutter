@@ -510,7 +510,10 @@ void main() {
         expect(find.byType(TimelineTodayPlanCard), findsOneWidget);
         expect(find.byType(TimelineSessionCard), findsWidgets);
         expect(find.byType(TimelineFeelingCard), findsOneWidget);
-        expect(find.byType(TimelineNextDoseBar), findsOneWidget);
+        // Next-dose countdown replaces the VlDockSheet '记录' title directly
+        // (no separate floating next-dose overlay bar above the dock!)
+        final dockSheet = tester.widget<VlDockSheet>(find.byType(VlDockSheet));
+        expect(dockSheet.title, startsWith('下次：'));
         expect(find.text('今日用药'), findsOneWidget);
         expect(find.text('思路很清晰'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -581,14 +584,43 @@ void main() {
         ctrl.workbench.closeMobileSheet();
         await tester.pumpAndSettle();
 
-        // 5. Feeling card sits in its own independent RIGHT half-width lane
-        //    side-by-side with dose cards in the LEFT lane (never covered by
-        //    docked dose cards!), and tapping opens Feeling Inspector directly.
+        // 5. Feeling card sits in the LEFT lane directly over the expanded
+        //    curve rail with 100% (`railEndX`) flush to the feeling card's
+        //    right edge, while dose cards occupy the RIGHT lane; tapping the
+        //    feeling card opens Feeling Inspector directly.
         final feelingCard = find.byType(TimelineFeelingCard).first;
         final doseRect = tester.getRect(morningSessionCard);
         final feelingRect = tester.getRect(feelingCard);
-        expect(doseRect.right, lessThan(feelingRect.left));
+        final tlPainter = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<VerticalTimelinePainter>()
+            .single;
+        final tlCanvasLeft = tester
+            .getTopLeft(
+              find.byWidgetPredicate(
+                (w) => w is CustomPaint && w.painter is VerticalTimelinePainter,
+              ),
+            )
+            .dx;
+        expect(feelingRect.right, lessThan(doseRect.left));
         expect((doseRect.width - feelingRect.width).abs(), lessThan(1.5));
+        expect(
+          feelingRect.left,
+          greaterThan(tlCanvasLeft + tlPainter.railStartX),
+        );
+        expect(
+          feelingRect.right,
+          closeTo(tlCanvasLeft + tlPainter.railEndX, 0.5),
+        );
+        expect(tlPainter.railEndX - tlPainter.railStartX, greaterThan(120.0));
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('timeline-horizontal-axis-bar')),
+            matching: find.text('50%'),
+          ),
+          findsOneWidget,
+        );
         await tester.tap(feelingCard);
         await tester.pumpAndSettle();
         expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.feelingDetail);
@@ -1220,16 +1252,37 @@ void main() {
         await tester.pumpWidget(ValenceRootApp(controller: ctrl));
         await tester.pumpAndSettle();
 
+        // Without any scheduled plan, VlDockSheet falls back to default '记录'
+        final dockSheet = tester.widget<VlDockSheet>(find.byType(VlDockSheet));
+        expect(dockSheet.title, '记录');
+
         final doseCard = find.byKey(
           const ValueKey('tl-card-session-dual-e2-1'),
         );
         final feelingCard = find.byType(TimelineFeelingCard).first;
         final doseRect = tester.getRect(doseCard);
         final feelingRect = tester.getRect(feelingCard);
+        final tlPainter = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<VerticalTimelinePainter>()
+            .single;
+        final tlCanvasLeft = tester
+            .getTopLeft(
+              find.byWidgetPredicate(
+                (w) => w is CustomPaint && w.painter is VerticalTimelinePainter,
+              ),
+            )
+            .dx;
 
-        // Equal half-width lanes placed strictly left (dose) and right (feeling)
-        expect(doseRect.right, lessThan(feelingRect.left));
+        // Equal half-width lanes: feeling on LEFT covering curve rail up to
+        // exact 100% (`railEndX`), dose on RIGHT with zero overlap!
+        expect(feelingRect.right, lessThan(doseRect.left));
         expect((doseRect.width - feelingRect.width).abs(), lessThan(1.5));
+        expect(
+          feelingRect.right,
+          closeTo(tlCanvasLeft + tlPainter.railEndX, 0.5),
+        );
         // Sub-pixel identical compact card height (46.5px each!)
         expect(
           (doseRect.height - feelingRect.height).abs(),

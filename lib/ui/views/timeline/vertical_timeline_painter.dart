@@ -824,7 +824,7 @@ class TimelineViewingAxisPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = leadColor.withValues(alpha: 0.36)
+        ..color = leadColor.withValues(alpha: 0.32)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.35
         ..strokeCap = StrokeCap.round,
