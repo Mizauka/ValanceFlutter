@@ -1040,14 +1040,16 @@ class _ValenceShellState extends State<ValenceShell>
           context,
         );
 
-        // Strip Material 3's top-heavy proportional line leading (`height: 1.43`)
-        // on the dock sheet header so CJK/tabular title glyphs center optically
-        // with the 28x28 action circle icon, while restoring the inherited text
-        // style and height behavior for the nav bar and sheet body.
+        // Apply `height: 1.0` + `leadingDistribution: even` with BOTH
+        // `applyHeightToFirstAscent: true` and `applyHeightToLastDescent: true`
+        // so single-line CJK/tabular titles (e.g. Noto Sans SC / Segoe UI)
+        // actually collapse asymmetric raw font ascent and center to 0.0dp
+        // against the 28x28 action circle icon, while restoring the inherited
+        // text style and height behavior for the nav bar and sheet body.
         return DefaultTextHeightBehavior(
           textHeightBehavior: const TextHeightBehavior(
-            applyHeightToFirstAscent: false,
-            applyHeightToLastDescent: false,
+            applyHeightToFirstAscent: true,
+            applyHeightToLastDescent: true,
             leadingDistribution: TextLeadingDistribution.even,
           ),
           child: DefaultTextStyle.merge(

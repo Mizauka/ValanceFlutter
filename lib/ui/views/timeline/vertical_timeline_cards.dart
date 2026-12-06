@@ -419,9 +419,9 @@ class TimelineSessionCard extends StatelessWidget {
   final String? dockedStatusLabel;
   final TimelinePkPdCache? pkPdCache;
 
-  static const double rowHeight = 50.0;
+  static const double rowHeight = 62.0;
 
-  /// Exact deterministic height matching [TimelineFeelingCard]'s 52.5px
+  /// Exact deterministic height matching [TimelineFeelingCard]'s 64.5px
   /// single-entry footprint, and 100% identical between homed & docked states.
   static double estimateHeight(int doseCount) =>
       doseCount * rowHeight + math.max(0, doseCount - 1) * 1.0 + 2.5;
@@ -547,8 +547,8 @@ class _SessionDoseRow extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    width: 6.5,
-                    height: 6.5,
+                    width: 7.5,
+                    height: 7.5,
                     decoration: BoxDecoration(
                       color: dotColor,
                       shape: BoxShape.circle,
@@ -562,9 +562,10 @@ class _SessionDoseRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: t.textPrimary,
-                        fontSize: 13.0,
+                        fontSize: 15.0,
                         fontWeight: FontWeight.w700,
                         height: 1.15,
+                        leadingDistribution: TextLeadingDistribution.even,
                       ),
                     ),
                   ),
@@ -575,30 +576,32 @@ class _SessionDoseRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: t.textMuted,
-                      fontSize: 11.5,
+                      fontSize: 13.0,
                       fontWeight: FontWeight.w600,
                       height: 1.15,
+                      leadingDistribution: TextLeadingDistribution.even,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 3.5),
+              const SizedBox(height: 5),
               Text(
                 readout.statusLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: dotColor,
-                  fontSize: 12.0,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                   height: 1.15,
+                  leadingDistribution: TextLeadingDistribution.even,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 5.5),
               SizedBox(
-                height: 3.0,
+                height: 3.5,
                 child: ClipRect(
                   child: Stack(
                     children: [
@@ -637,7 +640,7 @@ class TimelineFeelingCard extends StatelessWidget {
   final double nowH;
   final VoidCallback onTap;
 
-  static double estimateHeight(FeelingEntry f) => 52.5;
+  static double estimateHeight(FeelingEntry f) => 64.5;
 
   @override
   Widget build(BuildContext context) {
@@ -654,7 +657,7 @@ class TimelineFeelingCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        height: 52.5,
+        height: 64.5,
         decoration: BoxDecoration(
           color: t.bgSurface.withValues(alpha: 0.72),
           border: Border(
@@ -671,8 +674,8 @@ class TimelineFeelingCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
-              width: 26,
-              height: 26,
+              width: 30,
+              height: 30,
               child: CustomPaint(
                 painter: _MiniQuadrantPainter(
                   valence: feeling.valence,
@@ -684,7 +687,7 @@ class TimelineFeelingCard extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 7),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -698,12 +701,13 @@ class TimelineFeelingCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: t.textPrimary,
-                      fontSize: 13.0,
+                      fontSize: 15.0,
                       fontWeight: FontWeight.w700,
                       height: 1.18,
+                      leadingDistribution: TextLeadingDistribution.even,
                     ),
                   ),
-                  const SizedBox(height: 3.5),
+                  const SizedBox(height: 5),
                   Text(
                     trimmedNote.isNotEmpty
                         ? trimmedNote
@@ -712,11 +716,12 @@ class TimelineFeelingCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: trimmedNote.isNotEmpty ? t.textSecondary : qColor,
-                      fontSize: 11.5,
+                      fontSize: 13.0,
                       fontWeight: trimmedNote.isNotEmpty
                           ? FontWeight.w500
                           : FontWeight.w600,
                       height: 1.18,
+                      leadingDistribution: TextLeadingDistribution.even,
                     ),
                   ),
                 ],
@@ -789,12 +794,11 @@ class TimelineCompactDayCard extends StatelessWidget {
   final TimelineDaySummary summary;
   final VoidCallback onTap;
 
-  static const double estimatedHeight = 42.0;
+  static const double estimatedHeight = 48.0;
 
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
-    final scale = context.vlScale;
     final tl = ctrl.messages.timelineHome;
 
     final countText = summary.doses.isNotEmpty && summary.feelings.isNotEmpty
@@ -821,7 +825,7 @@ class TimelineCompactDayCard extends StatelessWidget {
               dateText,
               style: TextStyle(
                 color: t.textPrimary,
-                fontSize: scale.fontSm,
+                fontSize: 14.0,
                 fontWeight: FontWeight.w700,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -829,8 +833,8 @@ class TimelineCompactDayCard extends StatelessWidget {
             const SizedBox(width: 6),
             for (final ck in summary.colorKeys.take(3)) ...[
               Container(
-                width: 6,
-                height: 6,
+                width: 6.5,
+                height: 6.5,
                 margin: const EdgeInsets.only(right: 3),
                 decoration: BoxDecoration(
                   color: ctrl.colors.getSubstanceFlutterColor(ck),
@@ -844,10 +848,10 @@ class TimelineCompactDayCard extends StatelessWidget {
                 countText,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: t.textSecondary, fontSize: scale.fontXs),
+                style: TextStyle(color: t.textSecondary, fontSize: 13.0),
               ),
             ),
-            VlIcon('chevron-right', size: 11, color: t.textMuted),
+            VlIcon('chevron-right', size: 12, color: t.textMuted),
           ],
         ),
       ),

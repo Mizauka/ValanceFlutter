@@ -528,11 +528,16 @@ void main() {
         final titleDefaultStyle = DefaultTextStyle.of(
           tester.element(dockTitleFinder),
         ).style;
+        final titleHeightBehavior = DefaultTextHeightBehavior.of(
+          tester.element(dockTitleFinder),
+        );
         expect(titleDefaultStyle.height, 1.0);
         expect(
           titleDefaultStyle.leadingDistribution,
           TextLeadingDistribution.even,
         );
+        expect(titleHeightBehavior.applyHeightToFirstAscent, isTrue);
+        expect(titleHeightBehavior.applyHeightToLastDescent, isTrue);
         expect(
           (tester.getCenter(dockTitleFinder).dy -
                   tester.getCenter(dockPlusIconFinder.first).dy)
@@ -949,8 +954,8 @@ void main() {
           tester.getTopLeft(evCardFinder).dy,
           lessThan(tester.getTopLeft(citCardFinder).dy),
         );
-        expect(tester.getSize(evCardFinder).height, lessThanOrEqualTo(56.0));
-        expect(tester.getSize(citCardFinder).height, lessThanOrEqualTo(56.0));
+        expect(tester.getSize(evCardFinder).height, lessThanOrEqualTo(66.0));
+        expect(tester.getSize(citCardFinder).height, lessThanOrEqualTo(66.0));
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('timeline-horizontal-axis-bar')),
@@ -1308,14 +1313,14 @@ void main() {
           feelingRect.right,
           closeTo(tlCanvasLeft + tlPainter.railEndX, 0.5),
         );
-        // Sub-pixel identical compact card height (52.5px each!) with larger
-        // readable typography and translucent surfaces over the curve rail.
+        // Sub-pixel identical taller compact card height (64.5px each!) with
+        // larger 15px readable typography and translucent surfaces over curves.
         expect(
           (doseRect.height - feelingRect.height).abs(),
           lessThanOrEqualTo(0.5),
         );
-        expect(doseRect.height, lessThanOrEqualTo(54.0));
-        expect(feelingRect.height, lessThanOrEqualTo(54.0));
+        expect(doseRect.height, closeTo(64.5, 0.5));
+        expect(feelingRect.height, closeTo(64.5, 0.5));
         final doseContainer = tester.widget<Container>(
           find
               .descendant(
@@ -1356,8 +1361,8 @@ void main() {
               )
               .first,
         );
-        expect(doseTitleText.style?.fontSize, greaterThanOrEqualTo(13.0));
-        expect(feelingTitleText.style?.fontSize, greaterThanOrEqualTo(13.0));
+        expect(doseTitleText.style?.fontSize, greaterThanOrEqualTo(15.0));
+        expect(feelingTitleText.style?.fontSize, greaterThanOrEqualTo(15.0));
 
         // Zero redundant metadata clutter inside compact cards
         expect(find.text('场次'), findsNothing);
