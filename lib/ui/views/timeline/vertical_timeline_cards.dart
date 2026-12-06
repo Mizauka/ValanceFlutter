@@ -292,7 +292,7 @@ class TimelineHorizontalAxisBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (midTick != null)
+                if (midTick != null && railW >= 64.0)
                   Align(
                     alignment: Alignment.center,
                     child: Text(
@@ -382,14 +382,16 @@ class TimelineHorizontalAxisBar extends StatelessWidget {
   }
 }
 
-/// Piru-style co-administered dose session card rendered on the right side of
-/// the vertical timeline, synced with the active [TimelineTrackMode].
+/// Ultra-compact half-width dose session card rendered in the left card lane
+/// of the vertical timeline, matched to [TimelineFeelingCard]'s compact scale.
 ///
-/// When [isDocked] is `true` (pinned at top of viewport because no natural dose
-/// card is on screen), readouts reflect live values at [evalEpochH] (the
-/// Viewing Axis timestamp) and display a compact [dockedBannerLabel] header.
-/// When homed on the timeline (`isDocked == false`), readouts reflect the
-/// dosing-time state at each dose's own timestamp.
+/// Omits redundant metadata already conveyed by the timeline axis (no session
+/// footer, no relative time, no route pill, no timestamp label) so each dose
+/// stays crisp at ~50px tall and fits cleanly in a half-width lane.
+///
+/// When [isDocked] is `true`, readouts reflect live values at [evalEpochH]
+/// (the Viewing Axis timestamp); when homed (`isDocked == false`), readouts
+/// reflect dosing-time values at each dose's own timestamp.
 class TimelineSessionCard extends StatelessWidget {
   const TimelineSessionCard({
     super.key,
@@ -414,26 +416,32 @@ class TimelineSessionCard extends StatelessWidget {
   final String? dockedStatusLabel;
   final TimelinePkPdCache? pkPdCache;
 
-  /// Card height stays 100% identical between homed and docked states so
-  /// handing off onto the timeline produces zero vertical jump.
-  static double estimateHeight(int doseCount) => doseCount * 78.0 + 38.0;
+  /// Matches [TimelineFeelingCard]'s compact ~50px single-entry footprint, and
+  /// stays 100% identical between homed and docked states (zero vertical jump).
+  static double estimateHeight(int doseCount) => doseCount * 48.0 + 2.0;
 
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
-    final scale = context.vlScale;
     final loc = ctrl.locale.locale;
-    final tl = ctrl.messages.timelineHome;
+    final firstDose = session.doses.first;
+    final firstRec = ctrl.engine.getDrug(firstDose.drugId);
+    final leadColorKey = resolveSubstanceColorKey(
+      groupId: firstRec?.groupId,
+      drugId: firstDose.drugId,
+      name: firstDose.drugName,
+    );
+    final leadColor = ctrl.colors.getSubstanceFlutterColor(leadColorKey);
 
     return Container(
       decoration: BoxDecoration(
         color: t.bgSurface,
         border: Border(
+          left: BorderSide(color: leadColor, width: 3),
           top: BorderSide(
             color: isDocked ? t.secondary.base : t.dividerHairline,
             width: isDocked ? 1.5 : 1.0,
           ),
-          left: BorderSide(color: t.dividerHairline),
           right: BorderSide(color: t.dividerHairline),
           bottom: BorderSide(color: t.dividerHairline),
         ),
@@ -450,61 +458,12 @@ class TimelineSessionCard extends StatelessWidget {
               dose: session.doses[i],
               mode: mode,
               evalEpochH: isDocked ? evalEpochH : session.doses[i].timeH,
-              refNowH: evalEpochH,
               loc: loc,
-              tl: tl,
               pkPdCache: pkPdCache,
               onTap: () => onTapDose(session.doses[i]),
+              onLongPress: onOpenDayDetail,
             ),
           ],
-          Divider(height: 1, thickness: 1, color: t.dividerHairline),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onOpenDayDetail,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
-                children: [
-                  if (isDocked && dockedStatusLabel != null) ...[
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: t.secondary.base,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        dockedStatusLabel!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: t.secondary.text,
-                          fontSize: scale.fontXs,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ] else
-                    const Spacer(),
-                  Text(
-                    tl.sessionActionLabel,
-                    style: TextStyle(
-                      color: t.textMuted,
-                      fontSize: scale.fontXs,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  VlIcon('chevron-right', size: 11, color: t.textMuted),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -517,10 +476,9 @@ class _SessionDoseRow extends StatelessWidget {
     required this.dose,
     required this.mode,
     required this.evalEpochH,
-    required this.refNowH,
     required this.loc,
-    required this.tl,
     required this.onTap,
+    required this.onLongPress,
     this.pkPdCache,
   });
 
@@ -528,16 +486,14 @@ class _SessionDoseRow extends StatelessWidget {
   final DisplayDose dose;
   final TimelineTrackMode mode;
   final double evalEpochH;
-  final double refNowH;
   final VlLocale loc;
-  final TimelineHomeMessages tl;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
   final TimelinePkPdCache? pkPdCache;
 
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
-    final scale = context.vlScale;
     final rec = ctrl.engine.getDrug(dose.drugId);
     final colorKey = resolveSubstanceColorKey(
       groupId: rec?.groupId,
@@ -551,10 +507,8 @@ class _SessionDoseRow extends StatelessWidget {
       ctrl.engine.allDrugs,
       loc,
     );
-    final routeLabel = getLocalizedRouteLabel(dose.routeOfAdministration, loc);
     final amountText =
-        '${formatDoseAmount(dose.displayAmount)} ${dose.displayUnit}';
-    final relTime = formatTimelineRelativeTime(dose.timeH, refNowH, tl);
+        '${formatDoseAmount(dose.displayAmount)}${dose.displayUnit}';
     final readout = resolveDoseCardReadout(
       dose: dose,
       ctrl: ctrl,
@@ -567,114 +521,81 @@ class _SessionDoseRow extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+        padding: const EdgeInsets.fromLTRB(7, 6, 7, 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
+            Row(
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
                     drugName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: t.textPrimary,
-                      fontSize: scale.fontMd,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
+                      height: 1.15,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 3,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        amountText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: t.textSecondary,
-                          fontSize: scale.fontSm,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      VlPillBadge(
-                        label: routeLabel,
-                        backgroundColor: t.secondary.soft,
-                        textColor: t.secondary.text,
-                        fontSize: scale.fontXs,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                      ),
-                    ],
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  amountText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: t.textMuted,
+                    fontSize: 10.0,
+                    fontWeight: FontWeight.w600,
+                    height: 1.15,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              readout.statusLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: dotColor,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                height: 1.15,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            const SizedBox(width: 4),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 84),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    relTime,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: t.textMuted,
-                      fontSize: scale.fontXs,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+            const SizedBox(height: 3),
+            SizedBox(
+              height: 2.5,
+              child: ClipRect(
+                child: Stack(
+                  children: [
+                    Container(color: t.bgChip),
+                    FractionallySizedBox(
+                      widthFactor: readout.intensity01.clamp(0.0, 1.0),
+                      alignment: Alignment.centerLeft,
+                      child: Container(color: dotColor),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    readout.statusLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: dotColor,
-                      fontSize: scale.fontSm,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  SizedBox(
-                    width: 46,
-                    height: 3.5,
-                    child: ClipRect(
-                      child: Stack(
-                        children: [
-                          Container(color: t.bgChip),
-                          FractionallySizedBox(
-                            widthFactor: readout.intensity01.clamp(0.0, 1.0),
-                            alignment: Alignment.centerLeft,
-                            child: Container(color: dotColor),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-            const SizedBox(width: 5),
-            VlIcon('chevron-right', size: 12, color: t.textMuted),
           ],
         ),
       ),
@@ -682,7 +603,8 @@ class _SessionDoseRow extends StatelessWidget {
   }
 }
 
-/// Compact four-quadrant mood card anchored directly onto the vertical timeline.
+/// Compact half-width four-quadrant mood card anchored in the right card lane
+/// of the vertical timeline, matched to [TimelineSessionCard]'s compact scale.
 class TimelineFeelingCard extends StatelessWidget {
   const TimelineFeelingCard({
     super.key,
@@ -697,20 +619,18 @@ class TimelineFeelingCard extends StatelessWidget {
   final double nowH;
   final VoidCallback onTap;
 
-  static double estimateHeight(FeelingEntry f) =>
-      f.note.trim().isNotEmpty ? 74.0 : 58.0;
+  static double estimateHeight(FeelingEntry f) => 50.0;
 
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
-    final scale = context.vlScale;
     final fMsg = ctrl.messages.feelings;
     final tl = ctrl.messages.timelineHome;
     final qColor = vlQuadrantColor(feeling.valence, feeling.arousal, t);
     final zoneLabel = fMsg.zoneLabel(feeling.zone);
-    final tagLabels = [for (final id in feeling.tags.take(2)) fMsg.tagLabel(id)];
-    final relTime = formatTimelineRelativeTime(feeling.timeH, nowH, tl);
+    final tagLabels = [for (final id in feeling.tags.take(1)) fMsg.tagLabel(id)];
     final spreadPct = (feeling.spread * 100).round();
+    final trimmedNote = feeling.note.trim();
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -725,13 +645,13 @@ class TimelineFeelingCard extends StatelessWidget {
             bottom: BorderSide(color: t.dividerHairline),
           ),
         ),
-        padding: const EdgeInsets.fromLTRB(9, 8, 8, 8),
+        padding: const EdgeInsets.fromLTRB(7, 6, 7, 6),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
-              width: 30,
-              height: 30,
+              width: 24,
+              height: 24,
               child: CustomPaint(
                 painter: _MiniQuadrantPainter(
                   valence: feeling.valence,
@@ -743,65 +663,44 @@ class TimelineFeelingCard extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 9),
+            const SizedBox(width: 6),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          tagLabels.isEmpty
-                              ? zoneLabel
-                              : '$zoneLabel · ${tagLabels.join(' / ')}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: t.textPrimary,
-                            fontSize: scale.fontSm,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        relTime,
-                        style: TextStyle(
-                          color: t.textMuted,
-                          fontSize: 10.5,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
                   Text(
-                    tl.feelingSpreadLabel(spreadPct),
+                    tagLabels.isEmpty
+                        ? zoneLabel
+                        : '$zoneLabel · ${tagLabels.first}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: qColor,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
+                      color: t.textPrimary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
                     ),
                   ),
-                  if (feeling.note.trim().isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      feeling.note.trim(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.textSecondary,
-                        fontSize: scale.fontXs,
-                      ),
+                  const SizedBox(height: 3),
+                  Text(
+                    trimmedNote.isNotEmpty
+                        ? trimmedNote
+                        : tl.feelingSpreadLabel(spreadPct),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: trimmedNote.isNotEmpty ? t.textSecondary : qColor,
+                      fontSize: 10.5,
+                      fontWeight: trimmedNote.isNotEmpty
+                          ? FontWeight.w500
+                          : FontWeight.w600,
+                      height: 1.2,
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
-            const SizedBox(width: 4),
-            VlIcon('chevron-right', size: 11, color: t.textMuted),
           ],
         ),
       ),

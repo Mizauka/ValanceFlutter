@@ -253,7 +253,7 @@ class TimelinePlacedCard<T> {
   final List<Color> anchorColors;
   final T payload;
 
-  double get cardAttachY => cardTopY + math.min(26.0, estimatedHeight * 0.42);
+  double get cardAttachY => cardTopY + math.min(24.0, estimatedHeight * 0.48);
 }
 
 DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
@@ -398,8 +398,8 @@ List<TimelinePlacedCard<T>> resolveTimelineCardLayout<T>({
   final placed = <TimelinePlacedCard<T>>[];
   var cursorY = minTopY;
   for (final item in sorted) {
-    // Center card lightly near true anchor while preventing any overlap.
-    final desiredTop = math.max(minTopY, item.trueAnchorY - 22.0);
+    // Center card cleanly near true anchor while preventing any overlap.
+    final desiredTop = math.max(minTopY, item.trueAnchorY - 24.0);
     final top = math.max(desiredTop, cursorY);
     placed.add(
       TimelinePlacedCard<T>(

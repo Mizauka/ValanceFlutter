@@ -150,7 +150,6 @@ class _MobileVerticalTimelineHomeState
   bool _lastCompact = false;
   List<TimelineSessionGroup> _lastAllSessions = const [];
   Map<String, double> _lastPlacedTopYById = const {};
-  List<TimelinePlacedCard<Object>> _lastNonSessionCards = const [];
 
   @override
   void dispose() {
@@ -231,22 +230,17 @@ class _MobileVerticalTimelineHomeState
       cache: cache,
       allSessions: _lastAllSessions,
     );
-    final nonSessionRects = <({double topY, double bottomY})>[
-      for (final c in _lastNonSessionCards)
-        (
-          topY: c.cardTopY - scrollOffset,
-          bottomY: c.cardTopY + c.estimatedHeight - scrollOffset,
-        ),
-    ];
 
     double natCanvasY(TimelineSessionGroup s) {
       final placed = _lastPlacedTopYById[s.id];
       if (placed != null) return placed;
       return _canvasTopPad +
           (s.anchorEpochH - _lastTopEpochH) * _lastPxPerHour -
-          22.0;
+          24.0;
     }
 
+    // Feelings occupy their own independent right-hand lane, so left-lane
+    // docked dose cards NEVER collide with or get bumped by feeling inserts.
     final dockedList = selectDockedActiveSessions(
       allSessions: _lastAllSessions,
       activeSubstanceKeys: activeKeys,
@@ -256,7 +250,6 @@ class _MobileVerticalTimelineHomeState
       estimateHeightOf: (s) =>
           TimelineSessionCard.estimateHeight(s.doses.length),
       unobstructedH: _lastUnobstructedH,
-      nonSessionVisibleRects: nonSessionRects,
       stickyTopPad: _stickyCardTopPad,
       stackGap: _stickyStackGap,
     );
@@ -365,20 +358,6 @@ class _MobileVerticalTimelineHomeState
           _lastPlacedTopYById = {
             for (final e in _lastPlacedTopYById.entries) e.key: e.value + addPx,
           };
-        }
-        if (_lastNonSessionCards.isNotEmpty) {
-          _lastNonSessionCards = [
-            for (final c in _lastNonSessionCards)
-              TimelinePlacedCard<Object>(
-                id: c.id,
-                anchorEpochH: c.anchorEpochH,
-                trueAnchorY: c.trueAnchorY + addPx,
-                cardTopY: c.cardTopY + addPx,
-                estimatedHeight: c.estimatedHeight,
-                anchorColors: c.anchorColors,
-                payload: c.payload,
-              ),
-          ];
         }
         pos.correctPixels(nextPixels);
         _publishFrameSnapshot(nextPixels);
@@ -863,17 +842,25 @@ class _MobileVerticalTimelineHomeState
                         final topEpochH = nowH - _pastSpanH;
                         final bottomEpochH = nowH + _futureSpanH;
 
-                        final leftPad = scale.panePad;
-                        final rightPad = scale.panePad;
-                        const timeColW = 50.0;
-                        final railStartX = leftPad + timeColW + 8.0;
-                        final railSpanW = (viewportW * 0.17).clamp(56.0, 82.0);
+                        final leftPad = math.min(scale.panePad, 12.0);
+                        final rightPad = math.min(scale.panePad, 12.0);
+                        const timeColW = 46.0;
+                        final railStartX = leftPad + timeColW + 6.0;
+                        final railSpanW = (viewportW * 0.145).clamp(48.0, 68.0);
                         final railEndX = railStartX + railSpanW;
-                        final cardLeftX = railEndX + 10.0;
-                        final cardWidth = math.max(
-                          150.0,
+                        final cardLeftX = railEndX + 8.0;
+                        final cardZoneWidth = math.max(
+                          170.0,
                           viewportW - cardLeftX - rightPad,
                         );
+                        const laneGap = 6.0;
+                        final laneWidth = math.max(
+                          82.0,
+                          (cardZoneWidth - laneGap) / 2.0,
+                        );
+                        final doseLaneLeftX = cardLeftX;
+                        final feelingLaneLeftX =
+                            doseLaneLeftX + laneWidth + laneGap;
 
                         if (!hasAnyRecords) {
                           _lastCtrl = ctrl;
@@ -887,7 +874,6 @@ class _MobileVerticalTimelineHomeState
                           _lastCompact = compact;
                           _lastAllSessions = const [];
                           _lastPlacedTopYById = const {};
-                          _lastNonSessionCards = const [];
                           return VlScrollArea(
                             padding: EdgeInsets.fromLTRB(
                               scale.panePad,
@@ -954,10 +940,6 @@ class _MobileVerticalTimelineHomeState
                           pxPerHour: pxPerHour,
                           compact: compact,
                         );
-                        final nonSessionCards = [
-                          for (final c in placedResult.cards)
-                            if (c.payload is! TimelineSessionGroup) c,
-                        ];
 
                         final viewLineY = unobstructedH * 0.5;
                         final nowCanvasY =
@@ -977,8 +959,7 @@ class _MobileVerticalTimelineHomeState
                         _lastZoomPreset = zoomPreset;
                         _lastCompact = compact;
                         _lastAllSessions = allSessions;
-                        _lastPlacedTopYById = placedResult.topYById;
-                        _lastNonSessionCards = nonSessionCards;
+                        _lastPlacedTopYById = placedResult.doseTopYById;
 
                         // Keep snapshot aligned if engine/layout changed while already centered
                         if (_didInitialCenter) {
@@ -1109,10 +1090,17 @@ class _MobileVerticalTimelineHomeState
                                             railStartX: railStartX,
                                             railEndX: railEndX,
                                             cardLeftX: cardLeftX,
-                                            cardWidth: cardWidth,
+                                            cardZoneWidth: cardZoneWidth,
+                                            doseLaneLeftX: doseLaneLeftX,
+                                            feelingLaneLeftX: feelingLaneLeftX,
+                                            laneWidth: laneWidth,
                                             tracks: tracks,
-                                            placedCards: placedResult.cards,
-                                            nonSessionCards: nonSessionCards,
+                                            placedSessions:
+                                                placedResult.doseCards,
+                                            placedFeelings:
+                                                placedResult.feelingCards,
+                                            placedDaySummaries:
+                                                placedResult.daySummaryCards,
                                             canvasHeight:
                                                 placedResult.canvasHeight,
                                             labDots: labDots,
@@ -1187,9 +1175,9 @@ class _MobileVerticalTimelineHomeState
                                                   cardAttachY:
                                                       d.topY +
                                                       math.min(
-                                                        26.0,
+                                                        24.0,
                                                         d.estimatedHeight *
-                                                            0.42,
+                                                            0.48,
                                                       ),
                                                   colors: _sessionColors(
                                                     d.session,
@@ -1383,8 +1371,10 @@ class _MobileVerticalTimelineHomeState
   }
 
   ({
-    List<TimelinePlacedCard<Object>> cards,
-    Map<String, double> topYById,
+    List<TimelinePlacedCard<TimelineSessionGroup>> doseCards,
+    List<TimelinePlacedCard<FeelingEntry>> feelingCards,
+    List<TimelinePlacedCard<TimelineDaySummary>> daySummaryCards,
+    Map<String, double> doseTopYById,
     double canvasHeight,
   })
   _computePlacedCards({
@@ -1401,16 +1391,9 @@ class _MobileVerticalTimelineHomeState
     double yForEpochH(double epochH) =>
         _canvasTopPad + (epochH - topEpochH) * pxPerHour;
 
-    final rawItems = <
-      ({
-        String id,
-        double anchorEpochH,
-        double trueAnchorY,
-        double estimatedHeight,
-        List<Color> anchorColors,
-        Object payload,
-      })
-    >[];
+    List<TimelinePlacedCard<TimelineSessionGroup>> doseCards = const [];
+    List<TimelinePlacedCard<FeelingEntry>> feelingCards = const [];
+    List<TimelinePlacedCard<TimelineDaySummary>> daySummaryCards = const [];
 
     if (compact) {
       final summaries = buildTimelineDaySummaries(
@@ -1418,68 +1401,106 @@ class _MobileVerticalTimelineHomeState
         feelings: visibleFeelings,
         resolveDrug: ctrl.engine.getDrug,
       );
-      for (final s in summaries) {
-        final colors = [
-          for (final ck in s.colorKeys)
-            ctrl.colors.getSubstanceFlutterColor(ck),
-          if (s.colorKeys.isEmpty && s.feelings.isNotEmpty)
-            vlQuadrantColor(s.feelings.first.valence, s.feelings.first.arousal, t),
-        ];
-        rawItems.add((
-          id: 'day-${s.dayKey}',
-          anchorEpochH: s.anchorEpochH,
-          trueAnchorY: yForEpochH(s.anchorEpochH),
-          estimatedHeight: TimelineCompactDayCard.estimatedHeight,
-          anchorColors: colors,
-          payload: s,
-        ));
-      }
+      final summaryItems = [
+        for (final s in summaries)
+          (
+            id: 'day-${s.dayKey}',
+            anchorEpochH: s.anchorEpochH,
+            trueAnchorY: yForEpochH(s.anchorEpochH),
+            estimatedHeight: TimelineCompactDayCard.estimatedHeight,
+            anchorColors: [
+              for (final ck in s.colorKeys)
+                ctrl.colors.getSubstanceFlutterColor(ck),
+              if (s.colorKeys.isEmpty && s.feelings.isNotEmpty)
+                vlQuadrantColor(
+                  s.feelings.first.valence,
+                  s.feelings.first.arousal,
+                  t,
+                ),
+            ],
+            payload: s,
+          ),
+      ];
+      daySummaryCards = resolveTimelineCardLayout<TimelineDaySummary>(
+        items: summaryItems,
+        minTopY: _canvasTopPad + 8.0,
+        verticalGap: 8.0,
+      );
     } else {
-      for (final s in visibleSessions) {
-        rawItems.add((
-          id: s.id,
-          anchorEpochH: s.anchorEpochH,
-          trueAnchorY: yForEpochH(s.anchorEpochH),
-          estimatedHeight: TimelineSessionCard.estimateHeight(s.doses.length),
-          anchorColors: _sessionColors(s, ctrl),
-          payload: s,
-        ));
-      }
-      for (final f in visibleFeelings) {
-        rawItems.add((
-          id: 'feeling-${f.id}',
-          anchorEpochH: f.timeH,
-          trueAnchorY: yForEpochH(f.timeH),
-          estimatedHeight: TimelineFeelingCard.estimateHeight(f),
-          anchorColors: [vlQuadrantColor(f.valence, f.arousal, t)],
-          payload: f,
-        ));
-      }
+      // Solve anti-overlap independently per half-width lane so inserting or
+      // shifting a feeling card in the right lane NEVER jumps dose cards in the
+      // left lane (and vice versa).
+      final doseItems = [
+        for (final s in visibleSessions)
+          (
+            id: s.id,
+            anchorEpochH: s.anchorEpochH,
+            trueAnchorY: yForEpochH(s.anchorEpochH),
+            estimatedHeight: TimelineSessionCard.estimateHeight(s.doses.length),
+            anchorColors: _sessionColors(s, ctrl),
+            payload: s,
+          ),
+      ];
+      final feelingItems = [
+        for (final f in visibleFeelings)
+          (
+            id: 'feeling-${f.id}',
+            anchorEpochH: f.timeH,
+            trueAnchorY: yForEpochH(f.timeH),
+            estimatedHeight: TimelineFeelingCard.estimateHeight(f),
+            anchorColors: [vlQuadrantColor(f.valence, f.arousal, t)],
+            payload: f,
+          ),
+      ];
+      doseCards = resolveTimelineCardLayout<TimelineSessionGroup>(
+        items: doseItems,
+        minTopY: _canvasTopPad + 8.0,
+        verticalGap: 8.0,
+      );
+      feelingCards = resolveTimelineCardLayout<FeelingEntry>(
+        items: feelingItems,
+        minTopY: _canvasTopPad + 8.0,
+        verticalGap: 8.0,
+      );
     }
-
-    final placedCards = resolveTimelineCardLayout<Object>(
-      items: rawItems,
-      minTopY: _canvasTopPad + 8.0,
-      verticalGap: compact ? 8.0 : 12.0,
-    );
 
     final timeSpanHeight =
         _canvasTopPad +
         (bottomEpochH - topEpochH) * pxPerHour +
         _canvasBottomPad;
-    final cardsMaxBottom = placedCards.isEmpty
-        ? 0.0
-        : placedCards
-              .map((c) => c.cardTopY + c.estimatedHeight + _canvasBottomPad)
-              .reduce(math.max);
+    var cardsMaxBottom = 0.0;
+    for (final c in doseCards) {
+      cardsMaxBottom = math.max(
+        cardsMaxBottom,
+        c.cardTopY + c.estimatedHeight + _canvasBottomPad,
+      );
+    }
+    for (final c in feelingCards) {
+      cardsMaxBottom = math.max(
+        cardsMaxBottom,
+        c.cardTopY + c.estimatedHeight + _canvasBottomPad,
+      );
+    }
+    for (final c in daySummaryCards) {
+      cardsMaxBottom = math.max(
+        cardsMaxBottom,
+        c.cardTopY + c.estimatedHeight + _canvasBottomPad,
+      );
+    }
     final canvasHeight = math.max(
       420.0,
       math.max(timeSpanHeight, cardsMaxBottom),
     );
-    final topYById = <String, double>{
-      for (final c in placedCards) c.id: c.cardTopY,
+    final doseTopYById = <String, double>{
+      for (final c in doseCards) c.id: c.cardTopY,
     };
-    return (cards: placedCards, topYById: topYById, canvasHeight: canvasHeight);
+    return (
+      doseCards: doseCards,
+      feelingCards: feelingCards,
+      daySummaryCards: daySummaryCards,
+      doseTopYById: doseTopYById,
+      canvasHeight: canvasHeight,
+    );
   }
 
   Widget _buildUnifiedTimelineCanvas({
@@ -1492,10 +1513,14 @@ class _MobileVerticalTimelineHomeState
     required double railStartX,
     required double railEndX,
     required double cardLeftX,
-    required double cardWidth,
+    required double cardZoneWidth,
+    required double doseLaneLeftX,
+    required double feelingLaneLeftX,
+    required double laneWidth,
     required List<VerticalCurveTrack> tracks,
-    required List<TimelinePlacedCard<Object>> placedCards,
-    required List<TimelinePlacedCard<Object>> nonSessionCards,
+    required List<TimelinePlacedCard<TimelineSessionGroup>> placedSessions,
+    required List<TimelinePlacedCard<FeelingEntry>> placedFeelings,
+    required List<TimelinePlacedCard<TimelineDaySummary>> placedDaySummaries,
     required double canvasHeight,
     required List<({double epochH, Color color})> labDots,
     required double topEpochH,
@@ -1513,29 +1538,39 @@ class _MobileVerticalTimelineHomeState
         _canvasTopPad + (epochH - topEpochH) * pxPerHour;
 
     final links = <TimelineLeaderLink>[
-      for (final card in placedCards)
+      for (final card in placedSessions)
         TimelineLeaderLink(
           id: card.id,
           trueAnchorY: card.trueAnchorY,
           cardAttachY: card.cardAttachY,
           colors: card.anchorColors,
-          timeLabel: compact ? '' : formatTimeHM(card.anchorEpochH * 3600.0),
-          showTimeLabel: !compact,
+          timeLabel: formatTimeHM(card.anchorEpochH * 3600.0),
+          showTimeLabel: true,
+          targetX: doseLaneLeftX,
+          strokeAlpha: 0.42,
         ),
-    ];
-
-    final placedSessions = <TimelinePlacedCard<TimelineSessionGroup>>[
-      for (final card in placedCards)
-        if (card.payload is TimelineSessionGroup)
-          TimelinePlacedCard<TimelineSessionGroup>(
-            id: card.id,
-            anchorEpochH: card.anchorEpochH,
-            trueAnchorY: card.trueAnchorY,
-            cardTopY: card.cardTopY,
-            estimatedHeight: card.estimatedHeight,
-            anchorColors: card.anchorColors,
-            payload: card.payload as TimelineSessionGroup,
-          ),
+      for (final card in placedFeelings)
+        TimelineLeaderLink(
+          id: card.id,
+          trueAnchorY: card.trueAnchorY,
+          cardAttachY: card.cardAttachY,
+          colors: card.anchorColors,
+          timeLabel: formatTimeHM(card.anchorEpochH * 3600.0),
+          showTimeLabel: true,
+          targetX: feelingLaneLeftX,
+          strokeAlpha: 0.24,
+        ),
+      for (final card in placedDaySummaries)
+        TimelineLeaderLink(
+          id: card.id,
+          trueAnchorY: card.trueAnchorY,
+          cardAttachY: card.cardAttachY,
+          colors: card.anchorColors,
+          timeLabel: '',
+          showTimeLabel: false,
+          targetX: cardLeftX,
+          strokeAlpha: 0.42,
+        ),
     ];
 
     void updateScrub(Offset localPos) {
@@ -1582,32 +1617,49 @@ class _MobileVerticalTimelineHomeState
                 ),
               ),
             ),
-            // 2. Non-session cards (4-quadrant feelings & compact macro day pills)
-            for (final card in nonSessionCards)
-              Positioned(
-                key: ValueKey('tl-card-${card.id}'),
-                left: cardLeftX,
-                top: card.cardTopY,
-                width: cardWidth,
-                child: switch (card.payload) {
-                  final FeelingEntry feeling => TimelineFeelingCard(
+            // 2a. Compact macro day pills (full card-zone width when zoomed to Week/Month)
+            if (compact)
+              for (final card in placedDaySummaries)
+                Positioned(
+                  key: ValueKey('tl-card-${card.id}'),
+                  left: cardLeftX,
+                  top: card.cardTopY,
+                  width: cardZoneWidth,
+                  child: TimelineCompactDayCard(
                     ctrl: ctrl,
-                    feeling: feeling,
-                    nowH: nowH,
+                    summary: card.payload,
                     onTap: () =>
-                        ctrl.workbench.openFeelingInspector(feeling.id, loc),
+                        ctrl.workbench.openDayDetail(card.payload.dayDate, loc),
                   ),
-                  final TimelineDaySummary summary => TimelineCompactDayCard(
-                    ctrl: ctrl,
-                    summary: summary,
-                    onTap: () =>
-                        ctrl.workbench.openDayDetail(summary.dayDate, loc),
+                ),
+            // 2b. Independent RIGHT half-width lane: 4-quadrant feeling cards
+            //     with per-card async spring motion (0 rebuilds on scroll, zero
+            //     collision or jump against left-lane dose cards!)
+            if (!compact)
+              for (final card in placedFeelings)
+                Positioned(
+                  key: ValueKey('tl-card-${card.id}'),
+                  left: feelingLaneLeftX,
+                  top: card.cardTopY,
+                  width: laneWidth,
+                  child: _IndependentCanvasCard(
+                    canvasTopY: card.cardTopY,
+                    topEpochH: topEpochH,
+                    pxPerHour: pxPerHour,
+                    animateEntry: _didInitialCenter,
+                    child: TimelineFeelingCard(
+                      ctrl: ctrl,
+                      feeling: card.payload,
+                      nowH: nowH,
+                      onTap: () => ctrl.workbench.openFeelingInspector(
+                        card.payload.id,
+                        loc,
+                      ),
+                    ),
                   ),
-                  _ => const SizedBox.shrink(),
-                },
-              ),
-            // 3. Single-instance dose session cards reading the precomputed
-            //    frame snapshot with per-card independent async spring motion
+                ),
+            // 3. Independent LEFT half-width lane: single-instance dose session
+            //    cards with per-card async spring motion & live Viewing Axis sync
             if (!compact)
               Positioned.fill(
                 child: ValueListenableBuilder<_TimelineFrameSnapshot>(
@@ -1682,9 +1734,9 @@ class _MobileVerticalTimelineHomeState
                         for (final item in renderList)
                           Positioned(
                             key: ValueKey('tl-card-${item.session.id}'),
-                            left: cardLeftX,
+                            left: doseLaneLeftX,
                             top: item.canvasTopY,
-                            width: cardWidth,
+                            width: laneWidth,
                             child: _IndependentSpringCard(
                               sessionId: item.session.id,
                               targetViewportY: item.viewportTopY,
@@ -1786,7 +1838,7 @@ class _IndependentSpringCardState extends State<_IndependentSpringCard>
   Duration _lastTick = Duration.zero;
   double _visualOffsetY = 0.0;
 
-  double get _attachOffset => math.min(26.0, widget.estimatedHeight * 0.42);
+  double get _attachOffset => math.min(24.0, widget.estimatedHeight * 0.48);
 
   /// Distinct natural response speed per card slot so multiple cards glide
   /// independently and asynchronously rather than as a rigid slab.
@@ -1860,15 +1912,12 @@ class _IndependentSpringCardState extends State<_IndependentSpringCard>
     final scrollDelta = widget.scrollOffset - oldWidget.scrollOffset;
 
     // Engage THIS card's independent asynchronous glide whenever its state
-    // flips (docked <-> homed at exact timestamp) or its stack slot shifts
-    // discretely — NEVER cancelling an active mid-glide during continuous scroll!
+    // flips (docked <-> homed) or its slot shifts due to relayout — NEVER
+    // cancelling an active mid-glide during continuous 1:1 scrolling!
     final nonScrollJump = (vpDelta + scrollDelta).abs();
     final stateFlipped = widget.isDocked != oldWidget.isDocked;
     final isDiscreteShift =
-        stateFlipped ||
-        (vpDelta.abs() > 12.0 &&
-            nonScrollJump > 12.0 &&
-            (widget.isDocked || oldWidget.isDocked));
+        stateFlipped || (vpDelta.abs() > 2.0 && nonScrollJump > 2.0);
 
     if (isDiscreteShift && (oldVisualVpY - widget.targetViewportY).abs() > 1.0) {
       _visualOffsetY = (oldVisualVpY - widget.targetViewportY).clamp(
@@ -1899,6 +1948,128 @@ class _IndependentSpringCardState extends State<_IndependentSpringCard>
       offset: Offset(0, _visualOffsetY),
       child: widget.child,
     );
+  }
+}
+
+/// Per-card independent asynchronous spring wrapper for right-lane feeling
+/// cards: incurs **0 rebuilds during 120Hz scrolling**, gently fades/glides in
+/// when a new feeling is inserted, and independently springs any sibling
+/// feeling that shifts within the right lane — with zero jump and zero
+/// coupling to left-lane dose cards.
+class _IndependentCanvasCard extends StatefulWidget {
+  const _IndependentCanvasCard({
+    required this.canvasTopY,
+    required this.topEpochH,
+    required this.pxPerHour,
+    required this.animateEntry,
+    required this.child,
+  });
+
+  final double canvasTopY;
+  final double topEpochH;
+  final double pxPerHour;
+  final bool animateEntry;
+  final Widget child;
+
+  @override
+  State<_IndependentCanvasCard> createState() => _IndependentCanvasCardState();
+}
+
+class _IndependentCanvasCardState extends State<_IndependentCanvasCard>
+    with SingleTickerProviderStateMixin {
+  static const double _omega = 22.0;
+
+  Ticker? _ticker;
+  Duration _lastTick = Duration.zero;
+  double _visualOffsetY = 0.0;
+  double _opacity = 1.0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animateEntry) {
+      _visualOffsetY = 10.0;
+      _opacity = 0.0;
+      _ensureTickerRunning();
+    }
+  }
+
+  void _ensureTickerRunning() {
+    if (_ticker != null) {
+      if (!_ticker!.isActive) {
+        _lastTick = Duration.zero;
+        _ticker!.start();
+      }
+      return;
+    }
+    _lastTick = Duration.zero;
+    _ticker = createTicker(_onTick)..start();
+  }
+
+  void _onTick(Duration elapsed) {
+    final dtSec = _lastTick == Duration.zero
+        ? (1.0 / 60.0)
+        : ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.001, 0.05);
+    _lastTick = elapsed;
+
+    final decay = math.exp(-_omega * dtSec);
+    final nextOffset = _visualOffsetY * decay;
+    final nextOpacity = 1.0 - (1.0 - _opacity) * decay;
+
+    final offsetDone = nextOffset.abs() < 0.35;
+    final opacityDone = (1.0 - nextOpacity).abs() < 0.015;
+    if (offsetDone && opacityDone) {
+      _visualOffsetY = 0.0;
+      _opacity = 1.0;
+      _ticker?.stop();
+      _lastTick = Duration.zero;
+    } else {
+      _visualOffsetY = offsetDone ? 0.0 : nextOffset;
+      _opacity = opacityDone ? 1.0 : nextOpacity;
+    }
+
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _IndependentCanvasCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final axisUnchanged =
+        (widget.topEpochH - oldWidget.topEpochH).abs() < 1e-4 &&
+        (widget.pxPerHour - oldWidget.pxPerHour).abs() < 0.05;
+    if (!axisUnchanged) {
+      // Auto-extend or zoom coordinate remap: stay locked with 0ms jump.
+      return;
+    }
+    final oldVisualY = oldWidget.canvasTopY + _visualOffsetY;
+    final delta = oldVisualY - widget.canvasTopY;
+    if (delta.abs() > 1.0) {
+      _visualOffsetY = delta.clamp(-300.0, 300.0);
+      _ensureTickerRunning();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget result = widget.child;
+    if (_visualOffsetY != 0.0) {
+      result = Transform.translate(
+        offset: Offset(0, _visualOffsetY),
+        child: result,
+      );
+    }
+    if (_opacity < 1.0) {
+      result = Opacity(opacity: _opacity.clamp(0.0, 1.0), child: result);
+    }
+    return result;
   }
 }
 

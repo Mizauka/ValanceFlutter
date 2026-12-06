@@ -17,6 +17,8 @@ class TimelineLeaderLink {
     required this.colors,
     required this.timeLabel,
     this.showTimeLabel = true,
+    this.targetX,
+    this.strokeAlpha = 0.42,
   });
 
   final String id;
@@ -25,6 +27,8 @@ class TimelineLeaderLink {
   final List<Color> colors;
   final String timeLabel;
   final bool showTimeLabel;
+  final double? targetX;
+  final double strokeAlpha;
 }
 
 /// Paints the chronological top-to-bottom vertical PK/PD timeline:
@@ -442,7 +446,7 @@ class VerticalTimelinePainter extends CustomPainter {
 
       // Soft cubic Bézier leader thread from 0% axis anchor dot to card left edge
       final start = Offset(railStartX + 4.0, link.trueAnchorY);
-      final end = Offset(cardLeftX, link.cardAttachY);
+      final end = Offset(link.targetX ?? cardLeftX, link.cardAttachY);
       final ctrlSpan = (end.dx - start.dx) * 0.52;
       final curvePath = Path()
         ..moveTo(start.dx, start.dy)
@@ -457,9 +461,9 @@ class VerticalTimelinePainter extends CustomPainter {
       canvas.drawPath(
         curvePath,
         Paint()
-          ..color = leadColor.withValues(alpha: 0.42)
+          ..color = leadColor.withValues(alpha: link.strokeAlpha)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4
+          ..strokeWidth = 1.35
           ..strokeCap = StrokeCap.round,
       );
 

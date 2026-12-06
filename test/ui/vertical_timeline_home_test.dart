@@ -550,43 +550,45 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(TimelineSessionCard), findsWidgets);
 
-        // 4. Tapping '场次' inside the session card opens DayDetailView
-        final sessionLink = find.text('场次').first;
-        await Scrollable.ensureVisible(
-          tester.element(sessionLink),
-          alignment: 0.5,
+        // 4. Compact dose card omits redundant '场次' / route / relative-time
+        //    clutter; tapping a dose row opens Dose Inspector directly and
+        //    long-pressing opens DayDetailView.
+        expect(find.text('场次'), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(TimelineSessionCard),
+            matching: find.textContaining('小时前'),
+          ),
+          findsNothing,
         );
+        expect(
+          find.descendant(
+            of: find.byType(TimelineSessionCard),
+            matching: find.text('口服'),
+          ),
+          findsNothing,
+        );
+        await tester.tap(morningSessionCard);
         await tester.pumpAndSettle();
-        await tester.tap(sessionLink);
+        expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.editDose);
+        ctrl.workbench.closeMobileSheet();
+        await tester.pumpAndSettle();
+
+        await tester.longPress(morningSessionCard);
         await tester.pumpAndSettle();
         expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.dayDetail);
         expect(find.byType(DayDetailView), findsOneWidget);
         ctrl.workbench.closeMobileSheet();
         await tester.pumpAndSettle();
 
-        // 5. Tapping the interleaved 4-quadrant feeling card opens Feeling Inspector.
-        //    Scroll slightly upward so Viewing Axis passes morningSession (-2h),
-        //    homing morningSession cleanly while keeping feelingCard centered
-        //    in the unobstructed zone above VlDockSheet.
+        // 5. Feeling card sits in its own independent RIGHT half-width lane
+        //    side-by-side with dose cards in the LEFT lane (never covered by
+        //    docked dose cards!), and tapping opens Feeling Inspector directly.
         final feelingCard = find.byType(TimelineFeelingCard).first;
-        await Scrollable.ensureVisible(
-          tester.element(feelingCard),
-          alignment: 0.48,
-        );
-        await tester.pumpAndSettle();
-        // Scroll up ~140px further so viewingEpochH <= morningSession (-2h) and
-        // morningSession homes cleanly while feelingCard remains clearly visible.
-        final sc = tester
-            .widgetList<SingleChildScrollView>(
-              find.descendant(
-                of: find.byType(MobileVerticalTimelineHome),
-                matching: find.byType(SingleChildScrollView),
-              ),
-            )
-            .firstWhere((s) => s.controller != null)
-            .controller!;
-        sc.jumpTo((sc.offset - 80.0).clamp(0.0, sc.position.maxScrollExtent));
-        await tester.pumpAndSettle();
+        final doseRect = tester.getRect(morningSessionCard);
+        final feelingRect = tester.getRect(feelingCard);
+        expect(doseRect.right, lessThan(feelingRect.left));
+        expect((doseRect.width - feelingRect.width).abs(), lessThan(1.5));
         await tester.tap(feelingCard);
         await tester.pumpAndSettle();
         expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.feelingDetail);
@@ -890,12 +892,13 @@ void main() {
           tester.getTopLeft(evCardFinder).dy,
           lessThan(tester.getTopLeft(citCardFinder).dy),
         );
+        expect(tester.getSize(evCardFinder).height, lessThanOrEqualTo(56.0));
+        expect(tester.getSize(citCardFinder).height, lessThanOrEqualTo(56.0));
         expect(
-          find.descendant(of: evCardFinder, matching: find.text('实时 · 现在')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: citCardFinder, matching: find.text('实时 · 现在')),
+          find.descendant(
+            of: find.byKey(const ValueKey('timeline-horizontal-axis-bar')),
+            matching: find.text('实时 · 现在'),
+          ),
           findsOneWidget,
         );
 
@@ -959,7 +962,10 @@ void main() {
         expect(sessionWidgetOf(citCardFinder).isDocked, isFalse);
         expect(sessionWidgetOf(evCardFinder).isDocked, isTrue);
         expect(
-          find.descendant(of: evCardFinder, matching: find.textContaining('观察轴')),
+          find.descendant(
+            of: find.byKey(const ValueKey('timeline-horizontal-axis-bar')),
+            matching: find.textContaining('观察轴'),
+          ),
           findsOneWidget,
         );
 
@@ -1110,6 +1116,118 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(cardWidget().isDocked, isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'dual half-width lanes keep dose & feeling cards identical compact size and inserting a feeling causes zero jump in left-lane dose cards',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          'valence-app-preferences-v1': jsonEncode({
+            'disclaimerAccepted': true,
+            'journalDisclaimerAccepted': true,
+            'showJournalDrugs': true,
+            'journalGroups': ['common', 'prescription'],
+          }),
+        });
+        final ctrl = ValenceAppController();
+        addTearDown(ctrl.dispose);
+        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+
+        await tester.runAsync(() async {
+          await ctrl.init(
+            presetDrugs: _presetDrugs(),
+            ddiConfigJson: loadBundledDdiConfigJsonSync(),
+            loadBundledAssets: false,
+          );
+          ctrl.locale.setLocale(VlLocalePreference.zhCN);
+          await ctrl.engine.addDose(
+            DoseRecord(
+              doseId: 'dual-e2-1',
+              drugId: 'hrt_e2',
+              doseAmount: 2.0,
+              timestamp: nowH - 6.0,
+              route: 'oral',
+              inputUnit: 'mg',
+            ),
+          );
+          await ctrl.feelings.addFeeling(
+            timeH: nowH - 3.0,
+            valence: 0.4,
+            arousal: 0.2,
+            spread: 0.15,
+            tags: const ['calm'],
+            note: '状态平稳',
+          );
+        });
+
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl));
+        await tester.pumpAndSettle();
+
+        final doseCard = find.byKey(
+          const ValueKey('tl-card-session-dual-e2-1'),
+        );
+        final feelingCard = find.byType(TimelineFeelingCard).first;
+        final doseRect = tester.getRect(doseCard);
+        final feelingRect = tester.getRect(feelingCard);
+
+        // Equal half-width lanes placed strictly left (dose) and right (feeling)
+        expect(doseRect.right, lessThan(feelingRect.left));
+        expect((doseRect.width - feelingRect.width).abs(), lessThan(1.5));
+        // Matching compact card height (~50px each!)
+        expect((doseRect.height - feelingRect.height).abs(), lessThanOrEqualTo(6.0));
+        expect(doseRect.height, lessThanOrEqualTo(56.0));
+        expect(feelingRect.height, lessThanOrEqualTo(56.0));
+
+        // Zero redundant metadata clutter inside compact cards
+        expect(find.text('场次'), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(TimelineSessionCard),
+            matching: find.textContaining(RegExp(r'口服|小时前|分钟前|刚刚')),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(TimelineFeelingCard),
+            matching: find.textContaining(RegExp(r'小时前|分钟前|刚刚')),
+          ),
+          findsNothing,
+        );
+
+        // Insert a brand-new feeling right near the active viewing window:
+        // left-lane dose card MUST NOT jump by even 0.1px on frame 1 or after settle!
+        final doseTopBefore = doseRect.top;
+        await tester.runAsync(
+          () => ctrl.feelings.addFeeling(
+            timeH: nowH - 0.5,
+            valence: -0.2,
+            arousal: 0.5,
+            spread: 0.22,
+            tags: const ['focused'],
+            note: '新插入感受',
+          ),
+        );
+        await tester.pump();
+        expect(tester.getTopLeft(doseCard).dy, closeTo(doseTopBefore, 0.01));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(doseCard).dy, closeTo(doseTopBefore, 0.01));
+
+        // Both feeling cards sit cleanly in the right half-width lane with zero overlap
+        final allFeelings = find.byType(TimelineFeelingCard);
+        expect(allFeelings, findsNWidgets(2));
+        final f0 = tester.getRect(allFeelings.at(0));
+        final f1 = tester.getRect(allFeelings.at(1));
+        expect(f0.left, closeTo(feelingRect.left, 0.5));
+        expect(f1.left, closeTo(feelingRect.left, 0.5));
+        expect(f0.bottom <= f1.top || f1.bottom <= f0.top, isTrue);
         expect(tester.takeException(), isNull);
       },
     );
