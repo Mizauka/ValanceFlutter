@@ -419,9 +419,9 @@ class TimelineSessionCard extends StatelessWidget {
   final String? dockedStatusLabel;
   final TimelinePkPdCache? pkPdCache;
 
-  static const double rowHeight = 44.0;
+  static const double rowHeight = 50.0;
 
-  /// Exact deterministic height matching [TimelineFeelingCard]'s 46.5px
+  /// Exact deterministic height matching [TimelineFeelingCard]'s 52.5px
   /// single-entry footprint, and 100% identical between homed & docked states.
   static double estimateHeight(int doseCount) =>
       doseCount * rowHeight + math.max(0, doseCount - 1) * 1.0 + 2.5;
@@ -443,15 +443,17 @@ class TimelineSessionCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: t.bgSurface,
+        color: t.bgSurface.withValues(alpha: 0.72),
         border: Border(
           left: BorderSide(color: leadColor, width: 3),
           top: BorderSide(
-            color: isDocked ? t.secondary.base : t.dividerHairline,
+            color: isDocked
+                ? t.secondary.base
+                : t.dividerHairline.withValues(alpha: 0.85),
             width: isDocked ? 1.5 : 1.0,
           ),
-          right: BorderSide(color: t.dividerHairline),
-          bottom: BorderSide(color: t.dividerHairline),
+          right: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
+          bottom: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
         ),
       ),
       child: Column(
@@ -537,7 +539,7 @@ class _SessionDoseRow extends StatelessWidget {
       child: SizedBox(
         height: TimelineSessionCard.rowHeight,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -545,8 +547,8 @@ class _SessionDoseRow extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    width: 6,
-                    height: 6,
+                    width: 6.5,
+                    height: 6.5,
                     decoration: BoxDecoration(
                       color: dotColor,
                       shape: BoxShape.circle,
@@ -560,7 +562,7 @@ class _SessionDoseRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: t.textPrimary,
-                        fontSize: 11.5,
+                        fontSize: 13.0,
                         fontWeight: FontWeight.w700,
                         height: 1.15,
                       ),
@@ -573,7 +575,7 @@ class _SessionDoseRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: t.textMuted,
-                      fontSize: 10.0,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                       height: 1.15,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -581,26 +583,26 @@ class _SessionDoseRow extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 3.5),
               Text(
                 readout.statusLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: dotColor,
-                  fontSize: 10.5,
+                  fontSize: 12.0,
                   fontWeight: FontWeight.w700,
                   height: 1.15,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 4),
               SizedBox(
-                height: 2.5,
+                height: 3.0,
                 child: ClipRect(
                   child: Stack(
                     children: [
-                      Container(color: t.bgChip),
+                      Container(color: t.bgChip.withValues(alpha: 0.65)),
                       FractionallySizedBox(
                         widthFactor: readout.intensity01.clamp(0.0, 1.0),
                         alignment: Alignment.centerLeft,
@@ -618,8 +620,9 @@ class _SessionDoseRow extends StatelessWidget {
   }
 }
 
-/// Compact half-width four-quadrant mood card anchored in the right card lane
-/// of the vertical timeline, matched to [TimelineSessionCard]'s compact scale.
+/// Compact half-width four-quadrant mood card overlaid on the expanded left
+/// curve rail of the vertical timeline, matched to [TimelineSessionCard]'s
+/// exact compact height and translucent surface.
 class TimelineFeelingCard extends StatelessWidget {
   const TimelineFeelingCard({
     super.key,
@@ -634,7 +637,7 @@ class TimelineFeelingCard extends StatelessWidget {
   final double nowH;
   final VoidCallback onTap;
 
-  static double estimateHeight(FeelingEntry f) => 46.5;
+  static double estimateHeight(FeelingEntry f) => 52.5;
 
   @override
   Widget build(BuildContext context) {
@@ -651,23 +654,25 @@ class TimelineFeelingCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        height: 46.5,
+        height: 52.5,
         decoration: BoxDecoration(
-          color: t.bgSurface,
+          color: t.bgSurface.withValues(alpha: 0.72),
           border: Border(
             left: BorderSide(color: qColor, width: 3),
-            top: BorderSide(color: t.dividerHairline),
-            right: BorderSide(color: t.dividerHairline),
-            bottom: BorderSide(color: t.dividerHairline),
+            top: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
+            right: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
+            bottom: BorderSide(
+              color: t.dividerHairline.withValues(alpha: 0.85),
+            ),
           ),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
-              width: 24,
-              height: 24,
+              width: 26,
+              height: 26,
               child: CustomPaint(
                 painter: _MiniQuadrantPainter(
                   valence: feeling.valence,
@@ -675,7 +680,7 @@ class TimelineFeelingCard extends StatelessWidget {
                   spread: feeling.spread,
                   accent: qColor,
                   axisColor: t.dividerStrong,
-                  bgColor: t.bgActivity,
+                  bgColor: t.bgActivity.withValues(alpha: 0.72),
                 ),
               ),
             ),
@@ -693,12 +698,12 @@ class TimelineFeelingCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: t.textPrimary,
-                      fontSize: 11.5,
+                      fontSize: 13.0,
                       fontWeight: FontWeight.w700,
-                      height: 1.2,
+                      height: 1.18,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 3.5),
                   Text(
                     trimmedNote.isNotEmpty
                         ? trimmedNote
@@ -707,11 +712,11 @@ class TimelineFeelingCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: trimmedNote.isNotEmpty ? t.textSecondary : qColor,
-                      fontSize: 10.5,
+                      fontSize: 11.5,
                       fontWeight: trimmedNote.isNotEmpty
                           ? FontWeight.w500
                           : FontWeight.w600,
-                      height: 1.2,
+                      height: 1.18,
                     ),
                   ),
                 ],
@@ -807,8 +812,8 @@ class TimelineCompactDayCard extends StatelessWidget {
         height: estimatedHeight,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
-          color: t.bgSurface,
-          border: Border.all(color: t.dividerHairline),
+          color: t.bgSurface.withValues(alpha: 0.72),
+          border: Border.all(color: t.dividerHairline.withValues(alpha: 0.85)),
         ),
         child: Row(
           children: [

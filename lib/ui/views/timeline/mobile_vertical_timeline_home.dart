@@ -102,9 +102,9 @@ class _MobileVerticalTimelineHomeState
   static const double _stickyCardTopPad = 8.0;
   static const double _stickyStackGap = 6.0;
   static const double _doseAnchorTopOffset = 0.0;
-  static const double _doseAttachOffsetY = 11.0;
-  static const double _feelingAnchorTopOffset = 22.0;
-  static const double _feelingAttachOffsetY = 23.0;
+  static const double _doseAttachOffsetY = 13.0;
+  static const double _feelingAnchorTopOffset = 26.25;
+  static const double _feelingAttachOffsetY = 26.25;
   static const double _edgeExtendThresholdPx = 360.0;
   static const double _maxFutureSpanH = 30.0 * 24.0;
   static const double _nowAlignTolerancePx = 8.0;
@@ -1886,7 +1886,7 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
 
   bool _isDocked = false;
   int _dockIndex = 0;
-  double _estimatedHeight = 46.5;
+  double _estimatedHeight = 52.5;
   double _readoutEpochH = 0.0;
   String? _dockedStatusLabel;
 

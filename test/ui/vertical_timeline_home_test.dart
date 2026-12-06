@@ -511,9 +511,34 @@ void main() {
         expect(find.byType(TimelineSessionCard), findsWidgets);
         expect(find.byType(TimelineFeelingCard), findsOneWidget);
         // Next-dose countdown replaces the VlDockSheet '记录' title directly
-        // (no separate floating next-dose overlay bar above the dock!)
+        // (no separate floating next-dose overlay bar above the dock!) and
+        // aligns vertically with the 28x28 '+' action circle via even leading.
         final dockSheet = tester.widget<VlDockSheet>(find.byType(VlDockSheet));
         expect(dockSheet.title, startsWith('下次：'));
+        final dockHeader = find.byKey(const ValueKey('vl-dock-sheet-header'));
+        final dockTitleFinder = find.descendant(
+          of: dockHeader,
+          matching: find.text(dockSheet.title),
+        );
+        final dockPlusIconFinder = find.descendant(
+          of: dockHeader,
+          matching: find.byType(VlIcon),
+        );
+        expect(dockTitleFinder, findsOneWidget);
+        final titleDefaultStyle = DefaultTextStyle.of(
+          tester.element(dockTitleFinder),
+        ).style;
+        expect(titleDefaultStyle.height, 1.0);
+        expect(
+          titleDefaultStyle.leadingDistribution,
+          TextLeadingDistribution.even,
+        );
+        expect(
+          (tester.getCenter(dockTitleFinder).dy -
+                  tester.getCenter(dockPlusIconFinder.first).dy)
+              .abs(),
+          lessThanOrEqualTo(0.5),
+        );
         expect(find.text('今日用药'), findsOneWidget);
         expect(find.text('思路很清晰'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -1283,13 +1308,56 @@ void main() {
           feelingRect.right,
           closeTo(tlCanvasLeft + tlPainter.railEndX, 0.5),
         );
-        // Sub-pixel identical compact card height (46.5px each!)
+        // Sub-pixel identical compact card height (52.5px each!) with larger
+        // readable typography and translucent surfaces over the curve rail.
         expect(
           (doseRect.height - feelingRect.height).abs(),
           lessThanOrEqualTo(0.5),
         );
-        expect(doseRect.height, lessThanOrEqualTo(48.0));
-        expect(feelingRect.height, lessThanOrEqualTo(48.0));
+        expect(doseRect.height, lessThanOrEqualTo(54.0));
+        expect(feelingRect.height, lessThanOrEqualTo(54.0));
+        final doseContainer = tester.widget<Container>(
+          find
+              .descendant(
+                of: find.byType(TimelineSessionCard),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        final feelingContainer = tester.widget<Container>(
+          find
+              .descendant(
+                of: find.byType(TimelineFeelingCard),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        expect(
+          ((doseContainer.decoration as BoxDecoration).color!.a),
+          lessThan(0.85),
+        );
+        expect(
+          ((feelingContainer.decoration as BoxDecoration).color!.a),
+          lessThan(0.85),
+        );
+        final doseTitleText = tester.widget<Text>(
+          find
+              .descendant(
+                of: find.byType(TimelineSessionCard),
+                matching: find.byType(Text),
+              )
+              .first,
+        );
+        final feelingTitleText = tester.widget<Text>(
+          find
+              .descendant(
+                of: find.byType(TimelineFeelingCard),
+                matching: find.byType(Text),
+              )
+              .first,
+        );
+        expect(doseTitleText.style?.fontSize, greaterThanOrEqualTo(13.0));
+        expect(feelingTitleText.style?.fontSize, greaterThanOrEqualTo(13.0));
 
         // Zero redundant metadata clutter inside compact cards
         expect(find.text('场次'), findsNothing);

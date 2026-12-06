@@ -1035,68 +1035,105 @@ class _ValenceShellState extends State<ValenceShell>
           dockTitle = msg.doseForm.dockSheetTitle;
         }
 
-        return VlDockSheet(
-          detent: wb.mobileDockDetent,
-          onDetentChanged: (next) {
-            if (next == VlDockDetent.docked) _dismissKeyboard();
-            wb.setMobileDockDetent(next);
-          },
-          title: dockTitle,
-          actionIcon: 'plus',
-          expandPillText: expandText,
-          fullPillText: fullText,
-          collapsePillText: collapseText,
-          halfRatio: 0.60,
-          fullRatio: 0.92,
-          expandedBottomRadius: _deviceCornerRadius,
-          backProgress: _backDock,
-          expandProgressNotifier: _dockExpandProgress,
-          navBar: VlBottomDock(
-            embedded: true,
-            embeddedTrackColor: wb.mobileDockDetent == VlDockDetent.docked
-                ? t.bgElevated
-                : t.bgChip,
-            items: [
-              VlDockItem(
-                id: MobileTab.curve.name,
-                icon: 'curve',
-                label: msg.nav.mobileDock.curve,
-              ),
-              VlDockItem(
-                id: MobileTab.records.name,
-                icon: 'clock',
-                label: msg.nav.mobileDock.records,
-              ),
-              VlDockItem(
-                id: MobileTab.calibration.name,
-                icon: 'sparkles',
-                label: msg.nav.mobileDock.calibration,
-              ),
-              VlDockItem(
-                id: MobileTab.help.name,
-                icon: 'calendar',
-                label: msg.nav.mobileDock.help,
-              ),
-            ],
-            activeId: wb.mobileTab.name,
-            onSelect: (id) {
-              _dismissKeyboard();
-              for (final t in MobileTab.values) {
-                if (t.name == id) {
-                  wb.setMobileTab(t);
-                  break;
-                }
-              }
-            },
+        final inheritedTextStyle = DefaultTextStyle.of(context);
+        final inheritedHeightBehavior = DefaultTextHeightBehavior.maybeOf(
+          context,
+        );
+
+        // Strip Material 3's top-heavy proportional line leading (`height: 1.43`)
+        // on the dock sheet header so CJK/tabular title glyphs center optically
+        // with the 28x28 action circle icon, while restoring the inherited text
+        // style and height behavior for the nav bar and sheet body.
+        return DefaultTextHeightBehavior(
+          textHeightBehavior: const TextHeightBehavior(
+            applyHeightToFirstAscent: false,
+            applyHeightToLastDescent: false,
+            leadingDistribution: TextLeadingDistribution.even,
           ),
-          child: VlScrollArea(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              18,
-              18,
-              20 + MediaQuery.paddingOf(context).bottom,
+          child: DefaultTextStyle.merge(
+            style: const TextStyle(
+              height: 1.0,
+              leadingDistribution: TextLeadingDistribution.even,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
-            child: const DockEntrySheetContent(),
+            child: VlDockSheet(
+              detent: wb.mobileDockDetent,
+              onDetentChanged: (next) {
+                if (next == VlDockDetent.docked) _dismissKeyboard();
+                wb.setMobileDockDetent(next);
+              },
+              title: dockTitle,
+              actionIcon: 'plus',
+              expandPillText: expandText,
+              fullPillText: fullText,
+              collapsePillText: collapseText,
+              halfRatio: 0.60,
+              fullRatio: 0.92,
+              expandedBottomRadius: _deviceCornerRadius,
+              backProgress: _backDock,
+              expandProgressNotifier: _dockExpandProgress,
+              navBar: DefaultTextHeightBehavior(
+                textHeightBehavior:
+                    inheritedHeightBehavior ?? const TextHeightBehavior(),
+                child: DefaultTextStyle(
+                  style: inheritedTextStyle.style,
+                  child: VlBottomDock(
+                    embedded: true,
+                    embeddedTrackColor: wb.mobileDockDetent == VlDockDetent.docked
+                        ? t.bgElevated
+                        : t.bgChip,
+                    items: [
+                      VlDockItem(
+                        id: MobileTab.curve.name,
+                        icon: 'curve',
+                        label: msg.nav.mobileDock.curve,
+                      ),
+                      VlDockItem(
+                        id: MobileTab.records.name,
+                        icon: 'clock',
+                        label: msg.nav.mobileDock.records,
+                      ),
+                      VlDockItem(
+                        id: MobileTab.calibration.name,
+                        icon: 'sparkles',
+                        label: msg.nav.mobileDock.calibration,
+                      ),
+                      VlDockItem(
+                        id: MobileTab.help.name,
+                        icon: 'calendar',
+                        label: msg.nav.mobileDock.help,
+                      ),
+                    ],
+                    activeId: wb.mobileTab.name,
+                    onSelect: (id) {
+                      _dismissKeyboard();
+                      for (final t in MobileTab.values) {
+                        if (t.name == id) {
+                          wb.setMobileTab(t);
+                          break;
+                        }
+                      }
+                    },
+                  ),
+                ),
+              ),
+              child: DefaultTextHeightBehavior(
+                textHeightBehavior:
+                    inheritedHeightBehavior ?? const TextHeightBehavior(),
+                child: DefaultTextStyle(
+                  style: inheritedTextStyle.style,
+                  child: VlScrollArea(
+                    padding: EdgeInsets.fromLTRB(
+                      18,
+                      18,
+                      18,
+                      20 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    child: const DockEntrySheetContent(),
+                  ),
+                ),
+              ),
+            ),
           ),
         );
       },
