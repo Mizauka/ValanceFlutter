@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show compute, debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show compute, debugPrint, kDebugMode, kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/index.dart';
@@ -35,14 +36,14 @@ String _encodePrettyJsonPayload(Map<String, dynamic> payload) =>
     const JsonEncoder.withIndent('  ').convert(payload);
 
 Future<Object?> decodeJsonOffMain(String raw) {
-  if (kIsWeb || raw.length < _isolateJsonThresholdChars) {
+  if (kIsWeb || kDebugMode || raw.length < _isolateJsonThresholdChars) {
     return Future<Object?>.value(jsonDecode(raw));
   }
   return compute(_decodeJsonPayload, raw);
 }
 
 Future<String> encodePrettyJsonOffMain(Map<String, dynamic> payload) {
-  if (kIsWeb) {
+  if (kIsWeb || kDebugMode) {
     return Future<String>.value(_encodePrettyJsonPayload(payload));
   }
   return compute(_encodePrettyJsonPayload, payload);

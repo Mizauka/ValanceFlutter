@@ -31,7 +31,10 @@ Future<List<DrugRecord>> _parseDrugTextsOffMain(List<String> texts) {
   for (final text in texts) {
     totalChars += text.length;
   }
-  if (kIsWeb || totalChars < _isolateParseThresholdChars) {
+  // Avoid spawning background isolates in debug mode: IDE/DAP debuggers launch
+  // with --pause-isolates-on-start, which pauses each spawned compute() worker
+  // during startup while main awaits it (freezing on a blank first frame).
+  if (kIsWeb || kDebugMode || totalChars < _isolateParseThresholdChars) {
     return Future<List<DrugRecord>>.value(_parseDrugTexts(texts));
   }
   return compute(_parseDrugTexts, texts);

@@ -1,7 +1,8 @@
 import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
-import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/scheduler.dart'
+    show SchedulerBinding, SchedulerPhase, Ticker;
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
@@ -26,6 +27,8 @@ import 'vertical_timeline_painter.dart';
 class _TimelineFrameSnapshot {
   const _TimelineFrameSnapshot({
     required this.scrollOffset,
+    required this.topEpochH,
+    required this.pxPerHour,
     required this.viewingEpochH,
     required this.nowVpY,
     required this.alignedWithNow,
@@ -36,6 +39,8 @@ class _TimelineFrameSnapshot {
 
   static const _TimelineFrameSnapshot empty = _TimelineFrameSnapshot(
     scrollOffset: 0.0,
+    topEpochH: 0.0,
+    pxPerHour: 0.0,
     viewingEpochH: 0.0,
     nowVpY: 0.0,
     alignedWithNow: true,
@@ -45,6 +50,8 @@ class _TimelineFrameSnapshot {
   );
 
   final double scrollOffset;
+  final double topEpochH;
+  final double pxPerHour;
   final double viewingEpochH;
   final double nowVpY;
   final bool alignedWithNow;
@@ -124,6 +131,7 @@ class _MobileVerticalTimelineHomeState
   // welded to each independently moving card at 120Hz.
   final Map<String, double> _liveAttachYById = <String, double>{};
   final ValueNotifier<int> _liveLinkRepaintTick = ValueNotifier<int>(0);
+  bool _liveLinkFlushScheduled = false;
 
   // Cached O(log N) PK/PD lookup table rebuilt only on engine/prefs revision change
   TimelinePkPdCache? _pkPdCache;
@@ -181,6 +189,14 @@ class _MobileVerticalTimelineHomeState
   double _effectivePxPerHour(double unobstructedH) =>
       _customPxPerHour ?? zoomPresetPxPerHour(_selectedPreset, unobstructedH);
 
+  double? _safeScrollOffset() {
+    final sc = _attachedScrollCtrl;
+    if (sc == null || sc.positions.length != 1) return null;
+    final pos = sc.position;
+    if (!pos.hasContentDimensions) return null;
+    return pos.pixels;
+  }
+
   _TimelineFrameSnapshot _buildFrameSnapshot(double scrollOffset) {
     final ctrl = _lastCtrl;
     final cache = _pkPdCache;
@@ -198,6 +214,8 @@ class _MobileVerticalTimelineHomeState
         _lastAllSessions.isEmpty) {
       return _TimelineFrameSnapshot(
         scrollOffset: scrollOffset,
+        topEpochH: _lastTopEpochH,
+        pxPerHour: _lastPxPerHour,
         viewingEpochH: viewEpochH,
         nowVpY: nowVpY,
         alignedWithNow: aligned,
@@ -211,6 +229,7 @@ class _MobileVerticalTimelineHomeState
       ctrl: ctrl,
       evalEpochH: viewEpochH,
       cache: cache,
+      allSessions: _lastAllSessions,
     );
     final nonSessionRects = <({double topY, double bottomY})>[
       for (final c in _lastNonSessionCards)
@@ -252,6 +271,8 @@ class _MobileVerticalTimelineHomeState
 
     return _TimelineFrameSnapshot(
       scrollOffset: scrollOffset,
+      topEpochH: _lastTopEpochH,
+      pxPerHour: _lastPxPerHour,
       viewingEpochH: viewEpochH,
       nowVpY: nowVpY,
       alignedWithNow: aligned,
@@ -261,13 +282,35 @@ class _MobileVerticalTimelineHomeState
     );
   }
 
+  /// Ensures consumers in `build()` NEVER read a stale 1-frame-behind snapshot
+  /// (e.g. on initial mount before jumpTo, or immediately after `_pastSpanH`
+  /// auto-extend / zoom / window resize) without mutating notifiers during build.
+  _TimelineFrameSnapshot _alignedSnapshotForBuild(
+    _TimelineFrameSnapshot raw, {
+    required double fallbackOffset,
+    required double topEpochH,
+    required double pxPerHour,
+  }) {
+    if (!_didInitialCenter ||
+        (raw.topEpochH - topEpochH).abs() > 1e-4 ||
+        (raw.pxPerHour - pxPerHour).abs() > 0.05) {
+      final offset = _didInitialCenter
+          ? (_safeScrollOffset() ?? fallbackOffset)
+          : fallbackOffset;
+      return _buildFrameSnapshot(offset);
+    }
+    return raw;
+  }
+
   void _publishFrameSnapshot(double scrollOffset) {
+    if (_disposed) return;
     final snap = _buildFrameSnapshot(scrollOffset);
     _frameNotifier.value = snap;
     _syncHiddenStaticLinkIds(snap.dockedById.keys);
   }
 
   void _syncHiddenStaticLinkIds(Iterable<String> dockedIds) {
+    if (_disposed) return;
     final nextIds = <String>{...dockedIds, ..._liveAttachYById.keys};
     final prevIds = _dockedSessionIdsNotifier.value;
     if (prevIds.length != nextIds.length || !prevIds.containsAll(nextIds)) {
@@ -275,20 +318,38 @@ class _MobileVerticalTimelineHomeState
     }
   }
 
+  void _scheduleLiveLinkFlush() {
+    if (_liveLinkFlushScheduled || _disposed) return;
+    _liveLinkFlushScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _liveLinkFlushScheduled = false;
+      if (_disposed || !mounted) return;
+      _syncHiddenStaticLinkIds(_frameNotifier.value.dockedById.keys);
+      _liveLinkRepaintTick.value++;
+    });
+  }
+
   /// Runs synchronously on EVERY scroll tick (touch drag, mouse wheel, fling,
   /// jumpTo, animateTo) — zero 1-frame delay and zero redundant computation.
   void _onScrollTick() {
     final sc = _attachedScrollCtrl;
-    if (!mounted || sc == null || !sc.hasClients) return;
+    if (!mounted ||
+        sc == null ||
+        sc.positions.length != 1 ||
+        !sc.position.hasContentDimensions) {
+      return;
+    }
     final pos = sc.position;
     final pixels = pos.pixels;
     final maxExtent = pos.maxScrollExtent;
 
-    _publishFrameSnapshot(pixels);
+    if (!_didInitialCenter || _extendingEdge) {
+      _publishFrameSnapshot(pixels);
+      return;
+    }
 
-    if (!_didInitialCenter || _extendingEdge) return;
-
-    // Seamless upward auto-load (past) with synchronous pixel compensation
+    // Seamless upward auto-load (past) with atomic pixel & coordinate shift
+    // so `viewingEpochH` and card coordinates never jump even for 1 frame!
     if (pixels < _edgeExtendThresholdPx && _pastSpanH < _lastMaxPastSpanH) {
       final addH = math.min(
         _lastZoomPreset.pastChunkH,
@@ -296,20 +357,43 @@ class _MobileVerticalTimelineHomeState
       );
       if (addH > 1.0) {
         final addPx = addH * _lastPxPerHour;
+        final nextPixels = pixels + addPx;
         _extendingEdge = true;
-        pos.correctPixels(pixels + addPx);
+        _lastTopEpochH -= addH;
+        _lastNowCanvasY += addPx;
+        if (_lastPlacedTopYById.isNotEmpty) {
+          _lastPlacedTopYById = {
+            for (final e in _lastPlacedTopYById.entries) e.key: e.value + addPx,
+          };
+        }
+        if (_lastNonSessionCards.isNotEmpty) {
+          _lastNonSessionCards = [
+            for (final c in _lastNonSessionCards)
+              TimelinePlacedCard<Object>(
+                id: c.id,
+                anchorEpochH: c.anchorEpochH,
+                trueAnchorY: c.trueAnchorY + addPx,
+                cardTopY: c.cardTopY + addPx,
+                estimatedHeight: c.estimatedHeight,
+                anchorColors: c.anchorColors,
+                payload: c.payload,
+              ),
+          ];
+        }
+        pos.correctPixels(nextPixels);
+        _publishFrameSnapshot(nextPixels);
         setState(() => _pastSpanH += addH);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _extendingEdge = false;
           if (!mounted) return;
-          final cur = (_attachedScrollCtrl?.hasClients ?? false)
-              ? _attachedScrollCtrl!.offset
-              : _frameNotifier.value.scrollOffset;
+          final cur = _safeScrollOffset() ?? _frameNotifier.value.scrollOffset;
           _publishFrameSnapshot(cur);
         });
         return;
       }
     }
+
+    _publishFrameSnapshot(pixels);
 
     // Seamless downward auto-load (future decay prediction)
     if (maxExtent - pixels < _edgeExtendThresholdPx &&
@@ -328,12 +412,24 @@ class _MobileVerticalTimelineHomeState
     }
   }
 
-  void _reportLiveCardAttachY(String sessionId, double? attachVpY) {
+  void _reportLiveCardAttachY(
+    String sessionId,
+    double? attachVpY, {
+    bool fromDispose = false,
+  }) {
     if (_disposed) return;
+    final inBuildPhase =
+        fromDispose ||
+        SchedulerBinding.instance.schedulerPhase ==
+            SchedulerPhase.persistentCallbacks;
     if (attachVpY == null) {
       if (_liveAttachYById.remove(sessionId) != null) {
-        _syncHiddenStaticLinkIds(_frameNotifier.value.dockedById.keys);
-        _liveLinkRepaintTick.value++;
+        if (inBuildPhase) {
+          _scheduleLiveLinkFlush();
+        } else {
+          _syncHiddenStaticLinkIds(_frameNotifier.value.dockedById.keys);
+          _liveLinkRepaintTick.value++;
+        }
       }
       return;
     }
@@ -341,18 +437,19 @@ class _MobileVerticalTimelineHomeState
     if (prev == null || (prev - attachVpY).abs() > 0.35) {
       final added = prev == null;
       _liveAttachYById[sessionId] = attachVpY;
-      if (added) {
-        _syncHiddenStaticLinkIds(_frameNotifier.value.dockedById.keys);
+      if (inBuildPhase) {
+        _scheduleLiveLinkFlush();
+      } else {
+        if (added) {
+          _syncHiddenStaticLinkIds(_frameNotifier.value.dockedById.keys);
+        }
+        _liveLinkRepaintTick.value++;
       }
-      _liveLinkRepaintTick.value++;
     }
   }
 
   double _currentCenterEpochH() {
-    final sc = _attachedScrollCtrl;
-    final offset = (sc != null && sc.hasClients)
-        ? sc.offset
-        : _frameNotifier.value.scrollOffset;
+    final offset = _safeScrollOffset() ?? _frameNotifier.value.scrollOffset;
     return _lastTopEpochH +
         (offset + _lastUnobstructedH * 0.5 - _canvasTopPad) /
             math.max(_lastPxPerHour, 0.5);
@@ -378,7 +475,9 @@ class _MobileVerticalTimelineHomeState
         _canvasTopPad + (anchorH - nextTopEpochH) * nextPxPerHour;
     final nextPixels = math.max(0.0, nextCenterY - _lastUnobstructedH * 0.5);
 
-    if (sc != null && sc.hasClients) {
+    if (sc != null &&
+        sc.positions.length == 1 &&
+        sc.position.hasContentDimensions) {
       sc.position.correctPixels(nextPixels);
     }
 
@@ -391,9 +490,7 @@ class _MobileVerticalTimelineHomeState
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final cur = (_attachedScrollCtrl?.hasClients ?? false)
-          ? _attachedScrollCtrl!.offset
-          : nextPixels;
+      final cur = _safeScrollOffset() ?? nextPixels;
       _publishFrameSnapshot(cur);
     });
   }
@@ -421,7 +518,11 @@ class _MobileVerticalTimelineHomeState
 
   void _jumpToNow() {
     final sc = _attachedScrollCtrl;
-    if (sc == null || !sc.hasClients) return;
+    if (sc == null ||
+        sc.positions.length != 1 ||
+        !sc.position.hasContentDimensions) {
+      return;
+    }
     final nowY = _canvasTopPad + (_lastNowH - _lastTopEpochH) * _lastPxPerHour;
     final target = (nowY - _lastUnobstructedH * 0.5).clamp(
       0.0,
@@ -816,6 +917,12 @@ class _MobileVerticalTimelineHomeState
                               f,
                         ];
                         final allSessions = groupDosesIntoSessions(allDoses);
+                        final visibleSessions = [
+                          for (final s in allSessions)
+                            if (s.anchorEpochH >= topEpochH - 24.0 &&
+                                s.anchorEpochH <= bottomEpochH + 24.0)
+                              s,
+                        ];
 
                         final tracks = buildVerticalCurveTracks(
                           ctrl: ctrl,
@@ -840,6 +947,7 @@ class _MobileVerticalTimelineHomeState
                           t: t,
                           ctrl: ctrl,
                           visibleDoses: visibleDoses,
+                          visibleSessions: visibleSessions,
                           visibleFeelings: visibleFeelings,
                           topEpochH: topEpochH,
                           bottomEpochH: bottomEpochH,
@@ -854,6 +962,10 @@ class _MobileVerticalTimelineHomeState
                         final viewLineY = unobstructedH * 0.5;
                         final nowCanvasY =
                             _canvasTopPad + (nowH - topEpochH) * pxPerHour;
+                        final initialTargetOffset = math.max(
+                          0.0,
+                          nowCanvasY - viewLineY,
+                        );
 
                         _lastCtrl = ctrl;
                         _lastNowH = nowH;
@@ -871,11 +983,14 @@ class _MobileVerticalTimelineHomeState
                         // Keep snapshot aligned if engine/layout changed while already centered
                         if (_didInitialCenter) {
                           final curOffset =
-                              (_attachedScrollCtrl?.hasClients ?? false)
-                              ? _attachedScrollCtrl!.offset
-                              : _frameNotifier.value.scrollOffset;
+                              _safeScrollOffset() ??
+                              _frameNotifier.value.scrollOffset;
                           WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted) _publishFrameSnapshot(curOffset);
+                            if (mounted) {
+                              _publishFrameSnapshot(
+                                _safeScrollOffset() ?? curOffset,
+                              );
+                            }
                           });
                         }
 
@@ -885,7 +1000,13 @@ class _MobileVerticalTimelineHomeState
                             // 1. Horizontal axis scale header driven by single frame snapshot
                             ValueListenableBuilder<_TimelineFrameSnapshot>(
                               valueListenable: _frameNotifier,
-                              builder: (context, snap, _) {
+                              builder: (context, rawSnap, _) {
+                                final snap = _alignedSnapshotForBuild(
+                                  rawSnap,
+                                  fallbackOffset: initialTargetOffset,
+                                  topEpochH: topEpochH,
+                                  pxPerHour: pxPerHour,
+                                );
                                 final statusText = snap.alignedWithNow
                                     ? tl.dockedNowTag
                                     : tl.dockedLiveTag(
@@ -932,22 +1053,41 @@ class _MobileVerticalTimelineHomeState
                                               .addPostFrameCallback((_) {
                                                 _initialCenterScheduled = false;
                                                 if (!mounted ||
+                                                    scrollController
+                                                            .positions
+                                                            .length !=
+                                                        1 ||
                                                     !scrollController
-                                                        .hasClients) {
+                                                        .position
+                                                        .hasContentDimensions) {
+                                                  return;
+                                                }
+                                                final maxExt = scrollController
+                                                    .position
+                                                    .maxScrollExtent;
+                                                if (placedResult.canvasHeight >
+                                                        scrollViewportH &&
+                                                    maxExt <= 0.0) {
+                                                  setState(() {});
                                                   return;
                                                 }
                                                 final target =
                                                     (nowCanvasY -
                                                             unobstructedH * 0.5)
-                                                        .clamp(
-                                                          0.0,
-                                                          scrollController
-                                                              .position
-                                                              .maxScrollExtent,
-                                                        );
+                                                        .clamp(0.0, maxExt);
                                                 _didInitialCenter = true;
                                                 scrollController.jumpTo(target);
-                                                _publishFrameSnapshot(target);
+                                                final cur =
+                                                    _frameNotifier.value;
+                                                if ((cur.topEpochH -
+                                                            _lastTopEpochH)
+                                                        .abs() >
+                                                    1e-4 ||
+                                                    (cur.scrollOffset - target)
+                                                            .abs() >
+                                                        0.5) {
+                                                  _publishFrameSnapshot(target);
+                                                }
                                               });
                                         }
 
@@ -980,6 +1120,8 @@ class _MobileVerticalTimelineHomeState
                                             bottomEpochH: bottomEpochH,
                                             nowH: nowH,
                                             pxPerHour: pxPerHour,
+                                            initialTargetOffset:
+                                                initialTargetOffset,
                                             compact: compact,
                                             tl: tl,
                                             loc: loc,
@@ -995,7 +1137,15 @@ class _MobileVerticalTimelineHomeState
                                           _TimelineFrameSnapshot
                                         >(
                                           valueListenable: _frameNotifier,
-                                          builder: (context, snap, _) {
+                                          builder: (context, rawSnap, _) {
+                                            final snap =
+                                                _alignedSnapshotForBuild(
+                                                  rawSnap,
+                                                  fallbackOffset:
+                                                      initialTargetOffset,
+                                                  topEpochH: topEpochH,
+                                                  pxPerHour: pxPerHour,
+                                                );
                                             const pillH = 24.0;
                                             const topSafeY = 6.0;
                                             final bottomSafeY = math.max(
@@ -1241,6 +1391,7 @@ class _MobileVerticalTimelineHomeState
     required VlThemeTokens t,
     required ValenceAppController ctrl,
     required List<DisplayDose> visibleDoses,
+    required List<TimelineSessionGroup> visibleSessions,
     required List<FeelingEntry> visibleFeelings,
     required double topEpochH,
     required double bottomEpochH,
@@ -1284,8 +1435,7 @@ class _MobileVerticalTimelineHomeState
         ));
       }
     } else {
-      final sessions = groupDosesIntoSessions(visibleDoses);
-      for (final s in sessions) {
+      for (final s in visibleSessions) {
         rawItems.add((
           id: s.id,
           anchorEpochH: s.anchorEpochH,
@@ -1352,6 +1502,7 @@ class _MobileVerticalTimelineHomeState
     required double bottomEpochH,
     required double nowH,
     required double pxPerHour,
+    required double initialTargetOffset,
     required bool compact,
     required TimelineHomeMessages tl,
     required VlLocale loc,
@@ -1461,7 +1612,13 @@ class _MobileVerticalTimelineHomeState
               Positioned.fill(
                 child: ValueListenableBuilder<_TimelineFrameSnapshot>(
                   valueListenable: _frameNotifier,
-                  builder: (context, snap, _) {
+                  builder: (context, rawSnap, _) {
+                    final snap = _alignedSnapshotForBuild(
+                      rawSnap,
+                      fallbackOffset: initialTargetOffset,
+                      topEpochH: topEpochH,
+                      pxPerHour: pxPerHour,
+                    );
                     final renderList =
                         <
                           ({
@@ -1611,7 +1768,12 @@ class _IndependentSpringCard extends StatefulWidget {
   final bool isDocked;
   final int dockIndex;
   final bool animateEntry;
-  final void Function(String sessionId, double? attachVpY) onLiveAttachYChanged;
+  final void Function(
+    String sessionId,
+    double? attachVpY, {
+    bool fromDispose,
+  })
+  onLiveAttachYChanged;
   final Widget child;
 
   @override
@@ -1725,7 +1887,7 @@ class _IndependentSpringCardState extends State<_IndependentSpringCard>
 
   @override
   void dispose() {
-    widget.onLiveAttachYChanged(widget.sessionId, null);
+    widget.onLiveAttachYChanged(widget.sessionId, null, fromDispose: true);
     _ticker?.dispose();
     super.dispose();
   }

@@ -689,7 +689,9 @@ List<VerticalCurveTrack> buildVerticalCurveTracks({
           effectCoveredGroups.contains(r.groupId.toLowerCase())) {
         continue;
       }
-      final band = ctrl.engine.calibrationBands[r.groupId];
+      final band =
+          ctrl.engine.calibrationBands[r.drugName] ??
+          ctrl.engine.calibrationBands[r.groupId];
       final scaleMax = resolvePkScaleMax(r, band);
       final pts = samplePk(r, band, scaleMax);
       if (pts.isEmpty) continue;
@@ -772,7 +774,9 @@ class TimelinePkPdCache {
     final pkByNameLower = <String, TimelineCachedPkEntry>{};
 
     for (final r in ctrl.engine.rawResults) {
-      final band = ctrl.engine.calibrationBands[r.groupId];
+      final band =
+          ctrl.engine.calibrationBands[r.drugName] ??
+          ctrl.engine.calibrationBands[r.groupId];
       final useCal = band != null && band.calibrated.length == r.timeH.length;
       final src = useCal ? band.calibrated : r.concentrations;
       var peak = 0.0;
@@ -822,6 +826,7 @@ class TimelinePkPdCache {
       final keys = <String>{d.drugId.toLowerCase()};
       keys.add(resolveDrugGroupId(d).toLowerCase());
       if (d.groupId.isNotEmpty) keys.add(d.groupId.toLowerCase());
+      if (d.name.isNotEmpty) keys.add(d.name.toLowerCase());
       doseKeysByDrugId[d.drugId] = keys;
     }
 
@@ -842,8 +847,14 @@ class TimelinePkPdCache {
   final Map<String, TimelineCachedEffEntry> effByDrugId;
   final Map<String, Set<String>> doseKeysByDrugId;
 
-  Set<String> keysForDose(DisplayDose dose) =>
-      doseKeysByDrugId[dose.drugId] ?? {dose.drugId.toLowerCase()};
+  Set<String> keysForDose(DisplayDose dose) {
+    final cached = doseKeysByDrugId[dose.drugId];
+    if (cached != null) return cached;
+    return <String>{
+      dose.drugId.toLowerCase(),
+      if (dose.drugName.isNotEmpty) dose.drugName.toLowerCase(),
+    };
+  }
 }
 
 class TimelineCachedPkEntry {
@@ -1027,23 +1038,32 @@ TimelineDoseReadout resolveDoseCardReadout({
 }
 
 /// Returns lowercase substance/group keys that still have active plasma
-/// concentration or active pharmacodynamic effect at [evalEpochH].
+/// concentration or active pharmacodynamic effect at [evalEpochH], including
+/// freshly administered doses inside their early absorption/onset ramp
+/// (`0 <= evalEpochH - dose.timeH <= 6h`) so active cards never drop out and
+/// home prematurely before `viewingEpochH` scrolls past their timestamp.
 Set<String> resolveActiveSubstanceKeysAt({
   required ValenceAppController ctrl,
   required double evalEpochH,
   TimelinePkPdCache? cache,
+  List<TimelineSessionGroup> allSessions = const [],
 }) {
   final effectiveCache = cache ?? TimelinePkPdCache.fromController(ctrl);
   final active = <String>{};
 
-  for (final pk in effectiveCache.pkEntries) {
-    if (pk.peak <= 0) continue;
-    final cur = _interpolateSeriesAt(pk.timeH, pk.values, evalEpochH);
-    if (cur.isFinite &&
+  bool pkActiveAt(TimelineCachedPkEntry pk, double t) {
+    if (pk.peak <= 0) return false;
+    final cur = _interpolateSeriesAt(pk.timeH, pk.values, t);
+    return cur.isFinite &&
         cur > 0 &&
         cur * pk.pgMlFactor > 0.01 &&
-        cur >= pk.peak * 0.005) {
+        cur >= pk.peak * 0.005;
+  }
+
+  for (final pk in effectiveCache.pkEntries) {
+    if (pkActiveAt(pk, evalEpochH)) {
       active.add(pk.groupIdLower);
+      if (pk.drugNameLower.isNotEmpty) active.add(pk.drugNameLower);
     }
   }
 
@@ -1055,12 +1075,73 @@ Set<String> resolveActiveSubstanceKeysAt({
     }
   }
 
+  // Absorption / onset ramp guard: right after dosing (0..6h), coarse PK grid
+  // spacing (0.5..2h) or slow IM/ER absorption can sit briefly below 0.5% of a
+  // large historical peak. Keep any freshly dosed substance active right down
+  // to `evalEpochH == dose.timeH` if its curve rises within its onset horizon.
+  if (allSessions.isNotEmpty) {
+    const absorptionWindowH = 6.0;
+    for (final s in allSessions) {
+      for (final d in s.doses) {
+        final elapsed = evalEpochH - d.timeH;
+        if (elapsed < -kTimelineHomingEpsilonH || elapsed > absorptionWindowH) {
+          continue;
+        }
+        final keys = effectiveCache.keysForDose(d);
+        if (keys.any(active.contains)) continue;
+
+        var willActivate = false;
+        final eff = effectiveCache.effByDrugId[d.drugId];
+        if (eff != null) {
+          for (final dt in const [0.5, 1.5, 3.0, 6.0]) {
+            if (_interpolateSeriesAt(eff.timeH, eff.values, evalEpochH + dt) >
+                0.01) {
+              willActivate = true;
+              break;
+            }
+          }
+        }
+        if (!willActivate) {
+          TimelineCachedPkEntry? pk;
+          for (final k in keys) {
+            pk =
+                effectiveCache.pkByGroupLower[k] ??
+                effectiveCache.pkByNameLower[k];
+            if (pk != null) break;
+          }
+          if (pk != null) {
+            final curNow = _interpolateSeriesAt(
+              pk.timeH,
+              pk.values,
+              evalEpochH,
+            );
+            if (curNow.isFinite &&
+                curNow > 0 &&
+                curNow * pk.pgMlFactor > 0.01) {
+              willActivate = true;
+            } else {
+              for (final dt in const [0.5, 2.0, 4.0, 6.0]) {
+                if (pkActiveAt(pk, evalEpochH + dt)) {
+                  willActivate = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+        if (willActivate) {
+          active.addAll(keys);
+        }
+      }
+    }
+  }
+
   return active;
 }
 
 /// A previous dose session pinned cleanly at the top of the timeline viewport
 /// so its original card instance smoothly translates into its top slot and
-/// seamlessly detaches onto the timeline once scrolled up to its true time.
+/// seamlessly detaches onto the timeline once scrolled earlier than its time.
 class TimelineDockedSession {
   const TimelineDockedSession({
     required this.session,
@@ -1073,28 +1154,29 @@ class TimelineDockedSession {
   final double estimatedHeight;
 }
 
-/// Tolerance (in hours, ~1.2 min) around exact alignment between the Viewing
-/// Axis and a dose session's timestamp so homing transitions cleanly without
-/// floating-point jitter.
-const double kTimelineHomingToleranceH = 0.02;
+/// Tiny floating-point epsilon (~0.0036 s) so exact equality
+/// (`anchorEpochH == viewingEpochH`) remains docked and a session card homes
+/// strictly once its dosing timestamp is ALREADY LATER than the Viewing Axis
+/// (`s.anchorEpochH > viewingEpochH`).
+const double kTimelineHomingEpsilonH = 1e-6;
 
 /// Selects ALL previous dose session cards corresponding to substances that
 /// still have active concentration/effect at [viewingEpochH] whose exact
-/// dosing timestamp has NOT yet been reached by the Viewing Axis.
+/// dosing timestamp is NOT yet strictly later than the Viewing Axis.
 ///
 /// Exact homing contract:
 /// - **Never homes prematurely** simply because the dosing day or timestamp
-///   entered the upper half of the viewport!
-/// - While `viewingEpochH > s.anchorEpochH + kTimelineHomingToleranceH`, each
-///   active substance's latest session stays docked at the top streaming live
-///   Viewing Axis data.
-/// - **Only when `viewingEpochH <= s.anchorEpochH + kTimelineHomingToleranceH`**
-///   (the Viewing Axis has reached that exact dose's timestamp or scrolled
-///   earlier) does THAT individual card detach and glide smoothly down onto
-///   its exact timeline slot — leaving all other earlier active drugs docked.
+///   entered the viewport or is approaching the Viewing Axis!
+/// - While `s.anchorEpochH <= viewingEpochH` (the dosing timestamp is earlier
+///   than or equal to the currently viewed timestamp), each active substance's
+///   latest session stays docked at the top streaming live Viewing Axis data.
+/// - **ONLY once `s.anchorEpochH > viewingEpochH`** (the dosing timestamp is
+///   already strictly LATER than what the user is currently viewing) does THAT
+///   individual card detach and glide smoothly down onto its timeline slot —
+///   leaving all earlier active substances docked.
 /// - If [activeSubstanceKeys] is empty, falls back to the single most recent
-///   session strictly earlier than [viewingEpochH] when no homed session is
-///   visible at or below the Viewing Axis.
+///   session at or before [viewingEpochH] when no homed session is visible in
+///   the viewport below the Viewing Axis.
 List<TimelineDockedSession> selectDockedActiveSessions({
   required List<TimelineSessionGroup> allSessions,
   required Set<String> activeSubstanceKeys,
@@ -1113,21 +1195,21 @@ List<TimelineDockedSession> selectDockedActiveSessions({
   final chrono = List<TimelineSessionGroup>.from(allSessions)
     ..sort((a, b) => a.anchorEpochH.compareTo(b.anchorEpochH));
 
-  // A session belongs to the past relative to the Viewing Axis iff the Viewing
-  // Axis is strictly LATER than the session's exact dosing timestamp.
-  bool isStrictlyBeforeViewingAxis(TimelineSessionGroup s) =>
-      viewingEpochH > s.anchorEpochH + kTimelineHomingToleranceH;
+  // Stay docked while the dose's timestamp is at or earlier than the currently
+  // viewed timestamp; home strictly once `s.anchorEpochH > viewingEpochH`
+  // (the dose timestamp is already later than the viewing timestamp).
+  bool isAtOrBeforeViewingAxis(TimelineSessionGroup s) =>
+      s.anchorEpochH <= viewingEpochH + kTimelineHomingEpsilonH;
 
   // 1. For every active substance at viewingEpochH, find its latest session
-  //    taken strictly before the Viewing Axis. Once viewingEpochH reaches or
-  //    goes earlier than s.anchorEpochH, that session automatically leaves the
-  //    docked set and homes onto its exact timeline position!
+  //    taken at or before the Viewing Axis. Once `s.anchorEpochH > viewingEpochH`,
+  //    that session automatically leaves the docked set and homes onto its slot!
   final selectedById = <String, TimelineSessionGroup>{};
   if (activeSubstanceKeys.isNotEmpty) {
     for (final key in activeSubstanceKeys) {
       for (var i = chrono.length - 1; i >= 0; i--) {
         final s = chrono[i];
-        if (!isStrictlyBeforeViewingAxis(s)) continue;
+        if (!isAtOrBeforeViewingAxis(s)) continue;
         final matches = s.doses.any((d) => doseKeysOf(d).contains(key));
         if (matches) {
           selectedById[s.id] = s;
@@ -1138,14 +1220,14 @@ List<TimelineDockedSession> selectDockedActiveSessions({
   }
 
   // 2. Fallback when no substance currently holds active concentration:
-  //    if no homed dose session is currently visible in the viewport at or
-  //    below the Viewing Axis, keep the single latest session strictly before
-  //    the Viewing Axis docked until scrolled back to its exact timestamp.
+  //    if no homed dose session (`anchorEpochH > viewingEpochH`) is currently
+  //    visible in the viewport, keep the single latest session at or before
+  //    the Viewing Axis docked until scrolled earlier than its timestamp.
   if (selectedById.isEmpty) {
     TimelineSessionGroup? latestBeforeViewing;
     var hasHomedInView = false;
     for (final s in chrono) {
-      if (isStrictlyBeforeViewingAxis(s)) {
+      if (isAtOrBeforeViewingAxis(s)) {
         latestBeforeViewing = s;
       } else {
         final natY = naturalViewportYOf(s);
@@ -1163,8 +1245,7 @@ List<TimelineDockedSession> selectDockedActiveSessions({
   if (selectedById.isEmpty) return const [];
 
   // 3. Stack chronologically (oldest on top, newest below). Every selected
-  //    session stays docked until viewingEpochH reaches its exact timestamp
-  //    (NEVER homing early just because natVpY entered the top half!).
+  //    session stays docked until `s.anchorEpochH > viewingEpochH`.
   final ordered = selectedById.values.toList()
     ..sort((a, b) => a.anchorEpochH.compareTo(b.anchorEpochH));
 
@@ -1179,8 +1260,8 @@ List<TimelineDockedSession> selectDockedActiveSessions({
   }
 
   // 4. Independent bottom-up collision cascade ONLY against homed cards
-  //    actually sitting at/below the Viewing Axis (so cards in the upper half
-  //    never push docked active cards off-screen prematurely).
+  //    whose timestamp is strictly later than viewingEpochH (below the Viewing
+  //    Axis), so upper-half cards never push docked active cards prematurely.
   final dockedIds = {for (final d in rawDocked) d.session.id};
   final stackBottom = rawDocked.last.topY + rawDocked.last.estimatedHeight;
   final viewLineY = unobstructedH * 0.5;
@@ -1188,7 +1269,7 @@ List<TimelineDockedSession> selectDockedActiveSessions({
 
   for (final s in chrono) {
     if (dockedIds.contains(s.id)) continue;
-    if (isStrictlyBeforeViewingAxis(s)) continue;
+    if (isAtOrBeforeViewingAxis(s)) continue;
     final natY = naturalViewportYOf(s);
     final h = estimateHeightOf(s);
     if (natY + h > stickyTopPad && natY < stackBottom + stackGap) {

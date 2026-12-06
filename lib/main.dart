@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
@@ -27,12 +28,20 @@ const List<String> _deviceFontFallback = [
 
 void main() {
   final binding = WidgetsFlutterBinding.ensureInitialized();
-  binding.deferFirstFrame();
-  runApp(const ValenceBootstrapApp());
+  // Deferring the first frame hides the brief pre-init frame in profile/release
+  // builds, but in debug mode an attached debugger pausing during boot leaves
+  // the OS window completely blank; render immediately in debug mode instead.
+  final deferFrame = !kDebugMode;
+  if (deferFrame) {
+    binding.deferFirstFrame();
+  }
+  runApp(ValenceBootstrapApp(deferredFirstFrame: deferFrame));
 }
 
 class ValenceBootstrapApp extends StatefulWidget {
-  const ValenceBootstrapApp({super.key});
+  const ValenceBootstrapApp({super.key, this.deferredFirstFrame = false});
+
+  final bool deferredFirstFrame;
 
   @override
   State<ValenceBootstrapApp> createState() => _ValenceBootstrapAppState();
@@ -43,6 +52,13 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
   final ValenceAppController _controller = ValenceAppController();
   ReminderService? _reminders;
   bool _ready = false;
+  bool _firstFrameReleased = false;
+
+  void _releaseFirstFrameOnce() {
+    if (!widget.deferredFirstFrame || _firstFrameReleased) return;
+    _firstFrameReleased = true;
+    WidgetsBinding.instance.allowFirstFrame();
+  }
 
   @override
   void initState() {
@@ -54,21 +70,22 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
   Future<void> _boot() async {
     Object? bootError;
     try {
-      await _controller.init();
-    } on Object catch (error) {
-      bootError = error;
+      try {
+        await _controller.init();
+      } on Object catch (error) {
+        bootError = error;
+      }
+      if (!mounted) return;
+      _controller.theme.updatePlatformBrightness(
+        WidgetsBinding.instance.platformDispatcher.platformBrightness,
+      );
+      _reminders = ReminderService(_controller)..start();
+      _controller.onSyncReminders = _reminders!.syncNativeSchedule;
+      setState(() => _ready = true);
+    } finally {
+      _releaseFirstFrameOnce();
     }
-    if (!mounted) {
-      WidgetsBinding.instance.allowFirstFrame();
-      return;
-    }
-    _controller.theme.updatePlatformBrightness(
-      WidgetsBinding.instance.platformDispatcher.platformBrightness,
-    );
-    _reminders = ReminderService(_controller)..start();
-    _controller.onSyncReminders = _reminders!.syncNativeSchedule;
-    setState(() => _ready = true);
-    WidgetsBinding.instance.allowFirstFrame();
+    if (!mounted) return;
     if (bootError == null) {
       unawaited(_controller.initializePlatformServices());
       if (_controller.engine.hasUnresolvedDoseDrugs) {
@@ -113,6 +130,7 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
 
   @override
   void dispose() {
+    _releaseFirstFrameOnce();
     WidgetsBinding.instance.removeObserver(this);
     _reminders?.dispose();
     _controller.dispose();
@@ -122,7 +140,12 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
   @override
   Widget build(BuildContext context) {
     if (!_ready) {
-      return const SizedBox.shrink();
+      final brightness =
+          WidgetsBinding.instance.platformDispatcher.platformBrightness;
+      final bg = brightness == Brightness.dark
+          ? const Color(0xFF111317)
+          : const Color(0xFFF7F8FA);
+      return ColoredBox(color: bg);
     }
     return ValenceRootApp(controller: _controller);
   }
