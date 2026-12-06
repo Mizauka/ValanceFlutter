@@ -3,6 +3,7 @@ import 'package:valance_ui/valance_ui.dart';
 import '../engine/index.dart';
 import 'domains/clinical_ui_messages.dart';
 import 'domains/dashboard_messages.dart';
+import 'domains/drug_insert_messages.dart';
 import 'domains/feelings_messages.dart';
 import 'domains/library_safety_messages.dart';
 import 'domains/tolerance_stats_messages.dart';
@@ -15,6 +16,7 @@ import 'zh_tw.dart';
 
 export 'domains/clinical_ui_messages.dart';
 export 'domains/dashboard_messages.dart';
+export 'domains/drug_insert_messages.dart';
 export 'domains/emergency_hotlines_i18n.dart';
 export 'domains/feelings_messages.dart';
 export 'domains/library_safety_messages.dart';
@@ -38,6 +40,7 @@ extension TvpDomainMessages on TvpMessages {
       getLibrarySafetyMessages(_resolvedLocale);
   FeelingsMessages get feelings => getFeelingsMessages(_resolvedLocale);
   WorkflowMessages get workflow => getWorkflowMessages(_resolvedLocale);
+  DrugInsertMessages get drugInsert => getDrugInsertMessages(_resolvedLocale);
 }
 
 final Map<VlLocale, TvpMessages> kTvpMessages = {

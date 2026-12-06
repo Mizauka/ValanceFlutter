@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:valence_app/engine/index.dart';
 
@@ -166,6 +169,67 @@ void main() {
             }
           }
         }
+      },
+    );
+
+    test(
+      'data-driven dosage_tiers and lazy package insert shards parse cleanly across all 8 datasets',
+      () {
+        var dataTieredCount = 0;
+        final byId = <String, DrugRecord>{};
+        for (final assetPath in [
+          ...ValenceDrugAssets.coreDrugAssets,
+          ...ValenceDrugAssets.journalAssetsByGroupId.values,
+        ]) {
+          for (final raw in loadDrugDataListSync(assetPath)) {
+            final rec = DrugRecord.fromRawJson(
+              Map<String, dynamic>.from(raw as Map),
+            );
+            byId[rec.drugId] = rec;
+            if (rec.dosageTiers != null) {
+              dataTieredCount++;
+              final dt = rec.dosageTiers!;
+              expect(dt.light, greaterThan(0));
+              expect(dt.common, greaterThanOrEqualTo(dt.light));
+              expect(dt.strong, greaterThanOrEqualTo(dt.common));
+              expect(dt.danger, greaterThan(dt.strong));
+            }
+          }
+        }
+        expect(dataTieredCount, greaterThan(750));
+
+        // Spot-check calibrated HRT, OTC, and psychiatric clinical tiers
+        expect(getDosageTiers(byId['hrt_e2'], 'oral')?.common, 2);
+        expect(getDosageTiers(byId['hrt_e2'], 'patchApply')?.unit, 'µg/d');
+        expect(getDosageTiers(byId['hrt_e2'], 'patchApply')?.common, 100);
+        expect(getDosageTiers(byId['hrt_p4'], 'oral')?.common, 200);
+        expect(getDosageTiers(byId['hrt_cpa'], 'oral')?.common, 12.5);
+        expect(getDosageTiers(byId['journal_apap'], 'oral')?.danger, 4000);
+        expect(
+          evaluateDoseSeverity(
+            900,
+            getDosageTiers(byId['journal_lithium_carbonate'], 'oral')!,
+          ).tier,
+          DoseSeverityTier.common,
+        );
+
+        // Verify all 8 insert shards parse into non-empty DrugPackageInsert records
+        var totalInserts = 0;
+        for (final assetPath in ValenceDrugAssets.insertAssetsByShard.values) {
+          final rel = ValenceDrugAssets.relativePath(assetPath);
+          final file = File('../ValenceDrugDataList/$rel');
+          expect(file.existsSync(), isTrue, reason: 'Missing $rel');
+          final map = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+          for (final e in map.entries) {
+            final ins = DrugPackageInsert.fromJson(
+              e.key,
+              Map<String, dynamic>.from(e.value as Map),
+            );
+            expect(ins.hasContent, isTrue, reason: 'Empty insert for ${e.key}');
+            totalInserts++;
+          }
+        }
+        expect(totalInserts, greaterThan(1000));
       },
     );
   });

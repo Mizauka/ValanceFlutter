@@ -4,6 +4,7 @@ import 'package:valance_ui/valance_ui.dart';
 import '../../engine/index.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
+import 'drug_insert_section.dart';
 
 class DrugDetailView extends StatefulWidget {
   const DrugDetailView({super.key, required this.drugId});
@@ -247,6 +248,17 @@ class _DrugDetailViewState extends State<DrugDetailView> {
                 ),
                 (dd.depotKey, drug.depotModel ? dd.yes : dd.no),
               ],
+            ),
+            const SizedBox(height: 12),
+            DrugDosageTiersCard(
+              drug: drug,
+              locale: loc,
+              msg: msg.drugInsert,
+            ),
+            const SizedBox(height: 12),
+            DrugPackageInsertCard(
+              drug: drug,
+              msg: msg.drugInsert,
             ),
             const SizedBox(height: 12),
             _InfoSectionCard(
