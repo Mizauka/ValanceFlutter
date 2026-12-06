@@ -184,27 +184,238 @@ class _TodayPlanRow extends StatelessWidget {
   }
 }
 
+/// Horizontal axis scale header aligned strictly above the vertical timeline's
+/// three columns (`Time gutter | 0%..50%..100% Curve rail | Live viewing status`).
+class TimelineHorizontalAxisBar extends StatelessWidget {
+  const TimelineHorizontalAxisBar({
+    super.key,
+    required this.totalW,
+    required this.leftPad,
+    required this.rightPad,
+    required this.railStartX,
+    required this.railEndX,
+    required this.cardLeftX,
+    required this.mode,
+    required this.tracks,
+    required this.tl,
+    required this.viewingStatusLabel,
+    required this.isAlignedWithNow,
+  });
+
+  final double totalW;
+  final double leftPad;
+  final double rightPad;
+  final double railStartX;
+  final double railEndX;
+  final double cardLeftX;
+  final TimelineTrackMode mode;
+  final List<VerticalCurveTrack> tracks;
+  final TimelineHomeMessages tl;
+  final String viewingStatusLabel;
+  final bool isAlignedWithNow;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final scale = context.vlScale;
+
+    final String minTick;
+    final String? midTick;
+    final String maxTick;
+    if (mode == TimelineTrackMode.concentration) {
+      minTick = '0';
+      if (tracks.length == 1 && tracks.first.scaleMaxLabel != null) {
+        midTick = null;
+        maxTick = tracks.first.scaleMaxLabel!;
+      } else {
+        midTick = '50%';
+        maxTick = tl.axisPeakLabel;
+      }
+    } else {
+      minTick = '0%';
+      midTick = '50%';
+      maxTick = '100%';
+    }
+
+    final railW = math.max(40.0, railEndX - railStartX);
+    final timeW = math.max(24.0, railStartX - leftPad - 6.0);
+    final cardW = math.max(80.0, totalW - cardLeftX - rightPad);
+
+    return Container(
+      key: const ValueKey('timeline-horizontal-axis-bar'),
+      height: 26,
+      decoration: BoxDecoration(
+        color: t.bgBase,
+        border: Border(
+          bottom: BorderSide(color: t.dividerHairline.withValues(alpha: 0.7)),
+        ),
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: leftPad,
+            width: timeW,
+            top: 0,
+            bottom: 0,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                tl.axisTimeLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: t.textMuted,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: railStartX,
+            width: railW,
+            top: 0,
+            bottom: 0,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    minTick,
+                    style: TextStyle(
+                      color: t.textMuted,
+                      fontSize: 10.0,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                if (midTick != null)
+                  Align(
+                    alignment: Alignment.center,
+                    child: Text(
+                      midTick,
+                      style: TextStyle(
+                        color: t.textMuted.withValues(alpha: 0.8),
+                        fontSize: 9.5,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    maxTick,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: t.textSecondary,
+                      fontSize: 10.0,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  bottom: 0,
+                  child: Container(width: 1, height: 4, color: t.dividerStrong),
+                ),
+                Positioned(
+                  left: railW * 0.5,
+                  bottom: 0,
+                  child: Container(
+                    width: 1,
+                    height: 3,
+                    color: t.dividerHairline,
+                  ),
+                ),
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Container(width: 1, height: 4, color: t.dividerStrong),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            left: cardLeftX,
+            width: cardW,
+            top: 0,
+            bottom: 0,
+            child: Row(
+              children: [
+                for (final tr in tracks.take(4))
+                  Container(
+                    width: 6,
+                    height: 6,
+                    margin: const EdgeInsets.only(right: 4),
+                    decoration: BoxDecoration(
+                      color: tr.color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                const Spacer(),
+                Flexible(
+                  child: Text(
+                    viewingStatusLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isAlignedWithNow
+                          ? t.primary.text
+                          : t.secondary.text,
+                      fontSize: scale.fontXs,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Piru-style co-administered dose session card rendered on the right side of
 /// the vertical timeline, synced with the active [TimelineTrackMode].
+///
+/// When [isDocked] is `true` (pinned at top of viewport because no natural dose
+/// card is on screen), readouts reflect live values at [evalEpochH] (the
+/// Viewing Axis timestamp) and display a compact [dockedBannerLabel] header.
+/// When homed on the timeline (`isDocked == false`), readouts reflect the
+/// dosing-time state at each dose's own timestamp.
 class TimelineSessionCard extends StatelessWidget {
   const TimelineSessionCard({
     super.key,
     required this.ctrl,
     required this.session,
     required this.mode,
-    required this.nowH,
+    required this.evalEpochH,
     required this.onTapDose,
     required this.onOpenDayDetail,
+    this.isDocked = false,
+    this.dockedBannerLabel,
+    this.maxHeight,
   });
 
   final ValenceAppController ctrl;
   final TimelineSessionGroup session;
   final TimelineTrackMode mode;
-  final double nowH;
+  final double evalEpochH;
   final ValueChanged<DisplayDose> onTapDose;
   final VoidCallback onOpenDayDetail;
+  final bool isDocked;
+  final String? dockedBannerLabel;
+  final double? maxHeight;
 
-  static double estimateHeight(int doseCount) => doseCount * 68.0 + 34.0;
+  static double estimateHeight(int doseCount, {bool isDocked = false}) =>
+      doseCount * 68.0 + 34.0 + (isDocked ? 24.0 : 0.0);
 
   @override
   Widget build(BuildContext context) {
@@ -213,28 +424,93 @@ class TimelineSessionCard extends StatelessWidget {
     final loc = ctrl.locale.locale;
     final tl = ctrl.messages.timelineHome;
 
+    final doseRows = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < session.doses.length; i++) ...[
+          if (i > 0)
+            Divider(height: 1, thickness: 1, color: t.dividerHairline),
+          _SessionDoseRow(
+            ctrl: ctrl,
+            dose: session.doses[i],
+            mode: mode,
+            evalEpochH: isDocked ? evalEpochH : session.doses[i].timeH,
+            refNowH: evalEpochH,
+            loc: loc,
+            tl: tl,
+            onTap: () => onTapDose(session.doses[i]),
+          ),
+        ],
+      ],
+    );
+
     return Container(
+      constraints: maxHeight != null
+          ? BoxConstraints(maxHeight: maxHeight!)
+          : null,
       decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border.all(color: t.dividerHairline),
+        color: isDocked ? t.bgElevated : t.bgSurface,
+        border: Border(
+          top: BorderSide(
+            color: isDocked ? t.secondary.base : t.dividerHairline,
+            width: isDocked ? 2.0 : 1.0,
+          ),
+          left: BorderSide(color: t.dividerHairline),
+          right: BorderSide(color: t.dividerHairline),
+          bottom: BorderSide(color: t.dividerHairline),
+        ),
+        boxShadow: isDocked
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ]
+            : null,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < session.doses.length; i++) ...[
-            if (i > 0)
-              Divider(height: 1, thickness: 1, color: t.dividerHairline),
-            _SessionDoseRow(
-              ctrl: ctrl,
-              dose: session.doses[i],
-              mode: mode,
-              nowH: nowH,
-              loc: loc,
-              tl: tl,
-              onTap: () => onTapDose(session.doses[i]),
+          if (isDocked && dockedBannerLabel != null) ...[
+            Container(
+              color: t.secondary.soft.withValues(alpha: 0.65),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: t.secondary.base,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      dockedBannerLabel!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.secondary.text,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
+            Divider(height: 1, thickness: 1, color: t.dividerHairline),
           ],
+          if (maxHeight != null)
+            Flexible(child: SingleChildScrollView(child: doseRows))
+          else
+            doseRows,
           Divider(height: 1, thickness: 1, color: t.dividerHairline),
           GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -269,7 +545,8 @@ class _SessionDoseRow extends StatelessWidget {
     required this.ctrl,
     required this.dose,
     required this.mode,
-    required this.nowH,
+    required this.evalEpochH,
+    required this.refNowH,
     required this.loc,
     required this.tl,
     required this.onTap,
@@ -278,7 +555,8 @@ class _SessionDoseRow extends StatelessWidget {
   final ValenceAppController ctrl;
   final DisplayDose dose;
   final TimelineTrackMode mode;
-  final double nowH;
+  final double evalEpochH;
+  final double refNowH;
   final VlLocale loc;
   final TimelineHomeMessages tl;
   final VoidCallback onTap;
@@ -303,12 +581,12 @@ class _SessionDoseRow extends StatelessWidget {
     final routeLabel = getLocalizedRouteLabel(dose.routeOfAdministration, loc);
     final amountText =
         '${formatDoseAmount(dose.displayAmount)} ${dose.displayUnit}';
-    final relTime = formatTimelineRelativeTime(dose.timeH, nowH, tl);
+    final relTime = formatTimelineRelativeTime(dose.timeH, refNowH, tl);
     final readout = resolveDoseCardReadout(
       dose: dose,
       ctrl: ctrl,
       mode: mode,
-      nowH: nowH,
+      evalEpochH: evalEpochH,
       defaultColor: dotColor,
     );
 

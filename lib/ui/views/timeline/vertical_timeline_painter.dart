@@ -88,7 +88,7 @@ class VerticalTimelinePainter extends CustomPainter {
       Rect.fromLTRB(railStartX, 0, railEndX, size.height),
       Paint()..color = tokens.bgSurface.withValues(alpha: 0.42),
     );
-    // Clean 0% vertical baseline axis & right lane border
+    // Clean 0% vertical baseline axis, 50% guide, and 100% right lane border
     canvas.drawLine(
       Offset(railStartX, 0),
       Offset(railStartX, size.height),
@@ -96,6 +96,17 @@ class VerticalTimelinePainter extends CustomPainter {
         ..color = tokens.dividerStrong.withValues(alpha: 0.48)
         ..strokeWidth = 1.0,
     );
+    final midX = _xForNorm(0.5);
+    final midGuidePaint = Paint()
+      ..color = tokens.dividerHairline.withValues(alpha: 0.42)
+      ..strokeWidth = 0.8;
+    for (var y = 0.0; y < size.height; y += 10.0) {
+      canvas.drawLine(
+        Offset(midX, y),
+        Offset(midX, math.min(y + 4.0, size.height)),
+        midGuidePaint,
+      );
+    }
     canvas.drawLine(
       Offset(railEndX, 0),
       Offset(railEndX, size.height),
@@ -154,7 +165,9 @@ class VerticalTimelinePainter extends CustomPainter {
     //    with exact event time labels painted in the unobstructed left gutter
     _paintLeaderLinks(canvas, size, nowY);
 
-    // 8. Crisp `• Now` marker line + active dots on curves + right-aligned gutter pill
+    // 8. Crisp `• Now` marker line + active dots on curves
+    //    (The interactive `• Now` pill itself is rendered by the viewport
+    //    overlay at the exact same Y — clamping to top/bottom when off-screen!)
     if (nowY >= 0 && nowY <= size.height) {
       final nowColor = tokens.primary.base;
       canvas.drawLine(
@@ -164,7 +177,6 @@ class VerticalTimelinePainter extends CustomPainter {
           ..color = nowColor.withValues(alpha: 0.62)
           ..strokeWidth = 1.5,
       );
-      // Anchor dot on 0% axis
       canvas.drawCircle(
         Offset(railStartX, nowY),
         3.2,
@@ -184,17 +196,6 @@ class VerticalTimelinePainter extends CustomPainter {
           Paint()..color = track.color,
         );
       }
-      _paintRightAlignedPill(
-        canvas,
-        text: '• $nowLabel',
-        rightEdge: railStartX - 6.0,
-        minLeftEdge: leftPad - 2.0,
-        centerY: nowY,
-        bg: tokens.primary.soft,
-        border: nowColor.withValues(alpha: 0.50),
-        fg: tokens.primary.text,
-        bold: true,
-      );
     }
 
     // 9. Interactive scrub crosshair when long-pressing the curve rail
@@ -581,4 +582,151 @@ class VerticalTimelinePainter extends CustomPainter {
       oldDelegate.cardLeftX != cardLeftX ||
       oldDelegate.scrubEpochH != scrubEpochH ||
       oldDelegate.labDots != labDots;
+}
+
+/// Lightweight viewport-level painter for the stationary "Currently Viewing"
+/// reference axis centered at [viewLineY].
+///
+/// When [isAlignedWithNow] is `true`, the viewing axis coincides with the `Now`
+/// line and merges silently into it (zero visual clutter); when scrolled away
+/// from `Now`, it renders a crisp secondary dashed reference axis, live curve
+/// intersection dots at [viewingEpochH], and a left-gutter timestamp pill.
+class TimelineViewingAxisPainter extends CustomPainter {
+  const TimelineViewingAxisPainter({
+    required this.tokens,
+    required this.tracks,
+    required this.viewingEpochH,
+    required this.viewLineY,
+    required this.leftPad,
+    required this.rightPad,
+    required this.railStartX,
+    required this.railEndX,
+    required this.isAlignedWithNow,
+    required this.viewingTimeLabel,
+    required this.nowPillCenterY,
+  });
+
+  final VlThemeTokens tokens;
+  final List<VerticalCurveTrack> tracks;
+  final double viewingEpochH;
+  final double viewLineY;
+  final double leftPad;
+  final double rightPad;
+  final double railStartX;
+  final double railEndX;
+  final bool isAlignedWithNow;
+  final String viewingTimeLabel;
+  final double nowPillCenterY;
+
+  double _xForNorm(double norm) {
+    final span = math.max(24.0, railEndX - railStartX - 4.0);
+    return railStartX + 1.5 + norm.clamp(0.0, 1.0) * span;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (viewLineY < 0 || viewLineY > size.height) return;
+    if (isAlignedWithNow) {
+      // Viewing axis coincides with `Now`: show a subtle locking ring on the
+      // 0% axis dot so users feel the alignment without double-drawing lines.
+      canvas.drawCircle(
+        Offset(railStartX, viewLineY),
+        6.0,
+        Paint()
+          ..color = tokens.primary.base.withValues(alpha: 0.28)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+      return;
+    }
+
+    final axisColor = tokens.secondary.base;
+    final gridRightX = math.max(railEndX, size.width - rightPad);
+
+    // Crisp dashed horizontal viewing axis across curve rail + card area
+    final dashPaint = Paint()
+      ..color = axisColor.withValues(alpha: 0.68)
+      ..strokeWidth = 1.3;
+    for (var x = railStartX; x < gridRightX; x += 8.0) {
+      canvas.drawLine(
+        Offset(x, viewLineY),
+        Offset(math.min(x + 4.5, gridRightX), viewLineY),
+        dashPaint,
+      );
+    }
+
+    // Small diamond anchor on 0% axis
+    final diamond = Path()
+      ..moveTo(railStartX, viewLineY - 3.6)
+      ..lineTo(railStartX + 3.6, viewLineY)
+      ..lineTo(railStartX, viewLineY + 3.6)
+      ..lineTo(railStartX - 3.6, viewLineY)
+      ..close();
+    canvas.drawPath(diamond, Paint()..color = axisColor);
+
+    // Live intersection dots on every active curve at viewingEpochH
+    for (final track in tracks) {
+      final norm = track.normAt(viewingEpochH);
+      if (norm <= 0.005) continue;
+      final cx = _xForNorm(norm);
+      canvas.drawCircle(
+        Offset(cx, viewLineY),
+        4.2,
+        Paint()..color = tokens.bgBase,
+      );
+      canvas.drawCircle(
+        Offset(cx, viewLineY),
+        2.8,
+        Paint()..color = track.color,
+      );
+    }
+
+    // Left-gutter viewing timestamp pill (skip if colliding with sticky Now pill)
+    if ((nowPillCenterY - viewLineY).abs() >= 26.0) {
+      final rightEdge = railStartX - 6.0;
+      final minLeft = leftPad - 2.0;
+      final maxTextW = math.max(16.0, rightEdge - minLeft - 10.0);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: viewingTimeLabel,
+          style: TextStyle(
+            color: tokens.secondary.text,
+            fontSize: 11.0,
+            fontWeight: FontWeight.w700,
+            height: 1.1,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout(maxWidth: maxTextW);
+
+      final pillW = tp.width + 10.0;
+      final pillH = tp.height + 6.0;
+      final left = math.max(minLeft, rightEdge - pillW);
+      final rect = Rect.fromLTWH(left, viewLineY - pillH / 2, pillW, pillH);
+      final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(6));
+      canvas.drawRRect(rrect, Paint()..color = tokens.secondary.soft);
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..color = axisColor.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.9,
+      );
+      tp.paint(canvas, Offset(rect.left + 5.0, rect.top + 3.0));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant TimelineViewingAxisPainter oldDelegate) =>
+      oldDelegate.tokens != tokens ||
+      oldDelegate.tracks != tracks ||
+      (oldDelegate.viewingEpochH - viewingEpochH).abs() > 1e-4 ||
+      (oldDelegate.viewLineY - viewLineY).abs() > 0.25 ||
+      oldDelegate.isAlignedWithNow != isAlignedWithNow ||
+      oldDelegate.viewingTimeLabel != viewingTimeLabel ||
+      (oldDelegate.nowPillCenterY - nowPillCenterY).abs() > 0.5 ||
+      oldDelegate.railStartX != railStartX ||
+      oldDelegate.railEndX != railEndX;
 }

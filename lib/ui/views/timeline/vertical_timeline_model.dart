@@ -112,6 +112,7 @@ class VerticalCurveTrack {
     required this.points,
     required this.currentNorm,
     required this.currentReadout,
+    this.scaleMaxLabel,
     this.bandMinNorm,
     this.bandMaxNorm,
     this.cautionLineNorm,
@@ -124,6 +125,7 @@ class VerticalCurveTrack {
   final List<({double epochH, double normValue})> points;
   final double currentNorm;
   final String currentReadout;
+  final String? scaleMaxLabel;
   final double? bandMinNorm;
   final double? bandMaxNorm;
   final double? cautionLineNorm;
@@ -738,6 +740,7 @@ List<VerticalCurveTrack> buildVerticalCurveTracks({
           points: pts,
           currentNorm: (curConc / math.max(scaleMax, 1e-6)).clamp(0.0, 1.0),
           currentReadout: formatConcentration(curConc, r.displayUnit),
+          scaleMaxLabel: formatConcentration(scaleMax, r.displayUnit),
           bandMinNorm: bandMin,
           bandMaxNorm: bandMax,
         ),
@@ -748,12 +751,60 @@ List<VerticalCurveTrack> buildVerticalCurveTracks({
   return tracks;
 }
 
-/// Computes the mode-aware status readout for a single dose row inside a card.
+double _interpolateSeriesAt(
+  List<double> timeH,
+  List<double> values,
+  double epochH,
+) {
+  if (timeH.isEmpty || values.length != timeH.length) return 0.0;
+  if (epochH < timeH.first || epochH > timeH.last) return 0.0;
+  var lo = 0;
+  var hi = timeH.length - 1;
+  while (lo < hi - 1) {
+    final mid = (lo + hi) >> 1;
+    if (timeH[mid] <= epochH) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  final span = timeH[hi] - timeH[lo];
+  if (span <= 1e-9) return values[lo];
+  final frac = ((epochH - timeH[lo]) / span).clamp(0.0, 1.0);
+  return values[lo] + (values[hi] - values[lo]) * frac;
+}
+
+EffectPhase _inferEffectPhaseAt(
+  List<double> timeH,
+  List<double> values,
+  double evalEpochH,
+) {
+  final vCur = _interpolateSeriesAt(timeH, values, evalEpochH);
+  final vNext = _interpolateSeriesAt(timeH, values, evalEpochH + 0.25);
+  final vSoon = _interpolateSeriesAt(timeH, values, evalEpochH + 0.75);
+
+  var localPeak = vCur;
+  for (var dt = -4.0; dt <= 4.0; dt += 0.5) {
+    final v = _interpolateSeriesAt(timeH, values, evalEpochH + dt);
+    if (v > localPeak) localPeak = v;
+  }
+
+  if (vCur <= 0.01 && vSoon <= 0.02) return EffectPhase.over;
+  if (vCur <= 0.02 && vSoon > 0.02) return EffectPhase.onset;
+  if (vNext > vCur + 0.012) return EffectPhase.comeup;
+  if (localPeak > 0.05 && vCur >= localPeak * 0.88) return EffectPhase.peak;
+  if (vCur > 0.20) return EffectPhase.offset;
+  return EffectPhase.after;
+}
+
+/// Computes the mode-aware status readout for a single dose row evaluated at
+/// [evalEpochH] (either the live Viewing Axis timestamp when docked, or the
+/// dose's own timestamp when homed on the timeline).
 TimelineDoseReadout resolveDoseCardReadout({
   required DisplayDose dose,
   required ValenceAppController ctrl,
   required TimelineTrackMode mode,
-  required double nowH,
+  required double evalEpochH,
   required Color defaultColor,
 }) {
   final loc = ctrl.locale.locale;
@@ -761,11 +812,12 @@ TimelineDoseReadout resolveDoseCardReadout({
   final drug = ctrl.engine.getDrug(dose.drugId);
   final groupId = drug != null ? resolveDrugGroupId(drug) : dose.drugId;
 
-  // Lookup matching EffectSummary & PK SimulationOutput
-  EffectSummary? effSum;
-  for (final s in ctrl.engine.effectSummaries) {
+  // Lookup matching EffectSeries (full time-series for arbitrary evalEpochH)
+  // and PK SimulationOutput.
+  EffectSeries? effSeries;
+  for (final s in ctrl.engine.effectSeries) {
     if (s.drugId == dose.drugId) {
-      effSum = s;
+      effSeries = s;
       break;
     }
   }
@@ -790,11 +842,11 @@ TimelineDoseReadout resolveDoseCardReadout({
     final useCal = band != null && band.calibrated.length == pkOut.timeH.length;
     final cur =
         (useCal
-            ? interpolateConcentration(pkOut.timeH, band.calibrated, nowH)
+            ? interpolateConcentration(pkOut.timeH, band.calibrated, evalEpochH)
             : interpolateConcentration(
                 pkOut.timeH,
                 pkOut.concentrations,
-                nowH,
+                evalEpochH,
               )) ??
         0.0;
     var peak = 0.0;
@@ -810,12 +862,11 @@ TimelineDoseReadout resolveDoseCardReadout({
     );
   }
 
-  TimelineDoseReadout buildEffectReadout(EffectSummary s) {
-    final cur =
-        ((!applyTolerance && s.rawCurrentIntensity != null)
-                ? s.rawCurrentIntensity!
-                : s.currentIntensity)
-            .clamp(0.0, 1.0);
+  TimelineDoseReadout buildEffectReadout(EffectSeries s) {
+    final vals = (!applyTolerance && s.rawIntensity.length == s.timeH.length)
+        ? s.rawIntensity
+        : s.intensity;
+    final cur = _interpolateSeriesAt(s.timeH, vals, evalEpochH).clamp(0.0, 1.0);
     final pct = (cur * 100).round();
     if (s.pdMode == PdMode.occupancy) {
       final tgt = ctrl.messages.clinical.targetGroupLabel(s.targetGroup);
@@ -825,9 +876,10 @@ TimelineDoseReadout resolveDoseCardReadout({
         accentColor: defaultColor,
       );
     }
-    final phaseLabel = getLocalizedEffectPhaseLabel(s.phase, loc);
+    final phase = _inferEffectPhaseAt(s.timeH, vals, evalEpochH);
+    final phaseLabel = getLocalizedEffectPhaseLabel(phase, loc);
     return TimelineDoseReadout(
-      statusLabel: s.phase == EffectPhase.over
+      statusLabel: phase == EffectPhase.over
           ? phaseLabel
           : '$phaseLabel · $pct%',
       intensity01: cur,
@@ -839,21 +891,79 @@ TimelineDoseReadout resolveDoseCardReadout({
     case TimelineTrackMode.concentration:
       return buildConcReadout();
     case TimelineTrackMode.occupancy:
-      if (effSum != null && effSum.pdMode == PdMode.occupancy) {
-        return buildEffectReadout(effSum);
+      if (effSeries != null && effSeries.pdMode == PdMode.occupancy) {
+        return buildEffectReadout(effSeries);
       }
       return buildConcReadout();
     case TimelineTrackMode.effect:
-      if (effSum != null && effSum.pdMode != PdMode.occupancy) {
-        return buildEffectReadout(effSum);
+      if (effSeries != null && effSeries.pdMode != PdMode.occupancy) {
+        return buildEffectReadout(effSeries);
       }
       return buildConcReadout();
     case TimelineTrackMode.combined:
-      if (effSum != null) {
-        return buildEffectReadout(effSum);
+      if (effSeries != null) {
+        return buildEffectReadout(effSeries);
       }
       return buildConcReadout();
   }
+}
+
+/// A previous dose session pinned cleanly at the top of the timeline viewport
+/// when no natural dose card currently occupies the screen, handing off
+/// seamlessly onto its true timeline position once scrolled up to its time.
+class TimelineDockedSession {
+  const TimelineDockedSession({
+    required this.session,
+    required this.topY,
+    required this.estimatedHeight,
+  });
+
+  final TimelineSessionGroup session;
+  final double topY;
+  final double estimatedHeight;
+}
+
+/// Selects the previous dose session to dock at [stickyTopPad] when no natural
+/// dose session card currently occupies `[stickyTopPad, unobstructedH)`.
+///
+/// Lifecycle while scrolling UP into the past:
+/// 1. At `Now` with no recent card in view -> latest previous session `S_n`
+///    docks at `stickyTopPad` (displaying live data at `viewingEpochH`).
+/// 2. Scrolling up until `naturalViewportY(S_n) >= stickyTopPad` -> `S_n`
+///    releases seamlessly onto the canvas at the exact same pixel (`0px` jump)
+///    and displays its own dosing-time data.
+/// 3. Scrolling further up until `S_n` exits off the bottom (`>= unobstructedH`)
+///    with no natural card in view again -> `S_{n-1}` automatically docks at
+///    `stickyTopPad`, and so on sequentially through history.
+TimelineDockedSession? selectDockedPreviousSession({
+  required List<TimelineSessionGroup> allSessions,
+  required double Function(TimelineSessionGroup s) naturalViewportYOf,
+  required double Function(TimelineSessionGroup s) estimateHeightOf,
+  required double unobstructedH,
+  double stickyTopPad = 8.0,
+}) {
+  if (allSessions.isEmpty || unobstructedH < 120.0) return null;
+
+  TimelineSessionGroup? latestAbove;
+  for (final s in allSessions) {
+    final natY = naturalViewportYOf(s);
+    if (natY >= stickyTopPad && natY < unobstructedH) {
+      // A natural dose session card is already visible in the viewport.
+      return null;
+    }
+    if (natY < stickyTopPad) {
+      if (latestAbove == null || s.anchorEpochH > latestAbove.anchorEpochH) {
+        latestAbove = s;
+      }
+    }
+  }
+
+  if (latestAbove == null) return null;
+  return TimelineDockedSession(
+    session: latestAbove,
+    topY: stickyTopPad,
+    estimatedHeight: estimateHeightOf(latestAbove),
+  );
 }
 
 /// Formats relative elapsed time (`刚刚`, `1 小时前`, `2 天前`, etc.).

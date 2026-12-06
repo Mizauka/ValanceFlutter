@@ -40,6 +40,10 @@ class TimelineHomeMessages {
     required this.pinchZoomHint,
     required this.yesterdayLabel,
     required this.feelingSpreadLabel,
+    required this.axisTimeLabel,
+    required this.axisPeakLabel,
+    required this.dockedLiveTag,
+    required this.dockedNowTag,
   });
 
   final String mobileHomeStyleLabel;
@@ -84,6 +88,10 @@ class TimelineHomeMessages {
   final String pinchZoomHint;
   final String yesterdayLabel;
   final String Function(int pct) feelingSpreadLabel;
+  final String axisTimeLabel;
+  final String axisPeakLabel;
+  final String Function(String timeStr) dockedLiveTag;
+  final String dockedNowTag;
 }
 
 final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
@@ -124,6 +132,10 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     pinchZoomHint: '双指捏合可缩放时间跨度',
     yesterdayLabel: '昨天',
     feelingSpreadLabel: (pct) => '混杂度 $pct%',
+    axisTimeLabel: '时间',
+    axisPeakLabel: '峰值',
+    dockedLiveTag: (t) => '观察轴 · $t',
+    dockedNowTag: '实时 · 现在',
   ),
   VlLocale.zhTW: TimelineHomeMessages(
     mobileHomeStyleLabel: '行動端首頁樣式',
@@ -162,6 +174,10 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     pinchZoomHint: '雙指捏合可縮放時間跨度',
     yesterdayLabel: '昨天',
     feelingSpreadLabel: (pct) => '混雜度 $pct%',
+    axisTimeLabel: '時間',
+    axisPeakLabel: '峰值',
+    dockedLiveTag: (t) => '觀察軸 · $t',
+    dockedNowTag: '即時 · 現在',
   ),
   VlLocale.en: TimelineHomeMessages(
     mobileHomeStyleLabel: 'Mobile Home Style',
@@ -202,6 +218,10 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     pinchZoomHint: 'Pinch to zoom time scale',
     yesterdayLabel: 'Yesterday',
     feelingSpreadLabel: (pct) => 'Spread $pct%',
+    axisTimeLabel: 'Time',
+    axisPeakLabel: 'Peak',
+    dockedLiveTag: (t) => 'At $t',
+    dockedNowTag: 'Live · Now',
   ),
   VlLocale.ja: TimelineHomeMessages(
     mobileHomeStyleLabel: 'モバイルホーム表示',
@@ -240,6 +260,10 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     pinchZoomHint: 'ピンチで時間軸を拡大・縮小',
     yesterdayLabel: '昨日',
     feelingSpreadLabel: (pct) => '混在度 $pct%',
+    axisTimeLabel: '時刻',
+    axisPeakLabel: 'ピーク',
+    dockedLiveTag: (t) => '表示時刻 · $t',
+    dockedNowTag: '現在 · リアルタイム',
   ),
 };
 

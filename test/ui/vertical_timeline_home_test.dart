@@ -437,7 +437,26 @@ void main() {
             .firstWhere((s) => s.controller != null);
         expect(timelineScroll.controller!.offset, greaterThan(100.0));
 
-        // Seamless upward auto-load: scrolling near top prepends earlier hours automatically
+        // Horizontal axis scale legend + sticky Now pill + Viewing Axis aligned on Now
+        expect(
+          find.byKey(const ValueKey('timeline-horizontal-axis-bar')),
+          findsOneWidget,
+        );
+        expect(find.text('0%'), findsOneWidget);
+        expect(find.text('100%'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('timeline-now-sticky-btn')),
+          findsOneWidget,
+        );
+        final viewingAxisInitial = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<TimelineViewingAxisPainter>()
+            .single;
+        expect(viewingAxisInitial.isAlignedWithNow, isTrue);
+
+        // Seamless upward auto-load: scrolling near top prepends earlier hours automatically,
+        // separates Viewing Axis from Now, and pins Now button to the bottom (`↓ 现在`)
         final initialTopEpochH = painter.topEpochH;
         timelineScroll.controller!.jumpTo(120.0);
         await tester.pumpAndSettle();
@@ -447,9 +466,31 @@ void main() {
             .whereType<VerticalTimelinePainter>()
             .single;
         expect(painterAfterScrollUp.topEpochH, lessThan(initialTopEpochH - 24.0));
-        // Jump cleanly back to Now so downstream taps hit today's visible cards
-        await tester.tap(find.byKey(const ValueKey('timeline-jump-to-now-btn')));
+        final viewingAxisPast = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<TimelineViewingAxisPainter>()
+            .single;
+        expect(viewingAxisPast.isAlignedWithNow, isFalse);
+        expect(find.text('↓ 现在'), findsOneWidget);
+
+        // Scroll far down into future -> Now pill docks to top (`↑ 现在`)
+        timelineScroll.controller!.jumpTo(
+          timelineScroll.controller!.position.maxScrollExtent,
+        );
         await tester.pumpAndSettle();
+        expect(find.text('↑ 现在'), findsOneWidget);
+
+        // Tap sticky Now pill -> glides smoothly back so Viewing Axis coincides with Now again
+        await tester.tap(find.byKey(const ValueKey('timeline-now-sticky-btn')));
+        await tester.pumpAndSettle();
+        final viewingAxisReturned = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<TimelineViewingAxisPainter>()
+            .single;
+        expect(viewingAxisReturned.isAlignedWithNow, isTrue);
+        expect(find.text('• 现在'), findsOneWidget);
 
         expect(find.byType(TimelineTodayPlanCard), findsOneWidget);
         expect(find.byType(TimelineSessionCard), findsWidgets);
@@ -572,6 +613,197 @@ void main() {
 
         expect(find.byType(CurveWorkspace), findsOneWidget);
         expect(find.byType(MobileVerticalTimelineHome), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    test(
+      'selectDockedPreviousSession docks latest past session, hands off at stickyTopPad with 0px jump, and relays to earlier session after exiting bottom',
+      () {
+        final sOld = TimelineSessionGroup(
+          id: 'session-old',
+          anchorEpochH: 100.0,
+          dayDate: DateTime(2026, 12, 4),
+          doses: [_makeDose('old', 'hrt_e2', 'E2', DateTime(2026, 12, 4, 8))],
+        );
+        final sRecent = TimelineSessionGroup(
+          id: 'session-recent',
+          anchorEpochH: 130.0,
+          dayDate: DateTime(2026, 12, 5),
+          doses: [
+            _makeDose('rec', 'journal_caffeine', 'Caff', DateTime(2026, 12, 5, 14)),
+          ],
+        );
+        const unobstructedH = 480.0;
+        const stickyTop = 8.0;
+
+        // 1. Both above viewport -> docks most recent previous session (sRecent) at top=8
+        final d1 = selectDockedPreviousSession(
+          allSessions: [sOld, sRecent],
+          naturalViewportYOf: (s) => s.id == 'session-recent' ? -240.0 : -800.0,
+          estimateHeightOf: (_) => 102.0,
+          unobstructedH: unobstructedH,
+          stickyTopPad: stickyTop,
+        );
+        expect(d1?.session.id, 'session-recent');
+        expect(d1?.topY, stickyTop);
+
+        // 2. Just before handoff (7.5 < 8.0) -> still docked at 8.0
+        final dJustBefore = selectDockedPreviousSession(
+          allSessions: [sOld, sRecent],
+          naturalViewportYOf: (s) => s.id == 'session-recent' ? 7.5 : -552.5,
+          estimateHeightOf: (_) => 102.0,
+          unobstructedH: unobstructedH,
+          stickyTopPad: stickyTop,
+        );
+        expect(dJustBefore?.session.id, 'session-recent');
+
+        // 3. Reached natural timeline slot (8.0 >= 8.0) -> homes in seamlessly (returns null)
+        final dHomed = selectDockedPreviousSession(
+          allSessions: [sOld, sRecent],
+          naturalViewportYOf: (s) => s.id == 'session-recent' ? 8.0 : -552.0,
+          estimateHeightOf: (_) => 102.0,
+          unobstructedH: unobstructedH,
+          stickyTopPad: stickyTop,
+        );
+        expect(dHomed, isNull);
+
+        // 4. After sRecent scrolls off bottom (>= 480) -> sOld takes over at top=8!
+        final dRelay = selectDockedPreviousSession(
+          allSessions: [sOld, sRecent],
+          naturalViewportYOf: (s) => s.id == 'session-recent' ? 500.0 : -60.0,
+          estimateHeightOf: (_) => 102.0,
+          unobstructedH: unobstructedH,
+          stickyTopPad: stickyTop,
+        );
+        expect(dRelay?.session.id, 'session-old');
+        expect(dRelay?.topY, stickyTop);
+      },
+    );
+
+    testWidgets(
+      'docked previous dose card appears at top when viewport has no recent dose, streams live Viewing Axis data, homes cleanly on scroll-up, and relays to earlier dose',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          'valence-app-preferences-v1': jsonEncode({
+            'disclaimerAccepted': true,
+            'journalDisclaimerAccepted': true,
+            'showJournalDrugs': true,
+            'journalGroups': ['common', 'prescription'],
+          }),
+        });
+        final ctrl = ValenceAppController();
+        addTearDown(ctrl.dispose);
+        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+
+        await tester.runAsync(() async {
+          await ctrl.init(
+            presetDrugs: _presetDrugs(),
+            ddiConfigJson: loadBundledDdiConfigJsonSync(),
+            loadBundledAssets: false,
+          );
+          ctrl.locale.setLocale(VlLocalePreference.zhCN);
+          // Session 1: 48h ago (Estradiol)
+          await ctrl.engine.addDose(
+            DoseRecord(
+              doseId: 'dock-e2-48h',
+              drugId: 'hrt_e2',
+              doseAmount: 2.0,
+              timestamp: nowH - 48.0,
+              route: 'oral',
+              inputUnit: 'mg',
+            ),
+          );
+          // Session 2: 18h ago (Citalopram) — outside default +-12h window!
+          await ctrl.engine.addDose(
+            DoseRecord(
+              doseId: 'dock-cit-18h',
+              drugId: 'journal_citalopram',
+              doseAmount: 20.0,
+              timestamp: nowH - 18.0,
+              route: 'oral',
+              inputUnit: 'mg',
+            ),
+          );
+        });
+
+        // Verify arbitrary-time readout gives distinct values at dosing time vs +4h later
+        final citDose = ctrl.engine.doses.firstWhere(
+          (d) => d.doseId == 'dock-cit-18h',
+        );
+        final readoutAtDose = resolveDoseCardReadout(
+          dose: citDose,
+          ctrl: ctrl,
+          mode: TimelineTrackMode.concentration,
+          evalEpochH: citDose.timeH,
+          defaultColor: const Color(0xFF00AAFF),
+        );
+        final readoutAtNow = resolveDoseCardReadout(
+          dose: citDose,
+          ctrl: ctrl,
+          mode: TimelineTrackMode.concentration,
+          evalEpochH: nowH,
+          defaultColor: const Color(0xFF00AAFF),
+        );
+        expect(readoutAtDose.statusLabel, isNot(readoutAtNow.statusLabel));
+
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl));
+        await tester.pumpAndSettle();
+
+        // 1. At Now (+-12h), no dose occurred in the last 12h -> Citalopram (18h ago) docks at top
+        //    showing live data synced to `实时 · 现在`!
+        final dockedFinder = find.byKey(
+          const ValueKey('timeline-docked-session-card'),
+        );
+        expect(dockedFinder, findsOneWidget);
+        expect(
+          find.descendant(of: dockedFinder, matching: find.text('西酞普兰')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: dockedFinder, matching: find.text('实时 · 现在')),
+          findsOneWidget,
+        );
+
+        // 2. Scroll UP to ~18h ago so Citalopram homes back onto the timeline -> docked card clears
+        final timelineScroll = tester
+            .widgetList<SingleChildScrollView>(
+              find.descendant(
+                of: find.byType(MobileVerticalTimelineHome),
+                matching: find.byType(SingleChildScrollView),
+              ),
+            )
+            .firstWhere((s) => s.controller != null);
+        final painter = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<VerticalTimelinePainter>()
+            .single;
+        final citCanvasY = 16.0 + (citDose.timeH - painter.topEpochH) * painter.pxPerHour;
+        timelineScroll.controller!.jumpTo((citCanvasY - 120.0).clamp(0.0, 5000.0));
+        await tester.pumpAndSettle();
+        expect(dockedFinder, findsNothing);
+
+        // 3. Scroll further UP to ~36h ago (between 48h Estradiol and 18h Citalopram,
+        //    so Citalopram exited the bottom and Estradiol is still above) -> Estradiol docks at top!
+        final mid36CanvasY =
+            16.0 + ((nowH - 34.0) - painter.topEpochH) * painter.pxPerHour;
+        timelineScroll.controller!.jumpTo((mid36CanvasY - 220.0).clamp(400.0, 5000.0));
+        await tester.pumpAndSettle();
+        expect(dockedFinder, findsOneWidget);
+        expect(
+          find.descendant(of: dockedFinder, matching: find.text('雌二醇')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: dockedFinder, matching: find.textContaining('观察轴')),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       },
     );
