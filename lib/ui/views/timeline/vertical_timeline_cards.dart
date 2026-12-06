@@ -48,14 +48,14 @@ class TimelineTodayPlanCard extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: onOpenPlans,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 9, 10, 7),
+              padding: const EdgeInsets.fromLTRB(14, 10, 12, 8),
               child: Row(
                 children: [
                   Text(
                     tl.todayPlansTitle,
                     style: TextStyle(
                       color: t.textPrimary,
-                      fontSize: scale.fontSm,
+                      fontSize: scale.fontMd,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -70,25 +70,36 @@ class TimelineTodayPlanCard extends StatelessWidget {
                         : t.textSecondary,
                     fontSize: scale.fontXs,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1.5,
+                      horizontal: 7,
+                      vertical: 2,
                     ),
                   ),
                   const Spacer(),
-                  VlIcon('chevron-right', size: 12, color: t.textMuted),
+                  VlIcon('chevron-right', size: 13, color: t.textMuted),
                 ],
               ),
             ),
           ),
-          for (var i = 0; i < items.length; i++) ...[
-            Divider(height: 1, thickness: 1, color: t.dividerHairline),
-            _TodayPlanRow(
-              item: items[i],
-              ctrl: ctrl,
-              loc: loc,
-              onTap: () => onTapSlot(items[i]),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 156),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < items.length; i++) ...[
+                    Divider(height: 1, thickness: 1, color: t.dividerHairline),
+                    _TodayPlanRow(
+                      item: items[i],
+                      ctrl: ctrl,
+                      loc: loc,
+                      onTap: () => onTapSlot(items[i]),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -193,7 +204,7 @@ class TimelineSessionCard extends StatelessWidget {
   final ValueChanged<DisplayDose> onTapDose;
   final VoidCallback onOpenDayDetail;
 
-  static double estimateHeight(int doseCount) => doseCount * 62.0 + 30.0;
+  static double estimateHeight(int doseCount) => doseCount * 68.0 + 34.0;
 
   @override
   Widget build(BuildContext context) {
@@ -305,7 +316,7 @@ class _SessionDoseRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
+        padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -326,13 +337,13 @@ class _SessionDoseRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: t.textPrimary,
-                      fontSize: scale.fontSm,
+                      fontSize: scale.fontMd,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Wrap(
-                    spacing: 5,
+                    spacing: 6,
                     runSpacing: 3,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
@@ -342,7 +353,7 @@ class _SessionDoseRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: t.textSecondary,
-                          fontSize: scale.fontXs,
+                          fontSize: scale.fontSm,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -350,10 +361,10 @@ class _SessionDoseRow extends StatelessWidget {
                         label: routeLabel,
                         backgroundColor: t.secondary.soft,
                         textColor: t.secondary.text,
-                        fontSize: 10.5,
+                        fontSize: scale.fontXs,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1,
+                          horizontal: 6,
+                          vertical: 2,
                         ),
                       ),
                     ],
@@ -363,7 +374,7 @@ class _SessionDoseRow extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 98),
+              constraints: const BoxConstraints(maxWidth: 96),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 mainAxisSize: MainAxisSize.min,
@@ -374,7 +385,7 @@ class _SessionDoseRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: t.textMuted,
-                      fontSize: 10.5,
+                      fontSize: scale.fontXs,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -385,15 +396,15 @@ class _SessionDoseRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: dotColor,
-                      fontSize: scale.fontXs,
+                      fontSize: scale.fontSm,
                       fontWeight: FontWeight.w700,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   SizedBox(
-                    width: 44,
-                    height: 3,
+                    width: 46,
+                    height: 3.5,
                     child: ClipRect(
                       child: Stack(
                         children: [
@@ -411,7 +422,7 @@ class _SessionDoseRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 5),
-            VlIcon('chevron-right', size: 11, color: t.textMuted),
+            VlIcon('chevron-right', size: 12, color: t.textMuted),
           ],
         ),
       ),
@@ -702,16 +713,16 @@ class TimelineNextDoseBar extends StatelessWidget {
     final countdown = formatTimelineCountdown(nextDose.remaining, tl);
 
     return Container(
-      height: 44,
-      padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
+      height: 48,
+      padding: const EdgeInsets.fromLTRB(14, 0, 6, 0),
       decoration: BoxDecoration(
         color: t.bgElevated,
         border: Border.all(color: t.dividerHairline),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Row(
         children: [
-          VlIcon('clock', size: 14, color: t.primary.text),
+          VlIcon('clock', size: 15, color: t.primary.text),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -730,7 +741,7 @@ class TimelineNextDoseBar extends StatelessWidget {
           VlIconButton(
             key: const ValueKey('timeline-next-dose-apply-btn'),
             icon: 'plus',
-            size: VlIconButtonSize.sm,
+            size: VlIconButtonSize.md,
             tone: VlIconButtonTone.primary,
             onPressed: onQuickApply,
           ),

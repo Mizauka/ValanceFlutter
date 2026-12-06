@@ -709,10 +709,10 @@ void main() {
           .controller!;
 
       final curveScBefore = curveScrollCtrl();
-      final curveTarget = curveScBefore.position.maxScrollExtent.clamp(
-        30.0,
-        140.0,
-      );
+      final maxCurve = curveScBefore.position.maxScrollExtent;
+      final curveTarget = maxCurve > 900.0
+          ? (curveScBefore.offset + 120.0).clamp(420.0, maxCurve - 420.0)
+          : maxCurve.clamp(30.0, 140.0);
       curveScBefore.jumpTo(curveTarget);
       await t.pumpAndSettle();
       expect(curveScBefore.offset, closeTo(curveTarget, 0.5));

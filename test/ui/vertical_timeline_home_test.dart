@@ -15,6 +15,7 @@ import 'package:valence_app/ui/views/day_detail_view.dart';
 import 'package:valence_app/ui/views/timeline/mobile_vertical_timeline_home.dart';
 import 'package:valence_app/ui/views/timeline/vertical_timeline_cards.dart';
 import 'package:valence_app/ui/views/timeline/vertical_timeline_model.dart';
+import 'package:valence_app/ui/views/timeline/vertical_timeline_painter.dart';
 
 import '../support/drug_data_test_loader.dart';
 
@@ -376,15 +377,80 @@ void main() {
         );
         expect(find.byType(VlBottomDock), findsOneWidget);
 
-        // Sticky polymorphic capsule + zoom pill + Today's checklist + Session + Feeling + Next dose bar
+        // Sticky standard-sized (md) polymorphic capsule + zoom pill + Today's checklist + Session + Feeling + Next dose bar
+        final modeCapsuleFinder = find.byKey(
+          const ValueKey('timeline-track-mode-capsule'),
+        );
+        final zoomBtnFinder = find.byKey(
+          const ValueKey('timeline-zoom-cycle-btn'),
+        );
+        expect(modeCapsuleFinder, findsOneWidget);
+        expect(zoomBtnFinder, findsOneWidget);
         expect(
-          find.byKey(const ValueKey('timeline-track-mode-capsule')),
-          findsOneWidget,
+          tester
+              .widget<VlSegmentedControl<TimelineTrackMode>>(modeCapsuleFinder)
+              .size,
+          VlSegmentSize.md,
         );
         expect(
-          find.byKey(const ValueKey('timeline-zoom-cycle-btn')),
-          findsOneWidget,
+          tester.widget<VlButton>(zoomBtnFinder).size,
+          VlButtonSize.md,
         );
+        // Zero manual "Load earlier" button — history extends seamlessly on scroll
+        expect(find.textContaining('展开更早'), findsNothing);
+
+        // Verify separated left time gutter & chronological top-to-bottom axis
+        final painter = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<VerticalTimelinePainter>()
+            .single;
+        expect(painter.topEpochH, lessThan(painter.bottomEpochH));
+        expect(painter.railStartX, greaterThanOrEqualTo(60.0));
+        expect(painter.railEndX, greaterThan(painter.railStartX + 40.0));
+        expect(painter.cardLeftX, greaterThan(painter.railEndX));
+        // Default 1D scale fits ~24h (±12h) cleanly inside one viewport
+        expect(painter.pxPerHour, inInclusiveRange(16.0, 36.0));
+
+        // Chronological order: earlier session (-36h) is strictly ABOVE today's session (-2h),
+        // which is strictly ABOVE the later feeling (-0.8h)
+        final prevSessionTop = tester
+            .getTopLeft(find.byKey(const ValueKey('tl-card-session-tl-e2-prev')))
+            .dy;
+        final morningSessionTop = tester
+            .getTopLeft(find.byKey(const ValueKey('tl-card-session-tl-caf-1')))
+            .dy;
+        final feelingTop = tester
+            .getTopLeft(find.byType(TimelineFeelingCard))
+            .dy;
+        expect(prevSessionTop, lessThan(morningSessionTop));
+        expect(morningSessionTop, lessThan(feelingTop));
+
+        // Initial viewport auto-centers on `• Now` (scroll offset > 0 so scrolling UP reveals past!)
+        final timelineScroll = tester
+            .widgetList<SingleChildScrollView>(
+              find.descendant(
+                of: find.byType(MobileVerticalTimelineHome),
+                matching: find.byType(SingleChildScrollView),
+              ),
+            )
+            .firstWhere((s) => s.controller != null);
+        expect(timelineScroll.controller!.offset, greaterThan(100.0));
+
+        // Seamless upward auto-load: scrolling near top prepends earlier hours automatically
+        final initialTopEpochH = painter.topEpochH;
+        timelineScroll.controller!.jumpTo(120.0);
+        await tester.pumpAndSettle();
+        final painterAfterScrollUp = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<VerticalTimelinePainter>()
+            .single;
+        expect(painterAfterScrollUp.topEpochH, lessThan(initialTopEpochH - 24.0));
+        // Jump cleanly back to Now so downstream taps hit today's visible cards
+        await tester.tap(find.byKey(const ValueKey('timeline-jump-to-now-btn')));
+        await tester.pumpAndSettle();
+
         expect(find.byType(TimelineTodayPlanCard), findsOneWidget);
         expect(find.byType(TimelineSessionCard), findsWidgets);
         expect(find.byType(TimelineFeelingCard), findsOneWidget);

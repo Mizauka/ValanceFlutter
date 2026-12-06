@@ -14,43 +14,93 @@ enum TimelineTrackMode { combined, concentration, occupancy, effect }
 
 /// Discrete zoom anchors that also track continuous pinch-to-zoom density.
 enum TimelineZoomPreset {
-  day(pxPerHour: 60.0, futureLeadH: 3.0, minHistoryH: 24.0),
-  threeDays(pxPerHour: 24.0, futureLeadH: 8.0, minHistoryH: 72.0),
-  week(pxPerHour: 10.0, futureLeadH: 24.0, minHistoryH: 168.0),
-  month(pxPerHour: 3.2, futureLeadH: 48.0, minHistoryH: 720.0);
+  day(
+    pxPerHour: 22.0,
+    initialPastH: 72.0,
+    initialFutureH: 36.0,
+    pastChunkH: 72.0,
+    futureChunkH: 48.0,
+  ),
+  threeDays(
+    pxPerHour: 9.5,
+    initialPastH: 168.0,
+    initialFutureH: 72.0,
+    pastChunkH: 168.0,
+    futureChunkH: 72.0,
+  ),
+  week(
+    pxPerHour: 4.5,
+    initialPastH: 336.0,
+    initialFutureH: 168.0,
+    pastChunkH: 336.0,
+    futureChunkH: 168.0,
+  ),
+  month(
+    pxPerHour: 1.8,
+    initialPastH: 720.0,
+    initialFutureH: 336.0,
+    pastChunkH: 720.0,
+    futureChunkH: 336.0,
+  );
 
   const TimelineZoomPreset({
     required this.pxPerHour,
-    required this.futureLeadH,
-    required this.minHistoryH,
+    required this.initialPastH,
+    required this.initialFutureH,
+    required this.pastChunkH,
+    required this.futureChunkH,
   });
 
   final double pxPerHour;
-  final double futureLeadH;
-  final double minHistoryH;
+  final double initialPastH;
+  final double initialFutureH;
+  final double pastChunkH;
+  final double futureChunkH;
 }
 
-const double kTimelineMinPxPerHour = 2.4;
-const double kTimelineMaxPxPerHour = 108.0;
+const double kTimelineMinPxPerHour = 1.4;
+const double kTimelineMaxPxPerHour = 72.0;
 
 /// Below this pixel density, right-hand cards collapse from Piru-style
 /// per-session detail cards into compact per-day summaries so multi-day HRT
 /// and steady-state waves read clearly.
-const double kTimelineCompactThresholdPxPerHour = 18.0;
+const double kTimelineCompactThresholdPxPerHour = 7.5;
 
 bool isCompactTimelineScale(double pxPerHour) =>
     pxPerHour < kTimelineCompactThresholdPxPerHour;
 
-TimelineZoomPreset nearestZoomPreset(double pxPerHour) {
-  if (pxPerHour >= 40.0) return TimelineZoomPreset.day;
-  if (pxPerHour >= 16.0) return TimelineZoomPreset.threeDays;
-  if (pxPerHour >= 6.0) return TimelineZoomPreset.week;
-  return TimelineZoomPreset.month;
+/// Computes default `1D` pixels-per-hour so one unobstructed screen height fits
+/// exactly 24 hours (`now - 12h` at top, `• Now` centered, `now + 12h` at bottom).
+double dayPxPerHourForViewport(double unobstructedViewportH) =>
+    (unobstructedViewportH / 24.0).clamp(16.0, 36.0);
+
+/// Returns the viewport-adaptive pixels-per-hour for a discrete [preset].
+double zoomPresetPxPerHour(
+  TimelineZoomPreset preset,
+  double unobstructedViewportH,
+) {
+  final dayPx = dayPxPerHourForViewport(unobstructedViewportH);
+  return switch (preset) {
+    TimelineZoomPreset.day => dayPx,
+    TimelineZoomPreset.threeDays => (dayPx / 2.4).clamp(8.0, 14.0),
+    TimelineZoomPreset.week => (dayPx / 5.0).clamp(3.6, 6.2),
+    TimelineZoomPreset.month => (dayPx / 12.0).clamp(1.5, 2.8),
+  };
 }
 
-double futureLeadHoursForScale(double pxPerHour) {
-  // Keep `• Now` positioned cleanly near the upper ~160-190px of the canvas.
-  return (175.0 / pxPerHour).clamp(2.5, 72.0);
+TimelineZoomPreset nearestZoomPreset(
+  double pxPerHour, {
+  double? unobstructedViewportH,
+}) {
+  final dayPx = unobstructedViewportH != null
+      ? dayPxPerHourForViewport(unobstructedViewportH)
+      : TimelineZoomPreset.day.pxPerHour;
+  if (pxPerHour >= dayPx * 0.65) return TimelineZoomPreset.day;
+  if (pxPerHour >= kTimelineCompactThresholdPxPerHour) {
+    return TimelineZoomPreset.threeDays;
+  }
+  if (pxPerHour >= 3.0) return TimelineZoomPreset.week;
+  return TimelineZoomPreset.month;
 }
 
 /// One normalized curve rendered on the left vertical rail (`normValue in [0, 1]`).

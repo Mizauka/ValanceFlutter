@@ -5,8 +5,8 @@ import 'package:valance_ui/valance_ui.dart';
 
 import 'vertical_timeline_model.dart';
 
-/// Anchor metadata used by [VerticalTimelinePainter] to draw dots on the left
-/// time rail and graceful cubic Bézier leader threads to right-hand cards.
+/// Anchor metadata used by [VerticalTimelinePainter] to draw dots on the `0%`
+/// timeline axis and graceful cubic Bézier leader threads to right-hand cards.
 class TimelineLeaderLink {
   const TimelineLeaderLink({
     required this.trueAnchorY,
@@ -23,8 +23,13 @@ class TimelineLeaderLink {
   final bool showTimeLabel;
 }
 
-/// Paints the Piru-inspired vertical PK/PD curve rail, time ticks, `• Now`
-/// hairline, lab markers, cubic Bézier leader threads, and optional scrub rule.
+/// Paints the chronological top-to-bottom vertical PK/PD timeline:
+/// - Left gutter (`leftPad .. railStartX - 6`): unobstructed right-aligned time
+///   ticks, exact event timestamps, and the `• Now` pill.
+/// - Curve lane (`railStartX .. railEndX`): clean `0%` axis offset from the
+///   screen edge, normalized curves + area fills, reference bands, and lab dots.
+/// - Right card zone (`cardLeftX .. size.width - rightPad`): horizontal grid
+///   hairlines and cubic Bézier leader threads from anchor dots to cards.
 class VerticalTimelinePainter extends CustomPainter {
   const VerticalTimelinePainter({
     required this.tokens,
@@ -35,7 +40,10 @@ class VerticalTimelinePainter extends CustomPainter {
     required this.nowH,
     required this.pxPerHour,
     required this.topPad,
-    required this.railWidth,
+    required this.leftPad,
+    required this.rightPad,
+    required this.railStartX,
+    required this.railEndX,
     required this.cardLeftX,
     required this.nowLabel,
     required this.yesterdayLabel,
@@ -51,55 +59,89 @@ class VerticalTimelinePainter extends CustomPainter {
   final double nowH;
   final double pxPerHour;
   final double topPad;
-  final double railWidth;
+  final double leftPad;
+  final double rightPad;
+  final double railStartX;
+  final double railEndX;
   final double cardLeftX;
   final String nowLabel;
   final String yesterdayLabel;
   final double? scrubEpochH;
   final List<({double epochH, Color color})> labDots;
 
-  double yForEpochH(double epochH) => topPad + (topEpochH - epochH) * pxPerHour;
+  /// Chronological mapping: earlier (past) is ABOVE (`smaller y`), later
+  /// (future) is BELOW (`larger y`).
+  double yForEpochH(double epochH) => topPad + (epochH - topEpochH) * pxPerHour;
+
+  double _xForNorm(double norm) {
+    final span = math.max(24.0, railEndX - railStartX - 4.0);
+    return railStartX + 1.5 + norm.clamp(0.0, 1.0) * span;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final usableRailW = (railWidth - 10.0).clamp(40.0, size.width * 0.4);
     final nowY = yForEpochH(nowH);
+    final gridRightX = math.max(railEndX, size.width - rightPad);
 
-    // 1. Subtle rail backdrop tint so the vertical curve lane is effortlessly legible
+    // 1. Subtle backdrop strictly inside the curve rail (never in the time gutter!)
     canvas.drawRect(
-      Rect.fromLTWH(0, 0, railWidth, size.height),
-      Paint()..color = tokens.bgSurface.withValues(alpha: 0.35),
+      Rect.fromLTRB(railStartX, 0, railEndX, size.height),
+      Paint()..color = tokens.bgSurface.withValues(alpha: 0.42),
+    );
+    // Clean 0% vertical baseline axis & right lane border
+    canvas.drawLine(
+      Offset(railStartX, 0),
+      Offset(railStartX, size.height),
+      Paint()
+        ..color = tokens.dividerStrong.withValues(alpha: 0.48)
+        ..strokeWidth = 1.0,
     );
     canvas.drawLine(
-      Offset(railWidth, 0),
-      Offset(railWidth, size.height),
+      Offset(railEndX, 0),
+      Offset(railEndX, size.height),
       Paint()
         ..color = tokens.dividerHairline.withValues(alpha: 0.55)
         ..strokeWidth = 1.0,
     );
 
-    // 2. Reference therapeutic / target band or 85% caution vertical line in rail
-    _paintReferenceBands(canvas, size, usableRailW);
+    // 2. Reference therapeutic / target band or 85% caution line inside curve lane
+    _paintReferenceBands(canvas, size);
 
-    // 3. Horizontal hour / day gridlines + time pills
-    _paintTimeGridAndLabels(canvas, size, nowY);
-
-    // 4. Vertical smooth filled curves on the left rail
-    for (final track in tracks) {
-      _paintTrack(canvas, size, track, usableRailW);
+    // 3. Collect occupied Y coordinates in the left time gutter (`Now` + event links)
+    //    so regular hour ticks NEVER collide with Now or event timestamps.
+    final occupiedLabelYs = <double>[];
+    if (nowY >= 0 && nowY <= size.height) {
+      occupiedLabelYs.add(nowY);
+    }
+    for (final link in links) {
+      if (link.showTimeLabel &&
+          link.timeLabel.isNotEmpty &&
+          link.trueAnchorY >= 0 &&
+          link.trueAnchorY <= size.height) {
+        occupiedLabelYs.add(link.trueAnchorY);
+      }
     }
 
-    // 5. Lab calibration points on the left rail
+    // 4. Horizontal gridlines (starting cleanly at railStartX) + unobstructed
+    //    time gutter labels (strictly to the left of railStartX)
+    _paintTimeGridAndLabels(canvas, size, gridRightX, occupiedLabelYs);
+
+    // 5. Smooth filled vertical curves strictly within [railStartX .. railEndX]
+    for (final track in tracks) {
+      _paintTrack(canvas, size, track);
+    }
+
+    // 6. Lab calibration markers along the 0% axis
     for (final lab in labDots) {
       final ly = yForEpochH(lab.epochH);
       if (ly < 0 || ly > size.height) continue;
       canvas.drawCircle(
-        Offset(10, ly),
-        4.0,
+        Offset(railStartX, ly),
+        4.2,
         Paint()..color = tokens.bgBase,
       );
       canvas.drawCircle(
-        Offset(10, ly),
+        Offset(railStartX, ly),
         3.2,
         Paint()
           ..color = lab.color
@@ -108,22 +150,29 @@ class VerticalTimelinePainter extends CustomPainter {
       );
     }
 
-    // 6. Cubic Bézier leader threads from left rail anchor dots to right cards
-    _paintLeaderLinks(canvas, size);
+    // 7. Cubic Bézier leader threads from 0% axis anchor dots to right cards,
+    //    with exact event time labels painted in the unobstructed left gutter
+    _paintLeaderLinks(canvas, size, nowY);
 
-    // 7. Crisp `• Now` marker line + active dots on curves + Now pill
+    // 8. Crisp `• Now` marker line + active dots on curves + right-aligned gutter pill
     if (nowY >= 0 && nowY <= size.height) {
       final nowColor = tokens.primary.base;
       canvas.drawLine(
-        Offset(0, nowY),
-        Offset(size.width, nowY),
+        Offset(railStartX, nowY),
+        Offset(gridRightX, nowY),
         Paint()
-          ..color = nowColor.withValues(alpha: 0.55)
+          ..color = nowColor.withValues(alpha: 0.62)
           ..strokeWidth = 1.5,
       );
+      // Anchor dot on 0% axis
+      canvas.drawCircle(
+        Offset(railStartX, nowY),
+        3.2,
+        Paint()..color = nowColor,
+      );
       for (final track in tracks) {
-        final cx = 2.0 + track.currentNorm * usableRailW;
         if (track.currentNorm <= 0.005) continue;
+        final cx = _xForNorm(track.currentNorm);
         canvas.drawCircle(
           Offset(cx, nowY),
           4.2,
@@ -135,34 +184,35 @@ class VerticalTimelinePainter extends CustomPainter {
           Paint()..color = track.color,
         );
       }
-      _paintPillLabel(
+      _paintRightAlignedPill(
         canvas,
         text: '• $nowLabel',
-        left: 6,
+        rightEdge: railStartX - 6.0,
+        minLeftEdge: leftPad - 2.0,
         centerY: nowY,
         bg: tokens.primary.soft,
-        border: nowColor.withValues(alpha: 0.45),
+        border: nowColor.withValues(alpha: 0.50),
         fg: tokens.primary.text,
         bold: true,
       );
     }
 
-    // 8. Interactive scrub crosshair when dragging on left curve rail
+    // 9. Interactive scrub crosshair when long-pressing the curve rail
     if (scrubEpochH != null) {
       final sy = yForEpochH(scrubEpochH!);
       if (sy >= 0 && sy <= size.height) {
         final scrubColor = tokens.secondary.base;
         canvas.drawLine(
-          Offset(0, sy),
-          Offset(size.width, sy),
+          Offset(railStartX, sy),
+          Offset(gridRightX, sy),
           Paint()
-            ..color = scrubColor.withValues(alpha: 0.78)
+            ..color = scrubColor.withValues(alpha: 0.80)
             ..strokeWidth = 1.5,
         );
         for (final track in tracks) {
           final norm = track.normAt(scrubEpochH!);
           if (norm <= 0.005) continue;
-          final sx = 2.0 + norm * usableRailW;
+          final sx = _xForNorm(norm);
           canvas.drawCircle(
             Offset(sx, sy),
             4.5,
@@ -178,26 +228,24 @@ class VerticalTimelinePainter extends CustomPainter {
     }
   }
 
-  void _paintReferenceBands(Canvas canvas, Size size, double usableRailW) {
-    // Draw first track's therapeutic/target band if present
+  void _paintReferenceBands(Canvas canvas, Size size) {
     for (final track in tracks) {
       if (track.bandMinNorm != null && track.bandMaxNorm != null) {
-        final x1 = 2.0 + track.bandMinNorm! * usableRailW;
-        final x2 = 2.0 + track.bandMaxNorm! * usableRailW;
+        final x1 = _xForNorm(track.bandMinNorm!);
+        final x2 = _xForNorm(track.bandMaxNorm!);
         canvas.drawRect(
           Rect.fromLTRB(x1, 0, x2, size.height),
-          Paint()..color = tokens.secondary.base.withValues(alpha: 0.08),
+          Paint()..color = tokens.secondary.base.withValues(alpha: 0.09),
         );
         break;
       }
     }
-    // Draw 85% high-risk vertical dashed line when any track specifies caution
     for (final track in tracks) {
       final c = track.cautionLineNorm;
       if (c != null) {
-        final cx = 2.0 + c * usableRailW;
+        final cx = _xForNorm(c);
         final paint = Paint()
-          ..color = tokens.danger.base.withValues(alpha: 0.35)
+          ..color = tokens.danger.base.withValues(alpha: 0.36)
           ..strokeWidth = 1.0;
         for (var y = 0.0; y < size.height; y += 8.0) {
           canvas.drawLine(
@@ -211,35 +259,29 @@ class VerticalTimelinePainter extends CustomPainter {
     }
   }
 
-  void _paintTrack(
-    Canvas canvas,
-    Size size,
-    VerticalCurveTrack track,
-    double usableRailW,
-  ) {
+  void _paintTrack(Canvas canvas, Size size, VerticalCurveTrack track) {
     final pts = track.points;
     if (pts.length < 2) return;
 
-    // Sample points cleanly (downsampling dense points to ~2.5px vertical step)
     final path = Path();
     final fillPath = Path();
     var started = false;
     var firstY = 0.0;
     var lastY = 0.0;
-    var lastSampledY = double.infinity;
+    var lastSampledY = double.negativeInfinity;
 
-    // Iterate newest -> oldest so Y increases monotonically downward
-    for (var i = pts.length - 1; i >= 0; i--) {
+    // Points are chronologically ascending -> Y increases monotonically downward
+    for (var i = 0; i < pts.length; i++) {
       final p = pts[i];
       final y = yForEpochH(p.epochH);
       if (y < -40 || y > size.height + 40) continue;
-      if (started && (y - lastSampledY).abs() < 2.2 && i > 0) {
+      if (started && (y - lastSampledY).abs() < 2.2 && i < pts.length - 1) {
         continue;
       }
-      final x = 2.0 + p.normValue * usableRailW;
+      final x = _xForNorm(p.normValue);
       if (!started) {
         path.moveTo(x, y);
-        fillPath.moveTo(0, y);
+        fillPath.moveTo(railStartX, y);
         fillPath.lineTo(x, y);
         firstY = y;
         started = true;
@@ -253,7 +295,7 @@ class VerticalTimelinePainter extends CustomPainter {
 
     if (!started || (lastY - firstY).abs() < 1.0) return;
 
-    fillPath.lineTo(0, lastY);
+    fillPath.lineTo(railStartX, lastY);
     fillPath.close();
 
     final fillPaint = Paint()
@@ -261,38 +303,47 @@ class VerticalTimelinePainter extends CustomPainter {
         begin: Alignment.centerLeft,
         end: Alignment.centerRight,
         colors: [
-          track.color.withValues(alpha: 0.24),
-          track.color.withValues(alpha: 0.06),
+          track.color.withValues(alpha: 0.22),
+          track.color.withValues(alpha: 0.05),
         ],
-      ).createShader(Rect.fromLTWH(0, firstY, usableRailW + 4, lastY - firstY))
+      ).createShader(
+        Rect.fromLTRB(railStartX, firstY, railEndX, lastY),
+      )
       ..style = PaintingStyle.fill;
     canvas.drawPath(fillPath, fillPaint);
 
     final strokePaint = Paint()
-      ..color = track.color.withValues(alpha: 0.88)
+      ..color = track.color.withValues(alpha: 0.90)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.7
+      ..strokeWidth = 1.75
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(path, strokePaint);
   }
 
-  void _paintTimeGridAndLabels(Canvas canvas, Size size, double nowY) {
+  void _paintTimeGridAndLabels(
+    Canvas canvas,
+    Size size,
+    double gridRightX,
+    List<double> occupiedLabelYs,
+  ) {
     final gridPaint = Paint()
-      ..color = tokens.dividerHairline.withValues(alpha: 0.42)
+      ..color = tokens.dividerHairline.withValues(alpha: 0.45)
       ..strokeWidth = 1.0;
 
     final int stepHours;
     if (pxPerHour >= 42.0) {
       stepHours = 1;
-    } else if (pxPerHour >= 22.0) {
-      stepHours = 3;
-    } else if (pxPerHour >= 12.0) {
+    } else if (pxPerHour >= 16.0) {
+      stepHours = 2;
+    } else if (pxPerHour >= 9.0) {
+      stepHours = 4;
+    } else if (pxPerHour >= 5.5) {
       stepHours = 6;
-    } else if (pxPerHour >= 6.0) {
-      stepHours = 24;
+    } else if (pxPerHour >= 3.0) {
+      stepHours = 12;
     } else {
-      stepHours = 72;
+      stepHours = 24;
     }
 
     final topDt = DateTime.fromMillisecondsSinceEpoch(
@@ -304,7 +355,7 @@ class VerticalTimelinePainter extends CustomPainter {
     final todayDate = DateTime(nowDt.year, nowDt.month, nowDt.day);
     final yesterdayDate = todayDate.subtract(const Duration(days: 1));
 
-    // Align first tick to a clean local hour or midnight boundary
+    // Align first tick to clean local boundary at or just before topEpochH
     DateTime cursor;
     if (stepHours >= 24) {
       cursor = DateTime(topDt.year, topDt.month, topDt.day);
@@ -313,25 +364,35 @@ class VerticalTimelinePainter extends CustomPainter {
       cursor = DateTime(topDt.year, topDt.month, topDt.day, alignedHour);
     }
 
-    final labelOccupiedYs = <double>[nowY];
+    final paintedYs = List<double>.from(occupiedLabelYs);
     var guard = 0;
-    while (guard++ < 400) {
+    while (guard++ < 600) {
       final epochH = cursor.millisecondsSinceEpoch / 3600000.0;
-      if (epochH < bottomEpochH - stepHours) break;
+      if (epochH > bottomEpochH + stepHours) break;
       final y = yForEpochH(epochH);
       if (y >= 8.0 && y <= size.height - 12.0) {
         final isMidnight = cursor.hour == 0 && cursor.minute == 0;
         canvas.drawLine(
-          Offset(0, y),
-          Offset(size.width, y),
+          Offset(railStartX, y),
+          Offset(gridRightX, y),
           isMidnight
               ? (Paint()
-                  ..color = tokens.dividerStrong.withValues(alpha: 0.45)
+                  ..color = tokens.dividerStrong.withValues(alpha: 0.48)
                   ..strokeWidth = 1.0)
               : gridPaint,
         );
+        // Tiny crisp tick notch pointing left into the time gutter
+        canvas.drawLine(
+          Offset(railStartX - 3.5, y),
+          Offset(railStartX, y),
+          Paint()
+            ..color = isMidnight
+                ? tokens.dividerStrong.withValues(alpha: 0.7)
+                : tokens.dividerHairline
+            ..strokeWidth = 1.0,
+        );
 
-        final tooClose = labelOccupiedYs.any((oy) => (oy - y).abs() < 24.0);
+        final tooClose = paintedYs.any((oy) => (oy - y).abs() < 22.0);
         if (!tooClose) {
           final cDate = DateTime(cursor.year, cursor.month, cursor.day);
           String label;
@@ -344,25 +405,24 @@ class VerticalTimelinePainter extends CustomPainter {
           } else {
             label = _formatHourTick(cursor.hour);
           }
-          _paintPillLabel(
+          _paintRightAlignedText(
             canvas,
             text: label,
-            left: 6,
+            rightEdge: railStartX - 8.0,
+            minLeftEdge: leftPad,
             centerY: y,
-            bg: tokens.bgBase.withValues(alpha: 0.88),
-            border: tokens.dividerHairline,
-            fg: isMidnight ? tokens.textSecondary : tokens.textMuted,
+            fg: isMidnight ? tokens.textPrimary : tokens.textMuted,
             bold: isMidnight,
           );
-          labelOccupiedYs.add(y);
+          paintedYs.add(y);
         }
       }
-      cursor = cursor.subtract(Duration(hours: stepHours));
+      cursor = cursor.add(Duration(hours: stepHours));
     }
   }
 
-  void _paintLeaderLinks(Canvas canvas, Size size) {
-    final anchorX = 11.0;
+  void _paintLeaderLinks(Canvas canvas, Size size, double nowY) {
+    final paintedLinkLabelYs = <double>[nowY];
     for (final link in links) {
       if (link.trueAnchorY < -20 || link.trueAnchorY > size.height + 20) {
         continue;
@@ -371,8 +431,8 @@ class VerticalTimelinePainter extends CustomPainter {
           ? link.colors.first
           : tokens.primary.base;
 
-      // Draw soft cubic Bézier thread from anchor dot to card left attachment
-      final start = Offset(anchorX + 6, link.trueAnchorY);
+      // Soft cubic Bézier leader thread from 0% axis anchor dot to card left edge
+      final start = Offset(railStartX + 4.0, link.trueAnchorY);
       final end = Offset(cardLeftX, link.cardAttachY);
       final ctrlSpan = (end.dx - start.dx) * 0.52;
       final curvePath = Path()
@@ -388,54 +448,89 @@ class VerticalTimelinePainter extends CustomPainter {
       canvas.drawPath(
         curvePath,
         Paint()
-          ..color = leadColor.withValues(alpha: 0.38)
+          ..color = leadColor.withValues(alpha: 0.42)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.4
           ..strokeCap = StrokeCap.round,
       );
 
-      // Draw up to 3 stacked colored anchor dots at true time on the left rail
+      // Up to 3 stacked colored anchor dots on the 0% axis
       final visibleColors = link.colors.take(3).toList();
       final totalDotsH = (visibleColors.length - 1) * 7.0;
       for (var i = 0; i < visibleColors.length; i++) {
         final dy = link.trueAnchorY - totalDotsH / 2 + i * 7.0;
         canvas.drawCircle(
-          Offset(anchorX, dy),
+          Offset(railStartX, dy),
           4.0,
           Paint()..color = tokens.bgBase,
         );
         canvas.drawCircle(
-          Offset(anchorX, dy),
+          Offset(railStartX, dy),
           2.8,
           Paint()..color = visibleColors[i],
         );
       }
 
-      if (link.showTimeLabel && link.timeLabel.isNotEmpty) {
-        _paintPillLabel(
+      if (link.showTimeLabel &&
+          link.timeLabel.isNotEmpty &&
+          !paintedLinkLabelYs.any((oy) => (oy - link.trueAnchorY).abs() < 20)) {
+        _paintRightAlignedPill(
           canvas,
           text: link.timeLabel,
-          left: anchorX + 8,
+          rightEdge: railStartX - 6.0,
+          minLeftEdge: leftPad - 2.0,
           centerY: link.trueAnchorY,
-          bg: tokens.bgBase.withValues(alpha: 0.94),
-          border: leadColor.withValues(alpha: 0.35),
+          bg: tokens.bgSurface,
+          border: leadColor.withValues(alpha: 0.42),
           fg: tokens.textPrimary,
           bold: true,
         );
+        paintedLinkLabelYs.add(link.trueAnchorY);
       }
     }
   }
 
-  void _paintPillLabel(
+  void _paintRightAlignedText(
     Canvas canvas, {
     required String text,
-    required double left,
+    required double rightEdge,
+    required double minLeftEdge,
+    required double centerY,
+    required Color fg,
+    bool bold = false,
+  }) {
+    final maxW = math.max(20.0, rightEdge - minLeftEdge);
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: fg,
+          fontSize: 11.5,
+          fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+          height: 1.1,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout(maxWidth: maxW);
+
+    final left = math.max(minLeftEdge, rightEdge - tp.width);
+    tp.paint(canvas, Offset(left, centerY - tp.height / 2));
+  }
+
+  void _paintRightAlignedPill(
+    Canvas canvas, {
+    required String text,
+    required double rightEdge,
+    required double minLeftEdge,
     required double centerY,
     required Color bg,
     required Color border,
     required Color fg,
     bool bold = false,
   }) {
+    final maxTextW = math.max(16.0, rightEdge - minLeftEdge - 10.0);
     final tp = TextPainter(
       text: TextSpan(
         text: text,
@@ -449,14 +544,12 @@ class VerticalTimelinePainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
       maxLines: 1,
-    )..layout();
+    )..layout(maxWidth: maxTextW);
 
-    final rect = Rect.fromLTWH(
-      left,
-      centerY - (tp.height + 6) / 2,
-      tp.width + 10,
-      tp.height + 6,
-    );
+    final pillW = tp.width + 10.0;
+    final pillH = tp.height + 6.0;
+    final left = math.max(minLeftEdge, rightEdge - pillW);
+    final rect = Rect.fromLTWH(left, centerY - pillH / 2, pillW, pillH);
     final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(6));
     canvas.drawRRect(rrect, Paint()..color = bg);
     canvas.drawRRect(
@@ -466,7 +559,7 @@ class VerticalTimelinePainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.9,
     );
-    tp.paint(canvas, Offset(rect.left + 5, rect.top + 3));
+    tp.paint(canvas, Offset(rect.left + 5.0, rect.top + 3.0));
   }
 
   static String _formatHourTick(int hour) =>
@@ -481,7 +574,10 @@ class VerticalTimelinePainter extends CustomPainter {
       oldDelegate.bottomEpochH != bottomEpochH ||
       oldDelegate.nowH != nowH ||
       oldDelegate.pxPerHour != pxPerHour ||
-      oldDelegate.railWidth != railWidth ||
+      oldDelegate.leftPad != leftPad ||
+      oldDelegate.rightPad != rightPad ||
+      oldDelegate.railStartX != railStartX ||
+      oldDelegate.railEndX != railEndX ||
       oldDelegate.cardLeftX != cardLeftX ||
       oldDelegate.scrubEpochH != scrubEpochH ||
       oldDelegate.labDots != labDots;
