@@ -695,9 +695,11 @@ void main() {
         );
         expect(allHomed, isEmpty);
 
-        // 4. Visible feeling card rising from below (topY=160 vs stackBottom=220)
-        //    pushes the docked stack smoothly upward with zero overlap
-        final pushed = selectDockedActiveSessions(
+        // 4. Independent bottom-up collision cascade: when a blocking card only
+        //    grazes the lower docked card (topY=215 vs sRecent bottom 220),
+        //    ONLY sRecent yields upward — sOld stays independently pinned if
+        //    not yet contacted, and only yields once sRecent actually meets it!
+        final pushedSlightly = selectDockedActiveSessions(
           allSessions: [sOld, sRecent],
           activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
           doseKeysOf: (d) => {d.drugId},
@@ -710,7 +712,48 @@ void main() {
           stickyTopPad: stickyTop,
           stackGap: stackGap,
         );
-        expect(pushed.last.topY + pushed.last.estimatedHeight, closeTo(152.0, 0.5));
+        expect(
+          pushedSlightly.last.topY + pushedSlightly.last.estimatedHeight,
+          closeTo(152.0, 0.5),
+        );
+        // sRecent moved up to 50.0, touching sOld's bottom (110+8=118), so sOld
+        // cascaded smoothly to 50 - 8 - 102 = -60.0 (preserving exact gap)
+        expect(
+          pushedSlightly.first.topY + pushedSlightly.first.estimatedHeight + stackGap,
+          closeTo(pushedSlightly.last.topY, 0.5),
+        );
+
+        // When there is breathing room (sRecent taller vs sOld far above, e.g.
+        // single docked card or non-contacting blocker), untouched upper cards
+        // keep their exact independent slotY without moving together.
+        final sThird = TimelineSessionGroup(
+          id: 'session-third',
+          anchorEpochH: 140.0,
+          dayDate: DateTime(2026, 12, 5),
+          doses: [_makeDose('t3', 'journal_caffeine', 'Caf', DateTime(2026, 12, 5, 22))],
+        );
+        final independentHandoff = selectDockedActiveSessions(
+          allSessions: [sOld, sRecent, sThird],
+          activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram', 'journal_caffeine'},
+          doseKeysOf: (d) => {d.drugId},
+          viewingEpochH: 148.0,
+          naturalViewportYOf: (s) => switch (s.id) {
+            'session-third' => 235.0, // already homed cleanly below sRecent!
+            'session-recent' => -240.0,
+            _ => -800.0,
+          },
+          estimateHeightOf: (_) => 102.0,
+          unobstructedH: unobstructedH,
+          stickyTopPad: stickyTop,
+          stackGap: stackGap,
+        );
+        // sThird is homed at 235 (> 8+102+8+102+8=228), so sOld (8) & sRecent (118) stay untouched!
+        expect(independentHandoff.map((d) => d.session.id).toList(), [
+          'session-old',
+          'session-recent',
+        ]);
+        expect(independentHandoff[0].topY, 8.0);
+        expect(independentHandoff[1].topY, 118.0);
       },
     );
 

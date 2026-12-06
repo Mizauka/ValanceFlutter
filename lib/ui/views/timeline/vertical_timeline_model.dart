@@ -751,6 +751,141 @@ List<VerticalCurveTrack> buildVerticalCurveTracks({
   return tracks;
 }
 
+/// Precomputed immutable lookup table built ONCE per engine/preference update
+/// so 120Hz scroll ticks perform only O(log N) binary searches with zero O(N)
+/// full-series peak scans per pixel.
+class TimelinePkPdCache {
+  TimelinePkPdCache._({
+    required this.pkEntries,
+    required this.pkByGroupLower,
+    required this.pkByNameLower,
+    required this.effEntries,
+    required this.effByDrugId,
+    required this.doseKeysByDrugId,
+  });
+
+  factory TimelinePkPdCache.fromController(ValenceAppController ctrl) {
+    final applyTolerance = ctrl.prefs.toleranceAttenuationEnabled;
+
+    final pkEntries = <TimelineCachedPkEntry>[];
+    final pkByGroupLower = <String, TimelineCachedPkEntry>{};
+    final pkByNameLower = <String, TimelineCachedPkEntry>{};
+
+    for (final r in ctrl.engine.rawResults) {
+      final band = ctrl.engine.calibrationBands[r.groupId];
+      final useCal = band != null && band.calibrated.length == r.timeH.length;
+      final src = useCal ? band.calibrated : r.concentrations;
+      var peak = 0.0;
+      for (final v in src) {
+        if (v > peak) peak = v;
+      }
+      final pgMlFactor = convertConcentration(1.0, r.displayUnit, 'pg/mL');
+      final entry = TimelineCachedPkEntry(
+        groupIdLower: r.groupId.toLowerCase(),
+        drugNameLower: r.drugName.toLowerCase(),
+        displayUnit: r.displayUnit,
+        timeH: r.timeH,
+        values: src,
+        peak: peak,
+        pgMlFactor: pgMlFactor,
+      );
+      pkEntries.add(entry);
+      pkByGroupLower[entry.groupIdLower] = entry;
+      pkByNameLower[entry.drugNameLower] = entry;
+    }
+
+    final effEntries = <TimelineCachedEffEntry>[];
+    final effByDrugId = <String, TimelineCachedEffEntry>{};
+    for (final s in ctrl.engine.effectSeries) {
+      final vals = (!applyTolerance && s.rawIntensity.length == s.timeH.length)
+          ? s.rawIntensity
+          : s.intensity;
+      final rec = ctrl.engine.getDrug(s.drugId);
+      final groupLower = rec != null
+          ? resolveDrugGroupId(rec).toLowerCase()
+          : s.drugId.toLowerCase();
+      final entry = TimelineCachedEffEntry(
+        drugId: s.drugId,
+        drugIdLower: s.drugId.toLowerCase(),
+        groupIdLower: groupLower,
+        pdMode: s.pdMode,
+        targetGroup: s.targetGroup,
+        timeH: s.timeH,
+        values: vals,
+      );
+      effEntries.add(entry);
+      effByDrugId[s.drugId] = entry;
+    }
+
+    final doseKeysByDrugId = <String, Set<String>>{};
+    for (final d in ctrl.engine.allDrugs) {
+      final keys = <String>{d.drugId.toLowerCase()};
+      keys.add(resolveDrugGroupId(d).toLowerCase());
+      if (d.groupId.isNotEmpty) keys.add(d.groupId.toLowerCase());
+      doseKeysByDrugId[d.drugId] = keys;
+    }
+
+    return TimelinePkPdCache._(
+      pkEntries: pkEntries,
+      pkByGroupLower: pkByGroupLower,
+      pkByNameLower: pkByNameLower,
+      effEntries: effEntries,
+      effByDrugId: effByDrugId,
+      doseKeysByDrugId: doseKeysByDrugId,
+    );
+  }
+
+  final List<TimelineCachedPkEntry> pkEntries;
+  final Map<String, TimelineCachedPkEntry> pkByGroupLower;
+  final Map<String, TimelineCachedPkEntry> pkByNameLower;
+  final List<TimelineCachedEffEntry> effEntries;
+  final Map<String, TimelineCachedEffEntry> effByDrugId;
+  final Map<String, Set<String>> doseKeysByDrugId;
+
+  Set<String> keysForDose(DisplayDose dose) =>
+      doseKeysByDrugId[dose.drugId] ?? {dose.drugId.toLowerCase()};
+}
+
+class TimelineCachedPkEntry {
+  const TimelineCachedPkEntry({
+    required this.groupIdLower,
+    required this.drugNameLower,
+    required this.displayUnit,
+    required this.timeH,
+    required this.values,
+    required this.peak,
+    required this.pgMlFactor,
+  });
+
+  final String groupIdLower;
+  final String drugNameLower;
+  final String displayUnit;
+  final List<double> timeH;
+  final List<double> values;
+  final double peak;
+  final double pgMlFactor;
+}
+
+class TimelineCachedEffEntry {
+  const TimelineCachedEffEntry({
+    required this.drugId,
+    required this.drugIdLower,
+    required this.groupIdLower,
+    required this.pdMode,
+    required this.targetGroup,
+    required this.timeH,
+    required this.values,
+  });
+
+  final String drugId;
+  final String drugIdLower;
+  final String groupIdLower;
+  final PdMode pdMode;
+  final PdTargetGroup targetGroup;
+  final List<double> timeH;
+  final List<double> values;
+}
+
 double _interpolateSeriesAt(
   List<double> timeH,
   List<double> values,
@@ -783,15 +918,20 @@ EffectPhase _inferEffectPhaseAt(
   final vNext = _interpolateSeriesAt(timeH, values, evalEpochH + 0.25);
   final vSoon = _interpolateSeriesAt(timeH, values, evalEpochH + 0.75);
 
-  var localPeak = vCur;
-  for (var dt = -4.0; dt <= 4.0; dt += 0.5) {
-    final v = _interpolateSeriesAt(timeH, values, evalEpochH + dt);
-    if (v > localPeak) localPeak = v;
-  }
-
   if (vCur <= 0.01 && vSoon <= 0.02) return EffectPhase.over;
   if (vCur <= 0.02 && vSoon > 0.02) return EffectPhase.onset;
   if (vNext > vCur + 0.012) return EffectPhase.comeup;
+
+  // Lightweight 4-point neighborhood check around evalEpochH to detect peak plateau
+  final vPrev1 = _interpolateSeriesAt(timeH, values, evalEpochH - 1.0);
+  final vPrev2 = _interpolateSeriesAt(timeH, values, evalEpochH - 2.5);
+  final vNext1 = _interpolateSeriesAt(timeH, values, evalEpochH + 1.0);
+  final vNext2 = _interpolateSeriesAt(timeH, values, evalEpochH + 2.5);
+  final localPeak = math.max(
+    vCur,
+    math.max(math.max(vPrev1, vPrev2), math.max(vNext1, vNext2)),
+  );
+
   if (localPeak > 0.05 && vCur >= localPeak * 0.88) return EffectPhase.peak;
   if (vCur > 0.20) return EffectPhase.offset;
   return EffectPhase.after;
@@ -800,73 +940,51 @@ EffectPhase _inferEffectPhaseAt(
 /// Computes the mode-aware status readout for a single dose row evaluated at
 /// [evalEpochH] (either the live Viewing Axis timestamp when docked, or the
 /// dose's own timestamp when homed on the timeline).
+///
+/// Passing [cache] avoids any O(N) full-series peak scans during 120Hz scroll.
 TimelineDoseReadout resolveDoseCardReadout({
   required DisplayDose dose,
   required ValenceAppController ctrl,
   required TimelineTrackMode mode,
   required double evalEpochH,
   required Color defaultColor,
+  TimelinePkPdCache? cache,
 }) {
   final loc = ctrl.locale.locale;
-  final applyTolerance = ctrl.prefs.toleranceAttenuationEnabled;
+  final effectiveCache = cache ?? TimelinePkPdCache.fromController(ctrl);
   final drug = ctrl.engine.getDrug(dose.drugId);
-  final groupId = drug != null ? resolveDrugGroupId(drug) : dose.drugId;
+  final groupIdLower = (drug != null ? resolveDrugGroupId(drug) : dose.drugId)
+      .toLowerCase();
 
-  // Lookup matching EffectSeries (full time-series for arbitrary evalEpochH)
-  // and PK SimulationOutput.
-  EffectSeries? effSeries;
-  for (final s in ctrl.engine.effectSeries) {
-    if (s.drugId == dose.drugId) {
-      effSeries = s;
-      break;
-    }
-  }
-  SimulationOutput? pkOut;
-  for (final r in ctrl.engine.rawResults) {
-    if (r.groupId.toLowerCase() == groupId.toLowerCase() ||
-        r.drugName.toLowerCase() == dose.drugName.toLowerCase()) {
-      pkOut = r;
-      break;
-    }
-  }
+  final effEntry = effectiveCache.effByDrugId[dose.drugId];
+  final pkEntry =
+      effectiveCache.pkByGroupLower[groupIdLower] ??
+      effectiveCache.pkByNameLower[dose.drugName.toLowerCase()];
 
   TimelineDoseReadout buildConcReadout() {
-    if (pkOut == null) {
+    if (pkEntry == null) {
       return TimelineDoseReadout(
         statusLabel: '—',
         intensity01: 0,
         accentColor: defaultColor,
       );
     }
-    final band = ctrl.engine.calibrationBands[pkOut.groupId];
-    final useCal = band != null && band.calibrated.length == pkOut.timeH.length;
-    final cur =
-        (useCal
-            ? interpolateConcentration(pkOut.timeH, band.calibrated, evalEpochH)
-            : interpolateConcentration(
-                pkOut.timeH,
-                pkOut.concentrations,
-                evalEpochH,
-              )) ??
-        0.0;
-    var peak = 0.0;
-    final src = useCal ? band.calibrated : pkOut.concentrations;
-    for (final v in src) {
-      if (v > peak) peak = v;
-    }
-    final norm = peak > 0 ? (cur / peak).clamp(0.0, 1.0) : 0.0;
+    final cur = _interpolateSeriesAt(pkEntry.timeH, pkEntry.values, evalEpochH);
+    final norm = pkEntry.peak > 0
+        ? (cur / pkEntry.peak).clamp(0.0, 1.0)
+        : 0.0;
     return TimelineDoseReadout(
-      statusLabel: formatConcentration(cur, pkOut.displayUnit),
+      statusLabel: formatConcentration(cur, pkEntry.displayUnit),
       intensity01: norm,
       accentColor: defaultColor,
     );
   }
 
-  TimelineDoseReadout buildEffectReadout(EffectSeries s) {
-    final vals = (!applyTolerance && s.rawIntensity.length == s.timeH.length)
-        ? s.rawIntensity
-        : s.intensity;
-    final cur = _interpolateSeriesAt(s.timeH, vals, evalEpochH).clamp(0.0, 1.0);
+  TimelineDoseReadout buildEffectReadout(TimelineCachedEffEntry s) {
+    final cur = _interpolateSeriesAt(s.timeH, s.values, evalEpochH).clamp(
+      0.0,
+      1.0,
+    );
     final pct = (cur * 100).round();
     if (s.pdMode == PdMode.occupancy) {
       final tgt = ctrl.messages.clinical.targetGroupLabel(s.targetGroup);
@@ -876,7 +994,7 @@ TimelineDoseReadout resolveDoseCardReadout({
         accentColor: defaultColor,
       );
     }
-    final phase = _inferEffectPhaseAt(s.timeH, vals, evalEpochH);
+    final phase = _inferEffectPhaseAt(s.timeH, s.values, evalEpochH);
     final phaseLabel = getLocalizedEffectPhaseLabel(phase, loc);
     return TimelineDoseReadout(
       statusLabel: phase == EffectPhase.over
@@ -891,18 +1009,18 @@ TimelineDoseReadout resolveDoseCardReadout({
     case TimelineTrackMode.concentration:
       return buildConcReadout();
     case TimelineTrackMode.occupancy:
-      if (effSeries != null && effSeries.pdMode == PdMode.occupancy) {
-        return buildEffectReadout(effSeries);
+      if (effEntry != null && effEntry.pdMode == PdMode.occupancy) {
+        return buildEffectReadout(effEntry);
       }
       return buildConcReadout();
     case TimelineTrackMode.effect:
-      if (effSeries != null && effSeries.pdMode != PdMode.occupancy) {
-        return buildEffectReadout(effSeries);
+      if (effEntry != null && effEntry.pdMode != PdMode.occupancy) {
+        return buildEffectReadout(effEntry);
       }
       return buildConcReadout();
     case TimelineTrackMode.combined:
-      if (effSeries != null) {
-        return buildEffectReadout(effSeries);
+      if (effEntry != null) {
+        return buildEffectReadout(effEntry);
       }
       return buildConcReadout();
   }
@@ -913,40 +1031,27 @@ TimelineDoseReadout resolveDoseCardReadout({
 Set<String> resolveActiveSubstanceKeysAt({
   required ValenceAppController ctrl,
   required double evalEpochH,
+  TimelinePkPdCache? cache,
 }) {
+  final effectiveCache = cache ?? TimelinePkPdCache.fromController(ctrl);
   final active = <String>{};
-  final applyTolerance = ctrl.prefs.toleranceAttenuationEnabled;
 
-  for (final r in ctrl.engine.rawResults) {
-    final band = ctrl.engine.calibrationBands[r.groupId];
-    final useCal = band != null && band.calibrated.length == r.timeH.length;
-    final src = useCal ? band.calibrated : r.concentrations;
-    final cur = interpolateConcentration(r.timeH, src, evalEpochH) ?? 0.0;
-    var peak = 0.0;
-    for (final v in src) {
-      if (v > peak) peak = v;
-    }
-    final curInPgMl = convertConcentration(cur, r.displayUnit, 'pg/mL');
+  for (final pk in effectiveCache.pkEntries) {
+    if (pk.peak <= 0) continue;
+    final cur = _interpolateSeriesAt(pk.timeH, pk.values, evalEpochH);
     if (cur.isFinite &&
         cur > 0 &&
-        curInPgMl > 0.01 &&
-        peak > 0 &&
-        cur >= peak * 0.005) {
-      active.add(r.groupId.toLowerCase());
+        cur * pk.pgMlFactor > 0.01 &&
+        cur >= pk.peak * 0.005) {
+      active.add(pk.groupIdLower);
     }
   }
 
-  for (final s in ctrl.engine.effectSeries) {
-    final vals = (!applyTolerance && s.rawIntensity.length == s.timeH.length)
-        ? s.rawIntensity
-        : s.intensity;
-    final cur = _interpolateSeriesAt(s.timeH, vals, evalEpochH);
+  for (final eff in effectiveCache.effEntries) {
+    final cur = _interpolateSeriesAt(eff.timeH, eff.values, evalEpochH);
     if (cur > 0.01) {
-      active.add(s.drugId.toLowerCase());
-      final rec = ctrl.engine.getDrug(s.drugId);
-      if (rec != null) {
-        active.add(resolveDrugGroupId(rec).toLowerCase());
-      }
+      active.add(eff.drugIdLower);
+      active.add(eff.groupIdLower);
     }
   }
 
@@ -1066,9 +1171,9 @@ List<TimelineDockedSession> selectDockedActiveSessions({
 
   if (rawDocked.isEmpty) return const [];
 
-  // 4. Smoothly push the docked stack upward if any visible non-docked card
-  //    (session or feeling) rises into the docked zone from below, guaranteeing
-  //    zero overlap on screen.
+  // 4. Independent bottom-up collision cascade: ONLY cards actually touched by
+  //    a rising non-docked card below yield upward (cards above remain
+  //    independently anchored until actually contacted!).
   final dockedIds = {for (final d in rawDocked) d.session.id};
   final stackBottom = rawDocked.last.topY + rawDocked.last.estimatedHeight;
   double? topmostBlockingY;
@@ -1093,17 +1198,24 @@ List<TimelineDockedSession> selectDockedActiveSessions({
 
   if (topmostBlockingY == null) return rawDocked;
 
-  final pushOffset = (topmostBlockingY - stackGap) - stackBottom;
-  if (pushOffset >= 0.0) return rawDocked;
-
-  return [
-    for (final d in rawDocked)
-      TimelineDockedSession(
+  final resolved = List<TimelineDockedSession>.from(rawDocked);
+  var ceilingY = topmostBlockingY - stackGap;
+  for (var i = resolved.length - 1; i >= 0; i--) {
+    final d = resolved[i];
+    final maxAllowedTop = ceilingY - d.estimatedHeight;
+    if (d.topY > maxAllowedTop) {
+      resolved[i] = TimelineDockedSession(
         session: d.session,
-        topY: d.topY + pushOffset,
+        topY: maxAllowedTop,
         estimatedHeight: d.estimatedHeight,
-      ),
-  ];
+      );
+      ceilingY = maxAllowedTop - stackGap;
+    } else {
+      // No contact with the card above: upper cards remain completely independent!
+      break;
+    }
+  }
+  return resolved;
 }
 
 /// Formats relative elapsed time (`刚刚`, `1 小时前`, `2 天前`, etc.).

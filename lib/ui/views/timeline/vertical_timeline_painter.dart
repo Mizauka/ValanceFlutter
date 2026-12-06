@@ -600,7 +600,7 @@ class VerticalTimelinePainter extends CustomPainter {
 /// from `Now`, it renders a crisp secondary dashed reference axis, live curve
 /// intersection dots at [viewingEpochH], and a left-gutter timestamp pill.
 class TimelineViewingAxisPainter extends CustomPainter {
-  const TimelineViewingAxisPainter({
+  TimelineViewingAxisPainter({
     required this.tokens,
     required this.tracks,
     required this.viewingEpochH,
@@ -614,6 +614,8 @@ class TimelineViewingAxisPainter extends CustomPainter {
     required this.viewingTimeLabel,
     required this.nowPillCenterY,
     this.dockedLinks = const [],
+    this.liveAttachYById,
+    super.repaint,
   });
 
   final VlThemeTokens tokens;
@@ -629,6 +631,7 @@ class TimelineViewingAxisPainter extends CustomPainter {
   final String viewingTimeLabel;
   final double nowPillCenterY;
   final List<TimelineLeaderLink> dockedLinks;
+  final Map<String, double>? liveAttachYById;
 
   double _xForNorm(double norm) {
     final span = math.max(24.0, railEndX - railStartX - 4.0);
@@ -637,11 +640,11 @@ class TimelineViewingAxisPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // 1. Live cubic Bézier leader threads connecting docked cards back to the
-    //    0% axis (anchoring gently at y=0 while true timestamp is above view,
-    //    and gliding smoothly down the rail as the card nears its home slot!)
+    // 1. Live cubic Bézier leader threads welded to each independently moving
+    //    docked card's exact visual Y coordinate.
     for (final link in dockedLinks) {
-      if (link.cardAttachY < -24 || link.cardAttachY > size.height + 24) {
+      final attachY = liveAttachYById?[link.id] ?? link.cardAttachY;
+      if (attachY < -24 || attachY > size.height + 24) {
         continue;
       }
       final leadColor = link.colors.isNotEmpty
@@ -649,7 +652,7 @@ class TimelineViewingAxisPainter extends CustomPainter {
           : tokens.secondary.base;
       final anchorY = link.trueAnchorY.clamp(2.0, size.height);
       final start = Offset(railStartX + 4.0, anchorY);
-      final end = Offset(cardLeftX, link.cardAttachY);
+      final end = Offset(cardLeftX, attachY);
       final ctrlSpan = (end.dx - start.dx) * 0.52;
       final path = Path()
         ..moveTo(start.dx, start.dy)

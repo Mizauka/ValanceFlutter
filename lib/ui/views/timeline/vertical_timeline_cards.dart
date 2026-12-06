@@ -401,6 +401,7 @@ class TimelineSessionCard extends StatelessWidget {
     required this.onOpenDayDetail,
     this.isDocked = false,
     this.dockedStatusLabel,
+    this.pkPdCache,
   });
 
   final ValenceAppController ctrl;
@@ -411,6 +412,7 @@ class TimelineSessionCard extends StatelessWidget {
   final VoidCallback onOpenDayDetail;
   final bool isDocked;
   final String? dockedStatusLabel;
+  final TimelinePkPdCache? pkPdCache;
 
   /// Card height stays 100% identical between homed and docked states so
   /// handing off onto the timeline produces zero vertical jump.
@@ -451,6 +453,7 @@ class TimelineSessionCard extends StatelessWidget {
               refNowH: evalEpochH,
               loc: loc,
               tl: tl,
+              pkPdCache: pkPdCache,
               onTap: () => onTapDose(session.doses[i]),
             ),
           ],
@@ -518,6 +521,7 @@ class _SessionDoseRow extends StatelessWidget {
     required this.loc,
     required this.tl,
     required this.onTap,
+    this.pkPdCache,
   });
 
   final ValenceAppController ctrl;
@@ -528,6 +532,7 @@ class _SessionDoseRow extends StatelessWidget {
   final VlLocale loc;
   final TimelineHomeMessages tl;
   final VoidCallback onTap;
+  final TimelinePkPdCache? pkPdCache;
 
   @override
   Widget build(BuildContext context) {
@@ -556,6 +561,7 @@ class _SessionDoseRow extends StatelessWidget {
       mode: mode,
       evalEpochH: evalEpochH,
       defaultColor: dotColor,
+      cache: pkPdCache,
     );
 
     return GestureDetector(
