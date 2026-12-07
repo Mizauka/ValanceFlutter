@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../../engine/index.dart';
+import '../../../features/feelings/domain/feeling_models.dart';
 import '../../../i18n/i18n.dart';
 import '../../../state/app_scope.dart';
 import '../../../state/date_time_utils.dart';
@@ -592,15 +593,191 @@ String formatCompactDurationH(double hours, VlLocale loc) {
   return it.formatDurationDay(dStr);
 }
 
+class MoodTimeBucket {
+  const MoodTimeBucket({
+    required this.bucketIndex,
+    required this.count,
+    required this.meanValence,
+    required this.meanArousal,
+  });
+
+  /// 0 = morning (05–11), 1 = afternoon (11–17), 2 = evening (17–22),
+  /// 3 = late night (22–05).
+  final int bucketIndex;
+  final int count;
+  final double meanValence;
+  final double meanArousal;
+}
+
+class MoodTagImpact {
+  const MoodTagImpact({
+    required this.tagId,
+    required this.isContextOrCustom,
+    required this.count,
+    required this.meanValence,
+    required this.meanArousal,
+    required this.deltaValence,
+  });
+
+  final String tagId;
+  final bool isContextOrCustom;
+  final int count;
+  final double meanValence;
+  final double meanArousal;
+  final double deltaValence;
+}
+
+class MoodPatternsReport {
+  const MoodPatternsReport({
+    required this.totalEntries,
+    required this.meanValence,
+    required this.meanArousal,
+    required this.meanSpread,
+    required this.timeOfDayBuckets,
+    required this.quadrantCounts,
+    required this.tagImpacts,
+  });
+
+  final int totalEntries;
+  final double meanValence;
+  final double meanArousal;
+  final double meanSpread;
+  final List<MoodTimeBucket> timeOfDayBuckets;
+  final Map<VlQuadrantZone, int> quadrantCounts;
+  final List<MoodTagImpact> tagImpacts;
+
+  bool get isEmpty => totalEntries == 0;
+}
+
+MoodPatternsReport computeMoodPatternsReport({
+  required List<FeelingEntry> entries,
+  DateTime? now,
+  int? windowDays,
+}) {
+  final ref = now ?? DateTime.now();
+  final minH = windowDays != null
+      ? dateTimeToEpochHours(ref.subtract(Duration(days: windowDays)))
+      : double.negativeInfinity;
+  final filtered = [
+    for (final e in entries)
+      if (e.timeH >= minH) e,
+  ];
+  if (filtered.isEmpty) {
+    return const MoodPatternsReport(
+      totalEntries: 0,
+      meanValence: 0,
+      meanArousal: 0,
+      meanSpread: 0,
+      timeOfDayBuckets: [
+        MoodTimeBucket(bucketIndex: 0, count: 0, meanValence: 0, meanArousal: 0),
+        MoodTimeBucket(bucketIndex: 1, count: 0, meanValence: 0, meanArousal: 0),
+        MoodTimeBucket(bucketIndex: 2, count: 0, meanValence: 0, meanArousal: 0),
+        MoodTimeBucket(bucketIndex: 3, count: 0, meanValence: 0, meanArousal: 0),
+      ],
+      quadrantCounts: {},
+      tagImpacts: [],
+    );
+  }
+
+  var sumV = 0.0;
+  var sumA = 0.0;
+  var sumS = 0.0;
+  final bucketCounts = [0, 0, 0, 0];
+  final bucketV = [0.0, 0.0, 0.0, 0.0];
+  final bucketA = [0.0, 0.0, 0.0, 0.0];
+  final quadCounts = <VlQuadrantZone, int>{
+    VlQuadrantZone.highPositive: 0,
+    VlQuadrantZone.lowPositive: 0,
+    VlQuadrantZone.highNegative: 0,
+    VlQuadrantZone.lowNegative: 0,
+    VlQuadrantZone.neutral: 0,
+  };
+  final tagV = <String, double>{};
+  final tagA = <String, double>{};
+  final tagN = <String, int>{};
+
+  for (final e in filtered) {
+    sumV += e.valence;
+    sumA += e.arousal;
+    sumS += e.spread;
+    final hr = e.timestamp.hour;
+    final bi = (hr >= 5 && hr < 11)
+        ? 0
+        : (hr >= 11 && hr < 17)
+        ? 1
+        : (hr >= 17 && hr < 22)
+        ? 2
+        : 3;
+    bucketCounts[bi]++;
+    bucketV[bi] += e.valence;
+    bucketA[bi] += e.arousal;
+    quadCounts[e.zone] = (quadCounts[e.zone] ?? 0) + 1;
+    for (final tag in e.tags.toSet()) {
+      tagV[tag] = (tagV[tag] ?? 0.0) + e.valence;
+      tagA[tag] = (tagA[tag] ?? 0.0) + e.arousal;
+      tagN[tag] = (tagN[tag] ?? 0) + 1;
+    }
+  }
+
+  final n = filtered.length;
+  final meanV = sumV / n;
+  final meanA = sumA / n;
+  final meanS = sumS / n;
+
+  final buckets = [
+    for (var i = 0; i < 4; i++)
+      MoodTimeBucket(
+        bucketIndex: i,
+        count: bucketCounts[i],
+        meanValence: bucketCounts[i] > 0 ? bucketV[i] / bucketCounts[i] : 0.0,
+        meanArousal: bucketCounts[i] > 0 ? bucketA[i] / bucketCounts[i] : 0.0,
+      ),
+  ];
+
+  final impacts = <MoodTagImpact>[
+    for (final kv in tagN.entries)
+      if (kv.value >= 2)
+        MoodTagImpact(
+          tagId: kv.key,
+          isContextOrCustom: FeelingTagCatalog.isContextOrCustomTag(kv.key),
+          count: kv.value,
+          meanValence: tagV[kv.key]! / kv.value,
+          meanArousal: tagA[kv.key]! / kv.value,
+          deltaValence: (tagV[kv.key]! / kv.value) - meanV,
+        ),
+  ]..sort((a, b) {
+    final absCmp = b.deltaValence.abs().compareTo(a.deltaValence.abs());
+    if (absCmp != 0) return absCmp;
+    return b.count.compareTo(a.count);
+  });
+
+  return MoodPatternsReport(
+    totalEntries: n,
+    meanValence: meanV,
+    meanArousal: meanA,
+    meanSpread: meanS,
+    timeOfDayBuckets: buckets,
+    quadrantCounts: quadCounts,
+    tagImpacts: impacts,
+  );
+}
+
 String buildClinicalSummaryMarkdown({
   required ValenceAppController ctrl,
   required int? windowDays,
   required Set<String> sections,
   DateTime? now,
+  bool? moodOnly,
 }) {
   final ref = now ?? DateTime.now();
   final loc = ctrl.locale.locale;
   final it = ctrl.messages.insightsTools;
+  final fMsg = ctrl.messages.feelings;
+  final isMoodOnly =
+      moodOnly ??
+      (ctrl.prefs.isFeelingsOnlyMode &&
+          sections.length == 1 &&
+          sections.contains('feelings'));
   final nowH = dateTimeToEpochHours(ref);
   final minS = windowDays != null
       ? ref.subtract(Duration(days: windowDays)).millisecondsSinceEpoch / 1000.0
@@ -611,7 +788,9 @@ String buildClinicalSummaryMarkdown({
   ];
 
   final buf = StringBuffer();
-  buf.writeln('# The Valence Project — ${it.reportsTitle}');
+  buf.writeln(
+    '# The Valence Project — ${isMoodOnly ? fMsg.moodReportTitle : it.reportsTitle}',
+  );
   buf.writeln(
     '- Generated: ${ref.year}-${ref.month.toString().padLeft(2, '0')}-${ref.day.toString().padLeft(2, '0')} '
     '${ref.hour.toString().padLeft(2, '0')}:${ref.minute.toString().padLeft(2, '0')}',
@@ -619,10 +798,12 @@ String buildClinicalSummaryMarkdown({
   buf.writeln(
     '- Window: ${windowDays == null ? it.reportRangeAll : '${windowDays}d'}',
   );
-  buf.writeln('- Body Weight: ${ctrl.engine.weight.toStringAsFixed(1)} kg');
+  if (!isMoodOnly) {
+    buf.writeln('- Body Weight: ${ctrl.engine.weight.toStringAsFixed(1)} kg');
+  }
   buf.writeln();
 
-  if (sections.contains('usage')) {
+  if (!isMoodOnly && sections.contains('usage')) {
     buf.writeln('## ${it.reportIncludeUsage}');
     if (periodDoses.isEmpty) {
       buf.writeln('- ${it.usageEmptySub}');
@@ -651,7 +832,7 @@ String buildClinicalSummaryMarkdown({
     buf.writeln();
   }
 
-  if (sections.contains('adherence')) {
+  if (!isMoodOnly && sections.contains('adherence')) {
     buf.writeln('## ${it.reportIncludeAdherence}');
     final adh = computeAdherenceReport(
       plans: ctrl.engine.plans,
@@ -678,7 +859,7 @@ String buildClinicalSummaryMarkdown({
     buf.writeln();
   }
 
-  if (sections.contains('inBody')) {
+  if (!isMoodOnly && sections.contains('inBody')) {
     buf.writeln('## ${it.reportIncludeInBody}');
     final snap = computeInBodySnapshot(ctrl: ctrl, nowH: nowH, loc: loc);
     if (snap.isEmpty) {
@@ -700,7 +881,7 @@ String buildClinicalSummaryMarkdown({
     buf.writeln();
   }
 
-  if (sections.contains('labs')) {
+  if (!isMoodOnly && sections.contains('labs')) {
     buf.writeln('## ${it.reportIncludeLabs}');
     final labs = ctrl.engine.labResults;
     if (labs.isEmpty) {
@@ -719,27 +900,98 @@ String buildClinicalSummaryMarkdown({
 
   if (sections.contains('feelings')) {
     buf.writeln('## ${it.reportIncludeFeelings}');
-    final minH = minS / 3600.0;
+    final moodReport = computeMoodPatternsReport(
+      entries: ctrl.feelings.entries,
+      now: ref,
+      windowDays: windowDays,
+    );
+    final minH = windowDays != null
+        ? dateTimeToEpochHours(ref.subtract(Duration(days: windowDays)))
+        : double.negativeInfinity;
     final entries = ctrl.feelings.entries
         .where((e) => e.timeH >= minH)
         .toList();
-    if (entries.isEmpty) {
+    if (moodReport.isEmpty) {
       buf.writeln('- None');
     } else {
-      final avgValence =
-          entries.map((e) => e.valence).reduce((a, b) => a + b) /
-          entries.length;
-      final avgArousal =
-          entries.map((e) => e.arousal).reduce((a, b) => a + b) /
-          entries.length;
+      String signed(double v) =>
+          v >= 0 ? '+${v.toStringAsFixed(2)}' : v.toStringAsFixed(2);
       buf.writeln(
-        '- Count: ${entries.length} · Mean valence ${avgValence.toStringAsFixed(2)} · Mean energy ${avgArousal.toStringAsFixed(2)}',
+        '- Count: ${moodReport.totalEntries} · '
+        '${fMsg.moodTriggersMeanValenceLabel} ${signed(moodReport.meanValence)} · '
+        '${fMsg.moodTriggersMeanArousalLabel} ${signed(moodReport.meanArousal)} · '
+        '${fMsg.moodTriggersMeanSpreadLabel} ${(moodReport.meanSpread * 100).round()}%',
       );
+
+      // Quadrant distribution
+      final quadParts = <String>[];
+      for (final z in [
+        VlQuadrantZone.highPositive,
+        VlQuadrantZone.lowPositive,
+        VlQuadrantZone.highNegative,
+        VlQuadrantZone.lowNegative,
+        VlQuadrantZone.neutral,
+      ]) {
+        final c = moodReport.quadrantCounts[z] ?? 0;
+        if (c > 0) {
+          final pct = ((c / moodReport.totalEntries) * 100).round();
+          quadParts.add('${fMsg.zoneLabel(z)} $pct% ($c)');
+        }
+      }
+      if (quadParts.isNotEmpty) {
+        buf.writeln('- ${fMsg.moodTriggersQuadrantHeader}: ${quadParts.join(' · ')}');
+      }
+
+      // Circadian rhythm summary
+      final activeBuckets = [
+        for (final b in moodReport.timeOfDayBuckets)
+          if (b.count > 0)
+            '${fMsg.moodTriggersTimeBuckets[b.bucketIndex]}: '
+            'V ${signed(b.meanValence)} / A ${signed(b.meanArousal)} (n=${b.count})',
+      ];
+      if (activeBuckets.isNotEmpty) {
+        buf.writeln(
+          '- ${fMsg.moodTriggersCircadianHeader}: ${activeBuckets.join('; ')}',
+        );
+      }
+
+      // Tag & trigger co-occurrence impacts
+      if (moodReport.tagImpacts.isNotEmpty) {
+        buf.writeln();
+        buf.writeln('### ${fMsg.moodTriggersTagsHeader}');
+        for (final imp in moodReport.tagImpacts.take(8)) {
+          buf.writeln(
+            '- ${fMsg.tagLabel(imp.tagId)} (n=${imp.count}): '
+            'V ${signed(imp.meanValence)} (ΔV ${signed(imp.deltaValence)})',
+          );
+        }
+      }
+
+      // Recent context notes
+      final noted = entries
+          .where((e) => e.note.trim().isNotEmpty)
+          .toList()
+        ..sort((a, b) => b.timeH.compareTo(a.timeH));
+      if (noted.isNotEmpty) {
+        buf.writeln();
+        buf.writeln('### ${fMsg.noteLabel}');
+        for (final e in noted.take(8)) {
+          final dt = e.timestamp;
+          final excerpt = e.note.trim().replaceAll(RegExp(r'\s+'), ' ');
+          final clipped =
+              excerpt.length > 120 ? '${excerpt.substring(0, 120)}…' : excerpt;
+          buf.writeln(
+            '- ${formatDayDisplay(dt)} '
+            '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} '
+            '[${fMsg.zoneLabel(e.zone)}]: $clipped',
+          );
+        }
+      }
     }
     buf.writeln();
   }
 
-  if (sections.contains('inventory')) {
+  if (!isMoodOnly && sections.contains('inventory')) {
     buf.writeln('## ${it.reportIncludeInventory}');
     final inv = ctrl.inventory.items;
     if (inv.isEmpty) {

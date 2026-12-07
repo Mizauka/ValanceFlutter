@@ -779,8 +779,12 @@ String localizedWorkspaceTabTitle(WorkspaceTab tab, ValenceAppController ctrl) {
       return msg.insightsTools.receptorLoadTitle;
     case WorkspaceTabKind.insightPatterns:
       return msg.insightsTools.patternsTitle;
+    case WorkspaceTabKind.insightMoodTriggers:
+      return msg.feelings.moodTriggersTitle;
     case WorkspaceTabKind.insightReports:
-      return msg.insightsTools.reportsTitle;
+      return ctrl.prefs.isFeelingsOnlyMode
+          ? msg.feelings.moodReportTitle
+          : msg.insightsTools.reportsTitle;
     case WorkspaceTabKind.toolPillbox:
       return msg.insightsTools.toolPillboxTitle;
     case WorkspaceTabKind.toolHalfLife:
@@ -851,6 +855,8 @@ String workspaceTabIcon(WorkspaceTabKind kind) {
       return 'biotech';
     case WorkspaceTabKind.insightPatterns:
       return 'compass';
+    case WorkspaceTabKind.insightMoodTriggers:
+      return 'sparkles';
     case WorkspaceTabKind.insightReports:
       return 'doc';
     case WorkspaceTabKind.toolPillbox:

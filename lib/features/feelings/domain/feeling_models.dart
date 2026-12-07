@@ -2,7 +2,8 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../../../engine/index.dart';
 
-/// Canonical somatic, autonomic, and cognitive tag IDs attached to feelings.
+/// Canonical somatic, autonomic, cognitive, and daily context/trigger tag IDs
+/// attached to feelings.
 ///
 /// Display labels live exclusively in `lib/i18n/domains/feelings_messages.dart`.
 class FeelingTagCatalog {
@@ -19,7 +20,8 @@ class FeelingTagCatalog {
     'euphoric',
   ];
 
-  static const List<String> allTags = [
+  /// Physical, autonomic, and affective state tags (16 canonical IDs).
+  static const List<String> somaticTags = [
     'palpitations',
     'tremor',
     'dry_mouth',
@@ -38,40 +40,105 @@ class FeelingTagCatalog {
     'grounded',
   ];
 
+  /// Everyday non-medical context & trigger tags (10 canonical IDs).
+  static const List<String> contextTags = [
+    'poor_sleep',
+    'good_sleep',
+    'work_study',
+    'social',
+    'alone_rest',
+    'exercise',
+    'caffeine_diet',
+    'outdoors',
+    'stress_event',
+    'cycle_weather',
+  ];
+
+  static const List<String> allTags = [...somaticTags, ...contextTags];
+
+  static final Set<String> _somaticSet = somaticTags.toSet();
+  static final Set<String> _contextSet = contextTags.toSet();
+
+  static bool isSomaticTag(String id) => _somaticSet.contains(id);
+  static bool isContextTag(String id) => _contextSet.contains(id);
+
+  /// True for built-in everyday context tags and user-created custom tags.
+  static bool isContextOrCustomTag(String id) =>
+      _contextSet.contains(id) || !_somaticSet.contains(id);
+
   /// Contextually relevant 4-tag subset surfaced after the user touches a
-  /// quadrant, avoiding a wall of 16 medical symptoms on initial open.
-  static List<String> contextualTagsFor(VlQuadrantZone zone) => switch (zone) {
-    VlQuadrantZone.highNegative => const [
-      'anxious',
-      'palpitations',
-      'irritable',
-      'insomnia',
-    ],
-    VlQuadrantZone.highPositive => const [
-      'focused',
-      'euphoric',
-      'warmth',
-      'palpitations',
-    ],
-    VlQuadrantZone.lowPositive => const [
-      'grounded',
-      'warmth',
-      'focused',
-      'drowsy',
-    ],
-    VlQuadrantZone.lowNegative => const [
-      'drowsy',
-      'body_heavy',
-      'brain_fog',
-      'dissociation',
-    ],
-    VlQuadrantZone.neutral => const [
-      'grounded',
-      'focused',
-      'drowsy',
-      'anxious',
-    ],
-  };
+  /// quadrant, avoiding a wall of tags on initial open.
+  static List<String> contextualTagsFor(
+    VlQuadrantZone zone, {
+    bool moodOnly = false,
+  }) {
+    if (moodOnly) {
+      return switch (zone) {
+        VlQuadrantZone.highNegative => const [
+          'anxious',
+          'stress_event',
+          'poor_sleep',
+          'irritable',
+        ],
+        VlQuadrantZone.highPositive => const [
+          'focused',
+          'euphoric',
+          'exercise',
+          'social',
+        ],
+        VlQuadrantZone.lowPositive => const [
+          'grounded',
+          'alone_rest',
+          'good_sleep',
+          'outdoors',
+        ],
+        VlQuadrantZone.lowNegative => const [
+          'drowsy',
+          'poor_sleep',
+          'brain_fog',
+          'stress_event',
+        ],
+        VlQuadrantZone.neutral => const [
+          'grounded',
+          'work_study',
+          'alone_rest',
+          'good_sleep',
+        ],
+      };
+    }
+    return switch (zone) {
+      VlQuadrantZone.highNegative => const [
+        'anxious',
+        'palpitations',
+        'irritable',
+        'insomnia',
+      ],
+      VlQuadrantZone.highPositive => const [
+        'focused',
+        'euphoric',
+        'warmth',
+        'palpitations',
+      ],
+      VlQuadrantZone.lowPositive => const [
+        'grounded',
+        'warmth',
+        'focused',
+        'drowsy',
+      ],
+      VlQuadrantZone.lowNegative => const [
+        'drowsy',
+        'body_heavy',
+        'brain_fog',
+        'dissociation',
+      ],
+      VlQuadrantZone.neutral => const [
+        'grounded',
+        'focused',
+        'drowsy',
+        'anxious',
+      ],
+    };
+  }
 }
 
 /// Compact serializable substance state frozen at the moment a feeling is logged.

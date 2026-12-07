@@ -165,8 +165,6 @@ enum MobileHomeStyle {
 }
 
 enum UsageFocus {
-  hrt('hrt'),
-  medication('medication'),
   comprehensive('comprehensive'),
   feelingsOnly('feelings_only');
 
@@ -174,9 +172,9 @@ enum UsageFocus {
   final String id;
 
   static UsageFocus fromId(String? raw) {
-    for (final v in UsageFocus.values) {
-      if (v.id == raw) return v;
-    }
+    if (raw == UsageFocus.feelingsOnly.id) return UsageFocus.feelingsOnly;
+    // Legacy values ('hrt', 'medication', 'comprehensive', null) map cleanly
+    // to hybrid/comprehensive mode so existing users keep full tracking.
     return UsageFocus.comprehensive;
   }
 }
@@ -374,6 +372,7 @@ class AppPreferencesStore extends ChangeNotifier {
   MobileHomeStyle _mobileHomeStyle = MobileHomeStyle.timeline;
   bool _timelineShowStateNotes = true;
   bool _timelineShowToleranceCard = true;
+  final List<String> _customFeelingTags = [];
   SharedPreferences? _prefs;
 
   bool get disclaimerAccepted => _disclaimerAccepted;
@@ -410,6 +409,8 @@ class AppPreferencesStore extends ChangeNotifier {
   MobileHomeStyle get mobileHomeStyle => _mobileHomeStyle;
   bool get timelineShowStateNotes => _timelineShowStateNotes;
   bool get timelineShowToleranceCard => _timelineShowToleranceCard;
+  List<String> get customFeelingTags =>
+      List<String>.unmodifiable(_customFeelingTags);
 
   HomeLayoutConfig homeLayoutFor({required bool isDesktop}) =>
       isDesktop ? _desktopHomeLayout : _mobileHomeLayout;
@@ -539,6 +540,15 @@ class AppPreferencesStore extends ChangeNotifier {
         _timelineShowToleranceCard =
             parsed['timelineShowToleranceCard'] != false;
       }
+      if (parsed['customFeelingTags'] is List) {
+        _customFeelingTags
+          ..clear()
+          ..addAll(
+            (parsed['customFeelingTags'] as List)
+                .map((e) => e?.toString().trim() ?? '')
+                .where((s) => s.isNotEmpty),
+          );
+      }
       notifyListeners();
     } on Object catch (e) {
       debugPrint('AppPreferencesStore.init failed to parse preferences: $e');
@@ -579,6 +589,7 @@ class AppPreferencesStore extends ChangeNotifier {
           'mobileHomeStyle': _mobileHomeStyle.id,
           'timelineShowStateNotes': _timelineShowStateNotes,
           'timelineShowToleranceCard': _timelineShowToleranceCard,
+          'customFeelingTags': List<String>.from(_customFeelingTags),
         }),
       );
     } on Object catch (e) {
@@ -642,24 +653,7 @@ class AppPreferencesStore extends ChangeNotifier {
     _usageFocus = focus;
     if (applyPresets) {
       switch (focus) {
-        case UsageFocus.hrt:
-          if (_mode == HrtTargetMode.none) {
-            _mode = HrtTargetMode.feminizing;
-          }
-          _mobileHomeStyle = MobileHomeStyle.timeline;
-          _showEffectCurve = true;
-          _timelineShowStateNotes = true;
-          _timelineShowToleranceCard = false;
-          _inventoryAutoDeduct = true;
-        case UsageFocus.medication:
-          _mode = HrtTargetMode.none;
-          _mobileHomeStyle = MobileHomeStyle.timeline;
-          _showEffectCurve = true;
-          _timelineShowStateNotes = true;
-          _timelineShowToleranceCard = true;
-          _inventoryAutoDeduct = true;
         case UsageFocus.comprehensive:
-          _mode = HrtTargetMode.none;
           _mobileHomeStyle = MobileHomeStyle.timeline;
           _showEffectCurve = true;
           _toleranceAttenuationEnabled = true;
@@ -676,6 +670,29 @@ class AppPreferencesStore extends ChangeNotifier {
           _inventoryAutoDeduct = false;
       }
     }
+    notifyListeners();
+    _persist();
+  }
+
+  String? addCustomFeelingTag(String raw) {
+    final cleaned = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (cleaned.isEmpty) return null;
+    final clipped = cleaned.length > 24 ? cleaned.substring(0, 24) : cleaned;
+    final lower = clipped.toLowerCase();
+    for (final existing in _customFeelingTags) {
+      if (existing.toLowerCase() == lower) return existing;
+    }
+    if (_customFeelingTags.length >= 40) {
+      _customFeelingTags.removeAt(0);
+    }
+    _customFeelingTags.add(clipped);
+    notifyListeners();
+    _persist();
+    return clipped;
+  }
+
+  void removeCustomFeelingTag(String tag) {
+    if (!_customFeelingTags.remove(tag)) return;
     notifyListeners();
     _persist();
   }

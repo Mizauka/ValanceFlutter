@@ -13,7 +13,7 @@ import '../../widgets/journal_library_settings.dart';
 /// Full-screen, sharp-corner first-launch & version-upgrade setup wizard:
 /// 1. General Disclaimer (full-screen, mandatory before entering the app)
 /// 2. Theme & Appearance (language, light/dark/system, accent, palette)
-/// 3. Usage Focus / Tendency (HRT / Daily Meds / Comprehensive)
+/// 3. Usage Focus / Tendency (Hybrid vs Mood)
 /// 4. Feature Toggles (home style, timeline cards, effect/tolerance, auto-deduct)
 /// 5. Substance Libraries (per-library disclaimer confirmation before enabling)
 class OnboardingFlowView extends StatefulWidget {
@@ -515,7 +515,6 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
     final t = context.vl;
     final scale = context.vlScale;
     final oi = ctrl.messages.onboardingInventory;
-    final rp = ctrl.messages.rightPanel;
     final current = ctrl.prefs.usageFocus;
 
     return Column(
@@ -532,32 +531,12 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
         ),
         const SizedBox(height: 14),
         _FocusOptionCard(
-          key: const ValueKey('onboarding-focus-hrt'),
-          icon: 'curve',
-          title: oi.focusHrtTitle,
-          description: oi.focusHrtDesc,
-          selected: current == UsageFocus.hrt,
-          accentColor: t.primary.base,
-          onTap: () => ctrl.prefs.setUsageFocus(UsageFocus.hrt),
-        ),
-        const SizedBox(height: 10),
-        _FocusOptionCard(
-          key: const ValueKey('onboarding-focus-medication'),
-          icon: 'pill',
-          title: oi.focusMedicationTitle,
-          description: oi.focusMedicationDesc,
-          selected: current == UsageFocus.medication,
-          accentColor: t.secondary.base,
-          onTap: () => ctrl.prefs.setUsageFocus(UsageFocus.medication),
-        ),
-        const SizedBox(height: 10),
-        _FocusOptionCard(
           key: const ValueKey('onboarding-focus-comprehensive'),
           icon: 'sparkles',
           title: oi.focusComprehensiveTitle,
           description: oi.focusComprehensiveDesc,
           selected: current == UsageFocus.comprehensive,
-          accentColor: t.info.base,
+          accentColor: t.primary.base,
           onTap: () => ctrl.prefs.setUsageFocus(UsageFocus.comprehensive),
         ),
         const SizedBox(height: 10),
@@ -567,42 +546,9 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
           title: oi.focusFeelingsOnlyTitle,
           description: oi.focusFeelingsOnlyDesc,
           selected: current == UsageFocus.feelingsOnly,
-          accentColor: t.success.base,
+          accentColor: t.secondary.base,
           onTap: () => ctrl.prefs.setUsageFocus(UsageFocus.feelingsOnly),
         ),
-        if (current == UsageFocus.hrt) ...[
-          const SizedBox(height: 14),
-          Container(
-            color: t.bgSurface,
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _SectionLabel(oi.hrtSubModeLabel),
-                VlSegmentedControl<HrtTargetMode>(
-                  value: ctrl.prefs.hrtTargetMode,
-                  variant: VlSegmentVariant.morphGrid,
-                  columns: 3,
-                  options: [
-                    VlSegmentOption(
-                      value: HrtTargetMode.feminizing,
-                      label: rp.hrtModeFeminizing,
-                    ),
-                    VlSegmentOption(
-                      value: HrtTargetMode.masculinizing,
-                      label: rp.hrtModeMasculinizing,
-                    ),
-                    VlSegmentOption(
-                      value: HrtTargetMode.none,
-                      label: rp.hrtModeNone,
-                    ),
-                  ],
-                  onChanged: ctrl.prefs.setHrtTargetMode,
-                ),
-              ],
-            ),
-          ),
-        ],
       ],
     );
   }

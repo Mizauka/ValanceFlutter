@@ -9,6 +9,7 @@ import '../../../state/substance_colors_store.dart';
 import '../../../ui/widgets/flat_ui.dart';
 import '../domain/feeling_correlator.dart';
 import '../domain/feeling_models.dart';
+import 'feeling_tag_picker.dart';
 
 enum _InspectorCanvasAction { point, stroke }
 
@@ -298,19 +299,6 @@ class _FeelingInspectorViewState extends State<FeelingInspectorView> {
                       .toList(growable: false) ??
                   const <FrozenSubstanceState>[]);
 
-        final contextualTags = FeelingTagCatalog.contextualTagsFor(zone);
-        final contextualSet = contextualTags.toSet();
-        final primaryTags = _showAllTags
-            ? contextualTags
-            : {
-                ..._selectedTags,
-                ...contextualTags,
-              }.toList(growable: false);
-        final extraTags = [
-          for (final id in FeelingTagCatalog.allTags)
-            if (!contextualSet.contains(id)) id,
-        ];
-
         final content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -497,60 +485,26 @@ class _FeelingInspectorViewState extends State<FeelingInspectorView> {
             // Somatic & state tags
             FlatSectionHeader(title: fMsg.tagsHeading),
             const SizedBox(height: 8),
-            Wrap(
-              alignment: WrapAlignment.start,
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final tagId in primaryTags)
-                  VlTag(
-                    size: VlTagSize.sm,
-                    clickable: true,
-                    active: _selectedTags.contains(tagId),
-                    tone: _selectedTags.contains(tagId)
-                        ? VlTone.primary
-                        : VlTone.neutral,
-                    onTap: () => _toggleTag(tagId),
-                    child: Text(fMsg.tagLabel(tagId)),
-                  ),
-                VlTag(
-                  key: const ValueKey('feeling-inspector-more-tags'),
-                  size: VlTagSize.sm,
-                  clickable: true,
-                  tone: VlTone.neutral,
-                  onTap: () => setState(() => _showAllTags = !_showAllTags),
-                  child: Text(
-                    _showAllTags ? fMsg.collapseAdvice : '+ ${fMsg.moreTagsBtn}',
-                  ),
-                ),
-              ],
-            ),
-            VlCollapse(
-              open: _showAllTags,
-              child: SizedBox(
-                width: double.infinity,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Wrap(
-                    alignment: WrapAlignment.start,
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final tagId in extraTags)
-                        VlTag(
-                          size: VlTagSize.sm,
-                          clickable: true,
-                          active: _selectedTags.contains(tagId),
-                          tone: _selectedTags.contains(tagId)
-                              ? VlTone.primary
-                              : VlTone.neutral,
-                          onTap: () => _toggleTag(tagId),
-                          child: Text(fMsg.tagLabel(tagId)),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+            FeelingTagPicker(
+              zone: zone,
+              selectedTags: _selectedTags,
+              showAll: _showAllTags,
+              moreChipKey: 'feeling-inspector-more-tags',
+              onToggleShowAll: () =>
+                  setState(() => _showAllTags = !_showAllTags),
+              onToggleTag: _toggleTag,
+              onEnsureTagSelected: (tag) {
+                setState(() {
+                  _selectedTags.add(tag);
+                  _confirmDelete = false;
+                });
+              },
+              onRemoveCustomTag: (tag) {
+                setState(() {
+                  _selectedTags.remove(tag);
+                  _confirmDelete = false;
+                });
+              },
             ),
             const SizedBox(height: 14),
 

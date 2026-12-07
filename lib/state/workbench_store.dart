@@ -55,6 +55,7 @@ enum MobileSheetKind {
   insightInBody,
   insightReceptorLoad,
   insightPatterns,
+  insightMoodTriggers,
   insightReports,
   toolPillbox,
   toolHalfLife,
@@ -109,6 +110,7 @@ enum WorkspaceTabKind {
   insightInBody,
   insightReceptorLoad,
   insightPatterns,
+  insightMoodTriggers,
   insightReports,
   toolPillbox,
   toolHalfLife,
@@ -1187,6 +1189,14 @@ class WorkbenchStore extends ChangeNotifier {
     tabId: 'insight-patterns',
     title: getTvpMessages(locale).insightsTools.patternsTitle,
     subtitle: 'INSIGHT',
+  );
+
+  void openInsightMoodTriggers(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.insightMoodTriggers,
+    desktopKind: WorkspaceTabKind.insightMoodTriggers,
+    tabId: 'insight-mood-triggers',
+    title: getTvpMessages(locale).feelings.moodTriggersTitle,
+    subtitle: 'MOOD',
   );
 
   void openInsightReports(VlLocale locale) => _openModulePage(

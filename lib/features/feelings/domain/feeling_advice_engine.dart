@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../../engine/index.dart';
 import 'feeling_correlator.dart';
 import 'feeling_models.dart';
@@ -10,7 +12,7 @@ enum FeelingAdviceSeverity {
   positive,
 }
 
-/// 26 deterministic, zero-LLM clinical & harm-reduction advice rule templates.
+/// 31 deterministic, zero-LLM clinical, harm-reduction & mood-rhythm rule templates.
 ///
 /// All rendered titles and bodies live in `lib/i18n/domains/feelings_messages.dart`.
 enum FeelingAdviceRuleId {
@@ -40,6 +42,11 @@ enum FeelingAdviceRuleId {
   calmPositiveBaseline,
   energizedPositiveFlow,
   lowMoodUnmedicatedCare,
+  moodSustainedLowStreak,
+  moodLateNightAnxietyRhythm,
+  moodIntradaySwingHigh,
+  moodTriggerLowCorrelation,
+  moodPositiveAnchorTag,
 }
 
 /// One triggered deterministic advice card with optional structured parameters.
@@ -115,7 +122,7 @@ bool _isEstrogen(FrozenSubstanceState s) {
   return g == 'E2' || s.drugId.startsWith('hrt_e');
 }
 
-/// Evaluates 26 deterministic local rules against the latest feeling context
+/// Evaluates 31 deterministic local rules against the latest feeling context
 /// and longitudinal [FeelingAnalyticsSummary].
 ///
 /// Pure, instant, zero-network, and hallucination-free.
@@ -516,6 +523,174 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
         priority: 56,
       ),
     );
+  }
+
+  // 27. Drug-free mood rhythm: sustained low mood across >= 2 calendar days in 72h
+  final latestH = entry.timeH;
+  final recent72 = [
+    for (final ctx in analytics.contexts)
+      if (ctx.entry.timeH >= latestH - 72.0 && ctx.entry.timeH <= latestH + 0.01)
+        ctx.entry,
+  ];
+  if (recent72.length >= 3 && entry.valence <= -0.15) {
+    final days = <String>{
+      for (final e in recent72)
+        '${e.timestamp.year}-${e.timestamp.month}-${e.timestamp.day}',
+    };
+    final meanV =
+        recent72.fold<double>(0.0, (s, e) => s + e.valence) / recent72.length;
+    if (days.length >= 2 && meanV <= -0.25) {
+      emit(
+        FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.moodSustainedLowStreak,
+          severity: FeelingAdviceSeverity.caution,
+          priority: 64,
+          metricPercent: (meanV.abs() * 100).round().clamp(1, 100),
+          sampleCount: recent72.length,
+        ),
+      );
+    }
+  }
+
+  // 28. Drug-free mood rhythm: recurring late-night anxiety / insomnia (22:00–04:00)
+  final recent14d = [
+    for (final ctx in analytics.contexts)
+      if (ctx.entry.timeH >= latestH - 14.0 * 24.0) ctx.entry,
+  ];
+  var lateNightAnxiousCount = 0;
+  for (final e in recent14d) {
+    final hr = e.timestamp.hour;
+    final isLateNight = hr >= 22 || hr < 4;
+    if (!isLateNight) continue;
+    final hasTension =
+        (e.valence <= -0.20 && e.arousal >= 0.25) ||
+        e.tags.contains('anxious') ||
+        e.tags.contains('insomnia');
+    if (hasTension) lateNightAnxiousCount++;
+  }
+  if (lateNightAnxiousCount >= 2) {
+    emit(
+      FeelingAdviceItem(
+        ruleId: FeelingAdviceRuleId.moodLateNightAnxietyRhythm,
+        severity: FeelingAdviceSeverity.info,
+        priority: 60,
+        sampleCount: lateNightAnxiousCount,
+      ),
+    );
+  }
+
+  // 29. Drug-free mood rhythm: wide intraday swing on latest calendar day
+  final latestDay = entry.timestamp;
+  final sameDayEntries = [
+    for (final ctx in analytics.contexts)
+      if (ctx.entry.timestamp.year == latestDay.year &&
+          ctx.entry.timestamp.month == latestDay.month &&
+          ctx.entry.timestamp.day == latestDay.day)
+        ctx.entry,
+  ];
+  if (sameDayEntries.length >= 2) {
+    var minV = sameDayEntries.first.valence;
+    var maxV = sameDayEntries.first.valence;
+    var minA = sameDayEntries.first.arousal;
+    var maxA = sameDayEntries.first.arousal;
+    for (final e in sameDayEntries.skip(1)) {
+      if (e.valence < minV) minV = e.valence;
+      if (e.valence > maxV) maxV = e.valence;
+      if (e.arousal < minA) minA = e.arousal;
+      if (e.arousal > maxA) maxA = e.arousal;
+    }
+    final vSpan = maxV - minV;
+    final aSpan = maxA - minA;
+    if (vSpan >= 0.90 || aSpan >= 0.95) {
+      emit(
+        FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.moodIntradaySwingHigh,
+          severity: FeelingAdviceSeverity.info,
+          priority: 57,
+          metricPercent: (math.max(vSpan, aSpan) * 50).round().clamp(1, 100),
+          sampleCount: sameDayEntries.length,
+        ),
+      );
+    }
+  }
+
+  // 30 & 31. Context / custom tag co-occurrence triggers & positive anchors
+  if (analytics.contexts.length >= 2) {
+    final allValenceMean =
+        analytics.contexts.fold<double>(0.0, (s, c) => s + c.entry.valence) /
+        analytics.contexts.length;
+    final refValence = analytics.baseline.sampleCount >= 2
+        ? analytics.baseline.meanValence
+        : allValenceMean;
+
+    final tagSums = <String, double>{};
+    final tagCounts = <String, int>{};
+    for (final ctx in analytics.contexts) {
+      final uniqueTags = ctx.entry.tags.toSet();
+      for (final tag in uniqueTags) {
+        if (!FeelingTagCatalog.isContextOrCustomTag(tag)) continue;
+        tagSums[tag] = (tagSums[tag] ?? 0.0) + ctx.entry.valence;
+        tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
+      }
+    }
+
+    String? worstTag;
+    var worstMean = 0.0;
+    var worstDelta = 0.0;
+    var worstCount = 0;
+
+    String? bestTag;
+    var bestMean = 0.0;
+    var bestCount = 0;
+
+    for (final kv in tagCounts.entries) {
+      if (kv.value < 2) continue;
+      final mean = tagSums[kv.key]! / kv.value;
+      final delta = mean - refValence;
+      if ((mean <= -0.20 && delta <= -0.20) || mean <= -0.35) {
+        if (worstTag == null || mean < worstMean) {
+          worstTag = kv.key;
+          worstMean = mean;
+          worstDelta = delta;
+          worstCount = kv.value;
+        }
+      }
+      if (mean >= 0.35) {
+        if (bestTag == null || mean > bestMean) {
+          bestTag = kv.key;
+          bestMean = mean;
+          bestCount = kv.value;
+        }
+      }
+    }
+
+    if (worstTag != null) {
+      final dropPct = math
+          .max(worstDelta.abs(), worstMean.abs())
+          .clamp(0.01, 1.0);
+      emit(
+        FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.moodTriggerLowCorrelation,
+          severity: FeelingAdviceSeverity.info,
+          priority: 55,
+          subjectName: worstTag,
+          metricPercent: (dropPct * 100).round().clamp(1, 100),
+          sampleCount: worstCount,
+        ),
+      );
+    }
+    if (bestTag != null) {
+      emit(
+        FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.moodPositiveAnchorTag,
+          severity: FeelingAdviceSeverity.positive,
+          priority: 48,
+          subjectName: bestTag,
+          metricPercent: (bestMean * 100).round().clamp(1, 100),
+          sampleCount: bestCount,
+        ),
+      );
+    }
   }
 
   final ordered = triggered.values.toList()

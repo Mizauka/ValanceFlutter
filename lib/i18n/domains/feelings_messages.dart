@@ -107,6 +107,28 @@ class FeelingsMessages {
     required this.moodInsightsDominantSub,
     required this.promptMoodTableHeader,
     required this.promptMoodInstructions,
+    required this.tagGroupSomatic,
+    required this.tagGroupContext,
+    required this.tagGroupCustom,
+    required this.addCustomTagBtn,
+    required this.addCustomTagDialogTitle,
+    required this.addCustomTagPlaceholder,
+    required this.addCustomTagConfirmBtn,
+    required this.moodTriggersTitle,
+    required this.moodTriggersSub,
+    required this.moodTriggersEmptyTitle,
+    required this.moodTriggersEmptyDesc,
+    required this.moodTriggersQuadrantHeader,
+    required this.moodTriggersCircadianHeader,
+    required this.moodTriggersTimeBuckets,
+    required this.moodTriggersTagsHeader,
+    required this.moodTriggersTagsEmptyHint,
+    required this.moodTriggersAnchorBadge,
+    required this.moodTriggersTriggerBadge,
+    required this.moodTriggersMeanValenceLabel,
+    required this.moodTriggersMeanArousalLabel,
+    required this.moodTriggersMeanSpreadLabel,
+    required this.moodReportTitle,
   });
 
   final String localeCode;
@@ -212,6 +234,28 @@ class FeelingsMessages {
   moodInsightsDominantSub;
   final String promptMoodTableHeader;
   final String promptMoodInstructions;
+  final String tagGroupSomatic;
+  final String tagGroupContext;
+  final String tagGroupCustom;
+  final String addCustomTagBtn;
+  final String addCustomTagDialogTitle;
+  final String addCustomTagPlaceholder;
+  final String addCustomTagConfirmBtn;
+  final String moodTriggersTitle;
+  final String moodTriggersSub;
+  final String moodTriggersEmptyTitle;
+  final String moodTriggersEmptyDesc;
+  final String moodTriggersQuadrantHeader;
+  final String moodTriggersCircadianHeader;
+  final List<String> moodTriggersTimeBuckets;
+  final String moodTriggersTagsHeader;
+  final String moodTriggersTagsEmptyHint;
+  final String moodTriggersAnchorBadge;
+  final String moodTriggersTriggerBadge;
+  final String moodTriggersMeanValenceLabel;
+  final String moodTriggersMeanArousalLabel;
+  final String moodTriggersMeanSpreadLabel;
+  final String moodReportTitle;
 
   String tagLabel(String id) => tags[id] ?? id;
 
@@ -346,6 +390,26 @@ class FeelingsMessages {
       title: '无活性药物下的低落疲惫',
       body: '当前无明显活性药物暴露，但情绪偏向低落疲惫。请优先关注睡眠、进食与压力负荷，对自己多一点耐心，必要时向信任的人或专业支持求助。',
     ),
+    FeelingAdviceRuleId.moodSustainedLowStreak => (
+      title: '近 3 天持续偏低落（共 $n 条 · 平均 -$pct%）',
+      body: '近 72 小时跨多日的情绪效价持续处于负向区间。建议降低非必要日程负荷，优先照顾睡眠与饮食，并和信任的人聊聊或考虑寻求支持。',
+    ),
+    FeelingAdviceRuleId.moodLateNightAnxietyRhythm => (
+      title: '深夜焦躁/失眠节律（近 14 天 $n 次）',
+      body: '你在 22:00–04:00 时段多次记录到紧绷、高唤醒或失眠。睡前 1 小时减少蓝光与信息输入、留出固定缓冲仪式通常有助于平稳入睡。',
+    ),
+    FeelingAdviceRuleId.moodIntradaySwingHigh => (
+      title: '今日情绪起伏幅度较大（$n 条 · 跨度约 $pct%）',
+      body: '同一自然日内你的效价或唤醒度跨越了较大区间。回看今天不同时间点附带的标签与备注，能帮你找出引发落差的关键情境。',
+    ),
+    FeelingAdviceRuleId.moodTriggerLowCorrelation => (
+      title: '情境线索：「${kFeelingsZhCn.tagLabel(sub)}」常伴随效价走低',
+      body: '在附带「${kFeelingsZhCn.tagLabel(sub)}」的 $n 次记录中，你的平均情绪效价偏低约 $pct%。提前为这类场景准备休息缓冲或拆解压力往往更有效。',
+    ),
+    FeelingAdviceRuleId.moodPositiveAnchorTag => (
+      title: '正向锚点：「${kFeelingsZhCn.tagLabel(sub)}」常伴随良好状态',
+      body: '在附带「${kFeelingsZhCn.tagLabel(sub)}」的 $n 次记录中，你的平均正向效价达 +$pct%。情绪紧绷或低落时，可以优先把它当作温和的日常支点。',
+    ),
   };
 }
 
@@ -458,6 +522,26 @@ class FeelingsMessages {
     FeelingAdviceRuleId.lowMoodUnmedicatedCare => (
       title: '無活性藥物下的低落疲憊',
       body: '目前無明顯活性藥物暴露但感受偏低落。請留意睡眠、飲食與壓力負荷，必要時向信任的人或專業支援求助。',
+    ),
+    FeelingAdviceRuleId.moodSustainedLowStreak => (
+      title: '近 3 天持續偏低落（共 $n 條 · 平均 -$pct%）',
+      body: '近 72 小時跨多日的情緒效價持續處於負向區間。建議放慢非必要安排，優先照顧睡眠與飲食，並向信任的人聊聊或尋求支持。',
+    ),
+    FeelingAdviceRuleId.moodLateNightAnxietyRhythm => (
+      title: '深夜焦躁／失眠節律（近 14 天 $n 次）',
+      body: '你在 22:00–04:00 時段多次記錄到緊繃、高喚醒或失眠。睡前 1 小時降低藍光與資訊負荷、建立固定放鬆流程常有幫助。',
+    ),
+    FeelingAdviceRuleId.moodIntradaySwingHigh => (
+      title: '今日情緒起伏幅度較大（$n 條 · 跨度約 $pct%）',
+      body: '同一自然日內你的效價或喚醒度跨越了較大區間。回顧今日不同時間點的標籤與備註，能幫助辨識觸發波動的關鍵情境。',
+    ),
+    FeelingAdviceRuleId.moodTriggerLowCorrelation => (
+      title: '情境線索：「${kFeelingsZhTw.tagLabel(sub)}」常伴隨效價走低',
+      body: '在附帶「${kFeelingsZhTw.tagLabel(sub)}」的 $n 次記錄中，你的平均情緒效價偏低約 $pct%。為這類情境預留緩衝與休息空間通常更有幫助。',
+    ),
+    FeelingAdviceRuleId.moodPositiveAnchorTag => (
+      title: '正向錨點：「${kFeelingsZhTw.tagLabel(sub)}」常伴隨良好狀態',
+      body: '在附帶「${kFeelingsZhTw.tagLabel(sub)}」的 $n 次記錄中，你的平均正向效價達 +$pct%。感到低落或緊繃時，可優先把它作為溫和的日常支點。',
     ),
   };
 }
@@ -588,6 +672,26 @@ class FeelingsMessages {
       title: 'Low mood without active substance load',
       body: 'No active pharmacological load is present while mood feels heavy. Check sleep, nourishment, and stress load, and reach out to trusted support if low mood persists.',
     ),
+    FeelingAdviceRuleId.moodSustainedLowStreak => (
+      title: 'Sustained low-mood streak ($n entries · avg -$pct%)',
+      body: 'Valence has remained negative across multiple days over the last 72 hours. Lighten non-essential demands, protect sleep and meals, and consider reaching out to trusted support.',
+    ),
+    FeelingAdviceRuleId.moodLateNightAnxietyRhythm => (
+      title: 'Late-night tension pattern ($n times in 14d)',
+      body: 'Tension, elevated arousal, or insomnia recurred between 22:00 and 04:00. A consistent screen-off wind-down hour before bed often softens late-night spikes.',
+    ),
+    FeelingAdviceRuleId.moodIntradaySwingHigh => (
+      title: 'Wide intraday affect swing ($n entries · ~$pct% span)',
+      body: 'Your valence or arousal spanned a broad range within a single calendar day. Reviewing tags and notes around each shift can clarify what pulled mood up or down.',
+    ),
+    FeelingAdviceRuleId.moodTriggerLowCorrelation => (
+      title: 'Context clue: "${kFeelingsEn.tagLabel(sub)}" tracks with lower valence',
+      body: 'Across $n entries tagged "${kFeelingsEn.tagLabel(sub)}", mean valence trends ~$pct% lower. Planning recovery buffers around this trigger can soften mood dips.',
+    ),
+    FeelingAdviceRuleId.moodPositiveAnchorTag => (
+      title: 'Positive anchor: "${kFeelingsEn.tagLabel(sub)}" tracks with brighter mood',
+      body: 'Across $n entries tagged "${kFeelingsEn.tagLabel(sub)}", mean valence averages +$pct%. Keep this activity in mind as a gentle anchor on heavier days.',
+    ),
   };
 }
 
@@ -708,6 +812,26 @@ class FeelingsMessages {
       title: '活性物質なしでの低調・疲労',
       body: '目立った薬理負荷がない状態で気分が落ち込んでいます。睡眠・食事・ストレス負荷を見直し、続く場合は信頼できる人や専門家へ相談してください。',
     ),
+    FeelingAdviceRuleId.moodSustainedLowStreak => (
+      title: '直近3日間の低調傾向（$n 件 · 平均 -$pct%）',
+      body: '直近72時間にわたり複数日で感情価がマイナス圏に留まっています。予定の負担を少し減らし、睡眠と食事を優先しつつ信頼できる人へ相談することも検討してください。',
+    ),
+    FeelingAdviceRuleId.moodLateNightAnxietyRhythm => (
+      title: '深夜帯の緊張・不眠傾向（直近14日で $n 回）',
+      body: '22:00〜04:00 の時間帯に緊張・高覚醒・不眠が繰り返し記録されています。就寝1時間前の刺激や画面負荷を減らす習慣が助けになります。',
+    ),
+    FeelingAdviceRuleId.moodIntradaySwingHigh => (
+      title: '同日内の気分変動幅が大きめ（$n 件 · 幅約 $pct%）',
+      body: '同じ1日の中で感情価または覚醒度が大きく動いています。各記録のタグやメモを見返すと、上下のきっかけを整理しやすくなります。',
+    ),
+    FeelingAdviceRuleId.moodTriggerLowCorrelation => (
+      title: '状況ヒント：「${kFeelingsJa.tagLabel(sub)}」の記録で感情価が低め',
+      body: '「${kFeelingsJa.tagLabel(sub)}」を含む $n 件の記録では平均感情価が約 $pct% 低めです。この場面の前後に休息の余白を用意すると負担を和らげやすくなります。',
+    ),
+    FeelingAdviceRuleId.moodPositiveAnchorTag => (
+      title: '安定アンカー：「${kFeelingsJa.tagLabel(sub)}」の記録は良好な傾向',
+      body: '「${kFeelingsJa.tagLabel(sub)}」を含む $n 件の記録では平均感情価が +$pct% です。気分が揺らぐ日の穏やかな支えとして覚えておくと役立ちます。',
+    ),
   };
 }
 
@@ -788,6 +912,16 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
     'dissociation': '解离抽离',
     'euphoric': '愉悦雀跃',
     'grounded': '安定踏实',
+    'poor_sleep': '睡眠不足',
+    'good_sleep': '睡眠充足',
+    'work_study': '工作学习',
+    'social': '社交聚会',
+    'alone_rest': '独处休息',
+    'exercise': '运动活动',
+    'caffeine_diet': '咖啡饮食',
+    'outdoors': '户外日照',
+    'stress_event': '压力事件',
+    'cycle_weather': '天气生理',
   },
   promptHeader: (days) => '# The Valence Project · 最近 $days 天脱敏用药与感受联合分析请求',
   promptNoRecentData: '（最近时间窗内暂无感受记录）',
@@ -859,6 +993,28 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
       '1. 总结近几天的昼夜情绪节律（如晨间、午后、夜间在愉悦度与唤醒度上的变化规律）；\n'
       '2. 梳理高频标签或备注情境与低落、焦虑或平静状态的共现线索；\n'
       '3. 给出 2–3 条温和、可执行的日常自我观察或节律调整建议（无需医疗诊断）。',
+  tagGroupSomatic: '状态与体感',
+  tagGroupContext: '日常情境与触发',
+  tagGroupCustom: '自定义标签',
+  addCustomTagBtn: '自定义',
+  addCustomTagDialogTitle: '新增自定义标签',
+  addCustomTagPlaceholder: '例如 加班、散步、独处、咖啡…',
+  addCustomTagConfirmBtn: '添加',
+  moodTriggersTitle: '情绪节律与触发',
+  moodTriggersSub: '昼夜波动、象限占比与标签影响',
+  moodTriggersEmptyTitle: '所选时段暂无情绪记录',
+  moodTriggersEmptyDesc: '记录四象限感受并附带日常情境或自定义标签后，这里会自动统计昼夜节律与高低落点线索。',
+  moodTriggersQuadrantHeader: '象限分布',
+  moodTriggersCircadianHeader: '昼夜节律（平均效价 V / 唤醒 A）',
+  moodTriggersTimeBuckets: const ['晨 05–11', '午 11–17', '晚 17–22', '夜 22–05'],
+  moodTriggersTagsHeader: '标签与情境共现影响',
+  moodTriggersTagsEmptyHint: '使用同一标签记录至少 2 次后，这里会按效价偏移排行正向锚点与低落触发线索。',
+  moodTriggersAnchorBadge: '正向锚点',
+  moodTriggersTriggerBadge: '低落线索',
+  moodTriggersMeanValenceLabel: '平均效价',
+  moodTriggersMeanArousalLabel: '平均唤醒',
+  moodTriggersMeanSpreadLabel: '平均混杂',
+  moodReportTitle: '情绪复盘报告',
 );
 
 final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
@@ -938,6 +1094,16 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
     'dissociation': '解離抽離',
     'euphoric': '愉悅雀躍',
     'grounded': '安定踏實',
+    'poor_sleep': '睡眠不足',
+    'good_sleep': '睡眠充足',
+    'work_study': '工作學習',
+    'social': '社交聚會',
+    'alone_rest': '獨處休息',
+    'exercise': '運動活動',
+    'caffeine_diet': '咖啡飲食',
+    'outdoors': '戶外日照',
+    'stress_event': '壓力事件',
+    'cycle_weather': '天氣生理',
   },
   promptHeader: (days) => '# The Valence Project · 最近 $days 天去識別化用藥與感受聯合分析請求',
   promptNoRecentData: '（最近時間窗內暫無感受記錄）',
@@ -1009,6 +1175,28 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
       '1. 整理近幾天的晝夜情緒節律（晨間、午後、夜間在愉悅度與喚醒度上的趨勢）；\n'
       '2. 歸納高頻標籤或備註情境與低落、焦慮或平靜狀態的共現線索；\n'
       '3. 提供 2–3 條溫和、可執行的日常自我觀察或作息調整建議（不需醫療診斷）。',
+  tagGroupSomatic: '狀態與體感',
+  tagGroupContext: '日常情境與觸發',
+  tagGroupCustom: '自訂標籤',
+  addCustomTagBtn: '自訂',
+  addCustomTagDialogTitle: '新增自訂標籤',
+  addCustomTagPlaceholder: '例如 加班、散步、獨處、咖啡…',
+  addCustomTagConfirmBtn: '新增',
+  moodTriggersTitle: '情緒節律與觸發',
+  moodTriggersSub: '晝夜波動、象限佔比與標籤影響',
+  moodTriggersEmptyTitle: '所選時段暫無情緒記錄',
+  moodTriggersEmptyDesc: '記錄四象限感受並附帶日常情境或自訂標籤後，這裡會自動統計晝夜節律與高低落點線索。',
+  moodTriggersQuadrantHeader: '象限分佈',
+  moodTriggersCircadianHeader: '晝夜節律（平均效價 V / 喚醒 A）',
+  moodTriggersTimeBuckets: const ['晨 05–11', '午 11–17', '晚 17–22', '夜 22–05'],
+  moodTriggersTagsHeader: '標籤與情境共現影響',
+  moodTriggersTagsEmptyHint: '使用同一標籤記錄至少 2 次後，這裡會依效價偏移排行正向錨點與低落觸發線索。',
+  moodTriggersAnchorBadge: '正向錨點',
+  moodTriggersTriggerBadge: '低落線索',
+  moodTriggersMeanValenceLabel: '平均效價',
+  moodTriggersMeanArousalLabel: '平均喚醒',
+  moodTriggersMeanSpreadLabel: '平均混雜',
+  moodReportTitle: '情緒復盤報告',
 );
 
 final FeelingsMessages kFeelingsEn = FeelingsMessages(
@@ -1091,6 +1279,16 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
     'dissociation': 'Dissociation',
     'euphoric': 'Euphoric',
     'grounded': 'Grounded',
+    'poor_sleep': 'Poor sleep',
+    'good_sleep': 'Good sleep',
+    'work_study': 'Work / study',
+    'social': 'Socializing',
+    'alone_rest': 'Solo rest',
+    'exercise': 'Exercise',
+    'caffeine_diet': 'Caffeine / diet',
+    'outdoors': 'Outdoors',
+    'stress_event': 'Stressful event',
+    'cycle_weather': 'Weather / cycle',
   },
   promptHeader: (days) =>
       '# The Valence Project · Last $days Days Anonymized Medication & Feeling Review',
@@ -1167,6 +1365,30 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
       '1. Summarize time-of-day mood & energy rhythms (morning, afternoon, evening, late night);\n'
       '2. Highlight which tags or noted contexts co-occur with calm, energized, tense, or low-mood states;\n'
       '3. Suggest 2–3 gentle, practical self-observation or routine reflection prompts (non-diagnostic).',
+  tagGroupSomatic: 'Somatic & State',
+  tagGroupContext: 'Context & Triggers',
+  tagGroupCustom: 'Custom Tags',
+  addCustomTagBtn: 'Custom',
+  addCustomTagDialogTitle: 'Add Custom Tag',
+  addCustomTagPlaceholder: 'e.g. Walk, Overtime, Reading…',
+  addCustomTagConfirmBtn: 'Add',
+  moodTriggersTitle: 'Mood Rhythm & Triggers',
+  moodTriggersSub: 'Circadian waves, quadrants & tag impact',
+  moodTriggersEmptyTitle: 'No mood entries in this window',
+  moodTriggersEmptyDesc:
+      'Log 4-quadrant check-ins with context or custom tags to inspect circadian rhythms and trigger co-occurrence.',
+  moodTriggersQuadrantHeader: 'Quadrant Distribution',
+  moodTriggersCircadianHeader: 'Time-of-Day Rhythm (Mean V / A)',
+  moodTriggersTimeBuckets: const ['Morning', 'Afternoon', 'Evening', 'Late Night'],
+  moodTriggersTagsHeader: 'Tag & Trigger Co-occurrence',
+  moodTriggersTagsEmptyHint:
+      'Log at least 2 entries with the same tag to rank positive anchors and low-mood triggers.',
+  moodTriggersAnchorBadge: 'Anchor',
+  moodTriggersTriggerBadge: 'Trigger',
+  moodTriggersMeanValenceLabel: 'Mean V',
+  moodTriggersMeanArousalLabel: 'Mean A',
+  moodTriggersMeanSpreadLabel: 'Spread',
+  moodReportTitle: 'Mood Reflection Report',
 );
 
 final FeelingsMessages kFeelingsJa = FeelingsMessages(
@@ -1246,6 +1468,16 @@ final FeelingsMessages kFeelingsJa = FeelingsMessages(
     'dissociation': '解離感',
     'euphoric': '高揚感',
     'grounded': '落ち着き',
+    'poor_sleep': '睡眠不足',
+    'good_sleep': '良質な睡眠',
+    'work_study': '仕事・勉強',
+    'social': '社交・交流',
+    'alone_rest': 'ひとりで休息',
+    'exercise': '運動',
+    'caffeine_diet': 'カフェイン・食事',
+    'outdoors': '外出・日光',
+    'stress_event': 'ストレス要因',
+    'cycle_weather': '天気・体調周期',
   },
   promptHeader: (days) => '# The Valence Project · 直近 $days 日間の匿名服薬・気分統合レビュー',
   promptNoRecentData: '（この期間に気分記録はありません）',
@@ -1317,6 +1549,30 @@ final FeelingsMessages kFeelingsJa = FeelingsMessages(
       '1. 時間帯別（朝・昼・夕方・夜間）の感情価と覚醒度のリズム傾向；\n'
       '2. 頻出タグやメモの状況と、落ち着き・高揚・不安・落ち込みの共起パターン；\n'
       '3. 日常の振り返りに役立つ穏やかで実践的な観察ポイントを2〜3点（医療診断不要）。',
+  tagGroupSomatic: '身体・状態',
+  tagGroupContext: '日常・トリガー',
+  tagGroupCustom: 'カスタムタグ',
+  addCustomTagBtn: '追加',
+  addCustomTagDialogTitle: 'カスタムタグを追加',
+  addCustomTagPlaceholder: '例: 散歩、残業、読書…',
+  addCustomTagConfirmBtn: '追加',
+  moodTriggersTitle: '気分リズムとトリガー',
+  moodTriggersSub: '時間帯リズム・象限比率・タグ影響',
+  moodTriggersEmptyTitle: 'この期間の気分記録がありません',
+  moodTriggersEmptyDesc:
+      '四象限の気分と日常・カスタムタグを記録すると、時間帯リズムやトリガー傾向が自動で集計されます。',
+  moodTriggersQuadrantHeader: '象限分布',
+  moodTriggersCircadianHeader: '時間帯リズム（平均 V / A）',
+  moodTriggersTimeBuckets: const ['朝 05–11', '昼 11–17', '夕 17–22', '夜 22–05'],
+  moodTriggersTagsHeader: 'タグ・トリガーの共起影響',
+  moodTriggersTagsEmptyHint:
+      '同じタグを2件以上記録すると、前向きアンカーと低調トリガーの傾向が順位表示されます。',
+  moodTriggersAnchorBadge: '安定要素',
+  moodTriggersTriggerBadge: '低下要因',
+  moodTriggersMeanValenceLabel: '平均 V',
+  moodTriggersMeanArousalLabel: '平均 A',
+  moodTriggersMeanSpreadLabel: '平均混在',
+  moodReportTitle: '気分振り返りレポート',
 );
 
 FeelingsMessages getFeelingsMessages(VlLocale locale) => switch (locale) {

@@ -272,17 +272,24 @@ void main() {
         await t.pumpAndSettle();
         expect(c.theme.resolvedTheme, VlResolvedTheme.dark);
 
-        // Step 2 -> Step 3 (Usage Focus)
+        // Step 2 -> Step 3 (Usage Focus: only Hybrid vs Mood)
         await t.tap(find.byKey(const ValueKey('onboarding-next-btn')));
         await t.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('onboarding-step-focus')),
           findsOneWidget,
         );
-        await t.tap(find.byKey(const ValueKey('onboarding-focus-hrt')));
+        expect(find.byKey(const ValueKey('onboarding-focus-hrt')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('onboarding-focus-medication')),
+          findsNothing,
+        );
+        await t.tap(
+          find.byKey(const ValueKey('onboarding-focus-comprehensive')),
+        );
         await t.pumpAndSettle();
-        expect(c.prefs.usageFocus, UsageFocus.hrt);
-        expect(c.prefs.hrtTargetMode, HrtTargetMode.feminizing);
+        expect(c.prefs.usageFocus, UsageFocus.comprehensive);
+        expect(c.prefs.isFeelingsOnlyMode, isFalse);
 
         // Step 3 -> Step 4 (Feature Toggles)
         await t.tap(find.byKey(const ValueKey('onboarding-next-btn')));

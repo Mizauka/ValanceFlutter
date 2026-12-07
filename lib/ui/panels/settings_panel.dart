@@ -246,32 +246,21 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             VlSegmentedControl<UsageFocus>(
                               key: const ValueKey('settings-usage-focus-seg'),
                               value: ctrl.prefs.usageFocus,
+                              size: VlSegmentSize.md,
                               variant: VlSegmentVariant.morphGrid,
                               columns: 2,
                               options: [
-                                VlSegmentOption(
-                                  value: UsageFocus.feelingsOnly,
-                                  label: msg
-                                      .onboardingInventory
-                                      .usageFocusShortFeelingsOnly,
-                                ),
-                                VlSegmentOption(
-                                  value: UsageFocus.hrt,
-                                  label: msg
-                                      .onboardingInventory
-                                      .usageFocusShortHrt,
-                                ),
-                                VlSegmentOption(
-                                  value: UsageFocus.medication,
-                                  label: msg
-                                      .onboardingInventory
-                                      .usageFocusShortMedication,
-                                ),
                                 VlSegmentOption(
                                   value: UsageFocus.comprehensive,
                                   label: msg
                                       .onboardingInventory
                                       .usageFocusShortComprehensive,
+                                ),
+                                VlSegmentOption(
+                                  value: UsageFocus.feelingsOnly,
+                                  label: msg
+                                      .onboardingInventory
+                                      .usageFocusShortFeelingsOnly,
                                 ),
                               ],
                               onChanged: ctrl.prefs.setUsageFocus,

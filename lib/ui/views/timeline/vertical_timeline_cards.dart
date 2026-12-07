@@ -1020,15 +1020,15 @@ class TimelineFloatingStateNotesCard extends StatelessWidget {
   ) {
     final id = item.subjectDrugId;
     final rawName = item.subjectName;
-    if ((id == null || id.isEmpty) && (rawName == null || rawName.isEmpty)) {
+    if (id == null || id.isEmpty) {
       return item;
     }
-    final direct = id != null ? ctrl.engine.getDrug(id) : null;
+    final direct = ctrl.engine.getDrug(id);
     if (direct != null) {
       return item.withSubjectName(getDrugPrimaryName(direct, loc));
     }
     final resolved = resolveDisplayDrugName(
-      id ?? '',
+      id,
       rawName ?? '',
       ctrl.engine.allDrugs,
       loc,

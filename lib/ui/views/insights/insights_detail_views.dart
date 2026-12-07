@@ -15,6 +15,7 @@ import '../../../state/date_time_utils.dart';
 import '../../../state/substance_colors_store.dart';
 import '../../widgets/flat_ui.dart';
 import 'insights_models.dart';
+import 'mood_triggers_insights_view.dart';
 
 /// 1. Adherence Insights View (`依从性`)
 class AdherenceInsightsView extends StatefulWidget {
@@ -55,6 +56,7 @@ class _AdherenceInsightsViewState extends State<AdherenceInsightsView> {
             ],
             VlSegmentedControl<int>(
               value: _windowDays,
+              size: VlSegmentSize.md,
               surface: VlSegmentSurface.activity,
               fullWidth: true,
               options: [
@@ -660,6 +662,7 @@ class _ReceptorLoadInsightsViewState extends State<ReceptorLoadInsightsView> {
             ],
             VlSegmentedControl<double>(
               value: _windowHours,
+              size: VlSegmentSize.md,
               surface: VlSegmentSurface.activity,
               fullWidth: true,
               options: [
@@ -887,10 +890,25 @@ class PatternsInsightsView extends StatelessWidget {
     final scale = context.vlScale;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl.engine, ctrl.feelings, ctrl.locale]),
+      listenable: Listenable.merge([
+        ctrl.engine,
+        ctrl.feelings,
+        ctrl.prefs,
+        ctrl.locale,
+      ]),
       builder: (context, _) {
         final it = ctrl.messages.insightsTools;
         final loc = ctrl.locale.locale;
+        if (ctrl.prefs.isFeelingsOnlyMode) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MoodTriggersInsightsView(inSheet: inSheet),
+              const FlatSectionDivider(),
+              const FeelingsInsightsSection(),
+            ],
+          );
+        }
         final report = computeDosingPatterns(
           doses: ctrl.engine.doses,
           allDrugs: ctrl.engine.allDrugs,
@@ -971,6 +989,18 @@ class PatternsInsightsView extends StatelessWidget {
                 ),
               ],
             ],
+            const FlatSectionDivider(),
+            VlButton(
+              key: const ValueKey('patterns-open-mood-triggers-btn'),
+              variant: VlButtonVariant.secondary,
+              shape: VlButtonShape.morph,
+              size: VlButtonSize.md,
+              block: true,
+              icon: 'sparkles',
+              iconRight: 'chevron-right',
+              onPressed: () => ctrl.workbench.openInsightMoodTriggers(loc),
+              child: Text(ctrl.messages.feelings.moodTriggersTitle),
+            ),
             const FlatSectionDivider(),
             const FeelingsInsightsSection(),
           ],
@@ -1104,33 +1134,42 @@ class _ReportExportViewState extends State<ReportExportView> {
         ctrl.engine,
         ctrl.feelings,
         ctrl.inventory,
+        ctrl.prefs,
         ctrl.locale,
       ]),
       builder: (context, _) {
         final it = ctrl.messages.insightsTools;
+        final fMsg = ctrl.messages.feelings;
+        final isMoodOnly = ctrl.prefs.isFeelingsOnlyMode;
+        final effectiveSections = isMoodOnly ? const {'feelings'} : _sections;
         final preview = buildClinicalSummaryMarkdown(
           ctrl: ctrl,
           windowDays: _windowDays,
-          sections: _sections,
+          sections: effectiveSections,
+          moodOnly: isMoodOnly,
         );
         final sectionDefs = <(String, String)>[
-          ('usage', it.reportIncludeUsage),
-          ('adherence', it.reportIncludeAdherence),
-          ('inBody', it.reportIncludeInBody),
-          ('labs', it.reportIncludeLabs),
+          if (!isMoodOnly) ('usage', it.reportIncludeUsage),
+          if (!isMoodOnly) ('adherence', it.reportIncludeAdherence),
+          if (!isMoodOnly) ('inBody', it.reportIncludeInBody),
+          if (!isMoodOnly) ('labs', it.reportIncludeLabs),
           ('feelings', it.reportIncludeFeelings),
-          ('inventory', it.reportIncludeInventory),
+          if (!isMoodOnly) ('inventory', it.reportIncludeInventory),
         ];
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (!widget.inSheet) ...[
-              WorkspaceViewHeader(title: it.reportsTitle),
+              WorkspaceViewHeader(
+                title: isMoodOnly ? fMsg.moodReportTitle : it.reportsTitle,
+              ),
               const SizedBox(height: 10),
             ],
             VlSegmentedControl<int?>(
+              key: const ValueKey('report-window-seg'),
               value: _windowDays,
+              size: VlSegmentSize.md,
               surface: VlSegmentSurface.activity,
               fullWidth: true,
               options: [
@@ -1141,49 +1180,51 @@ class _ReportExportViewState extends State<ReportExportView> {
               ],
               onChanged: (v) => setState(() => _windowDays = v),
             ),
-            const SizedBox(height: 12),
-            FlatSectionHeader(title: it.reportSectionsHeader),
-            const SizedBox(height: 8),
-            Container(
-              color: t.bgSurface,
-              child: Column(
-                children: [
-                  for (var i = 0; i < sectionDefs.length; i++) ...[
-                    if (i > 0) Container(height: 1, color: t.dividerHairline),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              sectionDefs[i].$2,
-                              style: TextStyle(
-                                color: t.textPrimary,
-                                fontSize: scale.fontSm,
-                                fontWeight: FontWeight.w600,
+            if (!isMoodOnly) ...[
+              const SizedBox(height: 12),
+              FlatSectionHeader(title: it.reportSectionsHeader),
+              const SizedBox(height: 8),
+              Container(
+                color: t.bgSurface,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < sectionDefs.length; i++) ...[
+                      if (i > 0) Container(height: 1, color: t.dividerHairline),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                sectionDefs[i].$2,
+                                style: TextStyle(
+                                  color: t.textPrimary,
+                                  fontSize: scale.fontSm,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                          VlSwitch(
-                            value: _sections.contains(sectionDefs[i].$1),
-                            onChanged: (on) => setState(() {
-                              if (on) {
-                                _sections.add(sectionDefs[i].$1);
-                              } else {
-                                _sections.remove(sectionDefs[i].$1);
-                              }
-                            }),
-                          ),
-                        ],
+                            VlSwitch(
+                              value: _sections.contains(sectionDefs[i].$1),
+                              onChanged: (on) => setState(() {
+                                if (on) {
+                                  _sections.add(sectionDefs[i].$1);
+                                } else {
+                                  _sections.remove(sectionDefs[i].$1);
+                                }
+                              }),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 12),
             Row(
               children: [

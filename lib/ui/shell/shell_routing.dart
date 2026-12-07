@@ -22,6 +22,7 @@ import '../views/dose_form_view.dart';
 import '../views/drug_detail_view.dart';
 import '../views/help_view.dart';
 import '../views/insights/insights_detail_views.dart';
+import '../views/insights/mood_triggers_insights_view.dart';
 import '../views/inventory/inventory_view.dart';
 import '../views/lab_form_view.dart';
 import '../views/plan_editor_view.dart';
@@ -156,6 +157,7 @@ Widget buildWorkspaceTabBody(
     WorkspaceTabKind.insightInBody => const InBodyInsightsView(),
     WorkspaceTabKind.insightReceptorLoad => const ReceptorLoadInsightsView(),
     WorkspaceTabKind.insightPatterns => const PatternsInsightsView(),
+    WorkspaceTabKind.insightMoodTriggers => const MoodTriggersInsightsView(),
     WorkspaceTabKind.insightReports => const ReportExportView(),
     WorkspaceTabKind.toolPillbox => const PillboxIdentifyToolView(),
     WorkspaceTabKind.toolHalfLife => const HalfLifeCalculatorView(),
@@ -212,7 +214,10 @@ String resolveMobileSheetTitle(
     MobileSheetKind.insightInBody => msg.insightsTools.inBodyTitle,
     MobileSheetKind.insightReceptorLoad => msg.insightsTools.receptorLoadTitle,
     MobileSheetKind.insightPatterns => msg.insightsTools.patternsTitle,
-    MobileSheetKind.insightReports => msg.insightsTools.reportsTitle,
+    MobileSheetKind.insightMoodTriggers => msg.feelings.moodTriggersTitle,
+    MobileSheetKind.insightReports => ctrl.prefs.isFeelingsOnlyMode
+        ? msg.feelings.moodReportTitle
+        : msg.insightsTools.reportsTitle,
     MobileSheetKind.toolPillbox => msg.insightsTools.toolPillboxTitle,
     MobileSheetKind.toolHalfLife => msg.insightsTools.toolHalfLifeTitle,
     MobileSheetKind.toolSteadyState => msg.insightsTools.toolSteadyStateTitle,
@@ -281,6 +286,8 @@ Widget buildMobileSheetBody(
     MobileSheetKind.insightReceptorLoad =>
       const ReceptorLoadInsightsView(inSheet: true),
     MobileSheetKind.insightPatterns => const PatternsInsightsView(inSheet: true),
+    MobileSheetKind.insightMoodTriggers =>
+      const MoodTriggersInsightsView(inSheet: true),
     MobileSheetKind.insightReports => const ReportExportView(inSheet: true),
     MobileSheetKind.toolPillbox =>
       const PillboxIdentifyToolView(inSheet: true),

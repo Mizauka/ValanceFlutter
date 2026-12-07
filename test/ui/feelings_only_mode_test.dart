@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
+import 'package:valence_app/engine/index.dart';
+import 'package:valence_app/features/feelings/domain/feeling_advice_engine.dart';
+import 'package:valence_app/features/feelings/domain/feeling_correlator.dart';
 import 'package:valence_app/features/feelings/domain/feeling_models.dart';
 import 'package:valence_app/features/feelings/domain/feeling_prompt_builder.dart';
 import 'package:valence_app/features/feelings/ui/feeling_composer.dart';
@@ -11,7 +14,10 @@ import 'package:valence_app/i18n/domains/feelings_messages.dart';
 import 'package:valence_app/main.dart';
 import 'package:valence_app/state/app_preferences_store.dart';
 import 'package:valence_app/state/app_scope.dart';
+import 'package:valence_app/state/date_time_utils.dart';
 import 'package:valence_app/state/workbench_store.dart';
+import 'package:valence_app/ui/views/insights/insights_models.dart';
+import 'package:valence_app/ui/views/insights/mood_triggers_insights_view.dart';
 import 'package:valence_app/ui/views/insights_tolerance_section.dart';
 import 'package:valence_app/ui/views/timeline/vertical_timeline_cards.dart';
 import 'package:valence_app/ui/views/timeline/vertical_timeline_model.dart';
@@ -332,6 +338,12 @@ void main() {
           findsOneWidget,
         );
 
+        // Verify standard md size on trajectory sliding indicator
+        final trajSeg = t.widget<VlSegmentedControl<dynamic>>(
+          find.byKey(const ValueKey('feelings-trajectory-mode-seg')),
+        );
+        expect(trajSeg.size, VlSegmentSize.md);
+
         // Switch quadrant trajectory to 7-day spread cleanly
         final weekOpt = find.descendant(
           of: find.byKey(const ValueKey('feelings-trajectory-mode-seg')),
@@ -345,11 +357,295 @@ void main() {
           findsOneWidget,
         );
 
-        // 5. Switching UsageFocus back to comprehensive restores 4-tab dock
+        // 5. Open Mood Rhythm & Triggers page and verify standard VlSegmentSize.md
+        final patternsCard = find.byKey(const ValueKey('insight-hub-patterns'));
+        await t.ensureVisible(patternsCard);
+        await t.pumpAndSettle();
+        await t.tap(patternsCard);
+        await t.pumpAndSettle();
+        expect(find.byType(MoodTriggersInsightsView), findsOneWidget);
+        final moodWinSeg = t.widget<VlSegmentedControl<int?>>(
+          find.byKey(const ValueKey('mood-triggers-window-seg')),
+        );
+        expect(moodWinSeg.size, VlSegmentSize.md);
+        ctrl.workbench.closeMobileSheet();
+        await t.pumpAndSettle();
+
+        // 6. Open Mood Reflection Report -> hides medication toggles & uses md size
+        final reportsCard = find.byKey(const ValueKey('insight-hub-reports'));
+        await t.ensureVisible(reportsCard);
+        await t.pumpAndSettle();
+        await t.tap(reportsCard);
+        await t.pumpAndSettle();
+        final reportWinSeg = t.widget<VlSegmentedControl<int?>>(
+          find.byKey(const ValueKey('report-window-seg')),
+        );
+        expect(reportWinSeg.size, VlSegmentSize.md);
+        expect(find.byType(VlSwitch), findsNothing);
+        expect(find.textContaining('情绪复盘报告'), findsWidgets);
+        ctrl.workbench.closeMobileSheet();
+        await t.pumpAndSettle();
+
+        // 7. Switching UsageFocus back to comprehensive restores 4-tab dock
         ctrl.prefs.setUsageFocus(UsageFocus.comprehensive);
         await t.pumpAndSettle();
         final restoredDock = t.widget<VlBottomDock>(find.byType(VlBottomDock));
         expect(restoredDock.items.length, 4);
+        expect(t.takeException(), isNull);
+      },
+    );
+
+    test(
+      'UsageFocus has strictly 2 modes and legacy values deserialize cleanly to hybrid',
+      () {
+        expect(UsageFocus.values, [
+          UsageFocus.comprehensive,
+          UsageFocus.feelingsOnly,
+        ]);
+        expect(UsageFocus.fromId('feelings_only'), UsageFocus.feelingsOnly);
+        expect(UsageFocus.fromId('comprehensive'), UsageFocus.comprehensive);
+        expect(UsageFocus.fromId('hrt'), UsageFocus.comprehensive);
+        expect(UsageFocus.fromId('medication'), UsageFocus.comprehensive);
+        expect(UsageFocus.fromId(null), UsageFocus.comprehensive);
+      },
+    );
+
+    test(
+      'Phase 2 drug-free State Notes rules trigger deterministically and localize in all 4 locales',
+      () {
+        final now = DateTime(2026, 12, 8, 23, 15);
+        final tNow = dateTimeToEpochHours(now);
+        final entries = <FeelingEntry>[
+          FeelingEntry(
+            id: 'm1',
+            timeH: dateTimeToEpochHours(DateTime(2026, 12, 6, 23, 10)),
+            valence: -0.55,
+            arousal: 0.48,
+            spread: 0.25,
+            tags: const ['poor_sleep', 'anxious'],
+          ),
+          FeelingEntry(
+            id: 'm2',
+            timeH: dateTimeToEpochHours(DateTime(2026, 12, 7, 10, 0)),
+            valence: 0.65,
+            arousal: 0.20,
+            spread: 0.15,
+            tags: const ['exercise', '散步'],
+          ),
+          FeelingEntry(
+            id: 'm3',
+            timeH: dateTimeToEpochHours(DateTime(2026, 12, 7, 22, 40)),
+            valence: -0.42,
+            arousal: 0.52,
+            spread: 0.28,
+            tags: const ['poor_sleep', 'insomnia'],
+          ),
+          FeelingEntry(
+            id: 'm4',
+            timeH: dateTimeToEpochHours(DateTime(2026, 12, 8, 9, 30)),
+            valence: 0.60,
+            arousal: -0.15,
+            spread: 0.12,
+            tags: const ['exercise', '散步'],
+          ),
+          FeelingEntry(
+            id: 'm5',
+            timeH: tNow,
+            valence: -0.60,
+            arousal: 0.55,
+            spread: 0.30,
+            tags: const ['poor_sleep', 'anxious'],
+          ),
+        ];
+
+        PharmacologicalSnapshot emptySnap(double tH) => PharmacologicalSnapshot(
+          epochH: tH,
+          concentrations: const [],
+          effects: const [],
+          tolerances: const [],
+          activeDdiWarnings: const [],
+          recentDosesWithin24h: const [],
+        );
+
+        final contexts = [
+          for (final e in entries)
+            ResolvedFeelingContext(
+              entry: e,
+              liveSnapshot: emptySnap(e.timeH),
+              usedLiveEngine: true,
+            ),
+        ];
+        final summary = FeelingAnalyticsSummary(
+          contexts: contexts,
+          baseline: const FeelingBaselineStats(
+            sampleCount: 5,
+            meanValence: 0.0,
+            meanArousal: 0.32,
+            meanSpread: 0.22,
+          ),
+          phaseBuckets: const [],
+          trajectories: const [],
+          tagFrequencies: const {
+            'poor_sleep': 3,
+            'exercise': 2,
+            '散步': 2,
+            'anxious': 2,
+          },
+        );
+
+        final advice = evaluateFeelingAdvice(analytics: summary, maxItems: 12);
+        final ruleIds = {for (final a in advice) a.ruleId};
+        expect(
+          ruleIds,
+          contains(FeelingAdviceRuleId.moodLateNightAnxietyRhythm),
+        );
+        expect(ruleIds, contains(FeelingAdviceRuleId.moodIntradaySwingHigh));
+        expect(
+          ruleIds,
+          contains(FeelingAdviceRuleId.moodTriggerLowCorrelation),
+        );
+        expect(ruleIds, contains(FeelingAdviceRuleId.moodPositiveAnchorTag));
+
+        // Sustained low streak check (>=3 entries across >=2 days in 72h, mean <= -0.25)
+        final lowStreakContexts = [
+          for (final e in [entries[0], entries[2], entries[4]])
+            ResolvedFeelingContext(
+              entry: e,
+              liveSnapshot: emptySnap(e.timeH),
+              usedLiveEngine: true,
+            ),
+        ];
+        final streakAdvice = evaluateFeelingAdvice(
+          analytics: FeelingAnalyticsSummary(
+            contexts: lowStreakContexts,
+            baseline: FeelingBaselineStats.empty,
+            phaseBuckets: const [],
+            trajectories: const [],
+            tagFrequencies: const {'poor_sleep': 3},
+          ),
+          maxItems: 12,
+        );
+        expect(
+          streakAdvice.map((a) => a.ruleId),
+          contains(FeelingAdviceRuleId.moodSustainedLowStreak),
+        );
+
+        // Verify all 5 new rules render non-empty localized copy in all 4 locales
+        for (final loc in VlLocale.values) {
+          final msg = getFeelingsMessages(loc);
+          for (final id in const [
+            FeelingAdviceRuleId.moodSustainedLowStreak,
+            FeelingAdviceRuleId.moodLateNightAnxietyRhythm,
+            FeelingAdviceRuleId.moodIntradaySwingHigh,
+            FeelingAdviceRuleId.moodTriggerLowCorrelation,
+            FeelingAdviceRuleId.moodPositiveAnchorTag,
+          ]) {
+            final copy = msg.adviceCopy(
+              FeelingAdviceItem(
+                ruleId: id,
+                severity: FeelingAdviceSeverity.info,
+                priority: 50,
+                subjectName: 'poor_sleep',
+                metricPercent: 45,
+                sampleCount: 3,
+              ),
+            );
+            expect(copy.title.trim(), isNotEmpty);
+            expect(copy.body.trim(), isNotEmpty);
+          }
+        }
+
+        // Verify computeMoodPatternsReport circadian buckets & tag impact math
+        final report = computeMoodPatternsReport(
+          entries: entries,
+          now: now,
+          windowDays: 7,
+        );
+        expect(report.totalEntries, 5);
+        expect(report.timeOfDayBuckets[0].count, 2); // morning (09:30, 10:00)
+        expect(report.timeOfDayBuckets[3].count, 3); // late night (22:40, 23:10, 23:15)
+        expect(report.tagImpacts.map((t) => t.tagId), contains('poor_sleep'));
+        expect(report.tagImpacts.map((t) => t.tagId), contains('散步'));
+      },
+    );
+
+    testWidgets(
+      'Custom feeling tags persist and grouped context/custom tags work in FeelingComposer',
+      (t) async {
+        t.view.devicePixelRatio = 1.0;
+        t.view.physicalSize = const Size(390, 844);
+        addTearDown(t.view.reset);
+
+        final ctrl = await t.runAsync(
+          () => _bootController(
+            prefsValues: {
+              'valence-app-preferences-v1': jsonEncode({
+                'disclaimerAccepted': true,
+                'onboardingCompletedVersion': 1,
+                'usageFocus': 'feelings_only',
+              }),
+            },
+          ),
+        );
+        addTearDown(ctrl!.dispose);
+
+        // Pre-seed a point on the draft so the tag picker is open
+        ctrl.feelings.draft.addPoint(const VlQuadrantPoint(0.5, -0.3));
+        ctrl.workbench.setMobileDockDetent(VlDockDetent.full);
+
+        await t.pumpWidget(ValenceRootApp(controller: ctrl));
+        await t.pumpAndSettle();
+
+        // Expand grouped tags
+        final moreChip = find.byKey(const ValueKey('feeling-tags-more-chip'));
+        await t.ensureVisible(moreChip);
+        await t.tap(moreChip);
+        await t.pumpAndSettle();
+
+        expect(find.text('日常情境与触发'), findsOneWidget);
+        expect(find.text('状态与体感'), findsOneWidget);
+        expect(find.text('自定义标签'), findsOneWidget);
+
+        // Add custom tag via dialog
+        final addCustom = find.byKey(
+          const ValueKey('feeling-add-custom-tag-chip'),
+        );
+        await t.ensureVisible(addCustom);
+        await t.tap(addCustom);
+        await t.pumpAndSettle();
+
+        await t.enterText(
+          find.byKey(const ValueKey('feeling-custom-tag-input')),
+          '午后散步',
+        );
+        await t.tap(
+          find.byKey(const ValueKey('feeling-custom-tag-confirm-btn')),
+        );
+        await t.pumpAndSettle();
+
+        expect(ctrl.prefs.customFeelingTags, contains('午后散步'));
+        expect(ctrl.feelings.draft.selectedTags, contains('午后散步'));
+
+        // Drug-free report includes mood reflection header & omits Body Weight
+        await t.runAsync(
+          () => ctrl.feelings.addFeeling(
+            timeH: dateTimeToEpochHours(DateTime.now()),
+            valence: 0.55,
+            arousal: -0.2,
+            spread: 0.15,
+            tags: const ['午后散步'],
+            note: '公园空气不错',
+          ),
+        );
+        final md = buildClinicalSummaryMarkdown(
+          ctrl: ctrl,
+          windowDays: 30,
+          sections: const {'feelings'},
+          moodOnly: true,
+        );
+        expect(md, contains('情绪复盘报告'));
+        expect(md, contains('公园空气不错'));
+        expect(md, isNot(contains('Body Weight')));
         expect(t.takeException(), isNull);
       },
     );

@@ -102,15 +102,15 @@ FeelingAdviceItem _localizeAdviceSubject(
 ) {
   final id = item.subjectDrugId;
   final rawName = item.subjectName;
-  if ((id == null || id.isEmpty) && (rawName == null || rawName.isEmpty)) {
+  if (id == null || id.isEmpty) {
     return item;
   }
-  final direct = id != null ? ctrl.engine.getDrug(id) : null;
+  final direct = ctrl.engine.getDrug(id);
   if (direct != null) {
     return item.withSubjectName(getDrugPrimaryName(direct, loc));
   }
   final resolved = resolveDisplayDrugName(
-    id ?? '',
+    id,
     rawName ?? '',
     ctrl.engine.allDrugs,
     loc,
@@ -310,7 +310,7 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
             VlSegmentedControl<_TrajectoryViewMode>(
               key: const ValueKey('feelings-trajectory-mode-seg'),
               value: activeMode,
-              size: VlSegmentSize.sm,
+              size: VlSegmentSize.md,
               surface: VlSegmentSurface.activity,
               fullWidth: true,
               options: [
