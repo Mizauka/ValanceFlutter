@@ -8,7 +8,7 @@ import '../../engine/index.dart' show JournalGroup;
 import '../../i18n/i18n.dart';
 import '../../services/platform_bridge.dart';
 import '../../state/app_preferences_store.dart'
-    show MobileHomeStyle, VlFontScalePreference;
+    show MobileHomeStyle, UsageFocus, VlFontScalePreference;
 import '../../state/app_scope.dart';
 import '../../state/engine_persistence.dart'
     show UnsupportedBackupVersionException;
@@ -238,6 +238,43 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               onSelectWithOrigin: (acc, origin) => ctrl.theme
                                   .setAccentScheme(acc, origin: origin),
                               onChanged: (_) {},
+                            ),
+                            const SizedBox(height: 12),
+                            _SettingsFieldLabel(
+                              msg.onboardingInventory.usageFocusLabel,
+                            ),
+                            VlSegmentedControl<UsageFocus>(
+                              key: const ValueKey('settings-usage-focus-seg'),
+                              value: ctrl.prefs.usageFocus,
+                              variant: VlSegmentVariant.morphGrid,
+                              columns: 2,
+                              options: [
+                                VlSegmentOption(
+                                  value: UsageFocus.feelingsOnly,
+                                  label: msg
+                                      .onboardingInventory
+                                      .usageFocusShortFeelingsOnly,
+                                ),
+                                VlSegmentOption(
+                                  value: UsageFocus.hrt,
+                                  label: msg
+                                      .onboardingInventory
+                                      .usageFocusShortHrt,
+                                ),
+                                VlSegmentOption(
+                                  value: UsageFocus.medication,
+                                  label: msg
+                                      .onboardingInventory
+                                      .usageFocusShortMedication,
+                                ),
+                                VlSegmentOption(
+                                  value: UsageFocus.comprehensive,
+                                  label: msg
+                                      .onboardingInventory
+                                      .usageFocusShortComprehensive,
+                                ),
+                              ],
+                              onChanged: ctrl.prefs.setUsageFocus,
                             ),
                             const SizedBox(height: 12),
                             _SettingsFieldLabel(

@@ -25,6 +25,13 @@ class OnboardingInventoryMessages {
     required this.focusMedicationDesc,
     required this.focusComprehensiveTitle,
     required this.focusComprehensiveDesc,
+    required this.focusFeelingsOnlyTitle,
+    required this.focusFeelingsOnlyDesc,
+    required this.usageFocusLabel,
+    required this.usageFocusShortHrt,
+    required this.usageFocusShortMedication,
+    required this.usageFocusShortComprehensive,
+    required this.usageFocusShortFeelingsOnly,
     required this.hrtSubModeLabel,
     // Step 4: Feature Toggles
     required this.featuresSubtitle,
@@ -111,6 +118,13 @@ class OnboardingInventoryMessages {
   final String focusMedicationDesc;
   final String focusComprehensiveTitle;
   final String focusComprehensiveDesc;
+  final String focusFeelingsOnlyTitle;
+  final String focusFeelingsOnlyDesc;
+  final String usageFocusLabel;
+  final String usageFocusShortHrt;
+  final String usageFocusShortMedication;
+  final String usageFocusShortComprehensive;
+  final String usageFocusShortFeelingsOnly;
   final String hrtSubModeLabel;
 
   final String featuresSubtitle;
@@ -198,6 +212,13 @@ final Map<VlLocale, OnboardingInventoryMessages> kOnboardingInventoryMessages =
         focusMedicationDesc: '聚焦每日用药计划、依从性追踪、药物库存提醒与基础相互作用检查。',
         focusComprehensiveTitle: '综合药理与情绪状态追踪',
         focusComprehensiveDesc: '同时启用药代/药效曲线、耐受模型、感受坐标记录、受体负荷与完整洞察。',
+        focusFeelingsOnlyTitle: '仅记录感受与情绪节律',
+        focusFeelingsOnlyDesc: '不记录药物，专注四象限感受速记、每日情绪波形时间轴与无用药复盘洞察（随时可在设置开启药库）。',
+        usageFocusLabel: '使用模式',
+        usageFocusShortHrt: 'HRT',
+        usageFocusShortMedication: '日常用药',
+        usageFocusShortComprehensive: '综合模式',
+        usageFocusShortFeelingsOnly: '仅记录感受',
         hrtSubModeLabel: '默认激素目标区间',
         featuresSubtitle: '按需开启或关闭首页卡片与核心自动化功能，保持界面简洁专注。',
         autoDeductTitle: '记录用药时自动扣减库存',
@@ -283,6 +304,13 @@ final Map<VlLocale, OnboardingInventoryMessages> kOnboardingInventoryMessages =
         focusMedicationDesc: '聚焦每日用藥計畫、依從性追蹤、藥物庫存提醒與基礎交互作用檢查。',
         focusComprehensiveTitle: '綜合藥理與情緒狀態追蹤',
         focusComprehensiveDesc: '同時啟用藥代/藥效曲線、耐受模型、感受座標記錄、受體負荷與完整洞察。',
+        focusFeelingsOnlyTitle: '僅記錄感受與情緒節律',
+        focusFeelingsOnlyDesc: '不記錄藥物，專注四象限感受速記、每日情緒波形時間軸與無用藥復盤洞察（隨時可於設定開啟藥庫）。',
+        usageFocusLabel: '使用模式',
+        usageFocusShortHrt: 'HRT',
+        usageFocusShortMedication: '日常用藥',
+        usageFocusShortComprehensive: '綜合模式',
+        usageFocusShortFeelingsOnly: '僅記錄感受',
         hrtSubModeLabel: '預設荷爾蒙目標區間',
         featuresSubtitle: '依需求開啟或關閉首頁卡片與自動化功能，保持介面清晰專注。',
         autoDeductTitle: '記錄用藥時自動扣減庫存',
@@ -373,6 +401,14 @@ final Map<VlLocale, OnboardingInventoryMessages> kOnboardingInventoryMessages =
         focusComprehensiveTitle: 'Full Pharmacology & Mood',
         focusComprehensiveDesc:
             'Enables PK/PD curves, receptor tolerance modeling, feelings coordinates, receptor load, and full insights.',
+        focusFeelingsOnlyTitle: 'Feelings & Mood Rhythm Only',
+        focusFeelingsOnlyDesc:
+            'Skip medication tracking and focus on 4-quadrant mood check-ins, daily affect waves, and drug-free reflections (enable drug libraries anytime).',
+        usageFocusLabel: 'Usage Mode',
+        usageFocusShortHrt: 'HRT',
+        usageFocusShortMedication: 'Daily Meds',
+        usageFocusShortComprehensive: 'Full',
+        usageFocusShortFeelingsOnly: 'Mood Only',
         hrtSubModeLabel: 'Default Hormone Target Range',
         featuresSubtitle:
             'Toggle home cards and automation features to match your workflow.',
@@ -465,6 +501,14 @@ final Map<VlLocale, OnboardingInventoryMessages> kOnboardingInventoryMessages =
         focusMedicationDesc: '毎日の服薬予定、アドヒアランス追跡、在庫管理、基本的な相互作用チェックに集中。',
         focusComprehensiveTitle: '総合薬理・気分トラッキング',
         focusComprehensiveDesc: 'PK/PD 曲線、耐性モデル、気分座標、受容体負荷、すべてのインサイトを有効化します。',
+        focusFeelingsOnlyTitle: '気分・感情リズムのみ記録',
+        focusFeelingsOnlyDesc:
+            '服薬を記録せず、4象限の気分チェックイン・日々の感情波形・服薬なしの振り返りに集中します（薬庫はいつでも有効化可能）。',
+        usageFocusLabel: '利用モード',
+        usageFocusShortHrt: 'HRT',
+        usageFocusShortMedication: '日常服薬',
+        usageFocusShortComprehensive: '総合',
+        usageFocusShortFeelingsOnly: '気分のみ',
         hrtSubModeLabel: 'デフォルト目標ホルモン範囲',
         featuresSubtitle: 'ホーム表示や自動在庫引き落としなどを好みに合わせて設定します。',
         autoDeductTitle: '服薬記録時に在庫を自動引き落とし',

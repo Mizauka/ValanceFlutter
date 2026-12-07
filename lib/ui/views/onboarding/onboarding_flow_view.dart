@@ -24,13 +24,15 @@ class OnboardingFlowView extends StatefulWidget {
 }
 
 class _OnboardingFlowViewState extends State<OnboardingFlowView> {
-  static const int _totalSteps = 5;
   int _step = 0;
   int _direction = 1;
   bool _loadingLibrary = false;
 
-  void _goToStep(int next) {
-    final clamped = next.clamp(0, _totalSteps - 1);
+  int _totalStepsFor(AppPreferencesStore prefs) =>
+      prefs.isFeelingsOnlyMode ? 4 : 5;
+
+  void _goToStep(int next, int totalSteps) {
+    final clamped = next.clamp(0, totalSteps - 1);
     if (clamped == _step) return;
     setState(() {
       _direction = clamped > _step ? 1 : -1;
@@ -143,12 +145,15 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
       builder: (context, _) {
         final msg = ctrl.messages;
         final oi = msg.onboardingInventory;
+        final isFeelingsOnly = ctrl.prefs.isFeelingsOnlyMode;
+        final totalSteps = _totalStepsFor(ctrl.prefs);
+        final activeStep = _step.clamp(0, totalSteps - 1);
         final stepTitles = [
           oi.stepDisclaimerTitle,
           oi.stepThemeTitle,
           oi.stepFocusTitle,
           oi.stepFeaturesTitle,
-          oi.stepLibrariesTitle,
+          if (!isFeelingsOnly) oi.stepLibrariesTitle,
         ];
         final safePad = MediaQuery.paddingOf(context);
         final isCompact = MediaQuery.sizeOf(context).width < 640;
@@ -203,7 +208,7 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              oi.stepCounter(_step + 1, _totalSteps),
+                              oi.stepCounter(activeStep + 1, totalSteps),
                               style: TextStyle(
                                 color: t.primary.text,
                                 fontSize: scale.fontXs,
@@ -217,7 +222,7 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          stepTitles[_step],
+                          stepTitles[activeStep],
                           style: TextStyle(
                             color: t.textPrimary,
                             fontSize: scale.isPhone ? 20 : 22,
@@ -228,12 +233,12 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
                         const SizedBox(height: 10),
                         Row(
                           children: [
-                            for (var i = 0; i < _totalSteps; i++) ...[
+                            for (var i = 0; i < totalSteps; i++) ...[
                               if (i > 0) const SizedBox(width: 4),
                               Expanded(
                                 child: Container(
                                   height: 3,
-                                  color: i <= _step
+                                  color: i <= activeStep
                                       ? t.primary.base
                                       : t.dividerHairline,
                                 ),
@@ -248,18 +253,18 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
                   // Step content
                   Expanded(
                     child: VlTransitionSwitcher(
-                      activeKey: 'onboarding-step-$_step',
+                      activeKey: 'onboarding-step-$activeStep',
                       direction: _direction,
                       preset: VlTransitionPreset.slideFadeH,
                       child: VlScrollArea(
-                        key: ValueKey('onboarding-scroll-$_step'),
+                        key: ValueKey('onboarding-scroll-$activeStep'),
                         padding: EdgeInsets.fromLTRB(
                           horizontalPad,
                           16,
                           horizontalPad,
                           24,
                         ),
-                        child: switch (_step) {
+                        child: switch (activeStep) {
                           0 => _buildDisclaimerStep(context, ctrl),
                           1 => _buildThemeStep(context, ctrl),
                           2 => _buildFocusStep(context, ctrl),
@@ -284,7 +289,12 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
                         top: BorderSide(color: t.dividerHairline),
                       ),
                     ),
-                    child: _buildFooterActions(context, ctrl),
+                    child: _buildFooterActions(
+                      context,
+                      ctrl,
+                      activeStep: activeStep,
+                      totalSteps: totalSteps,
+                    ),
                   ),
                 ],
               ),
@@ -297,12 +307,14 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
 
   Widget _buildFooterActions(
     BuildContext context,
-    ValenceAppController ctrl,
-  ) {
+    ValenceAppController ctrl, {
+    required int activeStep,
+    required int totalSteps,
+  }) {
     final msg = ctrl.messages;
     final oi = msg.onboardingInventory;
 
-    if (_step == 0) {
+    if (activeStep == 0) {
       return VlButton(
         key: const ValueKey('onboarding-accept-disclaimer-btn'),
         variant: VlButtonVariant.primary,
@@ -311,7 +323,7 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
         icon: 'check',
         onPressed: () {
           ctrl.prefs.acceptDisclaimer();
-          _goToStep(1);
+          _goToStep(1, totalSteps);
         },
         child: Text(msg.disclaimer.generalAcceptBtn),
       );
@@ -324,18 +336,18 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
           variant: VlButtonVariant.neutral,
           size: VlButtonSize.md,
           icon: 'chevron-left',
-          onPressed: () => _goToStep(_step - 1),
+          onPressed: () => _goToStep(activeStep - 1, totalSteps),
           child: Text(oi.backBtn),
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: _step < _totalSteps - 1
+          child: activeStep < totalSteps - 1
               ? VlButton(
                   key: const ValueKey('onboarding-next-btn'),
                   variant: VlButtonVariant.primary,
                   size: VlButtonSize.md,
                   block: true,
-                  onPressed: () => _goToStep(_step + 1),
+                  onPressed: () => _goToStep(activeStep + 1, totalSteps),
                   child: Text(oi.nextBtn),
                 )
               : VlButton(
@@ -548,6 +560,16 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
           accentColor: t.info.base,
           onTap: () => ctrl.prefs.setUsageFocus(UsageFocus.comprehensive),
         ),
+        const SizedBox(height: 10),
+        _FocusOptionCard(
+          key: const ValueKey('onboarding-focus-feelings-only'),
+          icon: 'compass',
+          title: oi.focusFeelingsOnlyTitle,
+          description: oi.focusFeelingsOnlyDesc,
+          selected: current == UsageFocus.feelingsOnly,
+          accentColor: t.success.base,
+          onTap: () => ctrl.prefs.setUsageFocus(UsageFocus.feelingsOnly),
+        ),
         if (current == UsageFocus.hrt) ...[
           const SizedBox(height: 14),
           Container(
@@ -633,46 +655,48 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
           value: ctrl.prefs.timelineShowStateNotes,
           onChanged: ctrl.prefs.setTimelineShowStateNotes,
         ),
-        const SizedBox(height: 8),
-        _SharpFeatureToggleCard(
-          switchKey: const ValueKey('onboarding-feat-tolerance-card'),
-          icon: 'sparkles',
-          accentColor: t.warning.base,
-          title: tl.toggleToleranceCardTitle,
-          description: tl.toggleToleranceCardDesc,
-          value: ctrl.prefs.timelineShowToleranceCard,
-          onChanged: ctrl.prefs.setTimelineShowToleranceCard,
-        ),
-        const SizedBox(height: 8),
-        _SharpFeatureToggleCard(
-          switchKey: const ValueKey('onboarding-feat-effect-curve'),
-          icon: 'curve',
-          accentColor: t.primary.base,
-          title: ls.showEffectCurveTitle,
-          description: ls.showEffectCurveDesc,
-          value: ctrl.prefs.showEffectCurve,
-          onChanged: ctrl.prefs.setShowEffectCurve,
-        ),
-        const SizedBox(height: 8),
-        _SharpFeatureToggleCard(
-          switchKey: const ValueKey('onboarding-feat-tol-attenuation'),
-          icon: 'sliders',
-          accentColor: t.info.base,
-          title: ls.toleranceAttenuationTitle,
-          description: ls.toleranceAttenuationDesc,
-          value: ctrl.prefs.toleranceAttenuationEnabled,
-          onChanged: ctrl.prefs.setToleranceAttenuationEnabled,
-        ),
-        const SizedBox(height: 8),
-        _SharpFeatureToggleCard(
-          switchKey: const ValueKey('onboarding-feat-auto-deduct'),
-          icon: 'archive',
-          accentColor: t.success.base,
-          title: oi.autoDeductTitle,
-          description: oi.autoDeductDesc,
-          value: ctrl.prefs.inventoryAutoDeduct,
-          onChanged: ctrl.prefs.setInventoryAutoDeduct,
-        ),
+        if (!ctrl.prefs.isFeelingsOnlyMode) ...[
+          const SizedBox(height: 8),
+          _SharpFeatureToggleCard(
+            switchKey: const ValueKey('onboarding-feat-tolerance-card'),
+            icon: 'sparkles',
+            accentColor: t.warning.base,
+            title: tl.toggleToleranceCardTitle,
+            description: tl.toggleToleranceCardDesc,
+            value: ctrl.prefs.timelineShowToleranceCard,
+            onChanged: ctrl.prefs.setTimelineShowToleranceCard,
+          ),
+          const SizedBox(height: 8),
+          _SharpFeatureToggleCard(
+            switchKey: const ValueKey('onboarding-feat-effect-curve'),
+            icon: 'curve',
+            accentColor: t.primary.base,
+            title: ls.showEffectCurveTitle,
+            description: ls.showEffectCurveDesc,
+            value: ctrl.prefs.showEffectCurve,
+            onChanged: ctrl.prefs.setShowEffectCurve,
+          ),
+          const SizedBox(height: 8),
+          _SharpFeatureToggleCard(
+            switchKey: const ValueKey('onboarding-feat-tol-attenuation'),
+            icon: 'sliders',
+            accentColor: t.info.base,
+            title: ls.toleranceAttenuationTitle,
+            description: ls.toleranceAttenuationDesc,
+            value: ctrl.prefs.toleranceAttenuationEnabled,
+            onChanged: ctrl.prefs.setToleranceAttenuationEnabled,
+          ),
+          const SizedBox(height: 8),
+          _SharpFeatureToggleCard(
+            switchKey: const ValueKey('onboarding-feat-auto-deduct'),
+            icon: 'archive',
+            accentColor: t.success.base,
+            title: oi.autoDeductTitle,
+            description: oi.autoDeductDesc,
+            value: ctrl.prefs.inventoryAutoDeduct,
+            onChanged: ctrl.prefs.setInventoryAutoDeduct,
+          ),
+        ],
       ],
     );
   }

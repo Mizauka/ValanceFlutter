@@ -140,6 +140,7 @@ class ShellTitleBar extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([
         ctrl.engine,
+        ctrl.feelings,
         ctrl.workbench,
         ctrl.locale,
         ctrl.prefs,
@@ -152,12 +153,19 @@ class ShellTitleBar extends StatelessWidget {
         final eng = ctrl.engine;
 
         String centerText;
+        final isFeelingsOnly = ctrl.prefs.isFeelingsOnlyMode;
         if (isMobile) {
-          switch (wb.mobileTab) {
+          final activeTab = (isFeelingsOnly && wb.mobileTab == MobileTab.help)
+              ? MobileTab.curve
+              : wb.mobileTab;
+          switch (activeTab) {
             case MobileTab.curve:
               final hasPk = eng.rawResults.isNotEmpty;
               final hasEff = eng.hasEffectDoses;
-              if (hasEff && !hasPk) {
+              if (isFeelingsOnly ||
+                  (!hasPk && !hasEff && ctrl.feelings.entries.isNotEmpty)) {
+                centerText = msg.timelineHome.moodTimelineTitle;
+              } else if (hasEff && !hasPk) {
                 centerText = tb.mobile.curveEffect;
               } else if (hasEff && hasPk) {
                 centerText = tb.mobile.curveBoth;
@@ -263,7 +271,10 @@ class ShellTitleBar extends StatelessWidget {
           } else {
             late final String actionLabel;
             late final VoidCallback onAction;
-            if (wb.mobileTab == MobileTab.help) {
+            if (isFeelingsOnly) {
+              actionLabel = msg.feelings.dockModeFeeling;
+              onAction = () => wb.setMobileDockDetent(VlDockDetent.half);
+            } else if (wb.mobileTab == MobileTab.help) {
               actionLabel = tb.quickActions.newPlan;
               onAction = () => wb.startNewPlan(loc);
             } else {

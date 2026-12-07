@@ -257,6 +257,23 @@ class VerticalTimelinePainter extends CustomPainter {
       }
     }
     for (final track in tracks) {
+      final neutral = track.neutralGuideNorm;
+      if (neutral != null) {
+        final nx = _xForNorm(neutral);
+        final paint = Paint()
+          ..color = tokens.dividerStrong.withValues(alpha: 0.55)
+          ..strokeWidth = 1.0;
+        for (var y = 0.0; y < size.height; y += 8.0) {
+          canvas.drawLine(
+            Offset(nx, y),
+            Offset(nx, math.min(y + 3.5, size.height)),
+            paint,
+          );
+        }
+        break;
+      }
+    }
+    for (final track in tracks) {
       final c = track.cautionLineNorm;
       if (c != null) {
         final cx = _xForNorm(c);
@@ -379,6 +396,18 @@ class VerticalTimelinePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(path, strokePaint);
+
+    if (track.markerPoints.isNotEmpty) {
+      final haloPaint = Paint()..color = tokens.bgBase;
+      final dotPaint = Paint()..color = track.color;
+      for (final m in track.markerPoints) {
+        final my = yForEpochH(m.epochH);
+        if (my < -12 || my > size.height + 12) continue;
+        final mx = _xForNorm(m.normValue);
+        canvas.drawCircle(Offset(mx, my), 3.6, haloPaint);
+        canvas.drawCircle(Offset(mx, my), 2.4, dotPaint);
+      }
+    }
   }
 
   void _paintTimeGridAndLabels(

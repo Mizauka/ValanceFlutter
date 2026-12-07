@@ -201,6 +201,7 @@ class TimelineHorizontalAxisBar extends StatelessWidget {
     required this.tl,
     required this.viewingStatusLabel,
     required this.isAlignedWithNow,
+    this.isMoodMode = false,
   });
 
   final double totalW;
@@ -214,6 +215,7 @@ class TimelineHorizontalAxisBar extends StatelessWidget {
   final TimelineHomeMessages tl;
   final String viewingStatusLabel;
   final bool isAlignedWithNow;
+  final bool isMoodMode;
 
   @override
   Widget build(BuildContext context) {
@@ -223,7 +225,11 @@ class TimelineHorizontalAxisBar extends StatelessWidget {
     final String minTick;
     final String? midTick;
     final String maxTick;
-    if (mode == TimelineTrackMode.concentration) {
+    if (isMoodMode) {
+      minTick = tl.axisMoodLow;
+      midTick = '0';
+      maxTick = tl.axisMoodHigh;
+    } else if (mode == TimelineTrackMode.concentration) {
       minTick = '0';
       if (tracks.length == 1 && tracks.first.scaleMaxLabel != null) {
         midTick = null;
@@ -728,16 +734,20 @@ class TimelineFeelingCard extends StatelessWidget {
     required this.feeling,
     required this.nowH,
     required this.onTap,
+    this.wide = false,
   });
 
   final ValenceAppController ctrl;
   final FeelingEntry feeling;
   final double nowH;
   final VoidCallback onTap;
+  final bool wide;
 
   static const double cardHeight = 64.5;
+  static const double wideCardHeight = 76.0;
 
-  static double estimateHeight(FeelingEntry f) => cardHeight;
+  static double estimateHeight(FeelingEntry f, {bool wide = false}) =>
+      wide ? wideCardHeight : cardHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -746,17 +756,23 @@ class TimelineFeelingCard extends StatelessWidget {
     final tl = ctrl.messages.timelineHome;
     final qColor = vlQuadrantColor(feeling.valence, feeling.arousal, t);
     final zoneLabel = fMsg.zoneLabel(feeling.zone);
-    final tagLabels = [for (final id in feeling.tags.take(1)) fMsg.tagLabel(id)];
+    final tagLabels = [
+      for (final id in feeling.tags.take(wide ? 2 : 1)) fMsg.tagLabel(id),
+    ];
     final spreadPct = (feeling.spread * 100).round();
     final trimmedNote = feeling.note.trim();
+    final h = wide ? wideCardHeight : cardHeight;
+
+    String signed(double v) =>
+        v >= 0 ? '+${v.toStringAsFixed(1)}' : v.toStringAsFixed(1);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        height: cardHeight,
+        height: h,
         decoration: BoxDecoration(
-          color: t.bgSurface.withValues(alpha: 0.72),
+          color: wide ? t.bgSurface : t.bgSurface.withValues(alpha: 0.72),
           border: Border(
             left: BorderSide(color: qColor, width: 3),
             top: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
@@ -766,13 +782,13 @@ class TimelineFeelingCard extends StatelessWidget {
             ),
           ),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: EdgeInsets.symmetric(horizontal: wide ? 10 : 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
-              width: 30,
-              height: 30,
+              width: wide ? 36 : 30,
+              height: wide ? 36 : 30,
               child: CustomPaint(
                 painter: _MiniQuadrantPainter(
                   valence: feeling.valence,
@@ -780,36 +796,54 @@ class TimelineFeelingCard extends StatelessWidget {
                   spread: feeling.spread,
                   accent: qColor,
                   axisColor: t.dividerStrong,
-                  bgColor: t.bgActivity.withValues(alpha: 0.72),
+                  bgColor: t.bgActivity.withValues(alpha: wide ? 0.9 : 0.72),
                 ),
               ),
             ),
-            const SizedBox(width: 7),
+            SizedBox(width: wide ? 10 : 7),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    tagLabels.isEmpty
-                        ? zoneLabel
-                        : '$zoneLabel · ${tagLabels.first}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: t.textPrimary,
-                      fontSize: 15.0,
-                      fontWeight: FontWeight.w700,
-                      height: 1.18,
-                      leadingDistribution: TextLeadingDistribution.even,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tagLabels.isEmpty
+                              ? zoneLabel
+                              : '$zoneLabel · ${tagLabels.join(' / ')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: t.textPrimary,
+                            fontSize: 15.0,
+                            fontWeight: FontWeight.w700,
+                            height: 1.18,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                        ),
+                      ),
+                      if (wide) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          'V${signed(feeling.valence)} A${signed(feeling.arousal)}',
+                          style: TextStyle(
+                            color: qColor,
+                            fontSize: 11.0,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 5),
                   Text(
                     trimmedNote.isNotEmpty
                         ? trimmedNote
                         : tl.feelingSpreadLabel(spreadPct),
-                    maxLines: 1,
+                    maxLines: wide ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: trimmedNote.isNotEmpty ? t.textSecondary : qColor,
@@ -817,7 +851,7 @@ class TimelineFeelingCard extends StatelessWidget {
                       fontWeight: trimmedNote.isNotEmpty
                           ? FontWeight.w500
                           : FontWeight.w600,
-                      height: 1.18,
+                      height: 1.22,
                       leadingDistribution: TextLeadingDistribution.even,
                     ),
                   ),

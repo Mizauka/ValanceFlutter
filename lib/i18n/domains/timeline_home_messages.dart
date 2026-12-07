@@ -63,6 +63,17 @@ class TimelineHomeMessages {
     required this.dockPlanQuickLogHint,
     required this.dockPlanSetupHint,
     required this.dockBackToPlansBtn,
+    required this.moodTimelineTitle,
+    required this.moodDockTabLabel,
+    required this.moodDockEmptyBanner,
+    required this.moodDockLastLogged,
+    required this.moodModeBoth,
+    required this.moodModeValence,
+    required this.moodModeArousal,
+    required this.axisMoodLow,
+    required this.axisMoodHigh,
+    required this.emptyMoodTitle,
+    required this.emptyMoodDesc,
   });
 
   final String mobileHomeStyleLabel;
@@ -132,6 +143,18 @@ class TimelineHomeMessages {
   final String dockPlanQuickLogHint;
   final String dockPlanSetupHint;
   final String dockBackToPlansBtn;
+
+  final String moodTimelineTitle;
+  final String moodDockTabLabel;
+  final String moodDockEmptyBanner;
+  final String Function(String elapsed) moodDockLastLogged;
+  final String moodModeBoth;
+  final String moodModeValence;
+  final String moodModeArousal;
+  final String axisMoodLow;
+  final String axisMoodHigh;
+  final String emptyMoodTitle;
+  final String emptyMoodDesc;
 }
 
 final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
@@ -152,7 +175,7 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     jumpToNowTooltip: '回到现在',
     todayPlansTitle: '今日用药',
     todayPlansProgress: (done, total) => '$done/$total',
-    nextDoseBanner: (drug, countdown) => '下次：$drug，$countdown后',
+    nextDoseBanner: (drug, countdown) => '$drug，$countdown后',
     countdownDaysHours: (d, h) => '$d 天 $h 小时',
     countdownHoursMins: (h, m) => m > 0 ? '$h 小时 $m 分钟' : '$h 小时',
     countdownMins: (m) => '$m 分钟',
@@ -195,6 +218,17 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     dockPlanQuickLogHint: '轻点记录',
     dockPlanSetupHint: '前往配置',
     dockBackToPlansBtn: '返回计划卡片',
+    moodTimelineTitle: '感受时间轴',
+    moodDockTabLabel: '时间轴',
+    moodDockEmptyBanner: '记录此刻感受',
+    moodDockLastLogged: (elapsed) => '上次感受 · $elapsed',
+    moodModeBoth: '双曲线',
+    moodModeValence: '愉悦度',
+    moodModeArousal: '唤醒度',
+    axisMoodLow: '低',
+    axisMoodHigh: '高',
+    emptyMoodTitle: '还没有感受记录',
+    emptyMoodDesc: '点击下方「+ 记录此刻感受」打点四象限情绪，愉悦度与唤醒度曲线会沿时间轴自动展开。',
   ),
   VlLocale.zhTW: TimelineHomeMessages(
     mobileHomeStyleLabel: '行動端首頁樣式',
@@ -213,7 +247,7 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     jumpToNowTooltip: '回到現在',
     todayPlansTitle: '今日用藥',
     todayPlansProgress: (done, total) => '$done/$total',
-    nextDoseBanner: (drug, countdown) => '下次：$drug，$countdown後',
+    nextDoseBanner: (drug, countdown) => '$drug，$countdown後',
     countdownDaysHours: (d, h) => '$d 天 $h 小時',
     countdownHoursMins: (h, m) => m > 0 ? '$h 小時 $m 分鐘' : '$h 小時',
     countdownMins: (m) => '$m 分鐘',
@@ -256,13 +290,23 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     dockPlanQuickLogHint: '輕點記錄',
     dockPlanSetupHint: '前往設定',
     dockBackToPlansBtn: '返回計畫卡片',
+    moodTimelineTitle: '感受時間軸',
+    moodDockTabLabel: '時間軸',
+    moodDockEmptyBanner: '記錄此刻感受',
+    moodDockLastLogged: (elapsed) => '上次感受 · $elapsed',
+    moodModeBoth: '雙曲線',
+    moodModeValence: '愉悅度',
+    moodModeArousal: '喚醒度',
+    axisMoodLow: '低',
+    axisMoodHigh: '高',
+    emptyMoodTitle: '還沒有感受記錄',
+    emptyMoodDesc: '點擊下方「+ 記錄此刻感受」標記四象限情緒，愉悅度與喚醒度曲線會沿時間軸自動展開。',
   ),
   VlLocale.en: TimelineHomeMessages(
     mobileHomeStyleLabel: 'Mobile Home Style',
     mobileHomeStyleTimeline: 'Vertical Timeline',
     mobileHomeStyleDashboard: 'Classic Dashboard',
-    mobileHomeStyleHint:
-        'Vertical timeline weaves curves, dose sessions, and mood cards onto one track. Desktop always uses the 3-pane workbench.',
+    mobileHomeStyleHint: 'Vertical timeline weaves curves, dose sessions, and mood cards onto one track. Desktop always uses the 3-pane workbench.',
     modeCombined: 'All',
     modeConcentration: 'Conc.',
     modeOccupancy: 'Occ.',
@@ -290,8 +334,7 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     relativeInMinutes: (m) => 'in ${m}m',
     relativeInHours: (h) => 'in ${h}h',
     emptyTitle: 'Your timeline is empty',
-    emptyDesc:
-        'Tap "+ Log" below to record a dose or mood check-in. Curves and session cards will appear along your timeline.',
+    emptyDesc: 'Tap "+ Log" below to record a dose or mood check-in. Curves and session cards will appear along your timeline.',
     loadEarlierBtn: (days) => 'Load $days earlier days',
     pinchZoomHint: 'Pinch to zoom time scale',
     yesterdayLabel: 'Yesterday',
@@ -302,11 +345,9 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     dockedNowTag: 'Live · Now',
     featureAdjustBtn: 'Customize',
     featureAdjustTitle: 'Timeline Modules',
-    featureAdjustSubtitle:
-        'Toggle floating modules at the top and bottom of the vertical timeline. Dose cards avoid them automatically.',
+    featureAdjustSubtitle: 'Toggle floating modules at the top and bottom of the vertical timeline. Dose cards avoid them automatically.',
     toggleStateNotesTitle: 'State Notes',
-    toggleStateNotesDesc:
-        'Float prioritized pharmacology & mood cues at the top of the timeline.',
+    toggleStateNotesDesc: 'Float prioritized pharmacology & mood cues at the top of the timeline.',
     toggleToleranceCardTitle: 'Tolerance Card',
     toggleToleranceCardDesc:
         'Pin a compact tolerance preview at the bottom of the dose lane.',
@@ -322,12 +363,25 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     dockPlanQuickLogHint: 'Tap to log',
     dockPlanSetupHint: 'Set up',
     dockBackToPlansBtn: 'Back to plans',
+    moodTimelineTitle: 'Mood Timeline',
+    moodDockTabLabel: 'Timeline',
+    moodDockEmptyBanner: 'Log current mood',
+    moodDockLastLogged: (elapsed) => 'Last mood · $elapsed',
+    moodModeBoth: 'Both',
+    moodModeValence: 'Valence',
+    moodModeArousal: 'Arousal',
+    axisMoodLow: '-',
+    axisMoodHigh: '+',
+    emptyMoodTitle: 'No mood check-ins yet',
+    emptyMoodDesc:
+        'Tap "+ Log current mood" below to plot a 4-quadrant check-in. Valence and arousal waves will unfold along your timeline.',
   ),
   VlLocale.ja: TimelineHomeMessages(
     mobileHomeStyleLabel: 'モバイルホーム表示',
     mobileHomeStyleTimeline: '縦型タイムライン',
     mobileHomeStyleDashboard: 'クラシック表示',
-    mobileHomeStyleHint: '縦型タイムラインは曲線・服用セッション・気分カードを1本の時間軸に統合します。デスクトップは常に3ペイン表示です。',
+    mobileHomeStyleHint:
+        '縦型タイムラインは曲線・服用セッション・気分カードを1本の時間軸に統合します。デスクトップは常に3ペイン表示です。',
     modeCombined: '総合',
     modeConcentration: '濃度',
     modeOccupancy: '占有率',
@@ -383,6 +437,17 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     dockPlanQuickLogHint: 'タップで記録',
     dockPlanSetupHint: '設定する',
     dockBackToPlansBtn: 'プラン一覧へ戻る',
+    moodTimelineTitle: '気分タイムライン',
+    moodDockTabLabel: 'タイムライン',
+    moodDockEmptyBanner: '今の気分を記録',
+    moodDockLastLogged: (elapsed) => '前回の気分 · $elapsed',
+    moodModeBoth: '両方',
+    moodModeValence: '感情価',
+    moodModeArousal: '覚醒度',
+    axisMoodLow: '低',
+    axisMoodHigh: '高',
+    emptyMoodTitle: '気分の記録がまだありません',
+    emptyMoodDesc: '下の「+ 今の気分を記録」から4象限に記録すると、感情価と覚醒度の波形が時間軸に表示されます。',
   ),
 };
 

@@ -167,7 +167,8 @@ enum MobileHomeStyle {
 enum UsageFocus {
   hrt('hrt'),
   medication('medication'),
-  comprehensive('comprehensive');
+  comprehensive('comprehensive'),
+  feelingsOnly('feelings_only');
 
   const UsageFocus(this.id);
   final String id;
@@ -381,6 +382,7 @@ class AppPreferencesStore extends ChangeNotifier {
       !_disclaimerAccepted ||
       _onboardingCompletedVersion < currentOnboardingVersion;
   UsageFocus get usageFocus => _usageFocus;
+  bool get isFeelingsOnlyMode => _usageFocus == UsageFocus.feelingsOnly;
   bool get inventoryAutoDeduct => _inventoryAutoDeduct;
   bool get journalDisclaimerAccepted => _journalDisclaimerAccepted;
   bool get showJournalDrugs => _showJournalDrugs;
@@ -664,6 +666,14 @@ class AppPreferencesStore extends ChangeNotifier {
           _timelineShowStateNotes = true;
           _timelineShowToleranceCard = true;
           _inventoryAutoDeduct = true;
+        case UsageFocus.feelingsOnly:
+          _mode = HrtTargetMode.none;
+          _mobileHomeStyle = MobileHomeStyle.timeline;
+          _showEffectCurve = false;
+          _toleranceAttenuationEnabled = false;
+          _timelineShowStateNotes = true;
+          _timelineShowToleranceCard = false;
+          _inventoryAutoDeduct = false;
       }
     }
     notifyListeners();

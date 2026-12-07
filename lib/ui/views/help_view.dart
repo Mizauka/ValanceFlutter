@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
+import '../../engine/index.dart' show ActiveDdiWarning;
 import '../../features/feelings/ui/feelings_insights_view.dart';
 import '../../i18n/i18n.dart';
 import '../../state/app_scope.dart';
@@ -50,6 +51,7 @@ class _HelpViewState extends State<HelpView> {
     return ListenableBuilder(
       listenable: Listenable.merge([
         ctrl.engine,
+        ctrl.feelings,
         ctrl.prefs,
         ctrl.colors,
         ctrl.locale,
@@ -57,13 +59,15 @@ class _HelpViewState extends State<HelpView> {
       builder: (context, _) {
         final msg = ctrl.messages;
         final hMsg = msg.help;
+        final fMsg = msg.feelings;
         final it = msg.insightsTools;
         final loc = ctrl.locale.locale;
         final wb = ctrl.workbench;
+        final isFeelingsOnly = ctrl.prefs.isFeelingsOnlyMode;
         final cardBg = widget.inSidebar ? t.bgActivity : t.bgSurface;
-        final activeWarnings = ctrl.filterVisibleDdiWarnings(
-          ctrl.engine.activeDdiWarnings,
-        );
+        final activeWarnings = isFeelingsOnly
+            ? const <ActiveDdiWarning>[]
+            : ctrl.filterVisibleDdiWarnings(ctrl.engine.activeDdiWarnings);
 
         final now = DateTime.now();
         final nowH = dateTimeToEpochHours(now);
@@ -124,6 +128,46 @@ class _HelpViewState extends State<HelpView> {
                 (receptorLoad.systems.first.currentLoad * 100).round(),
               );
 
+        // Mood-only 7-day summary metrics for feelings-only mode
+        final min7H = nowH - 7.0 * 24.0;
+        final recent7Feelings = [
+          for (final f in ctrl.feelings.entries)
+            if (f.timeH >= min7H) f,
+        ];
+        String signedMood(double v) =>
+            v >= 0 ? '+${v.toStringAsFixed(2)}' : v.toStringAsFixed(2);
+        final String moodAvgSub;
+        final String moodStabilitySub;
+        if (recent7Feelings.isEmpty) {
+          moodAvgSub = fMsg.moodInsightsAvgEmpty;
+          moodStabilitySub = fMsg.moodInsightsStabilityEmpty;
+        } else {
+          var sumV = 0.0;
+          var sumA = 0.0;
+          var sumS = 0.0;
+          final zoneCounts = <VlQuadrantZone, int>{};
+          for (final f in recent7Feelings) {
+            sumV += f.valence;
+            sumA += f.arousal;
+            sumS += f.spread;
+            zoneCounts[f.zone] = (zoneCounts[f.zone] ?? 0) + 1;
+          }
+          final n = recent7Feelings.length;
+          moodAvgSub =
+              'V ${signedMood(sumV / n)} · A ${signedMood(sumA / n)} · '
+              '${fMsg.trajectoryDayEntriesCount(n)}';
+          final topZone = zoneCounts.entries.reduce(
+            (a, b) => a.value >= b.value ? a : b,
+          );
+          final topPct = ((topZone.value / n) * 100).round();
+          final spreadPct = ((sumS / n) * 100).round();
+          moodStabilitySub = fMsg.moodInsightsDominantSub(
+            fMsg.zoneLabel(topZone.key),
+            topPct,
+            spreadPct,
+          );
+        }
+
         Widget buildTileRow(Widget left, Widget right) => IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -153,86 +197,132 @@ class _HelpViewState extends State<HelpView> {
                 const FlatSectionDivider(),
               ],
 
-              // 2. Piru-inspired 6-module 2-column Sharp Insights Hub
+              // 2. Adaptive 2-column Sharp Insights Hub
               FlatSectionHeader(title: it.insightsHubHeader),
               const SizedBox(height: 8),
-              buildTileRow(
-                _SharpInsightTileCard(
-                  key: const ValueKey('insight-hub-usage'),
-                  bg: cardBg,
-                  icon: 'grid',
-                  accent: t.info.base,
-                  title: it.usageTitle,
-                  subtitle: usageSub,
-                  onTap: () => wb.openSubstanceStats(loc),
+              if (isFeelingsOnly) ...[
+                buildTileRow(
+                  _SharpInsightTileCard(
+                    key: const ValueKey('insight-hub-mood-avg'),
+                    bg: cardBg,
+                    icon: 'curve',
+                    accent: t.primary.base,
+                    title: fMsg.moodInsightsAvgTitle,
+                    subtitle: moodAvgSub,
+                    onTap: () => wb.openInsightPatterns(loc),
+                  ),
+                  _SharpInsightTileCard(
+                    key: const ValueKey('insight-hub-mood-stability'),
+                    bg: cardBg,
+                    icon: 'sparkles',
+                    accent: t.secondary.base,
+                    title: fMsg.moodInsightsStabilityTitle,
+                    subtitle: moodStabilitySub,
+                    onTap: () => wb.openInsightPatterns(loc),
+                  ),
                 ),
-                _SharpInsightTileCard(
-                  key: const ValueKey('insight-hub-adherence'),
-                  bg: cardBg,
-                  icon: 'calendar',
-                  accent: t.primary.base,
-                  title: it.adherenceTitle,
-                  subtitle: adherenceSub,
-                  onTap: () => wb.openInsightAdherence(loc),
+                const SizedBox(height: 8),
+                buildTileRow(
+                  _SharpInsightTileCard(
+                    key: const ValueKey('insight-hub-patterns'),
+                    bg: cardBg,
+                    icon: 'compass',
+                    accent: t.warning.base,
+                    title: it.patternsTitle,
+                    subtitle: it.patternsSub,
+                    onTap: () => wb.openInsightPatterns(loc),
+                  ),
+                  _SharpInsightTileCard(
+                    key: const ValueKey('insight-hub-reports'),
+                    bg: cardBg,
+                    icon: 'doc',
+                    accent: t.info.base,
+                    title: it.reportsTitle,
+                    subtitle: it.reportsSub,
+                    onTap: () => wb.openInsightReports(loc),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              buildTileRow(
-                _SharpInsightTileCard(
-                  key: const ValueKey('insight-hub-inbody'),
-                  bg: cardBg,
-                  icon: 'curve',
-                  accent: t.secondary.base,
-                  title: it.inBodyTitle,
-                  subtitle: inBodySub,
-                  onTap: () => wb.openInsightInBody(loc),
+              ] else ...[
+                buildTileRow(
+                  _SharpInsightTileCard(
+                    key: const ValueKey('insight-hub-usage'),
+                    bg: cardBg,
+                    icon: 'grid',
+                    accent: t.info.base,
+                    title: it.usageTitle,
+                    subtitle: usageSub,
+                    onTap: () => wb.openSubstanceStats(loc),
+                  ),
+                  _SharpInsightTileCard(
+                    key: const ValueKey('insight-hub-adherence'),
+                    bg: cardBg,
+                    icon: 'calendar',
+                    accent: t.primary.base,
+                    title: it.adherenceTitle,
+                    subtitle: adherenceSub,
+                    onTap: () => wb.openInsightAdherence(loc),
+                  ),
                 ),
-                _SharpInsightTileCard(
-                  key: const ValueKey('insight-hub-receptor-load'),
-                  bg: cardBg,
-                  icon: 'biotech',
-                  accent: t.danger.base,
-                  title: it.receptorLoadTitle,
-                  subtitle: receptorSub,
-                  onTap: () => wb.openInsightReceptorLoad(loc),
+                const SizedBox(height: 8),
+                buildTileRow(
+                  _SharpInsightTileCard(
+                    key: const ValueKey('insight-hub-inbody'),
+                    bg: cardBg,
+                    icon: 'curve',
+                    accent: t.secondary.base,
+                    title: it.inBodyTitle,
+                    subtitle: inBodySub,
+                    onTap: () => wb.openInsightInBody(loc),
+                  ),
+                  _SharpInsightTileCard(
+                    key: const ValueKey('insight-hub-receptor-load'),
+                    bg: cardBg,
+                    icon: 'biotech',
+                    accent: t.danger.base,
+                    title: it.receptorLoadTitle,
+                    subtitle: receptorSub,
+                    onTap: () => wb.openInsightReceptorLoad(loc),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              buildTileRow(
-                _SharpInsightTileCard(
-                  key: const ValueKey('insight-hub-patterns'),
-                  bg: cardBg,
-                  icon: 'compass',
-                  accent: t.warning.base,
-                  title: it.patternsTitle,
-                  subtitle: it.patternsSub,
-                  onTap: () => wb.openInsightPatterns(loc),
+                const SizedBox(height: 8),
+                buildTileRow(
+                  _SharpInsightTileCard(
+                    key: const ValueKey('insight-hub-patterns'),
+                    bg: cardBg,
+                    icon: 'compass',
+                    accent: t.warning.base,
+                    title: it.patternsTitle,
+                    subtitle: it.patternsSub,
+                    onTap: () => wb.openInsightPatterns(loc),
+                  ),
+                  _SharpInsightTileCard(
+                    key: const ValueKey('insight-hub-reports'),
+                    bg: cardBg,
+                    icon: 'doc',
+                    accent: t.info.base,
+                    title: it.reportsTitle,
+                    subtitle: it.reportsSub,
+                    onTap: () => wb.openInsightReports(loc),
+                  ),
                 ),
-                _SharpInsightTileCard(
-                  key: const ValueKey('insight-hub-reports'),
-                  bg: cardBg,
-                  icon: 'doc',
-                  accent: t.info.base,
-                  title: it.reportsTitle,
-                  subtitle: it.reportsSub,
-                  onTap: () => wb.openInsightReports(loc),
-                ),
-              ),
+              ],
               const FlatSectionDivider(),
 
               // 3. Feelings Analysis ABOVE Tolerance Analysis
               const FeelingsInsightsSection(),
-              const FlatSectionDivider(),
 
-              // 4. Receptor Tolerance Analysis
-              InsightsToleranceSection(
-                ctrl: ctrl,
-                loc: loc,
-                inSidebar: widget.inSidebar,
-                range: _tolRange,
-                windowDays: _tolWindowDays,
-                onRangeChanged: (next) => setState(() => _tolRange = next),
-              ),
+              // 4. Receptor Tolerance Analysis (hidden in feelings-only mode)
+              if (!isFeelingsOnly) ...[
+                const FlatSectionDivider(),
+                InsightsToleranceSection(
+                  ctrl: ctrl,
+                  loc: loc,
+                  inSidebar: widget.inSidebar,
+                  range: _tolRange,
+                  windowDays: _tolWindowDays,
+                  onRangeChanged: (next) => setState(() => _tolRange = next),
+                ),
+              ],
             ],
           ),
         );

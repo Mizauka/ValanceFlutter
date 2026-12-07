@@ -40,16 +40,18 @@ class TimelineOptionsPage extends StatelessWidget {
               value: ctrl.prefs.timelineShowStateNotes,
               onChanged: ctrl.prefs.setTimelineShowStateNotes,
             ),
-            const SizedBox(height: 10),
-            _TimelineModuleToggleCard(
-              switchKey: const ValueKey('timeline-opt-tolerance-switch'),
-              icon: 'sparkles',
-              accentColor: t.warning.base,
-              title: tl.toggleToleranceCardTitle,
-              description: tl.toggleToleranceCardDesc,
-              value: ctrl.prefs.timelineShowToleranceCard,
-              onChanged: ctrl.prefs.setTimelineShowToleranceCard,
-            ),
+            if (!ctrl.prefs.isFeelingsOnlyMode) ...[
+              const SizedBox(height: 10),
+              _TimelineModuleToggleCard(
+                switchKey: const ValueKey('timeline-opt-tolerance-switch'),
+                icon: 'sparkles',
+                accentColor: t.warning.base,
+                title: tl.toggleToleranceCardTitle,
+                description: tl.toggleToleranceCardDesc,
+                value: ctrl.prefs.timelineShowToleranceCard,
+                onChanged: ctrl.prefs.setTimelineShowToleranceCard,
+              ),
+            ],
           ],
         );
       },

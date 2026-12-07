@@ -112,6 +112,20 @@ class FeelingBaselineStats {
   final bool hasDrugFreeBaseline;
 }
 
+/// Calendar-day sequence of feeling entries for drug-free or daily mood
+/// trajectory visualization on the 4-quadrant canvas.
+class FeelingDayTrajectory {
+  const FeelingDayTrajectory({
+    required this.dayKey,
+    required this.dayDate,
+    required this.entries,
+  });
+
+  final String dayKey;
+  final DateTime dayDate;
+  final List<FeelingEntry> entries;
+}
+
 /// Complete computed analytics bundle for the Feelings module.
 class FeelingAnalyticsSummary {
   const FeelingAnalyticsSummary({
@@ -119,6 +133,7 @@ class FeelingAnalyticsSummary {
     required this.baseline,
     required this.phaseBuckets,
     required this.trajectories,
+    this.dayTrajectories = const [],
     required this.tagFrequencies,
   });
 
@@ -127,6 +142,7 @@ class FeelingAnalyticsSummary {
     baseline: FeelingBaselineStats.empty,
     phaseBuckets: [],
     trajectories: [],
+    dayTrajectories: [],
     tagFrequencies: {},
   );
 
@@ -134,6 +150,7 @@ class FeelingAnalyticsSummary {
   final FeelingBaselineStats baseline;
   final List<FeelingPhaseBucket> phaseBuckets;
   final List<FeelingDoseTrajectory> trajectories;
+  final List<FeelingDayTrajectory> dayTrajectories;
   final Map<String, int> tagFrequencies;
 }
 
@@ -317,11 +334,35 @@ FeelingAnalyticsSummary analyzeFeelings({
     if (trajectories.length >= 16) break;
   }
 
+  // 6. Calendar-day feeling trajectories (most recent days first, >= 1 entry)
+  final dayMap = <String, List<FeelingEntry>>{};
+  final dayDates = <String, DateTime>{};
+  for (final entry in sorted) {
+    final dt = entry.timestamp;
+    final day = DateTime(dt.year, dt.month, dt.day);
+    final key =
+        '${day.year.toString().padLeft(4, '0')}-'
+        '${day.month.toString().padLeft(2, '0')}-'
+        '${day.day.toString().padLeft(2, '0')}';
+    dayDates[key] = day;
+    dayMap.putIfAbsent(key, () => <FeelingEntry>[]).add(entry);
+  }
+  final dayKeys = dayMap.keys.toList()..sort((a, b) => b.compareTo(a));
+  final dayTrajectories = <FeelingDayTrajectory>[
+    for (final key in dayKeys.take(30))
+      FeelingDayTrajectory(
+        dayKey: key,
+        dayDate: dayDates[key]!,
+        entries: dayMap[key]!,
+      ),
+  ];
+
   return FeelingAnalyticsSummary(
     contexts: contexts,
     baseline: baseline,
     phaseBuckets: phaseBuckets,
     trajectories: trajectories,
+    dayTrajectories: dayTrajectories,
     tagFrequencies: tagFreq,
   );
 }

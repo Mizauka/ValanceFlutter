@@ -12,6 +12,9 @@ import '../../../state/substance_colors_store.dart';
 /// Polymorphic display mode for the single left-hand vertical curve rail.
 enum TimelineTrackMode { combined, concentration, occupancy, effect }
 
+/// Display filter for mood-only vertical timeline waveforms (Valence / Arousal).
+enum TimelineMoodTrackMode { both, valence, arousal }
+
 /// Discrete zoom anchors that also track continuous pinch-to-zoom density.
 enum TimelineZoomPreset {
   day(
@@ -111,12 +114,14 @@ class VerticalCurveTrack {
     required this.color,
     required this.points,
     this.rawPoints = const [],
+    this.markerPoints = const [],
     required this.currentNorm,
     required this.currentReadout,
     this.scaleMaxLabel,
     this.bandMinNorm,
     this.bandMaxNorm,
     this.cautionLineNorm,
+    this.neutralGuideNorm,
     this.isOccupancy = false,
   });
 
@@ -128,12 +133,17 @@ class VerticalCurveTrack {
   /// Optional pre-tolerance naive baseline points rendered as a faint dashed
   /// reference curve whenever receptor tolerance attenuates [points].
   final List<({double epochH, double normValue})> rawPoints;
+
+  /// Optional discrete observation markers painted directly on the curve (e.g.
+  /// logged mood check-in points on Valence/Arousal waveforms).
+  final List<({double epochH, double normValue})> markerPoints;
   final double currentNorm;
   final String currentReadout;
   final String? scaleMaxLabel;
   final double? bandMinNorm;
   final double? bandMaxNorm;
   final double? cautionLineNorm;
+  final double? neutralGuideNorm;
   final bool isOccupancy;
 
   /// Linearly interpolates normalized `[0, 1]` rail coordinate at [epochH].
@@ -791,6 +801,141 @@ List<VerticalCurveTrack> buildVerticalCurveTracks({
   }
 
   return tracks;
+}
+
+/// Builds smooth normalized `[0, 1]` Valence (pleasure) and Arousal (energy)
+/// waveforms for feelings-only / drug-free vertical timeline views.
+List<VerticalCurveTrack> buildVerticalMoodTracks({
+  required List<FeelingEntry> feelings,
+  required TimelineMoodTrackMode mode,
+  required double nowH,
+  required double minEpochH,
+  required double maxEpochH,
+  required Color valenceColor,
+  required Color arousalColor,
+  required String valenceLabel,
+  required String arousalLabel,
+}) {
+  if (feelings.isEmpty) return const [];
+
+  final sorted = List<FeelingEntry>.of(feelings)
+    ..sort((a, b) => a.timeH.compareTo(b.timeH));
+  final windowed = <FeelingEntry>[
+    for (final f in sorted)
+      if (f.timeH >= minEpochH - 72.0 && f.timeH <= maxEpochH + 72.0) f,
+  ];
+  if (windowed.isEmpty) return const [];
+
+  String signedVal(double v) =>
+      v >= 0 ? '+${v.toStringAsFixed(2)}' : v.toStringAsFixed(2);
+
+  VerticalCurveTrack buildOne({
+    required String id,
+    required String label,
+    required Color color,
+    required double Function(FeelingEntry) pick,
+  }) {
+    final markers = <({double epochH, double normValue})>[
+      for (final f in windowed)
+        (epochH: f.timeH, normValue: ((pick(f) + 1.0) / 2.0).clamp(0.0, 1.0)),
+    ];
+
+    final pts = <({double epochH, double normValue})>[];
+    if (markers.length == 1) {
+      final only = markers.first;
+      pts
+        ..add((epochH: only.epochH - 0.2, normValue: only.normValue))
+        ..add((epochH: only.epochH, normValue: only.normValue))
+        ..add((epochH: only.epochH + 0.2, normValue: only.normValue));
+    } else {
+      // Smooth Catmull-Rom interpolation clamped strictly to [0, 1]
+      const stepsPerSpan = 8;
+      for (var i = 0; i < markers.length - 1; i++) {
+        final p0 = markers[i > 0 ? i - 1 : i];
+        final p1 = markers[i];
+        final p2 = markers[i + 1];
+        final p3 = markers[i + 2 < markers.length ? i + 2 : i + 1];
+        final dt = p2.epochH - p1.epochH;
+        if (dt <= 1e-6) continue;
+        for (var s = 0; s < stepsPerSpan; s++) {
+          final u = s / stepsPerSpan;
+          final u2 = u * u;
+          final u3 = u2 * u;
+          final y =
+              0.5 *
+              ((2.0 * p1.normValue) +
+                  (-p0.normValue + p2.normValue) * u +
+                  (2.0 * p0.normValue -
+                          5.0 * p1.normValue +
+                          4.0 * p2.normValue -
+                          p3.normValue) *
+                      u2 +
+                  (-p0.normValue +
+                          3.0 * p1.normValue -
+                          3.0 * p2.normValue +
+                          p3.normValue) *
+                      u3);
+          pts.add((epochH: p1.epochH + dt * u, normValue: y.clamp(0.0, 1.0)));
+        }
+      }
+      pts.add(markers.last);
+    }
+
+    // Current readout: interpolate if `nowH` falls inside [first, last], else use latest recent (<= 24h)
+    var currentNorm = 0.0;
+    var currentRaw = 0.0;
+    if (nowH >= markers.first.epochH && nowH <= markers.last.epochH) {
+      final tmp = VerticalCurveTrack(
+        id: id,
+        label: label,
+        color: color,
+        points: pts,
+        currentNorm: 0.0,
+        currentReadout: '',
+      );
+      currentNorm = tmp.normAt(nowH);
+      currentRaw = currentNorm * 2.0 - 1.0;
+    } else if ((nowH - markers.last.epochH).abs() <= 24.0) {
+      currentNorm = markers.last.normValue;
+      currentRaw = pick(windowed.last);
+    }
+
+    return VerticalCurveTrack(
+      id: id,
+      label: label,
+      color: color,
+      points: pts,
+      markerPoints: markers,
+      currentNorm: currentNorm,
+      currentReadout: signedVal(currentRaw),
+      neutralGuideNorm: 0.5,
+    );
+  }
+
+  final result = <VerticalCurveTrack>[];
+  if (mode == TimelineMoodTrackMode.both ||
+      mode == TimelineMoodTrackMode.valence) {
+    result.add(
+      buildOne(
+        id: 'mood-valence',
+        label: valenceLabel,
+        color: valenceColor,
+        pick: (f) => f.valence,
+      ),
+    );
+  }
+  if (mode == TimelineMoodTrackMode.both ||
+      mode == TimelineMoodTrackMode.arousal) {
+    result.add(
+      buildOne(
+        id: 'mood-arousal',
+        label: arousalLabel,
+        color: arousalColor,
+        pick: (f) => f.arousal,
+      ),
+    );
+  }
+  return result;
 }
 
 /// Precomputed immutable lookup table built ONCE per engine/preference update

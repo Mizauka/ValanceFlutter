@@ -94,6 +94,19 @@ class FeelingsMessages {
     required this.inspectFeelingTooltip,
     required this.confirmDeleteBtn,
     required this.emptyNoteHint,
+    required this.trajectoryModeDay,
+    required this.trajectoryModeWeek,
+    required this.trajectoryModeDose,
+    required this.trajectoryDaySubtitle,
+    required this.trajectoryDayEmptyHint,
+    required this.trajectoryDayEntriesCount,
+    required this.moodInsightsAvgTitle,
+    required this.moodInsightsAvgEmpty,
+    required this.moodInsightsStabilityTitle,
+    required this.moodInsightsStabilityEmpty,
+    required this.moodInsightsDominantSub,
+    required this.promptMoodTableHeader,
+    required this.promptMoodInstructions,
   });
 
   final String localeCode;
@@ -185,6 +198,20 @@ class FeelingsMessages {
   final String inspectFeelingTooltip;
   final String confirmDeleteBtn;
   final String emptyNoteHint;
+  final String trajectoryModeDay;
+  final String trajectoryModeWeek;
+  final String trajectoryModeDose;
+  final String trajectoryDaySubtitle;
+  final String trajectoryDayEmptyHint;
+  final String Function(int count) trajectoryDayEntriesCount;
+  final String moodInsightsAvgTitle;
+  final String moodInsightsAvgEmpty;
+  final String moodInsightsStabilityTitle;
+  final String moodInsightsStabilityEmpty;
+  final String Function(String zoneLabel, int zonePct, int spreadPct)
+  moodInsightsDominantSub;
+  final String promptMoodTableHeader;
+  final String promptMoodInstructions;
 
   String tagLabel(String id) => tags[id] ?? id;
 
@@ -814,6 +841,24 @@ final FeelingsMessages kFeelingsZhCn = FeelingsMessages(
   inspectFeelingTooltip: '检查与编辑感受',
   confirmDeleteBtn: '确认删除',
   emptyNoteHint: '暂未填写备注，可在此补充当时的情境或身体感受…',
+  trajectoryModeDay: '按自然日',
+  trajectoryModeWeek: '近 7 天',
+  trajectoryModeDose: '按用药',
+  trajectoryDaySubtitle: '按时间顺序连接单日四象限感受漂移，或查看近 7 天情绪落点分布',
+  trajectoryDayEmptyHint: '记录感受后，这里会自动绘出你的每日情绪漂移轨迹与近 7 天象限分布。',
+  trajectoryDayEntriesCount: (n) => '$n 条',
+  moodInsightsAvgTitle: '近 7 天均值',
+  moodInsightsAvgEmpty: '记录感受后显示均值',
+  moodInsightsStabilityTitle: '主导象限与稳定度',
+  moodInsightsStabilityEmpty: '暂无近 7 天样本',
+  moodInsightsDominantSub: (zone, pct, spreadPct) =>
+      '$zone $pct% · 混杂 $spreadPct%',
+  promptMoodTableHeader: '| 时间 | 效价 V | 唤醒 A | 混杂度 | 标签与备注 |',
+  promptMoodInstructions:
+      '请基于以上脱敏情绪记录，帮我：\n'
+      '1. 总结近几天的昼夜情绪节律（如晨间、午后、夜间在愉悦度与唤醒度上的变化规律）；\n'
+      '2. 梳理高频标签或备注情境与低落、焦虑或平静状态的共现线索；\n'
+      '3. 给出 2–3 条温和、可执行的日常自我观察或节律调整建议（无需医疗诊断）。',
 );
 
 final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
@@ -946,6 +991,24 @@ final FeelingsMessages kFeelingsZhTw = FeelingsMessages(
   inspectFeelingTooltip: '檢查與編輯感受',
   confirmDeleteBtn: '確認刪除',
   emptyNoteHint: '尚未填寫備註，可在此補充當時的情境或身體感受…',
+  trajectoryModeDay: '按自然日',
+  trajectoryModeWeek: '近 7 天',
+  trajectoryModeDose: '按用藥',
+  trajectoryDaySubtitle: '依時間順序連接單日四象限感受漂移，或檢視近 7 天情緒落點分布',
+  trajectoryDayEmptyHint: '記錄感受後，這裡會自動繪出你的每日情緒漂移軌跡與近 7 天象限分布。',
+  trajectoryDayEntriesCount: (n) => '$n 條',
+  moodInsightsAvgTitle: '近 7 天均值',
+  moodInsightsAvgEmpty: '記錄感受後顯示均值',
+  moodInsightsStabilityTitle: '主導象限與穩定度',
+  moodInsightsStabilityEmpty: '暫無近 7 天樣本',
+  moodInsightsDominantSub: (zone, pct, spreadPct) =>
+      '$zone $pct% · 混雜 $spreadPct%',
+  promptMoodTableHeader: '| 時間 | 效價 V | 喚醒 A | 混雜度 | 標籤與備註 |',
+  promptMoodInstructions:
+      '請基於以上去識別化情緒記錄協助我：\n'
+      '1. 整理近幾天的晝夜情緒節律（晨間、午後、夜間在愉悅度與喚醒度上的趨勢）；\n'
+      '2. 歸納高頻標籤或備註情境與低落、焦慮或平靜狀態的共現線索；\n'
+      '3. 提供 2–3 條溫和、可執行的日常自我觀察或作息調整建議（不需醫療診斷）。',
 );
 
 final FeelingsMessages kFeelingsEn = FeelingsMessages(
@@ -1084,6 +1147,26 @@ final FeelingsMessages kFeelingsEn = FeelingsMessages(
   inspectFeelingTooltip: 'Inspect & edit feeling',
   confirmDeleteBtn: 'Confirm Delete',
   emptyNoteHint: 'No note yet — add context, triggers, or physical sensations…',
+  trajectoryModeDay: 'By Day',
+  trajectoryModeWeek: '7 Days',
+  trajectoryModeDose: 'By Dose',
+  trajectoryDaySubtitle:
+      'Traces your 4-quadrant affect drift across each calendar day or plots your 7-day spread',
+  trajectoryDayEmptyHint:
+      'Log mood check-ins to visualize your daily affect path and 7-day quadrant spread.',
+  trajectoryDayEntriesCount: (n) => '$n pts',
+  moodInsightsAvgTitle: '7-Day Average',
+  moodInsightsAvgEmpty: 'Log moods to see averages',
+  moodInsightsStabilityTitle: 'Quadrant & Spread',
+  moodInsightsStabilityEmpty: 'No 7-day samples yet',
+  moodInsightsDominantSub: (zone, pct, spreadPct) =>
+      '$zone $pct% · Spread $spreadPct%',
+  promptMoodTableHeader: '| Time | Valence | Arousal | Spread | Tags & Note |',
+  promptMoodInstructions:
+      'Based on the anonymized mood log above, please help me:\n'
+      '1. Summarize time-of-day mood & energy rhythms (morning, afternoon, evening, late night);\n'
+      '2. Highlight which tags or noted contexts co-occur with calm, energized, tense, or low-mood states;\n'
+      '3. Suggest 2–3 gentle, practical self-observation or routine reflection prompts (non-diagnostic).',
 );
 
 final FeelingsMessages kFeelingsJa = FeelingsMessages(
@@ -1216,6 +1299,24 @@ final FeelingsMessages kFeelingsJa = FeelingsMessages(
   inspectFeelingTooltip: '気分を確認・編集',
   confirmDeleteBtn: '削除を確定',
   emptyNoteHint: 'メモはまだありません。状況や身体感覚を追記できます…',
+  trajectoryModeDay: '日別',
+  trajectoryModeWeek: '直近7日',
+  trajectoryModeDose: '服薬別',
+  trajectoryDaySubtitle: '同じ1日の感情移動を時系列で結ぶか、直近7日間の象限分布を表示します',
+  trajectoryDayEmptyHint: '気分を記録すると、1日の感情軌跡や直近7日間の象限分布がここに描かれます。',
+  trajectoryDayEntriesCount: (n) => '$n 件',
+  moodInsightsAvgTitle: '直近7日平均',
+  moodInsightsAvgEmpty: '記録後に平均を表示',
+  moodInsightsStabilityTitle: '主な象限と安定度',
+  moodInsightsStabilityEmpty: '直近7日の記録なし',
+  moodInsightsDominantSub: (zone, pct, spreadPct) =>
+      '$zone $pct% · 混在 $spreadPct%',
+  promptMoodTableHeader: '| 時刻 | 感情価 V | 覚醒度 A | 混在度 | タグ・メモ |',
+  promptMoodInstructions:
+      '上記の匿名気分ログをもとに、以下を整理してください：\n'
+      '1. 時間帯別（朝・昼・夕方・夜間）の感情価と覚醒度のリズム傾向；\n'
+      '2. 頻出タグやメモの状況と、落ち着き・高揚・不安・落ち込みの共起パターン；\n'
+      '3. 日常の振り返りに役立つ穏やかで実践的な観察ポイントを2〜3点（医療診断不要）。',
 );
 
 FeelingsMessages getFeelingsMessages(VlLocale locale) => switch (locale) {

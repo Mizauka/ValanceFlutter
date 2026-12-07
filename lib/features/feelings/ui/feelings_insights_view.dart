@@ -138,8 +138,12 @@ class FeelingsInsightsSection extends StatefulWidget {
       _FeelingsInsightsSectionState();
 }
 
+enum _TrajectoryViewMode { day, week, dose }
+
 class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
   String? _selectedDoseId;
+  String? _selectedDayKey;
+  _TrajectoryViewMode? _userSelectedMode;
 
   Future<void> _copyWeeklyPrompt(ValenceAppController ctrl) async {
     final fMsg = ctrl.messages.feelings;
@@ -148,7 +152,10 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
       analytics: ctrl.feelings.analytics,
       msg: fMsg,
       nowH: nowH,
-      additionalDdiWarnings: ctrl.engine.activeDdiWarnings,
+      additionalDdiWarnings: ctrl.prefs.isFeelingsOnlyMode
+          ? const []
+          : ctrl.engine.activeDdiWarnings,
+      moodOnly: ctrl.prefs.isFeelingsOnlyMode,
     );
     await Clipboard.setData(ClipboardData(text: prompt));
     if (!mounted) return;
@@ -162,22 +169,102 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
     final scale = context.vlScale;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl.feelings, ctrl.engine, ctrl.locale]),
+      listenable: Listenable.merge([
+        ctrl.feelings,
+        ctrl.engine,
+        ctrl.prefs,
+        ctrl.locale,
+      ]),
       builder: (context, _) {
         final fMsg = ctrl.messages.feelings;
         final loc = ctrl.locale.locale;
         final analytics = ctrl.feelings.analytics;
         final trajectories = analytics.trajectories;
+        final dayTrajectories = analytics.dayTrajectories;
+        final isFeelingsOnly = ctrl.prefs.isFeelingsOnlyMode;
+        final canShowDoseMode = !isFeelingsOnly && trajectories.isNotEmpty;
 
-        FeelingDoseTrajectory? activeTrajectory;
+        final _TrajectoryViewMode activeMode;
+        if (_userSelectedMode != null &&
+            (_userSelectedMode != _TrajectoryViewMode.dose ||
+                canShowDoseMode)) {
+          activeMode = _userSelectedMode!;
+        } else {
+          activeMode = canShowDoseMode
+              ? _TrajectoryViewMode.dose
+              : _TrajectoryViewMode.day;
+        }
+
+        FeelingDoseTrajectory? activeDoseTrajectory;
         if (trajectories.isNotEmpty) {
-          activeTrajectory = trajectories.first;
+          activeDoseTrajectory = trajectories.first;
           for (final tr in trajectories) {
             if (tr.doseId == _selectedDoseId) {
-              activeTrajectory = tr;
+              activeDoseTrajectory = tr;
               break;
             }
           }
+        }
+
+        FeelingDayTrajectory? activeDayTrajectory;
+        if (dayTrajectories.isNotEmpty) {
+          activeDayTrajectory = dayTrajectories.first;
+          for (final dt in dayTrajectories) {
+            if (dt.dayKey == _selectedDayKey) {
+              activeDayTrajectory = dt;
+              break;
+            }
+          }
+        }
+
+        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+        final weekCutoffH = nowH - 7.0 * 24.0;
+        final weekEntries = [
+          for (final ctx in analytics.contexts)
+            if (ctx.entry.timeH >= weekCutoffH) ctx.entry,
+        ];
+        final recentWeekSlice = weekEntries.length > 40
+            ? weekEntries.sublist(weekEntries.length - 40)
+            : weekEntries;
+
+        final List<VlQuadrantTrajectoryNode> nodes;
+        switch (activeMode) {
+          case _TrajectoryViewMode.dose:
+            nodes = activeDoseTrajectory == null
+                ? const []
+                : [
+                    for (final wp in activeDoseTrajectory.waypoints)
+                      VlQuadrantTrajectoryNode(
+                        valence: wp.valence,
+                        arousal: wp.arousal,
+                        spread: wp.spread,
+                        label:
+                            '${fMsg.phaseLabel(wp.phase)} · ${_formatClockOnly(wp.timeH)}',
+                      ),
+                  ];
+          case _TrajectoryViewMode.day:
+            nodes = activeDayTrajectory == null
+                ? const []
+                : [
+                    for (final e in activeDayTrajectory.entries)
+                      VlQuadrantTrajectoryNode(
+                        valence: e.valence,
+                        arousal: e.arousal,
+                        spread: e.spread,
+                        label:
+                            '${_formatClockOnly(e.timeH)} · ${fMsg.zoneLabel(e.zone)}',
+                      ),
+                  ];
+          case _TrajectoryViewMode.week:
+            nodes = [
+              for (final e in recentWeekSlice)
+                VlQuadrantTrajectoryNode(
+                  valence: e.valence,
+                  arousal: e.arousal,
+                  spread: e.spread,
+                  label: _formatShortTime(e.timeH),
+                ),
+            ];
         }
 
         return Column(
@@ -206,11 +293,13 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
             ),
             const SizedBox(height: 14),
 
-            // 4-Quadrant Dose Trajectory Map (flat borderless VlQuadrantCanvas)
+            // 4-Quadrant Affect Trajectory Map (supports By Day, 7 Days, and By Dose)
             FlatSectionHeader(title: fMsg.trajectoryTitle),
             const SizedBox(height: 2),
             Text(
-              fMsg.trajectorySubtitle,
+              activeMode == _TrajectoryViewMode.dose
+                  ? fMsg.trajectorySubtitle
+                  : fMsg.trajectoryDaySubtitle,
               style: TextStyle(
                 color: t.textMuted,
                 fontSize: scale.fontXs,
@@ -218,20 +307,35 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
               ),
             ),
             const SizedBox(height: 8),
-            if (activeTrajectory == null)
-              VlEmptyState(
-                compact: true,
-                shape: M3ShapeName.softBurst,
-                icon: 'curve',
-                title: fMsg.trajectoryTitle,
-                description: fMsg.trajectoryEmptyHint,
-              )
-            else ...[
-              // Dropdown selector avoids horizontal scrolling, preventing gesture
-              // conflicts with the mobile full-screen sidebar swipe drawer.
+            VlSegmentedControl<_TrajectoryViewMode>(
+              key: const ValueKey('feelings-trajectory-mode-seg'),
+              value: activeMode,
+              size: VlSegmentSize.sm,
+              surface: VlSegmentSurface.activity,
+              fullWidth: true,
+              options: [
+                if (canShowDoseMode)
+                  VlSegmentOption(
+                    value: _TrajectoryViewMode.dose,
+                    label: fMsg.trajectoryModeDose,
+                  ),
+                VlSegmentOption(
+                  value: _TrajectoryViewMode.day,
+                  label: fMsg.trajectoryModeDay,
+                ),
+                VlSegmentOption(
+                  value: _TrajectoryViewMode.week,
+                  label: fMsg.trajectoryModeWeek,
+                ),
+              ],
+              onChanged: (next) => setState(() => _userSelectedMode = next),
+            ),
+            const SizedBox(height: 10),
+            if (activeMode == _TrajectoryViewMode.dose &&
+                activeDoseTrajectory != null) ...[
               VlSelect<String>(
                 key: const ValueKey('feelings-trajectory-select'),
-                value: activeTrajectory.doseId,
+                value: activeDoseTrajectory.doseId,
                 options: [
                   for (final tr in trajectories.take(12))
                     VlSelectOption(
@@ -248,6 +352,35 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
                 onChanged: (id) => setState(() => _selectedDoseId = id),
               ),
               const SizedBox(height: 10),
+            ] else if (activeMode == _TrajectoryViewMode.day &&
+                activeDayTrajectory != null) ...[
+              VlSelect<String>(
+                key: const ValueKey('feelings-day-trajectory-select'),
+                value: activeDayTrajectory.dayKey,
+                options: [
+                  for (final dt in dayTrajectories.take(14))
+                    VlSelectOption(
+                      value: dt.dayKey,
+                      label:
+                          '${dt.dayDate.month}/${dt.dayDate.day} · '
+                          '${fMsg.trajectoryDayEntriesCount(dt.entries.length)}',
+                    ),
+                ],
+                onChanged: (key) => setState(() => _selectedDayKey = key),
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (nodes.isEmpty)
+              VlEmptyState(
+                compact: true,
+                shape: M3ShapeName.softBurst,
+                icon: 'curve',
+                title: fMsg.trajectoryTitle,
+                description: activeMode == _TrajectoryViewMode.dose
+                    ? fMsg.trajectoryEmptyHint
+                    : fMsg.trajectoryDayEmptyHint,
+              )
+            else
               Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
@@ -262,21 +395,11 @@ class _FeelingsInsightsSectionState extends State<FeelingsInsightsSection> {
                         topLeft: fMsg.quadTopLeft,
                         bottomLeft: fMsg.quadBottomLeft,
                       ),
-                      trajectoryNodes: [
-                        for (final wp in activeTrajectory.waypoints)
-                          VlQuadrantTrajectoryNode(
-                            valence: wp.valence,
-                            arousal: wp.arousal,
-                            spread: wp.spread,
-                            label:
-                                '${fMsg.phaseLabel(wp.phase)} · ${_formatClockOnly(wp.timeH)}',
-                          ),
-                      ],
+                      trajectoryNodes: nodes,
                     ),
                   ),
                 ),
               ),
-            ],
           ],
         );
       },

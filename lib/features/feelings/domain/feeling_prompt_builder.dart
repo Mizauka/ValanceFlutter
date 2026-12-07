@@ -13,6 +13,7 @@ String buildWeeklyFeelingAnalysisPrompt({
   required double nowH,
   int windowDays = 7,
   List<ActiveDdiWarning> additionalDdiWarnings = const [],
+  bool moodOnly = false,
 }) {
   final cutoffH = nowH - windowDays * 24.0;
   final recent = analytics.contexts
@@ -63,11 +64,27 @@ String buildWeeklyFeelingAnalysisPrompt({
   }
   buf.writeln();
 
+  final significantBuckets = moodOnly
+      ? const <FeelingPhaseBucket>[]
+      : analytics.phaseBuckets.where((b) => b.sampleCount >= 2).take(8).toList();
+  final hasDrugContext =
+      !moodOnly &&
+      (recent.any((c) => c.effectiveSubstances.any((s) => s.isActive)) ||
+          recent.any((c) => c.hasHighRiskDdi) ||
+          additionalDdiWarnings.any((w) => _isCautionOrHigher(w.severity)) ||
+          significantBuckets.isNotEmpty);
+
   // 2. Anonymized chronological timeline table (relative Day index + HH:mm)
-  buf
-    ..writeln(msg.promptTimelineHeading)
-    ..writeln(msg.promptTableHeader)
-    ..writeln('| --- | --- | --- | --- | --- | --- |');
+  buf.writeln(msg.promptTimelineHeading);
+  if (hasDrugContext) {
+    buf
+      ..writeln(msg.promptTableHeader)
+      ..writeln('| --- | --- | --- | --- | --- | --- |');
+  } else {
+    buf
+      ..writeln(msg.promptMoodTableHeader)
+      ..writeln('| --- | --- | --- | --- | --- |');
+  }
 
   final anchorDay = DateTime.fromMillisecondsSinceEpoch(
     (recent.first.entry.timeH * 3600000.0).round(),
@@ -87,35 +104,56 @@ String buildWeeklyFeelingAnalysisPrompt({
     final tagsStr = e.tags.isEmpty
         ? '-'
         : e.tags.map(msg.tagLabel).join(', ');
-    final subs = ctx.effectiveSubstances.where((s) => s.isActive).toList();
-    final pkStr = subs.isEmpty
-        ? msg.promptNoActiveDrugs
-        : subs.map((s) => _formatSubstanceState(s, ctx, msg)).join('; ');
+    if (hasDrugContext) {
+      final subs = ctx.effectiveSubstances.where((s) => s.isActive).toList();
+      final pkStr = subs.isEmpty
+          ? msg.promptNoActiveDrugs
+          : subs.map((s) => _formatSubstanceState(s, ctx, msg)).join('; ');
 
-    buf.writeln(
-      '| $timeStr | ${_signed(e.valence)} | ${_signed(e.arousal)} | '
-      '${(e.spread * 100).round()}% | $tagsStr | $pkStr |',
-    );
+      buf.writeln(
+        '| $timeStr | ${_signed(e.valence)} | ${_signed(e.arousal)} | '
+        '${(e.spread * 100).round()}% | $tagsStr | $pkStr |',
+      );
+    } else {
+      final cleanNote = e.note
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .replaceAll('|', '/')
+          .trim();
+      final noteClip = cleanNote.length > 48
+          ? '${cleanNote.substring(0, 48)}…'
+          : cleanNote;
+      final detail = (tagsStr != '-' && noteClip.isNotEmpty)
+          ? '$tagsStr · $noteClip'
+          : (noteClip.isNotEmpty ? noteClip : tagsStr);
+      buf.writeln(
+        '| $timeStr | ${_signed(e.valence)} | ${_signed(e.arousal)} | '
+        '${(e.spread * 100).round()}% | $detail |',
+      );
+    }
 
-    for (final w in ctx.liveSnapshot.activeDdiWarnings) {
+    if (hasDrugContext) {
+      for (final w in ctx.liveSnapshot.activeDdiWarnings) {
+        if (_isCautionOrHigher(w.severity)) {
+          final existing = ddiById[w.id];
+          if (existing == null || w.severity.index < existing.severity.index) {
+            ddiById[w.id] = w;
+          }
+        }
+      }
+      if (ctx.hasHighRiskDdi) {
+        hasFrozenHighRiskDdi = true;
+      }
+    }
+  }
+  buf.writeln();
+
+  if (hasDrugContext) {
+    for (final w in additionalDdiWarnings) {
       if (_isCautionOrHigher(w.severity)) {
         final existing = ddiById[w.id];
         if (existing == null || w.severity.index < existing.severity.index) {
           ddiById[w.id] = w;
         }
-      }
-    }
-    if (ctx.hasHighRiskDdi) {
-      hasFrozenHighRiskDdi = true;
-    }
-  }
-  buf.writeln();
-
-  for (final w in additionalDdiWarnings) {
-    if (_isCautionOrHigher(w.severity)) {
-      final existing = ddiById[w.id];
-      if (existing == null || w.severity.index < existing.severity.index) {
-        ddiById[w.id] = w;
       }
     }
   }
@@ -127,7 +165,7 @@ String buildWeeklyFeelingAnalysisPrompt({
       if (sevCmp != 0) return sevCmp;
       return a.drugAName.compareTo(b.drugAName);
     });
-  if (ddiWarnings.isNotEmpty || hasFrozenHighRiskDdi) {
+  if (hasDrugContext && (ddiWarnings.isNotEmpty || hasFrozenHighRiskDdi)) {
     buf.writeln(msg.promptDdiHeading);
     if (ddiWarnings.isNotEmpty) {
       for (final w in ddiWarnings) {
@@ -146,11 +184,7 @@ String buildWeeklyFeelingAnalysisPrompt({
 
   // 3. Phase-bucketed shifts (only buckets with >= 2 samples)
   final totalSampleCount = analytics.contexts.length;
-  final significantBuckets = analytics.phaseBuckets
-      .where((b) => b.sampleCount >= 2)
-      .take(8)
-      .toList();
-  if (significantBuckets.isNotEmpty) {
+  if (hasDrugContext && significantBuckets.isNotEmpty) {
     buf.writeln(msg.promptPhaseShiftsHeading);
     for (final b in significantBuckets) {
       final isResident =
@@ -177,7 +211,9 @@ String buildWeeklyFeelingAnalysisPrompt({
   // 4. Guidance instructions for external LLM
   buf
     ..writeln(msg.promptQuestionHeading)
-    ..writeln(msg.promptInstructions);
+    ..writeln(
+      hasDrugContext ? msg.promptInstructions : msg.promptMoodInstructions,
+    );
 
   return buf.toString();
 }

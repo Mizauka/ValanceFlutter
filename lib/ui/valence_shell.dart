@@ -914,10 +914,15 @@ class _ValenceShellState extends State<ValenceShell>
           );
         }
 
+        final isFeelingsOnly = ctrl.prefs.isFeelingsOnlyMode;
+        final activeMobileTab =
+            (isFeelingsOnly && wb.mobileTab == MobileTab.help)
+            ? MobileTab.curve
+            : wb.mobileTab;
         final pager = VlExpandableHeaderScrollObserver(
           controller: _mobileHeaderCtrl,
           child: VlSnapPager(
-            activeId: wb.mobileTab.name,
+            activeId: activeMobileTab.name,
             fade: false,
             pages: [
               VlSnapPage(
@@ -961,17 +966,18 @@ class _ValenceShellState extends State<ValenceShell>
                   ),
                 ),
               ),
-              VlSnapPage(
-                id: MobileTab.help.name,
-                child: trackTabScroll(
-                  MobileTab.help,
-                  MobilePlanningPage(
-                    dockBottomPad: dockBottomPad,
-                    onStartNewPlan: () => wb.startNewPlan(loc),
-                    onEditPlan: (p) => wb.startEditPlan(p, loc),
+              if (!isFeelingsOnly)
+                VlSnapPage(
+                  id: MobileTab.help.name,
+                  child: trackTabScroll(
+                    MobileTab.help,
+                    MobilePlanningPage(
+                      dockBottomPad: dockBottomPad,
+                      onStartNewPlan: () => wb.startNewPlan(loc),
+                      onEditPlan: (p) => wb.startEditPlan(p, loc),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         );
@@ -1009,7 +1015,12 @@ class _ValenceShellState extends State<ValenceShell>
   Widget _buildMobileDock(BuildContext context, ValenceAppController ctrl) {
     final wb = ctrl.workbench;
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl.locale, ctrl.engine]),
+      listenable: Listenable.merge([
+        ctrl.locale,
+        ctrl.engine,
+        ctrl.prefs,
+        ctrl.feelings,
+      ]),
       builder: (context, _) {
         final t = context.vl;
         final msg = ctrl.messages;
@@ -1018,25 +1029,45 @@ class _ValenceShellState extends State<ValenceShell>
         final expandText = dash.dockExpand;
         final fullText = dash.dockFull;
         final collapseText = dash.dockCollapse;
+        final isFeelingsOnly = ctrl.prefs.isFeelingsOnlyMode;
 
-        final nextDose = findNextScheduledDose(
-          ctrl.engine.plans,
-          ctrl.engine.doses,
-          DateTime.now(),
-        );
         final String dockTitle;
-        if (nextDose != null) {
-          final drugName = resolveDisplayDrugName(
-            nextDose.plan.drugId,
-            nextDose.plan.drugName,
-            ctrl.engine.allDrugs,
-            ctrl.locale.locale,
-          );
-          final countdown = formatTimelineCountdown(nextDose.remaining, tl);
-          dockTitle = tl.nextDoseBanner(drugName, countdown);
+        if (isFeelingsOnly) {
+          final feelings = ctrl.feelings.entries;
+          if (feelings.isEmpty) {
+            dockTitle = tl.moodDockEmptyBanner;
+          } else {
+            var latestH = feelings.first.timeH;
+            for (final f in feelings) {
+              if (f.timeH > latestH) latestH = f.timeH;
+            }
+            final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+            final rel = formatTimelineRelativeTime(latestH, nowH, tl);
+            dockTitle = tl.moodDockLastLogged(rel);
+          }
         } else {
-          dockTitle = msg.doseForm.dockSheetTitle;
+          final nextDose = findNextScheduledDose(
+            ctrl.engine.plans,
+            ctrl.engine.doses,
+            DateTime.now(),
+          );
+          if (nextDose != null) {
+            final drugName = resolveDisplayDrugName(
+              nextDose.plan.drugId,
+              nextDose.plan.drugName,
+              ctrl.engine.allDrugs,
+              ctrl.locale.locale,
+            );
+            final countdown = formatTimelineCountdown(nextDose.remaining, tl);
+            dockTitle = tl.nextDoseBanner(drugName, countdown);
+          } else {
+            dockTitle = msg.doseForm.dockSheetTitle;
+          }
         }
+        final activeDockTab =
+            (isFeelingsOnly && wb.mobileTab == MobileTab.help)
+            ? MobileTab.curve
+            : wb.mobileTab;
 
         final inheritedTextStyle = DefaultTextStyle.of(context);
         final inheritedHeightBehavior = DefaultTextHeightBehavior.maybeOf(
@@ -1091,7 +1122,9 @@ class _ValenceShellState extends State<ValenceShell>
                       VlDockItem(
                         id: MobileTab.curve.name,
                         icon: 'curve',
-                        label: msg.nav.mobileDock.curve,
+                        label: isFeelingsOnly
+                            ? tl.moodDockTabLabel
+                            : msg.nav.mobileDock.curve,
                       ),
                       VlDockItem(
                         id: MobileTab.records.name,
@@ -1103,13 +1136,14 @@ class _ValenceShellState extends State<ValenceShell>
                         icon: 'sparkles',
                         label: msg.nav.mobileDock.calibration,
                       ),
-                      VlDockItem(
-                        id: MobileTab.help.name,
-                        icon: 'calendar',
-                        label: msg.nav.mobileDock.help,
-                      ),
+                      if (!isFeelingsOnly)
+                        VlDockItem(
+                          id: MobileTab.help.name,
+                          icon: 'calendar',
+                          label: msg.nav.mobileDock.help,
+                        ),
                     ],
-                    activeId: wb.mobileTab.name,
+                    activeId: activeDockTab.name,
                     onSelect: (id) {
                       _dismissKeyboard();
                       for (final t in MobileTab.values) {

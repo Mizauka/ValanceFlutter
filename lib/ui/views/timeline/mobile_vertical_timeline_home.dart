@@ -115,12 +115,12 @@ class _MobileVerticalTimelineHomeState
   static const double _doseAnchorTopOffset = 0.0;
   static const double _doseAttachOffsetY = 18.0;
   static const double _feelingAnchorTopOffset = 32.25;
-  static const double _feelingAttachOffsetY = 32.25;
   static const double _edgeExtendThresholdPx = 360.0;
   static const double _maxFutureSpanH = 30.0 * 24.0;
   static const double _nowAlignTolerancePx = 8.0;
 
   TimelineTrackMode _mode = TimelineTrackMode.combined;
+  TimelineMoodTrackMode _moodMode = TimelineMoodTrackMode.both;
   TimelineZoomPreset _selectedPreset = TimelineZoomPreset.day;
   double? _customPxPerHour;
   double _pinchStartPxPerHour = TimelineZoomPreset.day.pxPerHour;
@@ -813,14 +813,19 @@ class _MobileVerticalTimelineHomeState
 
         final allDoses = ctrl.engine.doses;
         final allFeelings = ctrl.feelings.entries;
-        final hasAnyRecords = allDoses.isNotEmpty || allFeelings.isNotEmpty;
+        final isFeelingsOnly = ctrl.prefs.isFeelingsOnlyMode;
+        final isMoodOnlyTimeline =
+            isFeelingsOnly || (allDoses.isEmpty && allFeelings.isNotEmpty);
+        final hasAnyRecords = isFeelingsOnly
+            ? allFeelings.isNotEmpty
+            : (allDoses.isNotEmpty || allFeelings.isNotEmpty);
 
-        final todayPlanItems = buildTodayPlanItems(
-          ctrl.engine.plans,
-          allDoses,
-          now,
-        );
-        final activeDdi = ctrl.engine.activeDdiWarnings;
+        final todayPlanItems = isMoodOnlyTimeline
+            ? const <TodayPlanSlotItem>[]
+            : buildTodayPlanItems(ctrl.engine.plans, allDoses, now);
+        final activeDdi = isMoodOnlyTimeline
+            ? const <ActiveDdiWarning>[]
+            : ctrl.engine.activeDdiWarnings;
         final headerTop = VlExpandableHeaderTopInset.of(context);
 
         var earliestDataH = nowH - 30.0 * 24.0;
@@ -865,32 +870,61 @@ class _MobileVerticalTimelineHomeState
                   child: Row(
                     children: [
                       Expanded(
-                        child: VlSegmentedControl<TimelineTrackMode>(
-                          key: const ValueKey('timeline-track-mode-capsule'),
-                          value: _mode,
-                          size: VlSegmentSize.md,
-                          surface: VlSegmentSurface.activity,
-                          fullWidth: true,
-                          options: [
-                            VlSegmentOption(
-                              value: TimelineTrackMode.combined,
-                              label: tl.modeCombined,
-                            ),
-                            VlSegmentOption(
-                              value: TimelineTrackMode.concentration,
-                              label: tl.modeConcentration,
-                            ),
-                            VlSegmentOption(
-                              value: TimelineTrackMode.occupancy,
-                              label: tl.modeOccupancy,
-                            ),
-                            VlSegmentOption(
-                              value: TimelineTrackMode.effect,
-                              label: tl.modeEffect,
-                            ),
-                          ],
-                          onChanged: (next) => setState(() => _mode = next),
-                        ),
+                        child: isMoodOnlyTimeline
+                            ? VlSegmentedControl<TimelineMoodTrackMode>(
+                                key: const ValueKey(
+                                  'timeline-mood-mode-capsule',
+                                ),
+                                value: _moodMode,
+                                size: VlSegmentSize.md,
+                                surface: VlSegmentSurface.activity,
+                                fullWidth: true,
+                                options: [
+                                  VlSegmentOption(
+                                    value: TimelineMoodTrackMode.both,
+                                    label: tl.moodModeBoth,
+                                  ),
+                                  VlSegmentOption(
+                                    value: TimelineMoodTrackMode.valence,
+                                    label: tl.moodModeValence,
+                                  ),
+                                  VlSegmentOption(
+                                    value: TimelineMoodTrackMode.arousal,
+                                    label: tl.moodModeArousal,
+                                  ),
+                                ],
+                                onChanged: (next) =>
+                                    setState(() => _moodMode = next),
+                              )
+                            : VlSegmentedControl<TimelineTrackMode>(
+                                key: const ValueKey(
+                                  'timeline-track-mode-capsule',
+                                ),
+                                value: _mode,
+                                size: VlSegmentSize.md,
+                                surface: VlSegmentSurface.activity,
+                                fullWidth: true,
+                                options: [
+                                  VlSegmentOption(
+                                    value: TimelineTrackMode.combined,
+                                    label: tl.modeCombined,
+                                  ),
+                                  VlSegmentOption(
+                                    value: TimelineTrackMode.concentration,
+                                    label: tl.modeConcentration,
+                                  ),
+                                  VlSegmentOption(
+                                    value: TimelineTrackMode.occupancy,
+                                    label: tl.modeOccupancy,
+                                  ),
+                                  VlSegmentOption(
+                                    value: TimelineTrackMode.effect,
+                                    label: tl.modeEffect,
+                                  ),
+                                ],
+                                onChanged: (next) =>
+                                    setState(() => _mode = next),
+                              ),
                       ),
                       const SizedBox(width: 8),
                       VlButton(
@@ -1001,22 +1035,48 @@ class _MobileVerticalTimelineHomeState
                         final railStartX = leftPad + timeColW + 6.0;
                         const feelingInsetX = 6.0;
                         const laneGap = 8.0;
-                        final feelingLaneLeftX = railStartX + feelingInsetX;
-                        final laneWidth = math.max(
-                          92.0,
-                          (viewportW - feelingLaneLeftX - rightPad - laneGap) /
-                              2.0,
-                        );
-                        // Curve rail spans underneath the left feeling lane so
-                        // the 100% axis aligns strictly to the feeling cards'
-                        // right edge, while dose cards occupy the right lane.
-                        final railEndX = feelingLaneLeftX + laneWidth;
-                        final doseLaneLeftX = railEndX + laneGap;
-                        final cardLeftX = doseLaneLeftX;
-                        final cardZoneWidth = math.max(
-                          92.0,
-                          viewportW - cardLeftX - rightPad,
-                        );
+                        final double feelingLaneLeftX;
+                        final double laneWidth;
+                        final double railEndX;
+                        final double doseLaneLeftX;
+                        final double cardLeftX;
+                        final double cardZoneWidth;
+                        if (isMoodOnlyTimeline) {
+                          final availW = math.max(
+                            180.0,
+                            viewportW - railStartX - rightPad,
+                          );
+                          final moodRailW = (availW * 0.34).clamp(84.0, 126.0);
+                          railEndX = railStartX + moodRailW;
+                          cardLeftX = railEndX + 10.0;
+                          cardZoneWidth = math.max(
+                            120.0,
+                            viewportW - cardLeftX - rightPad,
+                          );
+                          feelingLaneLeftX = cardLeftX;
+                          doseLaneLeftX = cardLeftX;
+                          laneWidth = cardZoneWidth;
+                        } else {
+                          feelingLaneLeftX = railStartX + feelingInsetX;
+                          laneWidth = math.max(
+                            92.0,
+                            (viewportW -
+                                    feelingLaneLeftX -
+                                    rightPad -
+                                    laneGap) /
+                                2.0,
+                          );
+                          // Curve rail spans underneath the left feeling lane so
+                          // the 100% axis aligns strictly to the feeling cards'
+                          // right edge, while dose cards occupy the right lane.
+                          railEndX = feelingLaneLeftX + laneWidth;
+                          doseLaneLeftX = railEndX + laneGap;
+                          cardLeftX = doseLaneLeftX;
+                          cardZoneWidth = math.max(
+                            92.0,
+                            viewportW - cardLeftX - rightPad,
+                          );
+                        }
 
                         if (!hasAnyRecords) {
                           _lastCtrl = ctrl;
@@ -1039,9 +1099,13 @@ class _MobileVerticalTimelineHomeState
                             ),
                             child: VlEmptyState(
                               shape: M3ShapeName.flower,
-                              icon: 'curve',
-                              title: tl.emptyTitle,
-                              description: tl.emptyDesc,
+                              icon: isFeelingsOnly ? 'compass' : 'curve',
+                              title: isFeelingsOnly
+                                  ? tl.emptyMoodTitle
+                                  : tl.emptyTitle,
+                              description: isFeelingsOnly
+                                  ? tl.emptyMoodDesc
+                                  : tl.emptyDesc,
                             ),
                           );
                         }
@@ -1058,7 +1122,9 @@ class _MobileVerticalTimelineHomeState
                                 f.timeH <= bottomEpochH + 24.0)
                               f,
                         ];
-                        final allSessions = groupDosesIntoSessions(allDoses);
+                        final allSessions = isMoodOnlyTimeline
+                            ? const <TimelineSessionGroup>[]
+                            : groupDosesIntoSessions(allDoses);
                         final visibleSessions = [
                           for (final s in allSessions)
                             if (s.anchorEpochH >= topEpochH - 24.0 &&
@@ -1066,40 +1132,59 @@ class _MobileVerticalTimelineHomeState
                               s,
                         ];
 
-                        final tracks = buildVerticalCurveTracks(
-                          ctrl: ctrl,
-                          mode: _mode,
-                          nowH: nowH,
-                          minEpochH: topEpochH,
-                          maxEpochH: bottomEpochH,
-                        );
-                        final labDots = <({double epochH, Color color})>[
-                          for (final lab in ctrl.engine.labResults)
-                            if (lab.timeH >= topEpochH &&
-                                lab.timeH <= bottomEpochH)
-                              (
-                                epochH: lab.timeH,
-                                color: ctrl.colors.getSubstanceFlutterColor(
-                                  lab.groupId,
-                                ),
-                              ),
-                        ];
+                        final tracks = isMoodOnlyTimeline
+                            ? buildVerticalMoodTracks(
+                                feelings: allFeelings,
+                                mode: _moodMode,
+                                nowH: nowH,
+                                minEpochH: topEpochH,
+                                maxEpochH: bottomEpochH,
+                                valenceColor: t.primary.base,
+                                arousalColor: t.secondary.base,
+                                valenceLabel: tl.moodModeValence,
+                                arousalLabel: tl.moodModeArousal,
+                              )
+                            : buildVerticalCurveTracks(
+                                ctrl: ctrl,
+                                mode: _mode,
+                                nowH: nowH,
+                                minEpochH: topEpochH,
+                                maxEpochH: bottomEpochH,
+                              );
+                        final labDots = isMoodOnlyTimeline
+                            ? const <({double epochH, Color color})>[]
+                            : <({double epochH, Color color})>[
+                                for (final lab in ctrl.engine.labResults)
+                                  if (lab.timeH >= topEpochH &&
+                                      lab.timeH <= bottomEpochH)
+                                    (
+                                      epochH: lab.timeH,
+                                      color: ctrl.colors
+                                          .getSubstanceFlutterColor(
+                                            lab.groupId,
+                                          ),
+                                    ),
+                              ];
 
                         final placedResult = _computePlacedCards(
                           t: t,
                           ctrl: ctrl,
-                          visibleDoses: visibleDoses,
+                          visibleDoses: isMoodOnlyTimeline
+                              ? const []
+                              : visibleDoses,
                           visibleSessions: visibleSessions,
                           visibleFeelings: visibleFeelings,
                           topEpochH: topEpochH,
                           bottomEpochH: bottomEpochH,
                           pxPerHour: pxPerHour,
                           compact: compact,
+                          wideFeelingCards: isMoodOnlyTimeline,
                         );
 
                         final showStateNotes =
                             ctrl.prefs.timelineShowStateNotes;
                         final showToleranceCard =
+                            !isMoodOnlyTimeline &&
                             ctrl.prefs.timelineShowToleranceCard;
                         final hasAdvice = ctrl.feelings.advice.isNotEmpty;
                         final effectiveStateNotesExpanded =
@@ -1234,6 +1319,7 @@ class _MobileVerticalTimelineHomeState
                                       tl: tl,
                                       viewingStatusLabel: statusText,
                                       isAlignedWithNow: snap.alignedWithNow,
+                                      isMoodMode: isMoodOnlyTimeline,
                                     );
                                   },
                                 ),
@@ -1371,6 +1457,8 @@ class _MobileVerticalTimelineHomeState
                                                     clipBottomAvoid:
                                                         hasBottomCards,
                                                     compact: compact,
+                                                    wideFeelingCards:
+                                                        isMoodOnlyTimeline,
                                                     tl: tl,
                                                     loc: loc,
                                                   ),
@@ -1628,6 +1716,7 @@ class _MobileVerticalTimelineHomeState
     required double bottomEpochH,
     required double pxPerHour,
     required bool compact,
+    bool wideFeelingCards = false,
   }) {
     double yForEpochH(double epochH) =>
         _canvasTopPad + (epochH - topEpochH) * pxPerHour;
@@ -1688,7 +1777,10 @@ class _MobileVerticalTimelineHomeState
             id: 'feeling-${f.id}',
             anchorEpochH: f.timeH,
             trueAnchorY: yForEpochH(f.timeH),
-            estimatedHeight: TimelineFeelingCard.estimateHeight(f),
+            estimatedHeight: TimelineFeelingCard.estimateHeight(
+              f,
+              wide: wideFeelingCards,
+            ),
             anchorColors: [vlQuadrantColor(f.valence, f.arousal, t)],
             payload: f,
           ),
@@ -1700,12 +1792,15 @@ class _MobileVerticalTimelineHomeState
         anchorTopOffset: _doseAnchorTopOffset,
         attachOffsetY: _doseAttachOffsetY,
       );
+      final feelingAnchorOffset = wideFeelingCards
+          ? TimelineFeelingCard.wideCardHeight * 0.5
+          : _feelingAnchorTopOffset;
       feelingCards = resolveTimelineCardLayout<FeelingEntry>(
         items: feelingItems,
         minTopY: _canvasTopPad + 8.0,
         verticalGap: 6.0,
-        anchorTopOffset: _feelingAnchorTopOffset,
-        attachOffsetY: _feelingAttachOffsetY,
+        anchorTopOffset: feelingAnchorOffset,
+        attachOffsetY: feelingAnchorOffset,
       );
     }
 
@@ -1782,6 +1877,7 @@ class _MobileVerticalTimelineHomeState
     required bool clipTopAvoid,
     required bool clipBottomAvoid,
     required bool compact,
+    bool wideFeelingCards = false,
     required TimelineHomeMessages tl,
     required VlLocale loc,
   }) {
@@ -2020,6 +2116,7 @@ class _MobileVerticalTimelineHomeState
                         ctrl: ctrl,
                         feeling: card.payload,
                         nowH: nowH,
+                        wide: wideFeelingCards,
                         onTap: () => ctrl.workbench.openFeelingInspector(
                           card.payload.id,
                           loc,

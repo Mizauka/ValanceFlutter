@@ -175,6 +175,7 @@ class DockEntrySheetContentState extends State<DockEntrySheetContent> {
         ctrl.workbench,
         ctrl.engine,
         ctrl.colors,
+        ctrl.prefs,
       ]),
       builder: (context, _) {
         final msg = ctrl.messages;
@@ -184,6 +185,16 @@ class DockEntrySheetContentState extends State<DockEntrySheetContent> {
         final wb = ctrl.workbench;
         final loc = ctrl.locale.locale;
         final isFull = wb.mobileDockDetent == VlDockDetent.full;
+        final isFeelingsOnly = ctrl.prefs.isFeelingsOnlyMode;
+
+        if (isFeelingsOnly) {
+          return FeelingComposer(
+            key: const ValueKey('dock-feeling-composer'),
+            inDockSheet: true,
+            expanded: isFull,
+            onSaved: (_) => wb.setMobileDockDetent(VlDockDetent.docked),
+          );
+        }
 
         if (_lastOpenNonce != wb.addDoseOpenNonce) {
           _lastOpenNonce = wb.addDoseOpenNonce;
