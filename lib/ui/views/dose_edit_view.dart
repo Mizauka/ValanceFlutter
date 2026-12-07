@@ -148,7 +148,7 @@ class _DoseEditViewState extends State<DoseEditView> {
                 densityGPerMl: density,
                 weightKg: ctrl.engine.weight,
               )
-            : 1.0;
+            : 0.0;
         final alerts = drug != null
             ? evaluateCandidateDdiAlerts(
                 ctrl: ctrl,
@@ -185,11 +185,11 @@ class _DoseEditViewState extends State<DoseEditView> {
                 alerts: alerts,
                 localeName: loc.name,
                 headerForAlert: (w) => df.ddiAlertWith(
-                  resolveDisplayDrugName(
-                    w.drugBId,
-                    w.drugBName,
+                  formatDdiParticipantsLabel(
+                    w,
                     ctrl.engine.allDrugs,
                     loc,
+                    excludeDrugId: drug?.drugId,
                   ),
                 ),
                 msg: fullMsg,

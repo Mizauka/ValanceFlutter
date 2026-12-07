@@ -641,6 +641,7 @@ class CurveMessages {
     required this.tierDanger,
     required this.activeDdiTitle,
     required this.ddiActiveUntil,
+    required this.ddiMultiDrugBadge,
   });
 
   final String calibratedBadge;
@@ -655,6 +656,7 @@ class CurveMessages {
   final String tierDanger;
   final String Function(int count) activeDdiTitle;
   final String Function(String time) ddiActiveUntil;
+  final String Function(int count) ddiMultiDrugBadge;
 }
 
 class ValenceChartMessages {

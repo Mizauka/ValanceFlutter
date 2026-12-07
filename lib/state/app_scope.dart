@@ -272,8 +272,7 @@ class ValenceAppController {
     final ids = visibleDdiClassIds;
     return [
       for (final warning in warnings)
-        if (ids.contains(warning.classA) && ids.contains(warning.classB))
-          warning,
+        if (warning.involvedClasses.every(ids.contains)) warning,
     ];
   }
 

@@ -793,6 +793,7 @@ class EngineStore extends ChangeNotifier {
       _engine.getDrug,
       config: _ddiConfig,
       nowH: nowH,
+      weightKg: _engine.getWeight(),
     );
   }
 
@@ -802,12 +803,16 @@ class EngineStore extends ChangeNotifier {
       _engine.getDrug,
       config: _ddiConfig,
       nowH: nowH,
+      weightKg: _engine.getWeight(),
     );
     var changed = next.length != _activeDdiWarnings.length;
     if (!changed) {
       for (var i = 0; i < next.length; i++) {
         if (next[i].id != _activeDdiWarnings[i].id ||
-            next[i].severity != _activeDdiWarnings[i].severity) {
+            next[i].severity != _activeDdiWarnings[i].severity ||
+            next[i].participants.length !=
+                _activeDdiWarnings[i].participants.length ||
+            next[i].zhCnSummary != _activeDdiWarnings[i].zhCnSummary) {
           changed = true;
           break;
         }

@@ -9,6 +9,58 @@ import '../../state/app_scope.dart';
 import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
 
+/// Formats all participating drug names in [warning] joined by `' + '`.
+///
+/// Pass [excludeDrugId] in candidate dose-entry forms so the header lists the
+/// colliding active drugs ("与 A + B + C 联用") without repeating the drug
+/// currently being edited.
+String formatDdiParticipantsLabel(
+  ActiveDdiWarning warning,
+  List<DrugRecord> allDrugs,
+  VlLocale loc, {
+  String? excludeDrugId,
+}) {
+  if (warning.participants.isNotEmpty) {
+    final names = <String>[
+      for (final p in warning.participants)
+        if (excludeDrugId == null || p.drugId != excludeDrugId)
+          resolveDisplayDrugName(p.drugId, p.drugName, allDrugs, loc),
+    ];
+    if (names.isNotEmpty) return names.join(' + ');
+  }
+  if (excludeDrugId != null) {
+    if (warning.drugAId == excludeDrugId) {
+      return resolveDisplayDrugName(
+        warning.drugBId,
+        warning.drugBName,
+        allDrugs,
+        loc,
+      );
+    }
+    if (warning.drugBId == excludeDrugId) {
+      return resolveDisplayDrugName(
+        warning.drugAId,
+        warning.drugAName,
+        allDrugs,
+        loc,
+      );
+    }
+  }
+  final nameA = resolveDisplayDrugName(
+    warning.drugAId,
+    warning.drugAName,
+    allDrugs,
+    loc,
+  );
+  final nameB = resolveDisplayDrugName(
+    warning.drugBId,
+    warning.drugBName,
+    allDrugs,
+    loc,
+  );
+  return '$nameA + $nameB';
+}
+
 /// Evaluates visible candidate DDI warnings for a single proposed or edited
 /// dose against all other logged doses in [ctrl.engine].
 ///
@@ -28,7 +80,7 @@ List<ActiveDdiWarning> evaluateCandidateDdiAlerts({
       candidateDrug: candidateDrug,
       candidateTimeH: candidateTimeH,
       candidateRoute: candidateRoute,
-      candidateDoseMg: candidateDoseMg > 0 ? candidateDoseMg : 1.0,
+      candidateDoseMg: candidateDoseMg > 0 ? candidateDoseMg : 0.0,
       candidateExtras: candidateExtras,
       existingDoses: [
         for (final d in ctrl.engine.doses)
@@ -46,6 +98,7 @@ List<ActiveDdiWarning> evaluateCandidateDdiAlerts({
       ],
       getDrug: ctrl.engine.getDrug,
       config: ctrl.engine.ddiConfig,
+      weightKg: ctrl.engine.weight,
     ),
   );
 }
@@ -74,7 +127,7 @@ Future<bool> confirmHighRiskDdiIfNeeded({
         alerts: highRisk,
         localeName: loc.name,
         headerForAlert: (w) =>
-            '${resolveDisplayDrugName(w.drugAId, w.drugAName, ctrl.engine.allDrugs, loc)} + ${resolveDisplayDrugName(w.drugBId, w.drugBName, ctrl.engine.allDrugs, loc)}',
+            formatDdiParticipantsLabel(w, ctrl.engine.allDrugs, loc),
         msg: msg,
       ),
     ),
@@ -432,14 +485,37 @@ class DdiAlertsBlock extends StatelessWidget {
             backgroundAlpha: 0.10,
             icon: 'warning',
             title: headerForAlert(alerts[i]),
-            trailing: VlPillBadge(
-              label: ddiSeverityLabel(alerts[i].severity, msg),
-              backgroundColor: ddiSeverityColor(
-                alerts[i].severity,
-              ).withValues(alpha: 0.16),
-              textColor: ddiSeverityColor(alerts[i].severity),
-              fontSize: scale.fontXs,
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (alerts[i].isAggregated) ...[
+                  VlPillBadge(
+                    label: msg.curve.ddiMultiDrugBadge(
+                      alerts[i].participants.length,
+                    ),
+                    backgroundColor: t.bgChip,
+                    textColor: t.textSecondary,
+                    fontSize: scale.fontXs,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                ],
+                VlPillBadge(
+                  label: ddiSeverityLabel(alerts[i].severity, msg),
+                  backgroundColor: ddiSeverityColor(
+                    alerts[i].severity,
+                  ).withValues(alpha: 0.16),
+                  textColor: ddiSeverityColor(alerts[i].severity),
+                  fontSize: scale.fontXs,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 1.5,
+                  ),
+                ),
+              ],
             ),
             children: [
               Padding(

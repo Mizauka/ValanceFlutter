@@ -366,6 +366,7 @@ final TvpMessages kTvpEn = TvpMessages(
     tierDanger: 'Danger',
     activeDdiTitle: (c) => 'Active Interaction Alerts ($c)',
     ddiActiveUntil: (t) => 'Overlap active until $t',
+    ddiMultiDrugBadge: (c) => '$c drugs',
   ),
   valenceChart: ValenceChartMessages(
     winDay: 'Day',

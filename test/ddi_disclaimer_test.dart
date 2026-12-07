@@ -258,4 +258,210 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'real psychiatric prescription aggregates into 1 gentle caution card without alcohol cross-contamination, and escalates to red danger on overdose',
+    (t) async {
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(1440, 900);
+      addTearDown(t.view.reset);
+
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({
+          'disclaimerAccepted': true,
+          'onboardingCompletedVersion': 1,
+          'journalDisclaimerAccepted': true,
+          'showJournalDrugs': true,
+          'enabledJournalGroups': [
+            'common',
+            'prescription',
+            'china_class2',
+          ],
+        }),
+      });
+
+      final ddiJson = loadBundledDdiConfigJsonSync();
+      final c = ValenceAppController();
+      await t.runAsync(() async {
+        await c.init(
+          presetDrugs: [
+            ...loadDrugDataListSync(ValenceDrugAssets.hrtDrugs),
+            ...loadDrugDataListSync(ValenceDrugAssets.journalCommon),
+            ...loadDrugDataListSync(ValenceDrugAssets.journalPrescription),
+            ...loadDrugDataListSync(ValenceDrugAssets.journalChinaClass2),
+          ],
+          ddiConfigJson: ddiJson,
+          loadBundledAssets: false,
+        );
+      });
+      c.locale.setLocale(VlLocalePreference.zhCN);
+
+      // Verify trazodone and valproate clinical taxonomy from real bundled assets
+      final trazodone = c.engine.getDrug('journal_trazodone');
+      final valproate = c.engine.getDrug('journal_valproic_acid');
+      expect(trazodone?.category, 'Antidepressant');
+      expect(trazodone?.ddiClass, 'sedating_antidepressant');
+      expect(valproate?.ddiClass, 'mood_stabilizer_anticonvulsant');
+
+      // Log the exact real prescription:
+      // Lithium 300mg morning, Valproate 500mg bid, Risperidone 1mg qn,
+      // Alprazolam 0.4mg qn, Trazodone 25mg qn (+ prior Aripiprazole 5mg).
+      final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+      await t.runAsync(() async {
+        await c.engine.addDose(
+          DoseRecord(
+            doseId: generateUuid(),
+            drugId: 'journal_lithium',
+            doseAmount: 300,
+            timestamp: nowH - 12.0,
+            route: 'oral',
+            inputUnit: 'mg',
+          ),
+        );
+        await c.engine.addDose(
+          DoseRecord(
+            doseId: generateUuid(),
+            drugId: 'journal_valproic_acid',
+            doseAmount: 500,
+            timestamp: nowH - 12.0,
+            route: 'oral',
+            inputUnit: 'mg',
+          ),
+        );
+        await c.engine.addDose(
+          DoseRecord(
+            doseId: generateUuid(),
+            drugId: 'journal_valproic_acid',
+            doseAmount: 500,
+            timestamp: nowH - 0.5,
+            route: 'oral',
+            inputUnit: 'mg',
+          ),
+        );
+        await c.engine.addDose(
+          DoseRecord(
+            doseId: generateUuid(),
+            drugId: 'journal_risperidone',
+            doseAmount: 1.0,
+            timestamp: nowH - 0.5,
+            route: 'oral',
+            inputUnit: 'mg',
+          ),
+        );
+        await c.engine.addDose(
+          DoseRecord(
+            doseId: generateUuid(),
+            drugId: 'journal_alprazolam',
+            doseAmount: 0.4,
+            timestamp: nowH - 0.5,
+            route: 'oral',
+            inputUnit: 'mg',
+          ),
+        );
+        await c.engine.addDose(
+          DoseRecord(
+            doseId: generateUuid(),
+            drugId: 'journal_trazodone',
+            doseAmount: 25,
+            timestamp: nowH - 0.5,
+            route: 'oral',
+            inputUnit: 'mg',
+          ),
+        );
+        await c.engine.addDose(
+          DoseRecord(
+            doseId: generateUuid(),
+            drugId: 'journal_aripiprazole',
+            doseAmount: 5.0,
+            timestamp: nowH - 18.0,
+            route: 'oral',
+            inputUnit: 'mg',
+          ),
+        );
+      });
+
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pumpAndSettle();
+
+      // Exactly ONE aggregated gentle caution card (instead of 10 pairwise cards!)
+      expect(c.engine.activeDdiWarnings.length, 1);
+      expect(c.engine.activeDdiWarnings.first.severity, DdiSeverity.caution);
+      expect(c.engine.activeDdiWarnings.first.isAggregated, isTrue);
+      expect(c.engine.activeDdiWarnings.first.participants.length, 5);
+
+      expect(
+        find.descendant(
+          of: find.byType(CurveWorkspace),
+          matching: find.text('当前在效联用警告 (1)'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(CurveWorkspace),
+          matching: find.text('5 药叠加'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(CurveWorkspace),
+          matching: find.text('谨慎'),
+        ),
+        findsOneWidget,
+      );
+      // No red danger, no orange unsafe, no emergency hospital banner, no alcohol dehydration copy!
+      expect(
+        find.descendant(
+          of: find.byType(CurveWorkspace),
+          matching: find.text('如有不适，建议立即就医'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(CurveWorkspace),
+          matching: find.textContaining('脱水'),
+        ),
+        findsNothing,
+      );
+
+      // Now open Add Dose and enter an overdose of Alprazolam (3.0 mg):
+      // live DDI alert escalates to RED danger + shows high-risk dialog on save.
+      c.workbench.openAddDoseTab(
+        presetDrugId: 'journal_alprazolam',
+        locale: VlLocale.zhCN,
+      );
+      await t.pumpAndSettle();
+
+      final amountField = find.descendant(
+        of: find.byType(DoseFormView),
+        matching: find.byType(EditableText),
+      );
+      await t.enterText(amountField.last, '3.0');
+      await t.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(DoseFormView),
+          matching: find.text('危险'),
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(DoseFormView),
+          matching: find.text('如有不适，建议立即就医'),
+        ),
+        findsOneWidget,
+      );
+
+      await t.tap(find.text(c.messages.doseForm.saveAndViewBtn));
+      await t.pumpAndSettle();
+      expect(find.text('高风险药物联用警告'), findsOneWidget);
+      await t.tap(find.text(c.messages.doseForm.highRiskCancelBtn));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+    },
+  );
 }

@@ -91,7 +91,7 @@ class InteractionsLookupSheet extends StatefulWidget {
 
 class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
   String _checkA = 'hrt_endocrine';
-  String _checkB = 'alcohol_ghb';
+  String _checkB = 'alcohol';
   String _search = '';
   String _sevFilter = 'all';
   final Set<String> _expandedKeys = <String>{};
@@ -111,7 +111,7 @@ class InteractionsLookupSheetState extends State<InteractionsLookupSheet> {
       }
     }
     if (names.isEmpty && info != null && info.examples.isNotEmpty) {
-      for (final ex in info.examples.split(',')) {
+      for (final ex in info.examples.split(RegExp(r'[,·]'))) {
         final trimmed = ex.trim();
         if (trimmed.isNotEmpty && seen.add(trimmed)) names.add(trimmed);
       }

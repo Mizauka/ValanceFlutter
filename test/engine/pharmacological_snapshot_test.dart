@@ -230,8 +230,8 @@ void main() {
           rispSnap.activeDdiWarnings.any(
             (w) =>
                 w.severity == DdiSeverity.unsafe &&
-                ((w.classA == 'antipsychotic' && w.classB == 'alcohol_ghb') ||
-                    (w.classA == 'alcohol_ghb' && w.classB == 'antipsychotic')),
+                ((w.classA == 'antipsychotic' && w.classB == 'alcohol') ||
+                    (w.classA == 'alcohol' && w.classB == 'antipsychotic')),
           ),
           isTrue,
         );

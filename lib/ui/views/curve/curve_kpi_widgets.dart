@@ -6,6 +6,7 @@ import '../../../i18n/i18n.dart';
 import '../../../state/date_time_utils.dart';
 import '../../widgets/emergency_help_sheet.dart';
 import '../../widgets/flat_ui.dart';
+import '../dose_form_widgets.dart' show formatDdiParticipantsLabel;
 
 typedef CurveKpiGrid = VlMetricGrid;
 
@@ -102,18 +103,7 @@ class _ActiveDdiHomeRow extends StatelessWidget {
     final scale = context.vlScale;
     final sevColor = ddiSeverityColor(warning.severity);
     final sevLabel = ddiSeverityLabel(warning.severity, msg);
-    final nameA = resolveDisplayDrugName(
-      warning.drugAId,
-      warning.drugAName,
-      allDrugs,
-      loc,
-    );
-    final nameB = resolveDisplayDrugName(
-      warning.drugBId,
-      warning.drugBName,
-      allDrugs,
-      loc,
-    );
+    final headerLabel = formatDdiParticipantsLabel(warning, allDrugs, loc);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(11, 4, 11, 9),
@@ -124,7 +114,7 @@ class _ActiveDdiHomeRow extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '$nameA + $nameB',
+                  headerLabel,
                   style: TextStyle(
                     color: t.textPrimary,
                     fontSize: scale.fontMd,
@@ -133,6 +123,21 @@ class _ActiveDdiHomeRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
+              if (warning.isAggregated) ...[
+                VlPillBadge(
+                  label: msg.curve.ddiMultiDrugBadge(
+                    warning.participants.length,
+                  ),
+                  backgroundColor: t.bgChip,
+                  textColor: t.textSecondary,
+                  fontSize: scale.fontXs,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               VlPillBadge(
                 label: sevLabel,
                 backgroundColor: sevColor.withValues(alpha: 0.14),

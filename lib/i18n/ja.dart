@@ -359,6 +359,7 @@ final TvpMessages kTvpJa = TvpMessages(
     tierDanger: '危険',
     activeDdiTitle: (c) => '現在作用中の併用警告 ($c)',
     ddiActiveUntil: (t) => '重複持続目安: $t まで',
+    ddiMultiDrugBadge: (c) => '$c 剤重複',
   ),
   valenceChart: ValenceChartMessages(
     winDay: '日',

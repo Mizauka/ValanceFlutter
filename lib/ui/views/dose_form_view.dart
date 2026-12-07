@@ -406,7 +406,7 @@ class _DoseFormViewState extends State<DoseFormView> {
             densityGPerMl: density,
             weightKg: ctrl.engine.weight,
           )
-        : 1.0;
+        : 0.0;
     final alerts = evaluateCandidateDdiAlerts(
       ctrl: ctrl,
       candidateDrug: drug,
@@ -428,11 +428,11 @@ class _DoseFormViewState extends State<DoseFormView> {
             alerts: alerts,
             localeName: loc.name,
             headerForAlert: (w) => df.ddiAlertWith(
-              resolveDisplayDrugName(
-                w.drugBId,
-                w.drugBName,
+              formatDdiParticipantsLabel(
+                w,
                 ctrl.engine.allDrugs,
                 loc,
+                excludeDrugId: drug.drugId,
               ),
             ),
             msg: msg,

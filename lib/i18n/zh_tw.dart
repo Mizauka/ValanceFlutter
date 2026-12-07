@@ -358,6 +358,7 @@ final TvpMessages kTvpZhTw = TvpMessages(
     tierDanger: '危險',
     activeDdiTitle: (c) => '目前在效聯用警告 ($c)',
     ddiActiveUntil: (t) => '預計協同持續至 $t',
+    ddiMultiDrugBadge: (c) => '$c 藥疊加',
   ),
   valenceChart: ValenceChartMessages(
     winDay: '日',

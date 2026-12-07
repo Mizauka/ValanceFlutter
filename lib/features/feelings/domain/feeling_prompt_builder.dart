@@ -171,8 +171,11 @@ String buildWeeklyFeelingAnalysisPrompt({
       for (final w in ddiWarnings) {
         final sev = msg.ddiSeverityLabel(w.severity);
         final summary = w.summaryForCode(msg.localeCode).trim();
+        final drugList = w.participants.isNotEmpty
+            ? w.participants.map((p) => p.drugName).join(' + ')
+            : '${w.drugAName} + ${w.drugBName}';
         buf.writeln(
-          '- [$sev] ${w.drugAName} + ${w.drugBName}'
+          '- [$sev] $drugList'
           '${summary.isNotEmpty ? ' — $summary' : ''}',
         );
       }
