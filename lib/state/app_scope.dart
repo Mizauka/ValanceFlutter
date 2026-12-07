@@ -15,6 +15,7 @@ import 'engine_persistence.dart';
 import 'engine_store.dart';
 import 'inventory_store.dart';
 import 'substance_colors_store.dart';
+import 'valence_theme_controller.dart';
 import 'workbench_store.dart';
 
 class ValenceAppController {
@@ -28,7 +29,7 @@ class ValenceAppController {
     FeelingsStore? feelings,
     InventoryStore? inventory,
     WorkbenchStore? workbench,
-  }) : theme = theme ?? VlThemeController(),
+  }) : theme = theme ?? ValenceThemeController(),
        locale = locale ?? VlLocaleController(),
        toast = toast ?? VlToastController(),
        prefs = prefs ?? AppPreferencesStore(),

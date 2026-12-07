@@ -9,6 +9,7 @@ import 'services/window_bridge.dart';
 import 'state/app_preferences_store.dart' show VlFontScalePreference;
 import 'state/app_scope.dart';
 import 'state/reminder_service.dart';
+import 'state/valence_theme_controller.dart';
 import 'ui/valence_shell.dart';
 
 const List<String> _deviceFontFallback = [
@@ -143,8 +144,8 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
       final brightness =
           WidgetsBinding.instance.platformDispatcher.platformBrightness;
       final bg = brightness == Brightness.dark
-          ? const Color(0xFF111317)
-          : const Color(0xFFF7F8FA);
+          ? const Color(0xFF141414)
+          : const Color(0xFFFFFFFF);
       return ColoredBox(color: bg);
     }
     return ValenceRootApp(controller: _controller);
@@ -167,19 +168,28 @@ class ValenceRootApp extends StatelessWidget {
           controller.prefs,
         ]),
         builder: (context, _) {
+          final themeTokens = controller.theme is ValenceThemeController
+              ? controller.theme.tokens
+              : applyValenceSurfaceMode(
+                  controller.theme.tokens,
+                  controller.theme.surfaceMode,
+                );
+          final materialTheme = controller.theme is ValenceThemeController
+              ? controller.theme.materialTheme
+              : buildValanceMaterialTheme(themeTokens);
           if (WindowBridge.isSupported) {
             WindowBridge.ensureInitialized();
             unawaited(
               WindowBridge.syncTheme(
                 isDark: controller.theme.resolvedTheme == VlResolvedTheme.dark,
-                backgroundColor: controller.theme.tokens.bgBase,
+                backgroundColor: themeTokens.bgBase,
               ),
             );
           }
           return MaterialApp(
             debugShowCheckedModeBanner: false,
             title: controller.messages.documentTitle,
-            theme: controller.theme.materialTheme,
+            theme: materialTheme,
             themeAnimationDuration: Duration.zero,
             scrollBehavior: const VlScrollBehavior(),
             builder: (context, child) {
