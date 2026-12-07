@@ -638,16 +638,20 @@ packages:
   valence_drug_data_list:
     dependency: "direct main"
     description:
-      path: "../ValenceDrugDataList"
-      relative: true
-    source: path
+      path: "."
+      ref: "v0.2.0-alpha.5"
+      resolved-ref: "810a11e2b882429823e6cea55be92cac5413c978"
+      url: "https://github.com/Mizauka/ValenceDrugDataList.git"
+    source: git
     version: "0.2.0-alpha.5"
   valence_pkpd:
     dependency: "direct main"
     description:
-      path: "../ValencePKPD"
-      relative: true
-    source: path
+      path: "."
+      ref: "v0.2.0-alpha.5"
+      resolved-ref: adab4a6ce7276f01c971097f6f5740f1b9e974a1
+      url: "https://github.com/Mizauka/ValencePKPD.git"
+    source: git
     version: "0.2.0-alpha.5"
   vector_math:
     dependency: transitive
