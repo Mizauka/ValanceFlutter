@@ -1020,6 +1020,7 @@ class TimelineFloatingStateNotesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.vl;
+    final scale = context.vlScale;
     final loc = ctrl.locale.locale;
     final fMsg = ctrl.messages.feelings;
     final tl = ctrl.messages.timelineHome;
@@ -1030,59 +1031,49 @@ class TimelineFloatingStateNotesCard extends StatelessWidget {
     ];
 
     if (allAdvice.isEmpty) {
+      final accent = t.secondary.base;
       return Container(
         height: collapsedHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: t.bgElevated.withValues(alpha: 0.90),
-          border: Border(
-            left: BorderSide(color: t.secondary.base, width: 3),
-            top: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
-            right: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
-            bottom: BorderSide(
-              color: t.dividerHairline.withValues(alpha: 0.85),
-            ),
-          ),
+          color: Color.alphaBlend(accent.withValues(alpha: 0.11), t.bgElevated),
+          border: Border(left: BorderSide(color: accent, width: 3)),
         ),
+        padding: const EdgeInsets.fromLTRB(11, 11, 11, 10.5),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              height: 18.0,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 18),
               child: Row(
                 children: [
-                  VlIcon('compass', size: 14, color: t.secondary.base),
-                  const SizedBox(width: 6),
-                  Text(
-                    tl.stateNotesCardTitle,
-                    style: TextStyle(
-                      color: t.textPrimary,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      height: 1.2,
-                      leadingDistribution: TextLeadingDistribution.even,
+                  VlIcon('compass', size: 13, color: accent),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      tl.stateNotesCardTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.textPrimary,
+                        fontSize: scale.fontSm,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 5.0),
-            SizedBox(
-              height: 16.5,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  tl.stateNotesEmptyHint,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: t.textMuted,
-                    fontSize: 12.0,
-                    height: 1.25,
-                    leadingDistribution: TextLeadingDistribution.even,
-                  ),
-                ),
+            const SizedBox(height: 6),
+            Text(
+              tl.stateNotesEmptyHint,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: t.textSecondary,
+                fontSize: scale.fontXs,
+                height: 1.48,
               ),
             ),
           ],
@@ -1095,200 +1086,164 @@ class TimelineFloatingStateNotesCard extends StatelessWidget {
     final accent = _accentFor(first.severity, t);
     final icon = _iconFor(first.severity);
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onToggleExpanded,
-      child: AnimatedContainer(
-        duration: VlMotion.normal,
-        curve: VlMotion.decel,
+    Widget buildCalloutCard({
+      required Color cardAccent,
+      required String cardIcon,
+      required String title,
+      required String body,
+      required bool collapsible,
+      Key? titleKey,
+      Key? bodyKey,
+    }) {
+      return Container(
+        constraints: collapsible
+            ? const BoxConstraints(minHeight: collapsedHeight)
+            : null,
         decoration: BoxDecoration(
-          color: expanded ? t.bgElevated : t.bgElevated.withValues(alpha: 0.90),
-          border: Border(
-            left: BorderSide(color: accent, width: 3),
-            top: BorderSide(
-              color: expanded
-                  ? accent.withValues(alpha: 0.45)
-                  : t.dividerHairline.withValues(alpha: 0.85),
-            ),
-            right: BorderSide(
-              color: expanded
-                  ? accent.withValues(alpha: 0.45)
-                  : t.dividerHairline.withValues(alpha: 0.85),
-            ),
-            bottom: BorderSide(
-              color: expanded
-                  ? accent.withValues(alpha: 0.45)
-                  : t.dividerHairline.withValues(alpha: 0.85),
-            ),
+          color: Color.alphaBlend(
+            cardAccent.withValues(alpha: 0.11),
+            t.bgElevated,
           ),
+          border: Border(left: BorderSide(color: cardAccent, width: 3)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Fixed top header row (`11.5 + 18.0 = 29.5px`): remains pixel-still
-            // while body below smoothly expands/collapses via AnimatedSize.
-            const SizedBox(height: 11.5),
-            SizedBox(
-              height: 18.0,
-              child: Row(
-                children: [
-                  VlIcon(icon, size: 14, color: accent),
-                  const SizedBox(width: 6),
-                  Text(
-                    tl.stateNotesCardTitle,
-                    style: TextStyle(
-                      color: accent,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      height: 1.2,
-                      leadingDistribution: TextLeadingDistribution.even,
-                    ),
-                  ),
-                  if (allAdvice.length > 1) ...[
-                    const SizedBox(width: 5),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.14),
-                      ),
+            // Constant padding + typography between collapsed & expanded keeps
+            // the title and first body line at identical (x, y) coordinates.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(11, 11, 11, 6),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 18),
+                child: Row(
+                  children: [
+                    VlIcon(cardIcon, size: 13, color: cardAccent),
+                    const SizedBox(width: 7),
+                    Expanded(
                       child: Text(
-                        '${allAdvice.length}',
+                        title,
+                        key: titleKey,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: accent,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          height: 1.1,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: t.textPrimary,
+                          fontSize: scale.fontSm,
+                          fontWeight: FontWeight.w600,
+                          height: 1.25,
                         ),
                       ),
                     ),
-                  ],
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      firstCopy.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.textPrimary,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                        leadingDistribution: TextLeadingDistribution.even,
+                    if (collapsible) ...[
+                      if (allAdvice.length > 1) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          fMsg.groupCountBadge(allAdvice.length),
+                          style: TextStyle(
+                            color: t.textMuted,
+                            fontSize: scale.fontXs * 0.85,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 4),
+                      AnimatedRotation(
+                        turns: expanded ? 0.5 : 0.0,
+                        duration: VlMotion.normal,
+                        curve: VlMotion.decel,
+                        child: VlIcon(
+                          'chevron-down',
+                          size: 13,
+                          color: t.textMuted,
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  AnimatedRotation(
-                    turns: expanded ? 0.5 : 0.0,
-                    duration: VlMotion.normal,
-                    curve: VlMotion.decel,
-                    child: VlIcon('chevron-down', size: 13, color: t.textMuted),
-                  ),
-                ],
+                    ],
+                  ],
+                ),
               ),
             ),
-            // Smooth height expand/collapse body: collapsed height is exact
-            // `5.0 + 16.5 + 11.5 = 33.0px` -> total card = `62.5 + 2.0 = 64.5px`.
-            AnimatedSize(
-              duration: VlMotion.normal,
-              curve: VlMotion.decel,
-              alignment: Alignment.topCenter,
-              clipBehavior: Clip.hardEdge,
-              child: !expanded
-                  ? Padding(
-                      padding: const EdgeInsets.only(top: 5.0, bottom: 11.5),
-                      child: SizedBox(
-                        height: 16.5,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            firstCopy.body,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: t.textSecondary,
-                              fontSize: 12.0,
-                              height: 1.25,
-                              leadingDistribution: TextLeadingDistribution.even,
-                            ),
-                          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(11, 0, 11, 10.5),
+              child: collapsible
+                  ? AnimatedSize(
+                      duration: VlMotion.normal,
+                      curve: VlMotion.decel,
+                      alignment: Alignment.topLeft,
+                      clipBehavior: Clip.hardEdge,
+                      child: Text(
+                        body,
+                        key: bodyKey,
+                        maxLines: expanded ? null : 1,
+                        overflow: expanded
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: t.textSecondary,
+                          fontSize: scale.fontXs,
+                          height: 1.48,
                         ),
                       ),
                     )
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 8.0, bottom: 12.0),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 240),
+                  : Text(
+                      body,
+                      key: bodyKey,
+                      style: TextStyle(
+                        color: t.textSecondary,
+                        fontSize: scale.fontXs,
+                        height: 1.48,
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onToggleExpanded,
+      child: ColoredBox(
+        color: t.bgBase,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            buildCalloutCard(
+              cardAccent: accent,
+              cardIcon: icon,
+              title: firstCopy.title,
+              body: firstCopy.body,
+              collapsible: true,
+              titleKey: const ValueKey('timeline-state-notes-primary-title'),
+              bodyKey: const ValueKey('timeline-state-notes-primary-body'),
+            ),
+            if (allAdvice.length > 1)
+              AnimatedSize(
+                duration: VlMotion.normal,
+                curve: VlMotion.decel,
+                alignment: Alignment.topCenter,
+                clipBehavior: Clip.hardEdge,
+                child: !expanded
+                    ? const SizedBox.shrink()
+                    : ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 280),
                         child: SingleChildScrollView(
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(
-                                firstCopy.body,
-                                style: TextStyle(
-                                  color: t.textSecondary,
-                                  fontSize: 12.5,
-                                  height: 1.45,
-                                ),
-                              ),
                               for (var i = 1; i < allAdvice.length; i++) ...[
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 7,
-                                  ),
-                                  child: Divider(
-                                    height: 1,
-                                    thickness: 1,
-                                    color: t.dividerHairline,
-                                  ),
-                                ),
+                                const SizedBox(height: 6),
                                 () {
                                   final item = allAdvice[i];
                                   final copy = fMsg.adviceCopy(item);
-                                  final c = _accentFor(item.severity, t);
-                                  return Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          VlIcon(
-                                            _iconFor(item.severity),
-                                            size: 13,
-                                            color: c,
-                                          ),
-                                          const SizedBox(width: 5),
-                                          Expanded(
-                                            child: Text(
-                                              copy.title,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: t.textPrimary,
-                                                fontSize: 13.0,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        copy.body,
-                                        style: TextStyle(
-                                          color: t.textSecondary,
-                                          fontSize: 12.0,
-                                          height: 1.42,
-                                        ),
-                                      ),
-                                    ],
+                                  return buildCalloutCard(
+                                    cardAccent: _accentFor(item.severity, t),
+                                    cardIcon: _iconFor(item.severity),
+                                    title: copy.title,
+                                    body: copy.body,
+                                    collapsible: false,
                                   );
                                 }(),
                               ],
@@ -1296,8 +1251,7 @@ class TimelineFloatingStateNotesCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                    ),
-            ),
+              ),
           ],
         ),
       ),

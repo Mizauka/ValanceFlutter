@@ -89,6 +89,9 @@ class _PillboxIdentifyToolViewState extends State<PillboxIdentifyToolView> {
             const SizedBox(height: 10),
             VlInput(
               key: const ValueKey('tool-pillbox-search-input'),
+              shape: VlInputShape.pill,
+              prefixIcon: 'search',
+              clearable: true,
               placeholder: it.pillboxSearchHint,
               onChanged: (v) => setState(() => _query = v),
             ),
@@ -323,6 +326,9 @@ class _PharmacologySearchToolViewState
             ],
             VlInput(
               key: const ValueKey('tool-pharm-search-input'),
+              shape: VlInputShape.pill,
+              prefixIcon: 'search',
+              clearable: true,
               placeholder: ctrl.messages.library.searchPlaceholder,
               onChanged: (v) => setState(() => _query = v),
             ),
@@ -533,6 +539,9 @@ class _ReceptorSearchToolViewState extends State<ReceptorSearchToolView> {
             ],
             VlInput(
               key: const ValueKey('tool-receptor-search-input'),
+              shape: VlInputShape.pill,
+              prefixIcon: 'search',
+              clearable: true,
               placeholder: ctrl.messages.library.searchPlaceholder,
               onChanged: (v) => setState(() => _query = v),
             ),

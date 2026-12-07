@@ -164,193 +164,181 @@ Future<ValenceAppController> _bootSeededTimelineController() async {
 
 void main() {
   group('Vertical timeline pure-Dart model', () {
-    test(
-      'groupDosesIntoSessions clusters co-administered doses <=30min on same day and splits separated/cross-day doses',
-      () {
-        final d1 = _makeDose('1', 'a', 'A', DateTime(2026, 12, 6, 8, 0));
-        final d2 = _makeDose('2', 'b', 'B', DateTime(2026, 12, 6, 8, 12));
-        final d3 = _makeDose('3', 'c', 'C', DateTime(2026, 12, 6, 8, 25));
-        final d4 = _makeDose('4', 'a', 'A', DateTime(2026, 12, 6, 12, 30));
-        final dPrev = _makeDose('5', 'a', 'A', DateTime(2026, 12, 5, 23, 55));
+    test('groupDosesIntoSessions clusters co-administered doses <=30min on same day and splits separated/cross-day doses', () {
+      final d1 = _makeDose('1', 'a', 'A', DateTime(2026, 12, 6, 8, 0));
+      final d2 = _makeDose('2', 'b', 'B', DateTime(2026, 12, 6, 8, 12));
+      final d3 = _makeDose('3', 'c', 'C', DateTime(2026, 12, 6, 8, 25));
+      final d4 = _makeDose('4', 'a', 'A', DateTime(2026, 12, 6, 12, 30));
+      final dPrev = _makeDose('5', 'a', 'A', DateTime(2026, 12, 5, 23, 55));
 
-        final groups = groupDosesIntoSessions([d1, d2, d3, d4, dPrev]);
-        expect(groups.length, 3);
-        expect(groups[0].doses.map((d) => d.doseId), ['4']);
-        expect(groups[1].doses.map((d) => d.doseId), ['3', '2', '1']);
-        expect(groups[2].doses.map((d) => d.doseId), ['5']);
-      },
-    );
+      final groups = groupDosesIntoSessions([d1, d2, d3, d4, dPrev]);
+      expect(groups.length, 3);
+      expect(groups[0].doses.map((d) => d.doseId), ['4']);
+      expect(groups[1].doses.map((d) => d.doseId), ['3', '2', '1']);
+      expect(groups[2].doses.map((d) => d.doseId), ['5']);
+    });
 
-    test(
-      'resolveTimelineCardLayout eliminates overlap deterministically while keeping trueAnchorY intact',
-      () {
-        final items = [
-          (
-            id: 'a',
-            anchorEpochH: 100.0,
-            trueAnchorY: 120.0,
-            estimatedHeight: 80.0,
-            anchorColors: const [Color(0xFF0000FF)],
-            payload: 'a',
-          ),
-          (
-            id: 'b',
-            anchorEpochH: 100.0,
-            trueAnchorY: 120.0,
-            estimatedHeight: 64.0,
-            anchorColors: const [Color(0xFF00FF00)],
-            payload: 'b',
-          ),
-          (
-            id: 'c',
-            anchorEpochH: 99.9,
-            trueAnchorY: 126.0,
-            estimatedHeight: 72.0,
-            anchorColors: const [Color(0xFFFF0000)],
-            payload: 'c',
-          ),
-        ];
+    test('resolveTimelineCardLayout eliminates overlap deterministically while keeping trueAnchorY intact', () {
+      final items = [
+        (
+          id: 'a',
+          anchorEpochH: 100.0,
+          trueAnchorY: 120.0,
+          estimatedHeight: 80.0,
+          anchorColors: const [Color(0xFF0000FF)],
+          payload: 'a',
+        ),
+        (
+          id: 'b',
+          anchorEpochH: 100.0,
+          trueAnchorY: 120.0,
+          estimatedHeight: 64.0,
+          anchorColors: const [Color(0xFF00FF00)],
+          payload: 'b',
+        ),
+        (
+          id: 'c',
+          anchorEpochH: 99.9,
+          trueAnchorY: 126.0,
+          estimatedHeight: 72.0,
+          anchorColors: const [Color(0xFFFF0000)],
+          payload: 'c',
+        ),
+      ];
 
-        final placed = resolveTimelineCardLayout<String>(
-          items: items,
-          minTopY: 16.0,
-          verticalGap: 12.0,
-        );
+      final placed = resolveTimelineCardLayout<String>(
+        items: items,
+        minTopY: 16.0,
+        verticalGap: 12.0,
+      );
 
-        expect(placed.length, 3);
-        expect(placed[0].trueAnchorY, 120.0);
-        expect(placed[1].trueAnchorY, 120.0);
-        expect(placed[2].trueAnchorY, 126.0);
-        for (var i = 1; i < placed.length; i++) {
-          final prevBottom =
-              placed[i - 1].cardTopY + placed[i - 1].estimatedHeight;
-          expect(placed[i].cardTopY, greaterThanOrEqualTo(prevBottom + 12.0));
-        }
-      },
-    );
+      expect(placed.length, 3);
+      expect(placed[0].trueAnchorY, 120.0);
+      expect(placed[1].trueAnchorY, 120.0);
+      expect(placed[2].trueAnchorY, 126.0);
+      for (var i = 1; i < placed.length; i++) {
+        final prevBottom =
+            placed[i - 1].cardTopY + placed[i - 1].estimatedHeight;
+        expect(placed[i].cardTopY, greaterThanOrEqualTo(prevBottom + 12.0));
+      }
+    });
 
-    test(
-      'buildTodayPlanItems & findNextScheduledDose match taken slots and roll over cleanly across days',
-      () {
-        final now = DateTime(2026, 12, 6, 10, 0); // Sunday (weekday 7)
-        final plan = Plan(
-          id: 'p1',
-          name: 'Daily E2',
-          description: '',
-          createdAt: '2026-12-01T00:00:00Z',
-          updatedAt: '2026-12-01T00:00:00Z',
-          drugId: 'hrt_e2',
-          drugName: 'Estradiol',
-          route: 'oral',
-          doseUnit: 'mg',
-          weekdays: const [1, 2, 3, 4, 5, 6, 7],
-          slots: [
-            for (var wd = 1; wd <= 7; wd++) ...[
-              PlanScheduleSlot(
-                id: 'am-$wd',
-                weekday: wd,
-                time: '08:00',
-                doseAmount: 2.0,
-              ),
-              PlanScheduleSlot(
-                id: 'pm-$wd',
-                weekday: wd,
-                time: '20:00',
-                doseAmount: 2.0,
-              ),
-            ],
+    test('buildTodayPlanItems & findNextScheduledDose match taken slots and roll over cleanly across days', () {
+      final now = DateTime(2026, 12, 6, 10, 0); // Sunday (weekday 7)
+      final plan = Plan(
+        id: 'p1',
+        name: 'Daily E2',
+        description: '',
+        createdAt: '2026-12-01T00:00:00Z',
+        updatedAt: '2026-12-01T00:00:00Z',
+        drugId: 'hrt_e2',
+        drugName: 'Estradiol',
+        route: 'oral',
+        doseUnit: 'mg',
+        weekdays: const [1, 2, 3, 4, 5, 6, 7],
+        slots: [
+          for (var wd = 1; wd <= 7; wd++) ...[
+            PlanScheduleSlot(
+              id: 'am-$wd',
+              weekday: wd,
+              time: '08:00',
+              doseAmount: 2.0,
+            ),
+            PlanScheduleSlot(
+              id: 'pm-$wd',
+              weekday: wd,
+              time: '20:00',
+              doseAmount: 2.0,
+            ),
           ],
-        );
-        final morningDose = _makeDose(
-          'd-am',
-          'hrt_e2',
-          'Estradiol',
-          DateTime(2026, 12, 6, 8, 5),
-        );
+        ],
+      );
+      final morningDose = _makeDose(
+        'd-am',
+        'hrt_e2',
+        'Estradiol',
+        DateTime(2026, 12, 6, 8, 5),
+      );
 
-        final todayItems = buildTodayPlanItems([plan], [morningDose], now);
-        expect(todayItems.length, 2);
-        expect(todayItems[0].taken, isTrue);
-        expect(todayItems[1].taken, isFalse);
+      final todayItems = buildTodayPlanItems([plan], [morningDose], now);
+      expect(todayItems.length, 2);
+      expect(todayItems[0].taken, isTrue);
+      expect(todayItems[1].taken, isFalse);
 
-        final next = findNextScheduledDose([plan], [morningDose], now);
-        expect(next, isNotNull);
-        expect(next!.slot.time, '20:00');
-        expect(next.remaining.inHours, 10);
+      final next = findNextScheduledDose([plan], [morningDose], now);
+      expect(next, isNotNull);
+      expect(next!.slot.time, '20:00');
+      expect(next.remaining.inHours, 10);
 
-        // Once evening dose is also logged, next dose rolls over to tomorrow 08:00.
-        final eveningDose = _makeDose(
-          'd-pm',
-          'hrt_e2',
-          'Estradiol',
-          DateTime(2026, 12, 6, 19, 58),
-        );
-        final nextTomorrow = findNextScheduledDose(
-          [plan],
-          [morningDose, eveningDose],
-          DateTime(2026, 12, 6, 21, 0),
-        );
-        expect(nextTomorrow, isNotNull);
-        expect(nextTomorrow!.slot.time, '08:00');
-        expect(nextTomorrow.scheduledAt.day, 7);
-      },
-    );
+      // Once evening dose is also logged, next dose rolls over to tomorrow 08:00.
+      final eveningDose = _makeDose(
+        'd-pm',
+        'hrt_e2',
+        'Estradiol',
+        DateTime(2026, 12, 6, 19, 58),
+      );
+      final nextTomorrow = findNextScheduledDose(
+        [plan],
+        [morningDose, eveningDose],
+        DateTime(2026, 12, 6, 21, 0),
+      );
+      expect(nextTomorrow, isNotNull);
+      expect(nextTomorrow!.slot.time, '08:00');
+      expect(nextTomorrow.scheduledAt.day, 7);
+    });
 
-    test(
-      'buildVerticalCurveTracks normalizes HRT + occupancy + acute cleanly onto 0..1 across all 4 polymorphic modes',
-      () async {
-        final ctrl = await _bootSeededTimelineController();
-        addTearDown(ctrl.dispose);
+    test('buildVerticalCurveTracks normalizes HRT + occupancy + acute cleanly onto 0..1 across all 4 polymorphic modes', () async {
+      final ctrl = await _bootSeededTimelineController();
+      addTearDown(ctrl.dispose);
 
-        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
-        final combined = buildVerticalCurveTracks(
-          ctrl: ctrl,
-          mode: TimelineTrackMode.combined,
-          nowH: nowH,
-          minEpochH: nowH - 48.0,
-          maxEpochH: nowH + 6.0,
-        );
-        final conc = buildVerticalCurveTracks(
-          ctrl: ctrl,
-          mode: TimelineTrackMode.concentration,
-          nowH: nowH,
-          minEpochH: nowH - 48.0,
-          maxEpochH: nowH + 6.0,
-        );
-        final occ = buildVerticalCurveTracks(
-          ctrl: ctrl,
-          mode: TimelineTrackMode.occupancy,
-          nowH: nowH,
-          minEpochH: nowH - 48.0,
-          maxEpochH: nowH + 6.0,
-        );
-        final eff = buildVerticalCurveTracks(
-          ctrl: ctrl,
-          mode: TimelineTrackMode.effect,
-          nowH: nowH,
-          minEpochH: nowH - 48.0,
-          maxEpochH: nowH + 6.0,
-        );
+      final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+      final combined = buildVerticalCurveTracks(
+        ctrl: ctrl,
+        mode: TimelineTrackMode.combined,
+        nowH: nowH,
+        minEpochH: nowH - 48.0,
+        maxEpochH: nowH + 6.0,
+      );
+      final conc = buildVerticalCurveTracks(
+        ctrl: ctrl,
+        mode: TimelineTrackMode.concentration,
+        nowH: nowH,
+        minEpochH: nowH - 48.0,
+        maxEpochH: nowH + 6.0,
+      );
+      final occ = buildVerticalCurveTracks(
+        ctrl: ctrl,
+        mode: TimelineTrackMode.occupancy,
+        nowH: nowH,
+        minEpochH: nowH - 48.0,
+        maxEpochH: nowH + 6.0,
+      );
+      final eff = buildVerticalCurveTracks(
+        ctrl: ctrl,
+        mode: TimelineTrackMode.effect,
+        nowH: nowH,
+        minEpochH: nowH - 48.0,
+        maxEpochH: nowH + 6.0,
+      );
 
-        // Combined blends HRT PK + SERT occupancy + Caffeine acute effect into 3 normalized tracks
-        expect(combined.length, 3);
-        for (final tr in [...combined, ...conc, ...occ, ...eff]) {
-          expect(tr.currentNorm, inInclusiveRange(0.0, 1.0));
-          for (final pt in tr.points) {
-            expect(pt.normValue, inInclusiveRange(0.0, 1.0));
-          }
+      // Combined blends HRT PK + SERT occupancy + Caffeine acute effect into 3 normalized tracks
+      expect(combined.length, 3);
+      for (final tr in [...combined, ...conc, ...occ, ...eff]) {
+        expect(tr.currentNorm, inInclusiveRange(0.0, 1.0));
+        for (final pt in tr.points) {
+          expect(pt.normValue, inInclusiveRange(0.0, 1.0));
         }
-        // Concentration mode includes PK series for Estradiol, Citalopram, and Caffeine
-        expect(conc.length, greaterThanOrEqualTo(3));
-        expect(conc.every((t) => t.id.startsWith('pk-')), isTrue);
-        // Occupancy mode isolates steady-state occupancy (Citalopram)
-        expect(occ.length, 1);
-        expect(occ.first.isOccupancy, isTrue);
-        // Effect mode isolates acute effect (Caffeine)
-        expect(eff.length, 1);
-        expect(eff.first.isOccupancy, isFalse);
-      },
-    );
+      }
+      // Concentration mode includes PK series for Estradiol, Citalopram, and Caffeine
+      expect(conc.length, greaterThanOrEqualTo(3));
+      expect(conc.every((t) => t.id.startsWith('pk-')), isTrue);
+      // Occupancy mode isolates steady-state occupancy (Citalopram)
+      expect(occ.length, 1);
+      expect(occ.first.isOccupancy, isTrue);
+      // Effect mode isolates acute effect (Caffeine)
+      expect(eff.length, 1);
+      expect(eff.first.isOccupancy, isFalse);
+    });
   });
 
   group('Mobile Vertical Timeline Home widget & Settings toggle', () {
@@ -400,10 +388,7 @@ void main() {
               .size,
           VlSegmentSize.md,
         );
-        expect(
-          tester.widget<VlButton>(zoomBtnFinder).size,
-          VlButtonSize.md,
-        );
+        expect(tester.widget<VlButton>(zoomBtnFinder).size, VlButtonSize.md);
         // Zero manual "Load earlier" button — history extends seamlessly on scroll
         expect(find.textContaining('展开更早'), findsNothing);
 
@@ -435,7 +420,9 @@ void main() {
         );
         expect(morningCardWidget.isDocked, isFalse);
         final prevSessionTop = tester
-            .getTopLeft(find.byKey(const ValueKey('tl-card-session-tl-e2-prev')))
+            .getTopLeft(
+              find.byKey(const ValueKey('tl-card-session-tl-e2-prev')),
+            )
             .dy;
         final morningSessionTop = tester.getTopLeft(morningSessionCard).dy;
         // Dose cards are top-aligned at their anchor timestamp (`offset 0`),
@@ -486,7 +473,10 @@ void main() {
             .map((w) => w.painter)
             .whereType<VerticalTimelinePainter>()
             .single;
-        expect(painterAfterScrollUp.topEpochH, lessThan(initialTopEpochH - 24.0));
+        expect(
+          painterAfterScrollUp.topEpochH,
+          lessThan(initialTopEpochH - 24.0),
+        );
         final viewingAxisPast = tester
             .widgetList<CustomPaint>(find.byType(CustomPaint))
             .map((w) => w.painter)
@@ -520,7 +510,8 @@ void main() {
         // (no separate floating next-dose overlay bar above the dock!) and
         // aligns vertically with the 28x28 '+' action circle via even leading.
         final dockSheet = tester.widget<VlDockSheet>(find.byType(VlDockSheet));
-        expect(dockSheet.title, startsWith('下次：'));
+        expect(dockSheet.title, contains('，'));
+        expect(dockSheet.title, endsWith('后'));
         final dockHeader = find.byKey(const ValueKey('vl-dock-sheet-header'));
         final dockTitleFinder = find.descendant(
           of: dockHeader,
@@ -550,6 +541,54 @@ void main() {
               .abs(),
           lessThanOrEqualTo(0.5),
         );
+
+        // Pressing VlBottomDock inside VlDockSheet must preserve exact
+        // icon-to-label gap even though VlDockSheet's outer DefaultTextStyle
+        // sets height: 1.0 for the header title.
+        final bottomDockFinder = find.byType(VlBottomDock);
+        final idleCurveLabel = find.descendant(
+          of: bottomDockFinder,
+          matching: find.text('曲线'),
+        );
+        final idleCurveIcon = find
+            .descendant(of: bottomDockFinder, matching: find.byType(VlIcon))
+            .first;
+        final idleIconRect = tester.getRect(idleCurveIcon);
+        final idleIconToLabelGap =
+            tester.getTopLeft(idleCurveLabel).dy - idleIconRect.bottom;
+        final dockPress = await tester.startGesture(
+          tester.getCenter(idleCurveLabel),
+        );
+        await tester.pump(const Duration(milliseconds: 140));
+        await tester.pump(const Duration(milliseconds: 140));
+        final curveLabelsDuringPress = find
+            .descendant(of: find.byType(VlDockSheet), matching: find.text('曲线'))
+            .evaluate()
+            .toList();
+        expect(curveLabelsDuringPress.length, greaterThanOrEqualTo(2));
+        final overlayLabelFinder = find.byElementPredicate(
+          (e) => e == curveLabelsDuringPress.last,
+        );
+        final overlayColumnFinder = find
+            .ancestor(of: overlayLabelFinder, matching: find.byType(Column))
+            .first;
+        final overlayIconFinder = find
+            .descendant(of: overlayColumnFinder, matching: find.byType(VlIcon))
+            .first;
+        final overlayIconRect = tester.getRect(overlayIconFinder);
+        final pressScale = overlayIconRect.height / idleIconRect.height;
+        final pressedIconToLabelGap =
+            (tester.getTopLeft(overlayLabelFinder).dy -
+                overlayIconRect.bottom) /
+            pressScale;
+        expect(
+          pressedIconToLabelGap,
+          closeTo(idleIconToLabelGap, 0.01),
+          reason:
+              'Pressed bottom dock icon-to-label gap shifted inside VlDockSheet',
+        );
+        await dockPress.up();
+        await tester.pumpAndSettle();
         expect(find.text('今日用药'), findsOneWidget);
         expect(find.text('思路很清晰'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -557,10 +596,7 @@ void main() {
         // 2. Switching polymorphic track mode updates dose readouts smoothly
         await tester.tap(find.text('浓度'));
         await tester.pumpAndSettle();
-        expect(
-          find.textContaining(RegExp(r'pg/mL|ng/mL|mg/L')),
-          findsWidgets,
-        );
+        expect(find.textContaining(RegExp(r'pg/mL|ng/mL|mg/L')), findsWidgets);
 
         await tester.tap(find.text('占有率'));
         await tester.pumpAndSettle();
@@ -715,151 +751,144 @@ void main() {
       },
     );
 
-    test(
-      'selectDockedActiveSessions pins only while natVpY < slotY, releases seamlessly at exact slotY with 0px jump (no Viewing-Axis wall), and cascades independently',
-      () {
-        final sOld = TimelineSessionGroup(
-          id: 'session-old',
-          anchorEpochH: 100.0,
-          dayDate: DateTime(2026, 12, 4),
-          doses: [_makeDose('old', 'hrt_e2', 'E2', DateTime(2026, 12, 4, 8))],
-        );
-        final sRecent = TimelineSessionGroup(
-          id: 'session-recent',
-          anchorEpochH: 130.0,
-          dayDate: DateTime(2026, 12, 5),
-          doses: [
-            _makeDose(
-              'rec',
-              'journal_citalopram',
-              'Cit',
-              DateTime(2026, 12, 5, 14),
-            ),
-          ],
-        );
-        const unobstructedH = 480.0;
-        const stickyTop = 8.0;
-        const stackGap = 8.0;
-
-        // 1. While sRecent's natural viewport Y (`+100`) is still strictly ABOVE
-        //    its sticky slot (`8 + 102 + 8 = 118`), BOTH stay pinned!
-        final bothPinned = selectDockedActiveSessions(
-          allSessions: [sOld, sRecent],
-          activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
-          doseKeysOf: (d) => {d.drugId},
-          viewingEpochH: 135.0,
-          naturalViewportYOf: (s) =>
-              s.id == 'session-recent' ? 100.0 : -460.0,
-          estimateHeightOf: (_) => 102.0,
-          unobstructedH: unobstructedH,
-          stickyTopPad: stickyTop,
-          stackGap: stackGap,
-        );
-        expect(bothPinned.map((d) => d.session.id).toList(), [
-          'session-old',
-          'session-recent',
-        ]);
-        expect(bothPinned[0].topY, 8.0);
-        expect(bothPinned[1].topY, 118.0);
-
-        // 2. The exact pixel sRecent's natural viewport Y reaches its sticky
-        //    slot (`118.0`) — EVEN BEFORE crossing the Viewing Axis (`240.0`) —
-        //    sRecent releases seamlessly with 0px jump so it glides naturally
-        //    down with scroll, while sOld stays pinned at `8.0`!
-        final recentReleasedNaturally = selectDockedActiveSessions(
-          allSessions: [sOld, sRecent],
-          activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
-          doseKeysOf: (d) => {d.drugId},
-          viewingEpochH: 135.0,
-          naturalViewportYOf: (s) =>
-              s.id == 'session-recent' ? 118.0 : -442.0,
-          estimateHeightOf: (_) => 102.0,
-          unobstructedH: unobstructedH,
-          stickyTopPad: stickyTop,
-          stackGap: stackGap,
-        );
-        expect(recentReleasedNaturally.map((d) => d.session.id).toList(), [
-          'session-old',
-        ]);
-        expect(recentReleasedNaturally[0].topY, 8.0);
-
-        // Live active tracking STILL includes BOTH sOld & sRecent while
-        // sRecent rides naturally between slotY and the Viewing Axis!
-        expect(
-          selectLiveActiveSessionIds(
-            allSessions: [sOld, sRecent],
-            activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
-            doseKeysOf: (d) => {d.drugId},
-            viewingEpochH: 135.0,
+    test('selectDockedActiveSessions pins only while natVpY < slotY, releases seamlessly at exact slotY with 0px jump (no Viewing-Axis wall), and cascades independently', () {
+      final sOld = TimelineSessionGroup(
+        id: 'session-old',
+        anchorEpochH: 100.0,
+        dayDate: DateTime(2026, 12, 4),
+        doses: [_makeDose('old', 'hrt_e2', 'E2', DateTime(2026, 12, 4, 8))],
+      );
+      final sRecent = TimelineSessionGroup(
+        id: 'session-recent',
+        anchorEpochH: 130.0,
+        dayDate: DateTime(2026, 12, 5),
+        doses: [
+          _makeDose(
+            'rec',
+            'journal_citalopram',
+            'Cit',
+            DateTime(2026, 12, 5, 14),
           ),
-          containsAll(['session-old', 'session-recent']),
-        );
+        ],
+      );
+      const unobstructedH = 480.0;
+      const stickyTop = 8.0;
+      const stackGap = 8.0;
 
-        // 3. Once sOld's natural viewport Y also reaches stickyTop (`8.0`),
-        //    sOld releases cleanly too!
-        final allReleased = selectDockedActiveSessions(
-          allSessions: [sOld, sRecent],
-          activeSubstanceKeys: const {'hrt_e2'},
-          doseKeysOf: (d) => {d.drugId},
-          viewingEpochH: 105.0,
-          naturalViewportYOf: (s) => s.id == 'session-recent' ? 620.0 : 8.0,
-          estimateHeightOf: (_) => 102.0,
-          unobstructedH: unobstructedH,
-          stickyTopPad: stickyTop,
-          stackGap: stackGap,
-        );
-        expect(allReleased, isEmpty);
+      // 1. While sRecent's natural viewport Y (`+100`) is still strictly ABOVE
+      //    its sticky slot (`8 + 102 + 8 = 118`), BOTH stay pinned!
+      final bothPinned = selectDockedActiveSessions(
+        allSessions: [sOld, sRecent],
+        activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
+        doseKeysOf: (d) => {d.drugId},
+        viewingEpochH: 135.0,
+        naturalViewportYOf: (s) => s.id == 'session-recent' ? 100.0 : -460.0,
+        estimateHeightOf: (_) => 102.0,
+        unobstructedH: unobstructedH,
+        stickyTopPad: stickyTop,
+        stackGap: stackGap,
+      );
+      expect(bothPinned.map((d) => d.session.id).toList(), [
+        'session-old',
+        'session-recent',
+      ]);
+      expect(bothPinned[0].topY, 8.0);
+      expect(bothPinned[1].topY, 118.0);
 
-        // 4. Independent bottom-up collision cascade against homed cards at/below
-        //    the Viewing Axis (topY >= viewLineY - 24 = 216): a homed card at 218
-        //    nudges ONLY sRecent slightly from 118 -> 108 if bottom 220 > 210,
-        //    and cascades cleanly to preserve stackGap.
-        final pushed = selectDockedActiveSessions(
+      // 2. The exact pixel sRecent's natural viewport Y reaches its sticky
+      //    slot (`118.0`) — EVEN BEFORE crossing the Viewing Axis (`240.0`) —
+      //    sRecent releases seamlessly with 0px jump so it glides naturally
+      //    down with scroll, while sOld stays pinned at `8.0`!
+      final recentReleasedNaturally = selectDockedActiveSessions(
+        allSessions: [sOld, sRecent],
+        activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
+        doseKeysOf: (d) => {d.drugId},
+        viewingEpochH: 135.0,
+        naturalViewportYOf: (s) => s.id == 'session-recent' ? 118.0 : -442.0,
+        estimateHeightOf: (_) => 102.0,
+        unobstructedH: unobstructedH,
+        stickyTopPad: stickyTop,
+        stackGap: stackGap,
+      );
+      expect(recentReleasedNaturally.map((d) => d.session.id).toList(), [
+        'session-old',
+      ]);
+      expect(recentReleasedNaturally[0].topY, 8.0);
+
+      // Live active tracking STILL includes BOTH sOld & sRecent while
+      // sRecent rides naturally between slotY and the Viewing Axis!
+      expect(
+        selectLiveActiveSessionIds(
           allSessions: [sOld, sRecent],
           activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
           doseKeysOf: (d) => {d.drugId},
-          viewingEpochH: 148.0,
-          naturalViewportYOf: (s) =>
-              s.id == 'session-recent' ? -240.0 : -800.0,
-          estimateHeightOf: (_) => 102.0,
-          unobstructedH: unobstructedH,
-          nonSessionVisibleRects: const [(topY: 218.0, bottomY: 280.0)],
-          stickyTopPad: stickyTop,
-          stackGap: stackGap,
-        );
-        expect(
-          pushed.last.topY + pushed.last.estimatedHeight,
-          closeTo(210.0, 0.5),
-        );
-        expect(
-          pushed.first.topY + pushed.first.estimatedHeight + stackGap,
-          closeTo(pushed.last.topY, 0.5),
-        );
+          viewingEpochH: 135.0,
+        ),
+        containsAll(['session-old', 'session-recent']),
+      );
 
-        // 5. Bounded safe zone (`stickyTopPad` + `maxStackBottomY`) keeps every
-        //    docked card strictly between the top Status Watch and bottom
-        //    Tolerance/Stats cards with zero overlap on either boundary!
-        final bounded = selectDockedActiveSessions(
-          allSessions: [sOld, sRecent],
-          activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
-          doseKeysOf: (d) => {d.drugId},
-          viewingEpochH: 148.0,
-          naturalViewportYOf: (s) =>
-              s.id == 'session-recent' ? -240.0 : -800.0,
-          estimateHeightOf: (_) => 76.5,
-          unobstructedH: unobstructedH,
-          stickyTopPad: 72.0,
-          stackGap: 6.0,
-          maxStackBottomY: 200.0,
-        );
-        expect(bounded.length, 2);
-        expect(bounded.first.topY, greaterThanOrEqualTo(72.0));
-        expect(
-          bounded.last.topY + bounded.last.estimatedHeight,
-          lessThanOrEqualTo(200.01),
-        );
-      },
-    );
+      // 3. Once sOld's natural viewport Y also reaches stickyTop (`8.0`),
+      //    sOld releases cleanly too!
+      final allReleased = selectDockedActiveSessions(
+        allSessions: [sOld, sRecent],
+        activeSubstanceKeys: const {'hrt_e2'},
+        doseKeysOf: (d) => {d.drugId},
+        viewingEpochH: 105.0,
+        naturalViewportYOf: (s) => s.id == 'session-recent' ? 620.0 : 8.0,
+        estimateHeightOf: (_) => 102.0,
+        unobstructedH: unobstructedH,
+        stickyTopPad: stickyTop,
+        stackGap: stackGap,
+      );
+      expect(allReleased, isEmpty);
+
+      // 4. Independent bottom-up collision cascade against homed cards at/below
+      //    the Viewing Axis (topY >= viewLineY - 24 = 216): a homed card at 218
+      //    nudges ONLY sRecent slightly from 118 -> 108 if bottom 220 > 210,
+      //    and cascades cleanly to preserve stackGap.
+      final pushed = selectDockedActiveSessions(
+        allSessions: [sOld, sRecent],
+        activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
+        doseKeysOf: (d) => {d.drugId},
+        viewingEpochH: 148.0,
+        naturalViewportYOf: (s) => s.id == 'session-recent' ? -240.0 : -800.0,
+        estimateHeightOf: (_) => 102.0,
+        unobstructedH: unobstructedH,
+        nonSessionVisibleRects: const [(topY: 218.0, bottomY: 280.0)],
+        stickyTopPad: stickyTop,
+        stackGap: stackGap,
+      );
+      expect(
+        pushed.last.topY + pushed.last.estimatedHeight,
+        closeTo(210.0, 0.5),
+      );
+      expect(
+        pushed.first.topY + pushed.first.estimatedHeight + stackGap,
+        closeTo(pushed.last.topY, 0.5),
+      );
+
+      // 5. Bounded safe zone (`stickyTopPad` + `maxStackBottomY`) keeps every
+      //    docked card strictly between the top Status Watch and bottom
+      //    Tolerance/Stats cards with zero overlap on either boundary!
+      final bounded = selectDockedActiveSessions(
+        allSessions: [sOld, sRecent],
+        activeSubstanceKeys: const {'hrt_e2', 'journal_citalopram'},
+        doseKeysOf: (d) => {d.drugId},
+        viewingEpochH: 148.0,
+        naturalViewportYOf: (s) => s.id == 'session-recent' ? -240.0 : -800.0,
+        estimateHeightOf: (_) => 76.5,
+        unobstructedH: unobstructedH,
+        stickyTopPad: 72.0,
+        stackGap: 6.0,
+        maxStackBottomY: 200.0,
+      );
+      expect(bounded.length, 2);
+      expect(bounded.first.topY, greaterThanOrEqualTo(72.0));
+      expect(
+        bounded.last.topY + bounded.last.estimatedHeight,
+        lessThanOrEqualTo(200.01),
+      );
+    });
 
     testWidgets(
       'all active-concentration drugs dock their original card smoothly without overlay duplicates or shadow, stream live Viewing Axis data, and home sequentially on scroll-up',
@@ -872,7 +901,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
-      'onboardingCompletedVersion': 1,
+            'onboardingCompletedVersion': 1,
             'journalDisclaimerAccepted': true,
             'showJournalDrugs': true,
             'journalGroups': ['common', 'prescription'],
@@ -945,12 +974,13 @@ void main() {
             .widgetList<TimelineSessionCard>(find.byType(TimelineSessionCard))
             .toList();
         expect(allSessionCards.length, 2);
-        for (final c in find
-            .descendant(
-              of: find.byType(TimelineSessionCard),
-              matching: find.byType(Container),
-            )
-            .evaluate()) {
+        for (final c
+            in find
+                .descendant(
+                  of: find.byType(TimelineSessionCard),
+                  matching: find.byType(Container),
+                )
+                .evaluate()) {
           final dec = (c.widget as Container).decoration;
           if (dec is BoxDecoration) {
             expect(dec.boxShadow, isNull);
@@ -977,10 +1007,7 @@ void main() {
         // (no blue `secondary.base` top accent strip!).
         final dockedEvBox = tester.widget<Container>(
           find
-              .descendant(
-                of: evCardFinder,
-                matching: find.byType(Container),
-              )
+              .descendant(of: evCardFinder, matching: find.byType(Container))
               .first,
         );
         final dockedEvBorder =
@@ -1119,7 +1146,9 @@ void main() {
             .whereType<VerticalTimelinePainter>()
             .single;
         final evNatCanvasY =
-            16.0 + (evDose.timeH - painterBeforeEv.topEpochH) * painterBeforeEv.pxPerHour;
+            16.0 +
+            (evDose.timeH - painterBeforeEv.topEpochH) *
+                painterBeforeEv.pxPerHour;
         timelineScroll.controller!.jumpTo(
           (evNatCanvasY - 30.0).clamp(0.0, 5000.0),
         );
@@ -1161,7 +1190,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
-      'onboardingCompletedVersion': 1,
+            'onboardingCompletedVersion': 1,
             'journalDisclaimerAccepted': true,
             'showJournalDrugs': true,
             'journalGroups': ['common', 'prescription', 'china_class2'],
@@ -1203,7 +1232,10 @@ void main() {
         );
         expect(evCard, findsOneWidget);
         TimelineSessionCard cardWidget() => tester.widget(
-          find.descendant(of: evCard, matching: find.byType(TimelineSessionCard)),
+          find.descendant(
+            of: evCard,
+            matching: find.byType(TimelineSessionCard),
+          ),
         );
         expect(cardWidget().isDocked, isTrue);
 
@@ -1283,7 +1315,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
-      'onboardingCompletedVersion': 1,
+            'onboardingCompletedVersion': 1,
             'journalDisclaimerAccepted': true,
             'showJournalDrugs': true,
             'journalGroups': ['common', 'prescription'],
@@ -1517,93 +1549,95 @@ void main() {
       },
     );
 
-    test(
-      'selectDockedActiveSessions progressively compresses density tiers full (64.5px) -> noBar (50.5px) -> minimal (34.5px)',
-      () {
-        final sessions = [
-          for (var i = 0; i < 5; i++)
-            TimelineSessionGroup(
-              id: 'session-d$i',
-              anchorEpochH: 100.0 + i * 2.0,
-              dayDate: DateTime(2026, 12, 5),
-              doses: [
-                _makeDose('d$i', 'drug_$i', 'Drug $i', DateTime(2026, 12, 5, 8 + i * 2)),
-              ],
-            ),
-        ];
-        final activeKeys = {for (var i = 0; i < 5; i++) 'drug_$i'};
+    test('selectDockedActiveSessions progressively compresses density tiers full (64.5px) -> noBar (50.5px) -> minimal (34.5px)', () {
+      final sessions = [
+        for (var i = 0; i < 5; i++)
+          TimelineSessionGroup(
+            id: 'session-d$i',
+            anchorEpochH: 100.0 + i * 2.0,
+            dayDate: DateTime(2026, 12, 5),
+            doses: [
+              _makeDose(
+                'd$i',
+                'drug_$i',
+                'Drug $i',
+                DateTime(2026, 12, 5, 8 + i * 2),
+              ),
+            ],
+          ),
+      ];
+      final activeKeys = {for (var i = 0; i < 5; i++) 'drug_$i'};
 
-        List<TimelineDockedSession> runWithFloor(double floorY) =>
-            selectDockedActiveSessions(
-              allSessions: sessions,
-              activeSubstanceKeys: activeKeys,
-              doseKeysOf: (d) => {d.drugId},
-              viewingEpochH: 120.0,
-              naturalViewportYOf: (_) => -200.0,
-              estimateHeightOf: (s) =>
-                  TimelineSessionCard.estimateHeight(s.doses.length),
-              estimateHeightForDensity: (s, density) =>
-                  TimelineSessionCard.estimateHeight(
-                    s.doses.length,
-                    density: density,
-                  ),
-              unobstructedH: 560.0,
-              stickyTopPad: 78.5,
-              stackGap: 6.0,
-              maxStackBottomY: floorY,
-            );
-
-        // 1. Plenty of room (`avail = 361.5px >= 346.5px`) -> full (`64.5px`, matches feeling card!)
-        final full = runWithFloor(440.0);
-        expect(full.length, 5);
-        expect(
-          full.every((d) => d.density == TimelineDoseCardDensity.full),
-          isTrue,
-        );
-        expect(
-          full.first.estimatedHeight,
-          closeTo(TimelineFeelingCard.cardHeight, 0.01),
-        );
-        expect(
-          full.last.topY + full.last.estimatedHeight,
-          lessThanOrEqualTo(440.0),
-        );
-
-        // 2. Moderate crowding (`avail = 281.5px`) -> noBar (`50.5px`)
-        final noBar = runWithFloor(360.0);
-        expect(noBar.length, 5);
-        expect(
-          noBar.every((d) => d.density == TimelineDoseCardDensity.noBar),
-          isTrue,
-        );
-        expect(noBar.first.estimatedHeight, closeTo(50.5, 0.01));
-        expect(
-          noBar.last.topY + noBar.last.estimatedHeight,
-          lessThanOrEqualTo(360.0),
-        );
-
-        // 3. Heavy crowding (`avail = 201.5px`) -> minimal (`34.5px`)
-        final minimal = runWithFloor(280.0);
-        expect(minimal.length, 5);
-        expect(
-          minimal.every((d) => d.density == TimelineDoseCardDensity.minimal),
-          isTrue,
-        );
-        expect(minimal.first.estimatedHeight, closeTo(34.5, 0.01));
-        expect(
-          minimal.last.topY + minimal.last.estimatedHeight,
-          lessThanOrEqualTo(280.0),
-        );
-        for (var i = 1; i < minimal.length; i++) {
-          expect(
-            minimal[i].topY,
-            greaterThanOrEqualTo(
-              minimal[i - 1].topY + minimal[i - 1].estimatedHeight,
-            ),
+      List<TimelineDockedSession> runWithFloor(double floorY) =>
+          selectDockedActiveSessions(
+            allSessions: sessions,
+            activeSubstanceKeys: activeKeys,
+            doseKeysOf: (d) => {d.drugId},
+            viewingEpochH: 120.0,
+            naturalViewportYOf: (_) => -200.0,
+            estimateHeightOf: (s) =>
+                TimelineSessionCard.estimateHeight(s.doses.length),
+            estimateHeightForDensity: (s, density) =>
+                TimelineSessionCard.estimateHeight(
+                  s.doses.length,
+                  density: density,
+                ),
+            unobstructedH: 560.0,
+            stickyTopPad: 78.5,
+            stackGap: 6.0,
+            maxStackBottomY: floorY,
           );
-        }
-      },
-    );
+
+      // 1. Plenty of room (`avail = 361.5px >= 346.5px`) -> full (`64.5px`, matches feeling card!)
+      final full = runWithFloor(440.0);
+      expect(full.length, 5);
+      expect(
+        full.every((d) => d.density == TimelineDoseCardDensity.full),
+        isTrue,
+      );
+      expect(
+        full.first.estimatedHeight,
+        closeTo(TimelineFeelingCard.cardHeight, 0.01),
+      );
+      expect(
+        full.last.topY + full.last.estimatedHeight,
+        lessThanOrEqualTo(440.0),
+      );
+
+      // 2. Moderate crowding (`avail = 281.5px`) -> noBar (`50.5px`)
+      final noBar = runWithFloor(360.0);
+      expect(noBar.length, 5);
+      expect(
+        noBar.every((d) => d.density == TimelineDoseCardDensity.noBar),
+        isTrue,
+      );
+      expect(noBar.first.estimatedHeight, closeTo(50.5, 0.01));
+      expect(
+        noBar.last.topY + noBar.last.estimatedHeight,
+        lessThanOrEqualTo(360.0),
+      );
+
+      // 3. Heavy crowding (`avail = 201.5px`) -> minimal (`34.5px`)
+      final minimal = runWithFloor(280.0);
+      expect(minimal.length, 5);
+      expect(
+        minimal.every((d) => d.density == TimelineDoseCardDensity.minimal),
+        isTrue,
+      );
+      expect(minimal.first.estimatedHeight, closeTo(34.5, 0.01));
+      expect(
+        minimal.last.topY + minimal.last.estimatedHeight,
+        lessThanOrEqualTo(280.0),
+      );
+      for (var i = 1; i < minimal.length; i++) {
+        expect(
+          minimal[i].topY,
+          greaterThanOrEqualTo(
+            minimal[i - 1].topY + minimal[i - 1].estimatedHeight,
+          ),
+        );
+      }
+    });
 
     testWidgets(
       'Status Watch matches feeling card height, animates floating expansion over dose cards without squeezing them, and dims entire chart behind a solid scrim strictly underneath Status Watch',
@@ -1616,7 +1650,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
-      'onboardingCompletedVersion': 1,
+            'onboardingCompletedVersion': 1,
             'journalDisclaimerAccepted': true,
             'showJournalDrugs': true,
             'journalGroups': ['common', 'prescription'],
@@ -1689,6 +1723,23 @@ void main() {
         final collapsedRect = tester.getRect(stateNotesFinder);
         final feelingRect = tester.getRect(feelingCardFinder);
         final doseTopBefore = tester.getTopLeft(doseCardFinder).dy;
+        final primaryTitleFinder = find.byKey(
+          const ValueKey('timeline-state-notes-primary-title'),
+        );
+        final primaryBodyFinder = find.byKey(
+          const ValueKey('timeline-state-notes-primary-body'),
+        );
+        final collapsedTitlePos = tester.getTopLeft(primaryTitleFinder);
+        final collapsedBodyPos = tester.getTopLeft(primaryBodyFinder);
+        final collapsedTitleStyle = tester
+            .widget<Text>(primaryTitleFinder)
+            .style!;
+        final collapsedBodyStyle = tester
+            .widget<Text>(primaryBodyFinder)
+            .style!;
+        // Typography matches classic dashboard VlCalloutBanner (`fontSm` / `fontXs` = 16.0 on phone)
+        expect(collapsedTitleStyle.fontSize, 16.0);
+        expect(collapsedBodyStyle.fontSize, 16.0);
 
         // 1. Collapsed Status Watch matches feeling card height (`64.5px`)
         //    and scrim starts fully invisible (`opacity == 0.0`).
@@ -1721,6 +1772,14 @@ void main() {
           tester.getTopLeft(doseCardFinder).dy,
           closeTo(doseTopBefore, 0.01),
         );
+        // Inline title & first body line coordinates MUST stay pixel-identical
+        // between collapsed and expanded states (0.0px margin/font shift).
+        final expandedTitlePos = tester.getTopLeft(primaryTitleFinder);
+        final expandedBodyPos = tester.getTopLeft(primaryBodyFinder);
+        expect(expandedTitlePos.dx, closeTo(collapsedTitlePos.dx, 0.05));
+        expect(expandedTitlePos.dy, closeTo(collapsedTitlePos.dy, 0.05));
+        expect(expandedBodyPos.dx, closeTo(collapsedBodyPos.dx, 0.05));
+        expect(expandedBodyPos.dy, closeTo(collapsedBodyPos.dy, 0.05));
 
         final scrimOpacityAfter = tester.widget<AnimatedOpacity>(
           find.descendant(
@@ -1800,7 +1859,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
-      'onboardingCompletedVersion': 1,
+            'onboardingCompletedVersion': 1,
             'journalDisclaimerAccepted': true,
             'showJournalDrugs': true,
             'journalGroups': ['common', 'prescription'],
@@ -1823,8 +1882,9 @@ void main() {
           // HRT datasets so every session stays active 12h..55h post-dose and
           // sits cleanly above the top sticky rail at Now.
           final rxIds = <String>{
-            for (final raw
-                in loadDrugDataListSync(ValenceDrugAssets.journalPrescription))
+            for (final raw in loadDrugDataListSync(
+              ValenceDrugAssets.journalPrescription,
+            ))
               if (raw is Map && raw['drug_id'] is String)
                 raw['drug_id'] as String,
           };
@@ -2015,7 +2075,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
-      'onboardingCompletedVersion': 1,
+            'onboardingCompletedVersion': 1,
             'journalDisclaimerAccepted': true,
             'showJournalDrugs': true,
             'journalGroups': ['common', 'prescription'],

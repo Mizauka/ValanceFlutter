@@ -574,6 +574,9 @@ class _InventoryViewState extends State<InventoryView> {
             ),
             const SizedBox(height: 8),
             VlInput(
+              shape: VlInputShape.pill,
+              prefixIcon: 'search',
+              clearable: true,
               placeholder: oi.inventorySearchHint,
               onChanged: (v) => setState(() => _search = v),
             ),
