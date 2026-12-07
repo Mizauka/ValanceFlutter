@@ -15,10 +15,8 @@ enum ActivitySection {
   feelings,
   library,
   plans,
-  inventory,
   tools,
   colors,
-  interactions,
   help,
   credits,
   settings,
@@ -28,11 +26,11 @@ enum RightPanelTab { calibration, inspector }
 
 enum DualActiveSide { left, right, none }
 
-enum MobileTab { curve, records, calibration, tools, help }
+enum MobileTab { curve, records, calibration, help }
 
 enum MobileRecordsSubTab { history, plans }
 
-enum MobileDrawerSection { library, colors, interactions }
+enum MobileDrawerSection { library, tools, colors }
 
 enum MobileSheetKind {
   addDose,
@@ -317,10 +315,16 @@ class WorkbenchStore extends ChangeNotifier {
         _dualSideRatio.value = dsr;
       }
       final act = p['activitySection']?.toString();
-      for (final v in ActivitySection.values) {
-        if (v.name == act) {
-          _activitySection = v;
-          break;
+      if (act == 'inventory') {
+        _activitySection = ActivitySection.plans;
+      } else if (act == 'interactions') {
+        _activitySection = ActivitySection.tools;
+      } else {
+        for (final v in ActivitySection.values) {
+          if (v.name == act) {
+            _activitySection = v;
+            break;
+          }
         }
       }
       if (p['rightTab'] == 'inspector') {
@@ -728,7 +732,9 @@ class WorkbenchStore extends ChangeNotifier {
   }) {
     final localizedName = getDrugPrimaryName(drug, locale);
     if (isMobile) {
-      _mobileDrawerOpen = false;
+      if (_mobileSheetStack.isEmpty) {
+        _mobileDrawerOpen = false;
+      }
       _pushMobileSheet(
         MobileSheetState(
           kind: MobileSheetKind.drugDetail,
@@ -992,12 +998,26 @@ class WorkbenchStore extends ChangeNotifier {
 
   /// Opens the DDI lookup in the standard mobile sheet host so it shares the
   /// same predictive-back, detent and close behavior as the other sheets.
-  void openInteractionsSheet(String title) {
-    _mobileDrawerOpen = false;
+  void openInteractionsSheet(String title, {bool closeDrawer = true}) {
+    if (closeDrawer) _mobileDrawerOpen = false;
     _pushMobileSheet(
       MobileSheetState(kind: MobileSheetKind.interactions, title: title),
     );
     notifyListeners();
+  }
+
+  /// Opens Drug-Drug Interaction lookup from the Tools sidebar card:
+  /// pushes a `VlPushPage` on mobile (preserving the open sidebar underneath
+  /// so Back returns straight to Tools) and opens the DDI tab on desktop.
+  void openToolInteractions(VlLocale locale) {
+    if (isMobile) {
+      openInteractionsSheet(
+        getTvpMessages(locale).feelings.ddiNavLabel,
+        closeDrawer: false,
+      );
+      return;
+    }
+    openDdiLookupTab(locale);
   }
 
   void openDdiLookupTab(VlLocale locale) {
@@ -1110,9 +1130,10 @@ class WorkbenchStore extends ChangeNotifier {
     required String tabId,
     required String title,
     required String subtitle,
+    bool closeDrawer = true,
   }) {
     if (isMobile) {
-      _mobileDrawerOpen = false;
+      if (closeDrawer) _mobileDrawerOpen = false;
       _pushMobileSheet(MobileSheetState(kind: mobileKind, title: title));
       notifyListeners();
       return;
@@ -1182,6 +1203,7 @@ class WorkbenchStore extends ChangeNotifier {
     tabId: 'tool-pillbox',
     title: getTvpMessages(locale).insightsTools.toolPillboxTitle,
     subtitle: 'TOOL',
+    closeDrawer: false,
   );
 
   void openToolHalfLife(VlLocale locale) => _openModulePage(
@@ -1190,6 +1212,7 @@ class WorkbenchStore extends ChangeNotifier {
     tabId: 'tool-halflife',
     title: getTvpMessages(locale).insightsTools.toolHalfLifeTitle,
     subtitle: 'PK',
+    closeDrawer: false,
   );
 
   void openToolSteadyState(VlLocale locale) => _openModulePage(
@@ -1198,6 +1221,7 @@ class WorkbenchStore extends ChangeNotifier {
     tabId: 'tool-steadystate',
     title: getTvpMessages(locale).insightsTools.toolSteadyStateTitle,
     subtitle: 'PK',
+    closeDrawer: false,
   );
 
   void openToolInjection(VlLocale locale) => _openModulePage(
@@ -1206,6 +1230,7 @@ class WorkbenchStore extends ChangeNotifier {
     tabId: 'tool-injection',
     title: getTvpMessages(locale).insightsTools.toolInjectionTitle,
     subtitle: 'DEPOT',
+    closeDrawer: false,
   );
 
   void openToolPharmacologySearch(VlLocale locale) => _openModulePage(
@@ -1214,6 +1239,7 @@ class WorkbenchStore extends ChangeNotifier {
     tabId: 'tool-pharmacology-search',
     title: getTvpMessages(locale).insightsTools.toolPharmSearchTitle,
     subtitle: 'SEARCH',
+    closeDrawer: false,
   );
 
   void openToolReceptorSearch(VlLocale locale) => _openModulePage(
@@ -1222,6 +1248,7 @@ class WorkbenchStore extends ChangeNotifier {
     tabId: 'tool-receptor-search',
     title: getTvpMessages(locale).insightsTools.toolReceptorSearchTitle,
     subtitle: 'TARGET',
+    closeDrawer: false,
   );
 
   void openToolDiazepamEq(VlLocale locale) => _openModulePage(
@@ -1230,6 +1257,7 @@ class WorkbenchStore extends ChangeNotifier {
     tabId: 'tool-diazepam-eq',
     title: getTvpMessages(locale).insightsTools.toolDiazepamTitle,
     subtitle: 'BZD',
+    closeDrawer: false,
   );
 
   void openToolOpioidMme(VlLocale locale) => _openModulePage(
@@ -1238,6 +1266,7 @@ class WorkbenchStore extends ChangeNotifier {
     tabId: 'tool-opioid-mme',
     title: getTvpMessages(locale).insightsTools.toolOpioidMmeTitle,
     subtitle: 'MME',
+    closeDrawer: false,
   );
 
   void openToolSolutionCalc(VlLocale locale) => _openModulePage(
@@ -1246,6 +1275,7 @@ class WorkbenchStore extends ChangeNotifier {
     tabId: 'tool-solution-calc',
     title: getTvpMessages(locale).insightsTools.toolSolutionTitle,
     subtitle: 'SOL',
+    closeDrawer: false,
   );
 
   void openDoseInspector(String doseId, VlLocale locale) {

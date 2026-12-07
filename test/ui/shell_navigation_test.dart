@@ -310,10 +310,14 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('查看全部相互作用风险'), findsNothing);
 
-    // Open the dedicated DDI Lookup page inside the mobile left sidebar drawer.
+    // Open the Tools page inside the mobile left sidebar drawer, then tap the
+    // Interactions card to open the DDI Lookup VlPushPage.
     c.workbench.setMobileDrawerOpen(true);
-    c.workbench.setMobileDrawerSection(MobileDrawerSection.interactions);
+    c.workbench.setMobileDrawerSection(MobileDrawerSection.tools);
     await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('tool-card-interactions')));
+    await t.pumpAndSettle();
+    expect(c.workbench.mobileSheet?.kind, MobileSheetKind.interactions);
 
     // When Journal mode is OFF, journal-only classes are hidden.
     expect(find.textContaining('右美沙芬'), findsNothing);
@@ -331,8 +335,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.textContaining('HRT').first);
     await t.pumpAndSettle();
-    await t.ensureVisible(find.textContaining('SSRI').first);
-    await t.tap(find.textContaining('SSRI').first);
+    await t.ensureVisible(find.textContaining('SSRI').last);
+    await t.tap(find.textContaining('SSRI').last);
     await t.pumpAndSettle();
     expect(find.textContaining('SSRI'), findsWidgets);
 
@@ -352,6 +356,13 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('包含药物'), findsWidgets);
     expect(find.textContaining('最后复核：2026-12'), findsWidgets);
+
+    // Closing the pushed DDI page returns directly to the open Tools sidebar.
+    await t.tap(find.byKey(const ValueKey('vl-push-page-back-btn')));
+    await t.pumpAndSettle();
+    expect(c.workbench.mobileSheet, isNull);
+    expect(c.workbench.mobileDrawerOpen, isTrue);
+    expect(c.workbench.mobileDrawerSection, MobileDrawerSection.tools);
 
     expect(t.takeException(), isNull);
   });

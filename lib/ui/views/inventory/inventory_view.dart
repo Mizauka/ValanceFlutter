@@ -925,6 +925,90 @@ class _SharpTag extends StatelessWidget {
   }
 }
 
+/// Flat borderless sharp-corner Medication Inventory shortcut card placed at the
+/// top of Medication Planning (mobile & desktop) to open [InventoryView] as a
+/// pushed page or workspace tab.
+class InventoryShortcutCard extends StatelessWidget {
+  const InventoryShortcutCard({super.key, required this.bg});
+
+  final Color bg;
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = ValenceScope.of(context);
+    final t = context.vl;
+    final scale = context.vlScale;
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([ctrl.locale, ctrl.inventory]),
+      builder: (context, _) {
+        final it = ctrl.messages.insightsTools;
+        final oi = ctrl.messages.onboardingInventory;
+        final invTotal = ctrl.inventory.items.length;
+        final invLow = ctrl.inventory.lowStockItems.length;
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => ctrl.workbench.openInventoryPage(ctrl.locale.locale),
+          child: Container(
+            color: bg,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  color: (invLow > 0 ? t.warning.base : t.primary.base)
+                      .withValues(alpha: 0.14),
+                  child: Center(
+                    child: VlIcon(
+                      'archive',
+                      size: 16,
+                      color: invLow > 0 ? t.warning.text : t.primary.text,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        oi.inventoryTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: t.textPrimary,
+                          fontSize: scale.fontMd,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        it.inventoryShortcutDesc(invTotal, invLow),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: invLow > 0 ? t.warning.text : t.textSecondary,
+                          fontSize: scale.fontXs,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                VlIcon('chevron-right', size: 13, color: t.textMuted),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _FieldLabel extends StatelessWidget {
   const _FieldLabel(this.text);
 

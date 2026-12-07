@@ -14,6 +14,7 @@ import '../panels/plan_list_panel.dart';
 import '../panels/right_panel.dart';
 import '../views/dose_form_view.dart';
 import '../views/dose_form_widgets.dart';
+import '../views/inventory/inventory_view.dart';
 import '../widgets/plan_apply_time_dialog.dart';
 
 class MobilePlanningPage extends StatelessWidget {
@@ -44,6 +45,12 @@ class MobilePlanningPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const SizedBox(height: 8),
+            InventoryShortcutCard(
+              key: const ValueKey('planning-open-inventory-card'),
+              bg: t.bgSurface,
+            ),
+            const VlSectionDivider(),
             PlanListPanel(
               embedded: true,
               onStartNewPlan: onStartNewPlan,

@@ -168,8 +168,6 @@ class ShellTitleBar extends StatelessWidget {
               centerText = tb.mobile.recordsHistory;
             case MobileTab.calibration:
               centerText = tb.mobile.calibration;
-            case MobileTab.tools:
-              centerText = msg.insightsTools.toolsHubTitle;
             case MobileTab.help:
               centerText = tb.mobile.help;
           }
@@ -268,9 +266,6 @@ class ShellTitleBar extends StatelessWidget {
             if (wb.mobileTab == MobileTab.help) {
               actionLabel = tb.quickActions.newPlan;
               onAction = () => wb.startNewPlan(loc);
-            } else if (wb.mobileTab == MobileTab.tools) {
-              actionLabel = msg.insightsTools.inventoryNavLabel;
-              onAction = () => wb.openInventoryPage(loc);
             } else {
               actionLabel = tb.quickActions.logDose;
               onAction = () => wb.openAddDoseTab(locale: loc);
@@ -487,14 +482,14 @@ class ShellActivityBar extends StatelessWidget {
                   label: nav.library,
                 ),
                 VlActivityItem(
+                  id: ActivitySection.tools.name,
+                  icon: 'sliders',
+                  label: ctrl.messages.insightsTools.toolsNavLabel,
+                ),
+                VlActivityItem(
                   id: ActivitySection.colors.name,
                   icon: 'palette',
                   label: nav.colors,
-                ),
-                VlActivityItem(
-                  id: ActivitySection.interactions.name,
-                  icon: 'warning',
-                  label: ctrl.messages.feelings.ddiNavLabel,
                 ),
               ]
             : <VlActivityItem>[
@@ -519,11 +514,6 @@ class ShellActivityBar extends StatelessWidget {
                   label: nav.plans,
                 ),
                 VlActivityItem(
-                  id: ActivitySection.inventory.name,
-                  icon: 'archive',
-                  label: ctrl.messages.insightsTools.inventoryNavLabel,
-                ),
-                VlActivityItem(
                   id: ActivitySection.tools.name,
                   icon: 'sliders',
                   label: ctrl.messages.insightsTools.toolsNavLabel,
@@ -532,11 +522,6 @@ class ShellActivityBar extends StatelessWidget {
                   id: ActivitySection.colors.name,
                   icon: 'palette',
                   label: nav.colors,
-                ),
-                VlActivityItem(
-                  id: ActivitySection.interactions.name,
-                  icon: 'warning',
-                  label: ctrl.messages.feelings.ddiNavLabel,
                 ),
                 VlActivityItem(
                   id: ActivitySection.help.name,

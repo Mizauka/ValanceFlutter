@@ -838,10 +838,10 @@ class _ValenceShellState extends State<ValenceShell>
     switch (wb.mobileDrawerSection) {
       case MobileDrawerSection.library:
         content = const DrugLibraryPanel();
+      case MobileDrawerSection.tools:
+        content = const ToolsHubView(inSidebar: true);
       case MobileDrawerSection.colors:
         content = const SubstanceColorsPanel();
-      case MobileDrawerSection.interactions:
-        content = DdiLookupSidebarPanel(ctrl: ctrl);
     }
 
     return ColoredBox(
@@ -958,21 +958,6 @@ class _ValenceShellState extends State<ValenceShell>
                       dockBottomPad,
                     ),
                     child: const HelpView(),
-                  ),
-                ),
-              ),
-              VlSnapPage(
-                id: MobileTab.tools.name,
-                child: trackTabScroll(
-                  MobileTab.tools,
-                  VlScrollArea(
-                    padding: EdgeInsets.fromLTRB(
-                      scale.panePad,
-                      0,
-                      scale.panePad,
-                      dockBottomPad,
-                    ),
-                    child: const ToolsHubView(),
                   ),
                 ),
               ),
@@ -1117,11 +1102,6 @@ class _ValenceShellState extends State<ValenceShell>
                         id: MobileTab.calibration.name,
                         icon: 'sparkles',
                         label: msg.nav.mobileDock.calibration,
-                      ),
-                      VlDockItem(
-                        id: MobileTab.tools.name,
-                        icon: 'sliders',
-                        label: msg.insightsTools.toolsNavLabel,
                       ),
                       VlDockItem(
                         id: MobileTab.help.name,

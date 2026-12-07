@@ -9,6 +9,7 @@ import '../../state/date_time_utils.dart';
 import '../../state/engine_store.dart' show DisplayDose;
 import '../../state/workbench_store.dart';
 import '../views/dose_form_widgets.dart';
+import '../views/inventory/inventory_view.dart';
 import '../widgets/flat_ui.dart';
 import '../widgets/plan_apply_time_dialog.dart';
 
@@ -92,11 +93,24 @@ class _PlanListPanelState extends State<PlanListPanel> {
                     child: Text(msg.plans.newBtn),
                   ),
                 ),
-              if (!widget.embedded)
+              if (!widget.embedded) ...[
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    scale.panePad,
+                    10,
+                    scale.panePad,
+                    6,
+                  ),
+                  child: InventoryShortcutCard(
+                    key: const ValueKey('planning-open-inventory-card'),
+                    bg: t.bgActivity,
+                  ),
+                ),
                 ContextBar(
                   label: msg.plans.savedLabel,
                   meta: msg.plans.countText(plans.length),
                 ),
+              ],
               if (widget.embedded && plans.isNotEmpty)
                 const SizedBox(height: 10),
               wrapBody(

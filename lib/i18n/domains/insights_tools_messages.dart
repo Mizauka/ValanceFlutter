@@ -88,6 +88,7 @@ class InsightsToolsMessages {
     required this.toolsHubTitle,
     required this.toolsHubSubtitle,
     required this.inventoryShortcutDesc,
+    required this.toolInteractionsDesc,
     required this.toolPillboxTitle,
     required this.toolPillboxDesc,
     required this.toolHalfLifeTitle,
@@ -274,6 +275,7 @@ class InsightsToolsMessages {
   final String toolsHubTitle;
   final String toolsHubSubtitle;
   final String Function(int total, int low) inventoryShortcutDesc;
+  final String Function(int count) toolInteractionsDesc;
   final String toolPillboxTitle;
   final String toolPillboxDesc;
   final String toolHalfLifeTitle;
@@ -473,6 +475,7 @@ final Map<VlLocale, InsightsToolsMessages> kInsightsToolsMessages = {
         tot == 0
             ? '管理药物规格、余量、效期与用药自动扣减'
             : '共 $tot 项库存${low > 0 ? ' · $low 项低库存预警' : ' · 余量状态正常'}',
+    toolInteractionsDesc: (count) => '两两组合检查与 $count 条相互作用检索',
     toolPillboxTitle: '识别药盒',
     toolPillboxDesc: '按商品名、别名、刻字或成分检索药盒内容',
     toolHalfLifeTitle: '半衰期计算器',
@@ -663,6 +666,7 @@ final Map<VlLocale, InsightsToolsMessages> kInsightsToolsMessages = {
         tot == 0
             ? '管理藥物規格、餘量、效期與用藥自動扣減'
             : '共 $tot 項庫存${low > 0 ? ' · $low 項低庫存預警' : ' · 餘量狀態正常'}',
+    toolInteractionsDesc: (count) => '兩兩組合檢查與 $count 條交互作用檢索',
     toolPillboxTitle: '識別藥盒',
     toolPillboxDesc: '依商品名、別名、刻字或成分檢索藥盒內容',
     toolHalfLifeTitle: '半衰期計算器',
@@ -857,6 +861,7 @@ final Map<VlLocale, InsightsToolsMessages> kInsightsToolsMessages = {
         tot == 0
             ? 'Track quantities, strength, expiry dates & auto-deduct'
             : '$tot tracked${low > 0 ? ' · $low low-stock alert' : ' · stock healthy'}',
+    toolInteractionsDesc: (count) => 'Pairwise checker & $count interaction rules',
     toolPillboxTitle: 'Identify Pillbox',
     toolPillboxDesc: 'Look up medications by brand, alias, or ingredient',
     toolHalfLifeTitle: 'Half-Life Calculator',
@@ -1050,6 +1055,7 @@ final Map<VlLocale, InsightsToolsMessages> kInsightsToolsMessages = {
         tot == 0
             ? '残量・規格・期限管理と服薬時の自動引き落とし'
             : '$tot 件登録中${low > 0 ? ' · $low 件残量少' : ' · 在庫良好'}',
+    toolInteractionsDesc: (count) => '併用チェックと $count 件の相互作用検索',
     toolPillboxTitle: '薬箱を識別',
     toolPillboxDesc: '商品名・別名・成分からオフライン検索',
     toolHalfLifeTitle: '半減期計算機',

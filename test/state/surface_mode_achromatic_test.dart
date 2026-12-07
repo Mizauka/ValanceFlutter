@@ -229,8 +229,8 @@ void main() {
           await tester.pumpWidget(ValenceRootApp(controller: ctrl));
           await tester.pumpAndSettle();
 
-          // Switch to Tools Hub to inspect rendered flat cards alongside bottom dock.
-          ctrl.workbench.setMobileTab(MobileTab.tools);
+          // Switch to Planning tab to inspect rendered top Inventory card & bottom dock.
+          ctrl.workbench.setMobileTab(MobileTab.help);
           await tester.pumpAndSettle();
 
           final dockFinder = find.byType(VlBottomDock);
@@ -242,14 +242,41 @@ void main() {
             '${cfg.$3}.VlBottomDock.embeddedTrackColor',
           );
 
-          // Check VlDockSheet outer surface container color (first BoxDecoration inside VlDockSheet).
+          // Check VlDockSheet context tokens are strictly achromatic.
           final dockSheetFinder = find.byType(VlDockSheet);
           expect(dockSheetFinder, findsOneWidget);
           final dockCtx = tester.element(dockSheetFinder);
           _expectAllNeutralTokensAchromatic(dockCtx.vl, '${cfg.$3}.context.vl');
 
-          // Check Tools Hub card container background color.
-          final toolCardFinder = find.byKey(const ValueKey('tool-card-halflife'));
+          // Check Medication Inventory card background color at top of Planning.
+          final invCardFinder = find.byKey(
+            const ValueKey('planning-open-inventory-card'),
+          );
+          expect(invCardFinder, findsOneWidget);
+          final invContainer = tester.widget<Container>(
+            find
+                .descendant(
+                  of: invCardFinder,
+                  matching: find.byType(Container),
+                )
+                .first,
+          );
+          final invColor =
+              invContainer.color ??
+              (invContainer.decoration is BoxDecoration
+                  ? (invContainer.decoration! as BoxDecoration).color
+                  : null);
+          expect(invColor, isNotNull);
+          _expectAchromatic(invColor!, '${cfg.$3}.inventoryCard.bg');
+
+          // Open mobile sidebar -> Tools and verify rendered tool cards are achromatic.
+          ctrl.workbench.setMobileDrawerOpen(true);
+          ctrl.workbench.setMobileDrawerSection(MobileDrawerSection.tools);
+          await tester.pumpAndSettle();
+
+          final toolCardFinder = find.byKey(
+            const ValueKey('tool-card-interactions'),
+          );
           expect(toolCardFinder, findsOneWidget);
           final cardContainer = tester.widget<Container>(
             find

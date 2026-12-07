@@ -442,18 +442,39 @@ void main() {
           await t.pumpAndSettle();
         }
 
-        // 3. Tools Tab: verify Inventory card + all 9 tool cards + open each
-        c.workbench.setMobileTab(MobileTab.tools);
+        // 3. Planning Tab: verify Inventory card is at the TOP of Medication Planning
+        //    and tapping it opens the Inventory VlPushPage cleanly.
+        c.workbench.setMobileTab(MobileTab.help);
+        await t.pumpAndSettle();
+        final invCard = find.byKey(const ValueKey('planning-open-inventory-card'));
+        expect(invCard, findsOneWidget);
+        _expectNoRoundedBoxDecoration(t, invCard);
+        expect(
+          t.getTopLeft(invCard).dy,
+          lessThan(t.getTopLeft(find.text(c.messages.plans.title).first).dy),
+          reason: 'Medication Inventory card must sit above the Plans section',
+        );
+        await t.tap(invCard);
+        await t.pumpAndSettle();
+        expect(c.workbench.mobileSheet?.kind, MobileSheetKind.inventory);
+        c.workbench.closeMobileSheet();
+        await t.pumpAndSettle();
+
+        // 4. Mobile Sidebar -> Tools: verify Interactions card + all 9 tool cards
+        //    render sharp & borderless and tapping opens each card's own VlPushPage
+        //    while keeping the sidebar drawer open underneath for easy Back return.
+        c.workbench.setMobileDrawerOpen(true);
+        c.workbench.setMobileDrawerSection(MobileDrawerSection.tools);
         await t.pumpAndSettle();
         expect(
-          find.byKey(const ValueKey('tools-open-inventory-card')),
-          findsOneWidget,
+          find.byKey(const ValueKey('planning-open-inventory-card')),
+          findsOneWidget, // still mounted on Planning tab underneath, not in Tools
         );
-        _expectNoRoundedBoxDecoration(
-          t,
-          find.byKey(const ValueKey('tools-open-inventory-card')),
-        );
+        final toolsList = find.byType(VlScrollArea);
+        expect(toolsList, findsWidgets);
+
         for (final k in const [
+          'tool-card-interactions',
           'tool-card-pillbox',
           'tool-card-halflife',
           'tool-card-steadystate',
@@ -465,12 +486,37 @@ void main() {
           'tool-card-solution',
         ]) {
           final finder = find.byKey(ValueKey(k));
+          await t.ensureVisible(finder);
+          await t.pumpAndSettle();
           expect(finder, findsOneWidget);
           _expectNoRoundedBoxDecoration(t, finder);
         }
 
+        // Tap the Interactions card directly in the Tools sidebar -> opens VlPushPage
+        final ddiCard = find.byKey(const ValueKey('tool-card-interactions'));
+        await t.ensureVisible(ddiCard);
+        await t.pumpAndSettle();
+        await t.tap(ddiCard);
+        await t.pumpAndSettle();
+        expect(c.workbench.mobileSheet?.kind, MobileSheetKind.interactions);
+        expect(c.workbench.mobileDrawerOpen, isTrue);
+        c.workbench.closeMobileSheet();
+        await t.pumpAndSettle();
+        expect(c.workbench.mobileSheet, isNull);
+        expect(c.workbench.mobileDrawerOpen, isTrue);
+
+        // Tap a pharmacology tool card directly -> opens its own VlPushPage
+        final hlCard = find.byKey(const ValueKey('tool-card-halflife'));
+        await t.ensureVisible(hlCard);
+        await t.pumpAndSettle();
+        await t.tap(hlCard);
+        await t.pumpAndSettle();
+        expect(c.workbench.mobileSheet?.kind, MobileSheetKind.toolHalfLife);
+        c.workbench.closeMobileSheet();
+        await t.pumpAndSettle();
+
         final toolOpeners = <VoidCallback>[
-          () => c.workbench.openInventoryPage(VlLocale.zhCN),
+          () => c.workbench.openToolInteractions(VlLocale.zhCN),
           () => c.workbench.openToolPillbox(VlLocale.zhCN),
           () => c.workbench.openToolHalfLife(VlLocale.zhCN),
           () => c.workbench.openToolSteadyState(VlLocale.zhCN),
@@ -488,6 +534,8 @@ void main() {
           c.workbench.closeMobileSheet();
           await t.pumpAndSettle();
         }
+        c.workbench.setMobileDrawerOpen(false);
+        await t.pumpAndSettle();
 
         // Verify clinical markdown report builds cleanly
         final md = buildClinicalSummaryMarkdown(
