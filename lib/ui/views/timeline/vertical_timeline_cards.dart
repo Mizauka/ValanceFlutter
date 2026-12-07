@@ -1067,13 +1067,14 @@ class TimelineFloatingStateNotesCard extends StatelessWidget {
     if (allAdvice.isEmpty) {
       final accent = t.secondary.base;
       return Container(
-        height: collapsedHeight,
+        constraints: const BoxConstraints(minHeight: collapsedHeight),
         decoration: BoxDecoration(
           color: Color.alphaBlend(accent.withValues(alpha: 0.11), t.bgElevated),
           border: Border(left: BorderSide(color: accent, width: 3)),
         ),
         padding: const EdgeInsets.fromLTRB(11, 11, 11, 10.5),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

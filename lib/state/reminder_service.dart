@@ -114,12 +114,12 @@ class ReminderService {
     await checkDue();
   }
 
-  Map<String, int> _loadSlots() {
+  Map<String, int> _loadSlots(DateTime referenceNow) {
     try {
       final raw = _prefs?.getString(_storageKey);
       if (raw == null || raw.isEmpty) return {};
       final parsed = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-      final cutoff = DateTime.now().millisecondsSinceEpoch - 7 * 86400000;
+      final cutoff = referenceNow.millisecondsSinceEpoch - 7 * 86400000;
       final clean = <String, int>{};
       parsed.forEach((key, value) {
         final ts = value is num ? value.toInt() : int.tryParse('$value');
@@ -160,7 +160,7 @@ class ReminderService {
       final minutes = current.hour * 60 + current.minute;
       final dateKey =
           '${current.year}-${current.month.toString().padLeft(2, '0')}-${current.day.toString().padLeft(2, '0')}';
-      final notified = _loadSlots();
+      final notified = _loadSlots(current);
       var notifiedDirty = false;
       final msg = controller.messages;
       final locale = controller.locale.locale;

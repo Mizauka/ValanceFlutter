@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:valence_app/engine/index.dart';
 
@@ -216,10 +213,7 @@ void main() {
         // Verify all 8 insert shards parse into non-empty DrugPackageInsert records
         var totalInserts = 0;
         for (final assetPath in ValenceDrugAssets.insertAssetsByShard.values) {
-          final rel = ValenceDrugAssets.relativePath(assetPath);
-          final file = File('../ValenceDrugDataList/$rel');
-          expect(file.existsSync(), isTrue, reason: 'Missing $rel');
-          final map = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+          final map = decodeDrugDataSync(assetPath) as Map<String, dynamic>;
           for (final e in map.entries) {
             final ins = DrugPackageInsert.fromJson(
               e.key,
