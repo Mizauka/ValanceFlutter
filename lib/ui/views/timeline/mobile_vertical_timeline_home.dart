@@ -14,10 +14,7 @@ import '../../../state/app_scope.dart';
 import '../../../state/date_time_utils.dart';
 import '../../../state/engine_store.dart';
 import '../../../state/substance_colors_store.dart';
-import '../../../state/workbench_store.dart';
-import '../../widgets/plan_apply_time_dialog.dart';
 import '../curve/curve_kpi_widgets.dart';
-import '../dose_form_widgets.dart';
 import 'vertical_timeline_cards.dart';
 import 'vertical_timeline_model.dart';
 import 'vertical_timeline_painter.dart';
@@ -701,72 +698,6 @@ class _MobileVerticalTimelineHomeState
         TimelineZoomPreset.month => tl.zoomMonth,
       };
 
-  Future<void> _quickApplyPlanSlot(
-    BuildContext context,
-    ValenceAppController ctrl,
-    Plan plan,
-    PlanScheduleSlot slot,
-    DateTime now,
-  ) async {
-    final msg = ctrl.messages;
-    PlanScheduleSlot chosenSlot = slot;
-    DateTime chosenTime = now;
-
-    if (planSlotMinutesDelta(slot, now) > kPlanOnTimeToleranceMinutes) {
-      final picked = await showPlanApplyTimeDialog(
-        context: context,
-        ctrl: ctrl,
-        plan: plan,
-        referenceTime: now,
-      );
-      if (picked == null || !context.mounted) return;
-      chosenSlot = picked.slot;
-      chosenTime = picked.takenAt;
-    }
-
-    final drug = ctrl.engine.getDrug(plan.drugId);
-    if (drug != null) {
-      final slotRoute = plan.routeForSlot(chosenSlot);
-      final slotUnit = plan.doseUnitForSlot(chosenSlot);
-      final density = drug.parameters['density_g_per_ml'] ?? 1.0;
-      final candMg = slotRoute.toLowerCase() == 'patchremove'
-          ? 0.0
-          : doseToMg(
-              chosenSlot.doseAmount,
-              slotUnit.isNotEmpty ? slotUnit : 'mg',
-              densityGPerMl: density,
-              weightKg: ctrl.engine.weight,
-            );
-      final alerts = evaluateCandidateDdiAlerts(
-        ctrl: ctrl,
-        candidateDrug: drug,
-        candidateTimeH: dateTimeToEpochHours(chosenTime),
-        candidateRoute: slotRoute,
-        candidateDoseMg: candMg,
-      );
-      if (!context.mounted) return;
-      final proceed = await confirmHighRiskDdiIfNeeded(
-        context: context,
-        ctrl: ctrl,
-        alerts: alerts,
-      );
-      if (!proceed || !context.mounted) return;
-    }
-
-    final count = await ctrl.engine.applyPlan(
-      plan.id,
-      slot: chosenSlot,
-      startTimeMs: chosenTime.millisecondsSinceEpoch.toDouble(),
-    );
-    final pName = plan.name.isNotEmpty ? plan.name : msg.plans.unnamed;
-    if (count > 0) {
-      ctrl.toast.show(
-        msg.plans.appliedToast(pName, count),
-        tone: VlToastTone.success,
-      );
-    }
-  }
-
   List<Color> _sessionColors(
     TimelineSessionGroup s,
     ValenceAppController ctrl, [
@@ -820,9 +751,6 @@ class _MobileVerticalTimelineHomeState
             ? allFeelings.isNotEmpty
             : (allDoses.isNotEmpty || allFeelings.isNotEmpty);
 
-        final todayPlanItems = isMoodOnlyTimeline
-            ? const <TodayPlanSlotItem>[]
-            : buildTodayPlanItems(ctrl.engine.plans, allDoses, now);
         final activeDdi = isMoodOnlyTimeline
             ? const <ActiveDdiWarning>[]
             : ctrl.engine.activeDdiWarnings;
@@ -961,30 +889,6 @@ class _MobileVerticalTimelineHomeState
                       allDrugs: ctrl.engine.allDrugs,
                       loc: loc,
                       msg: msg,
-                    ),
-                  ),
-                if (todayPlanItems.isNotEmpty)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      scale.panePad,
-                      8,
-                      scale.panePad,
-                      4,
-                    ),
-                    child: TimelineTodayPlanCard(
-                      ctrl: ctrl,
-                      items: todayPlanItems,
-                      onTapSlot: (item) => unawaited(
-                        _quickApplyPlanSlot(
-                          context,
-                          ctrl,
-                          item.plan,
-                          item.slot,
-                          now,
-                        ),
-                      ),
-                      onOpenPlans: () =>
-                          ctrl.workbench.setMobileTab(MobileTab.help),
                     ),
                   ),
                 // Main bidirectional timeline area (horizontal axis + scrollable canvas),

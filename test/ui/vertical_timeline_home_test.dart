@@ -503,7 +503,7 @@ void main() {
         expect(viewingAxisReturned.isAlignedWithNow, isTrue);
         expect(find.text('• 现在'), findsOneWidget);
 
-        expect(find.byType(TimelineTodayPlanCard), findsOneWidget);
+        expect(find.byType(TimelineTodayPlanCard), findsNothing);
         expect(find.byType(TimelineSessionCard), findsWidgets);
         expect(find.byType(TimelineFeelingCard), findsOneWidget);
         // Next-dose countdown replaces the VlDockSheet '记录' title directly
@@ -602,7 +602,7 @@ void main() {
         );
         await dockPress.up();
         await tester.pumpAndSettle();
-        expect(find.text('今日用药'), findsOneWidget);
+        expect(find.text('今日用药'), findsNothing);
         expect(find.text('思路很清晰'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
