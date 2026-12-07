@@ -167,11 +167,8 @@ class _HalfLifeCalculatorViewState extends State<HalfLifeCalculatorView> {
             ),
             const SizedBox(height: 12),
             Container(
+              color: t.bgSurface,
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: t.bgSurface,
-                border: Border.all(color: t.dividerHairline),
-              ),
               child: SizedBox(
                 height: 150,
                 child: CustomPaint(
@@ -189,10 +186,7 @@ class _HalfLifeCalculatorViewState extends State<HalfLifeCalculatorView> {
             FlatSectionHeader(title: it.hlMilestonesHeader),
             const SizedBox(height: 8),
             Container(
-              decoration: BoxDecoration(
-                color: t.bgSurface,
-                border: Border.all(color: t.dividerHairline),
-              ),
+              color: t.bgSurface,
               child: Column(
                 children: [
                   for (final frac in const [0.5, 0.25, 0.1, 0.05, 0.01]) ...[
@@ -426,11 +420,8 @@ class _SteadyStateCalculatorViewState extends State<SteadyStateCalculatorView> {
             ),
             const SizedBox(height: 12),
             Container(
+              color: t.bgSurface,
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: t.bgSurface,
-                border: Border.all(color: t.dividerHairline),
-              ),
               child: SizedBox(
                 height: 155,
                 child: CustomPaint(
@@ -446,10 +437,7 @@ class _SteadyStateCalculatorViewState extends State<SteadyStateCalculatorView> {
             ),
             const SizedBox(height: 10),
             Container(
-              decoration: BoxDecoration(
-                color: t.bgSurface,
-                border: Border.all(color: t.dividerHairline),
-              ),
+              color: t.bgSurface,
               child: Column(
                 children: [
                   _KeyValRow(
@@ -708,11 +696,8 @@ class _InjectionLevelToolViewState extends State<InjectionLevelToolView> {
               ),
               const SizedBox(height: 12),
               Container(
+                color: t.bgSurface,
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: Border.all(color: t.dividerHairline),
-                ),
                 child: SizedBox(
                   height: 160,
                   child: CustomPaint(
@@ -1082,16 +1067,8 @@ class _ToolMetricTile extends StatelessWidget {
     final t = context.vl;
     final scale = context.vlScale;
     return Container(
-      padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border(
-          top: BorderSide(color: accent, width: 2),
-          left: BorderSide(color: t.dividerHairline),
-          right: BorderSide(color: t.dividerHairline),
-          bottom: BorderSide(color: t.dividerHairline),
-        ),
-      ),
+      color: t.bgSurface,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1105,7 +1082,7 @@ class _ToolMetricTile extends StatelessWidget {
           Text(
             value,
             style: TextStyle(
-              color: t.textPrimary,
+              color: accent,
               fontSize: scale.fontMd,
               fontWeight: FontWeight.w800,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -1162,16 +1139,8 @@ class _ToolDisclaimerBox extends StatelessWidget {
     final t = context.vl;
     final scale = context.vlScale;
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border(
-          left: BorderSide(color: t.warning.base, width: 3),
-          top: BorderSide(color: t.dividerHairline),
-          right: BorderSide(color: t.dividerHairline),
-          bottom: BorderSide(color: t.dividerHairline),
-        ),
-      ),
+      color: t.bgSurface,
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
       child: Text(
         text,
         style: TextStyle(

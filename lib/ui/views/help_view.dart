@@ -315,16 +315,8 @@ class _SharpInsightHubCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
-        decoration: BoxDecoration(
-          color: bg,
-          border: Border(
-            left: BorderSide(color: accent, width: 3),
-            top: BorderSide(color: t.dividerHairline),
-            right: BorderSide(color: t.dividerHairline),
-            bottom: BorderSide(color: t.dividerHairline),
-          ),
-        ),
+        color: bg,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -408,16 +400,8 @@ class _SharpInsightTileCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
-        decoration: BoxDecoration(
-          color: bg,
-          border: Border(
-            left: BorderSide(color: accent, width: 3),
-            top: BorderSide(color: t.dividerHairline),
-            right: BorderSide(color: t.dividerHairline),
-            bottom: BorderSide(color: t.dividerHairline),
-          ),
-        ),
+        color: bg,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,

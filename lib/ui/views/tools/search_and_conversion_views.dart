@@ -6,7 +6,6 @@ import 'package:valance_ui/valance_ui.dart';
 import '../../../engine/index.dart';
 import '../../../i18n/i18n.dart';
 import '../../../state/app_scope.dart';
-import '../../../state/substance_colors_store.dart';
 import '../../widgets/emergency_help_sheet.dart';
 import '../../widgets/flat_ui.dart';
 import '../insights/insights_models.dart';
@@ -76,11 +75,8 @@ class _PillboxIdentifyToolViewState extends State<PillboxIdentifyToolView> {
               const SizedBox(height: 10),
             ],
             Container(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-              decoration: BoxDecoration(
-                color: t.info.soft,
-                border: Border(left: BorderSide(color: t.info.base, width: 3)),
-              ),
+              color: t.info.soft,
+              padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
               child: Text(
                 it.pillboxOfflineNote,
                 style: TextStyle(
@@ -149,27 +145,12 @@ class _PillboxMatchCard extends StatelessWidget {
     final t = context.vl;
     final scale = context.vlScale;
     final it = ctrl.messages.insightsTools;
-    final accent = ctrl.colors.getSubstanceFlutterColor(
-      resolveSubstanceColorKey(
-        groupId: drug.groupId,
-        drugId: drug.drugId,
-        name: drug.name,
-      ),
-    );
     final primary = getDrugPrimaryName(drug, loc);
     final secondary = getDrugSecondaryName(drug, loc);
 
     return Container(
+      color: t.bgSurface,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border(
-          left: BorderSide(color: accent, width: 3),
-          top: BorderSide(color: t.dividerHairline),
-          right: BorderSide(color: t.dividerHairline),
-          bottom: BorderSide(color: t.dividerHairline),
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -444,11 +425,8 @@ class _PharmRowCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () => ctrl.workbench.openDrugDetailTab(drug, loc),
       child: Container(
+        color: t.bgSurface,
         padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-        decoration: BoxDecoration(
-          color: t.bgSurface,
-          border: Border.all(color: t.dividerHairline),
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -580,11 +558,8 @@ class _ReceptorSearchToolViewState extends State<ReceptorSearchToolView> {
                 onTap: () =>
                     ctrl.workbench.openDrugDetailTab(filtered[i].drug, loc),
                 child: Container(
+                  color: t.bgSurface,
                   padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-                  decoration: BoxDecoration(
-                    color: t.bgSurface,
-                    border: Border.all(color: t.dividerHairline),
-                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -692,13 +667,8 @@ class _DiazepamEquivalentToolViewState
               const SizedBox(height: 10),
             ],
             Container(
-              padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
-              decoration: BoxDecoration(
-                color: t.warning.soft,
-                border: Border(
-                  left: BorderSide(color: t.warning.base, width: 3),
-                ),
-              ),
+              color: t.warning.soft,
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               child: Text(
                 it.bzdWarningText,
                 style: TextStyle(
@@ -748,16 +718,8 @@ class _DiazepamEquivalentToolViewState
             ),
             const SizedBox(height: 14),
             Container(
+              color: t.bgSurface,
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: t.bgSurface,
-                border: Border(
-                  left: BorderSide(color: t.primary.base, width: 3),
-                  top: BorderSide(color: t.dividerHairline),
-                  right: BorderSide(color: t.dividerHairline),
-                  bottom: BorderSide(color: t.dividerHairline),
-                ),
-              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -783,10 +745,7 @@ class _DiazepamEquivalentToolViewState
             FlatSectionHeader(title: it.bzdTableHeader),
             const SizedBox(height: 8),
             Container(
-              decoration: BoxDecoration(
-                color: t.bgSurface,
-                border: Border.all(color: t.dividerHairline),
-              ),
+              color: t.bgSurface,
               child: Column(
                 children: [
                   for (var i = 0; i < kBenzodiazepineEquivalents.length; i++) ...[
@@ -926,11 +885,8 @@ class _OpioidMmeToolViewState extends State<OpioidMmeToolView> {
               const SizedBox(height: 10),
             ],
             Container(
-              padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
-              decoration: BoxDecoration(
-                color: t.danger.soft,
-                border: Border(left: BorderSide(color: t.danger.base, width: 3)),
-              ),
+              color: t.danger.soft,
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               child: Text(
                 it.mmeWarningText,
                 style: TextStyle(
@@ -1000,10 +956,7 @@ class _OpioidMmeToolViewState extends State<OpioidMmeToolView> {
             if (_entries.isNotEmpty) ...[
               const SizedBox(height: 10),
               Container(
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: Border.all(color: t.dividerHairline),
-                ),
+                color: t.bgSurface,
                 child: Column(
                   children: [
                     for (var i = 0; i < _entries.length; i++) ...[
@@ -1052,16 +1005,8 @@ class _OpioidMmeToolViewState extends State<OpioidMmeToolView> {
             ],
             const SizedBox(height: 14),
             Container(
+              color: t.bgSurface,
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: t.bgSurface,
-                border: Border(
-                  left: BorderSide(color: tierColor, width: 3),
-                  top: BorderSide(color: t.dividerHairline),
-                  right: BorderSide(color: t.dividerHairline),
-                  bottom: BorderSide(color: t.dividerHairline),
-                ),
-              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1107,10 +1052,7 @@ class _OpioidMmeToolViewState extends State<OpioidMmeToolView> {
             FlatSectionHeader(title: it.mmeTableHeader),
             const SizedBox(height: 8),
             Container(
-              decoration: BoxDecoration(
-                color: t.bgSurface,
-                border: Border.all(color: t.dividerHairline),
-              ),
+              color: t.bgSurface,
               child: Column(
                 children: [
                   for (var i = 0; i < kOpioidMmeEntries.length; i++) ...[

@@ -39,7 +39,11 @@ Future<ValenceAppController> _bootController({
   return c;
 }
 
-void _expectNoRoundedBoxDecoration(WidgetTester t, Finder root) {
+void _expectNoRoundedBoxDecoration(
+  WidgetTester t,
+  Finder root, {
+  bool requireBorderless = true,
+}) {
   final containers = t.widgetList<Container>(
     find.descendant(of: root, matching: find.byType(Container)),
   );
@@ -51,6 +55,13 @@ void _expectNoRoundedBoxDecoration(WidgetTester t, Finder root) {
         isTrue,
         reason: 'Sharp-corner component library rule violated: found ${dec.borderRadius}',
       );
+      if (requireBorderless) {
+        expect(
+          dec.border,
+          isNull,
+          reason: 'Borderless flat card rule violated: found ${dec.border}',
+        );
+      }
     }
   }
 }
@@ -245,6 +256,7 @@ void main() {
         _expectNoRoundedBoxDecoration(
           t,
           find.byKey(const ValueKey('valence-onboarding-flow')),
+          requireBorderless: false,
         );
 
         // Step 1 -> Accept Disclaimer -> Step 2 (Theme)
@@ -436,6 +448,10 @@ void main() {
         expect(
           find.byKey(const ValueKey('tools-open-inventory-card')),
           findsOneWidget,
+        );
+        _expectNoRoundedBoxDecoration(
+          t,
+          find.byKey(const ValueKey('tools-open-inventory-card')),
         );
         for (final k in const [
           'tool-card-pillbox',

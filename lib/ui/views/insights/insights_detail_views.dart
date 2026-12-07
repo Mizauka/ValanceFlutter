@@ -67,11 +67,8 @@ class _AdherenceInsightsViewState extends State<AdherenceInsightsView> {
             const SizedBox(height: 12),
             if (!report.hasPlans)
               Container(
+                color: t.bgSurface,
                 padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: Border.all(color: t.dividerHairline),
-                ),
                 child: VlEmptyState(
                   compact: true,
                   icon: 'calendar',
@@ -117,11 +114,8 @@ class _AdherenceInsightsViewState extends State<AdherenceInsightsView> {
               FlatSectionHeader(title: it.adherenceHeatmapHeader),
               const SizedBox(height: 8),
               Container(
+                color: t.bgSurface,
                 padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: Border.all(color: t.dividerHairline),
-                ),
                 child: Wrap(
                   spacing: 4,
                   runSpacing: 4,
@@ -243,16 +237,8 @@ class _PlanAdherenceCard extends StatelessWidget {
           );
 
     return Container(
+      color: t.bgSurface,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border(
-          left: BorderSide(color: accent, width: 3),
-          top: BorderSide(color: t.dividerHairline),
-          right: BorderSide(color: t.dividerHairline),
-          bottom: BorderSide(color: t.dividerHairline),
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -336,11 +322,8 @@ class InBodyInsightsView extends StatelessWidget {
             ],
             if (snap.isEmpty)
               Container(
+                color: t.bgSurface,
                 padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: Border.all(color: t.dividerHairline),
-                ),
                 child: VlEmptyState(
                   compact: true,
                   icon: 'curve',
@@ -421,16 +404,8 @@ class _InBodyPkCard extends StatelessWidget {
           ? null
           : () => ctrl.workbench.openDrugDetailTab(drug, loc),
       child: Container(
+        color: t.bgSurface,
         padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
-        decoration: BoxDecoration(
-          color: t.bgSurface,
-          border: Border(
-            left: BorderSide(color: accent, width: 3),
-            top: BorderSide(color: t.dividerHairline),
-            right: BorderSide(color: t.dividerHairline),
-            bottom: BorderSide(color: t.dividerHairline),
-          ),
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -548,16 +523,8 @@ class _InBodyPdCard extends StatelessWidget {
           ? null
           : () => ctrl.workbench.openDrugDetailTab(drug, loc),
       child: Container(
+        color: t.bgSurface,
         padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
-        decoration: BoxDecoration(
-          color: t.bgSurface,
-          border: Border(
-            left: BorderSide(color: accent, width: 3),
-            top: BorderSide(color: t.dividerHairline),
-            right: BorderSide(color: t.dividerHairline),
-            bottom: BorderSide(color: t.dividerHairline),
-          ),
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -705,11 +672,8 @@ class _ReceptorLoadInsightsViewState extends State<ReceptorLoadInsightsView> {
             const SizedBox(height: 12),
             if (report.isEmpty)
               Container(
+                color: t.bgSurface,
                 padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: Border.all(color: t.dividerHairline),
-                ),
                 child: VlEmptyState(
                   compact: true,
                   icon: 'biotech',
@@ -719,11 +683,8 @@ class _ReceptorLoadInsightsViewState extends State<ReceptorLoadInsightsView> {
               )
             else ...[
               Container(
+                color: t.bgSurface,
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: Border.all(color: t.dividerHairline),
-                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -834,16 +795,8 @@ class _ReceptorSystemCard extends StatelessWidget {
     final avgPct = (system.avgLoad * 100).round();
 
     return Container(
+      color: t.bgSurface,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border(
-          left: BorderSide(color: accent, width: 3),
-          top: BorderSide(color: t.dividerHairline),
-          right: BorderSide(color: t.dividerHairline),
-          bottom: BorderSide(color: t.dividerHairline),
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -954,11 +907,8 @@ class PatternsInsightsView extends StatelessWidget {
             ],
             if (report.isEmpty)
               Container(
+                color: t.bgSurface,
                 padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: Border.all(color: t.dividerHairline),
-                ),
                 child: VlEmptyState(
                   compact: true,
                   icon: 'compass',
@@ -988,11 +938,8 @@ class PatternsInsightsView extends StatelessWidget {
               for (var i = 0; i < report.intervals.take(10).length; i++) ...[
                 if (i > 0) const SizedBox(height: 6),
                 Container(
+                  color: t.bgSurface,
                   padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-                  decoration: BoxDecoration(
-                    color: t.bgSurface,
-                    border: Border.all(color: t.dividerHairline),
-                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -1051,11 +998,8 @@ class _SharpBarBucketBox extends StatelessWidget {
     final maxCount = counts.isEmpty ? 1 : math.max(1, counts.reduce(math.max));
 
     return Container(
+      color: t.bgSurface,
       padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border.all(color: t.dividerHairline),
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -1201,10 +1145,7 @@ class _ReportExportViewState extends State<ReportExportView> {
             FlatSectionHeader(title: it.reportSectionsHeader),
             const SizedBox(height: 8),
             Container(
-              decoration: BoxDecoration(
-                color: t.bgSurface,
-                border: Border.all(color: t.dividerHairline),
-              ),
+              color: t.bgSurface,
               child: Column(
                 children: [
                   for (var i = 0; i < sectionDefs.length; i++) ...[
@@ -1279,11 +1220,8 @@ class _ReportExportViewState extends State<ReportExportView> {
             FlatSectionHeader(title: it.reportPreviewHeader),
             const SizedBox(height: 8),
             Container(
+              color: t.bgSurface,
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: t.bgSurface,
-                border: Border.all(color: t.dividerHairline),
-              ),
               child: SelectableText(
                 preview,
                 style: TextStyle(
@@ -1317,16 +1255,8 @@ class _InsightStatBox extends StatelessWidget {
     final t = context.vl;
     final scale = context.vlScale;
     return Container(
+      color: t.bgSurface,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border(
-          top: BorderSide(color: accent, width: 2),
-          left: BorderSide(color: t.dividerHairline),
-          right: BorderSide(color: t.dividerHairline),
-          bottom: BorderSide(color: t.dividerHairline),
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1340,7 +1270,7 @@ class _InsightStatBox extends StatelessWidget {
           Text(
             value,
             style: TextStyle(
-              color: t.textPrimary,
+              color: accent,
               fontSize: 20,
               fontWeight: FontWeight.w800,
               fontFeatures: const [FontFeature.tabularFigures()],

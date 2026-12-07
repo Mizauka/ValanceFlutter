@@ -112,25 +112,14 @@ class ToolsHubView extends StatelessWidget {
         final content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Medication Inventory prominent sharp card
+            // Medication Inventory card (flat borderless surface)
             GestureDetector(
               key: const ValueKey('tools-open-inventory-card'),
               behavior: HitTestBehavior.opaque,
               onTap: () => wb.openInventoryPage(loc),
               child: Container(
-                padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
-                decoration: BoxDecoration(
-                  color: inSidebar ? t.bgActivity : t.bgSurface,
-                  border: Border(
-                    left: BorderSide(
-                      color: invLow > 0 ? t.warning.base : t.primary.base,
-                      width: 3,
-                    ),
-                    top: BorderSide(color: t.dividerHairline),
-                    right: BorderSide(color: t.dividerHairline),
-                    bottom: BorderSide(color: t.dividerHairline),
-                  ),
-                ),
+                color: inSidebar ? t.bgActivity : t.bgSurface,
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                 child: Row(
                   children: [
                     Container(
@@ -301,20 +290,12 @@ class _SharpToolCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: spec.onTap,
       child: Container(
+        color: bg,
         padding: EdgeInsets.fromLTRB(
-          12,
-          compactRow ? 10 : 12,
-          12,
-          compactRow ? 10 : 12,
-        ),
-        decoration: BoxDecoration(
-          color: bg,
-          border: Border(
-            left: BorderSide(color: spec.accent, width: 3),
-            top: BorderSide(color: t.dividerHairline),
-            right: BorderSide(color: t.dividerHairline),
-            bottom: BorderSide(color: t.dividerHairline),
-          ),
+          14,
+          compactRow ? 10 : 13,
+          14,
+          compactRow ? 10 : 13,
         ),
         child: compactRow
             ? Row(

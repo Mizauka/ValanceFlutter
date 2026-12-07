@@ -265,7 +265,6 @@ class DockEntrySheetContentState extends State<DockEntrySheetContent> {
                             child: _DockActionCard(
                               key: const ValueKey('dock-new-plan-card'),
                               icon: 'calendar',
-                              accentColor: t.secondary.base,
                               iconBg: t.secondary.soft,
                               iconColor: t.secondary.text,
                               title: tl.dockNewPlanTitle,
@@ -278,7 +277,6 @@ class DockEntrySheetContentState extends State<DockEntrySheetContent> {
                             child: _DockActionCard(
                               key: const ValueKey('dock-unplanned-dose-card'),
                               icon: 'flask',
-                              accentColor: t.primary.base,
                               iconBg: t.primary.soft,
                               iconColor: t.primary.text,
                               title: tl.dockUnplannedDoseTitle,
@@ -409,15 +407,7 @@ class _DockPlanCard extends StatelessWidget {
         .join(' ');
 
     return Container(
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border(
-          left: BorderSide(color: accent, width: 3),
-          top: BorderSide(color: t.dividerHairline),
-          right: BorderSide(color: t.dividerHairline),
-          bottom: BorderSide(color: t.dividerHairline),
-        ),
-      ),
+      color: t.bgSurface,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTapLog,
@@ -555,7 +545,6 @@ class _DockActionCard extends StatelessWidget {
   const _DockActionCard({
     super.key,
     required this.icon,
-    required this.accentColor,
     required this.iconBg,
     required this.iconColor,
     required this.title,
@@ -564,7 +553,6 @@ class _DockActionCard extends StatelessWidget {
   });
 
   final String icon;
-  final Color accentColor;
   final Color iconBg;
   final Color iconColor;
   final String title;
@@ -580,16 +568,8 @@ class _DockActionCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.all(13),
-        decoration: BoxDecoration(
-          color: t.bgSurface,
-          border: Border(
-            left: BorderSide(color: accentColor, width: 3),
-            top: BorderSide(color: t.dividerHairline),
-            right: BorderSide(color: t.dividerHairline),
-            bottom: BorderSide(color: t.dividerHairline),
-          ),
-        ),
+        color: t.bgSurface,
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,

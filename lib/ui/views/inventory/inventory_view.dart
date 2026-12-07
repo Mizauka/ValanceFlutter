@@ -99,15 +99,10 @@ class _InventoryViewState extends State<InventoryView> {
                   _FieldLabel(oi.inventoryPickDrugLabel),
                   if (selectedDrugId.isNotEmpty) ...[
                     Container(
+                      color: t.primary.soft,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
                         vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: t.primary.soft,
-                        border: Border(
-                          left: BorderSide(color: t.primary.base, width: 3),
-                        ),
                       ),
                       child: Row(
                         children: [
@@ -148,10 +143,7 @@ class _InventoryViewState extends State<InventoryView> {
                       selectedDrugId.isEmpty) ...[
                     const SizedBox(height: 6),
                     Container(
-                      decoration: BoxDecoration(
-                        color: t.bgBase,
-                        border: Border.all(color: t.dividerHairline),
-                      ),
+                      color: t.bgBase,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -522,11 +514,8 @@ class _InventoryViewState extends State<InventoryView> {
 
             // Global auto-deduct toggle + Add button row
             Container(
+              color: t.bgSurface,
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              decoration: BoxDecoration(
-                color: t.bgSurface,
-                border: Border.all(color: t.dividerHairline),
-              ),
               child: Row(
                 children: [
                   Expanded(
@@ -592,11 +581,8 @@ class _InventoryViewState extends State<InventoryView> {
 
             if (filtered.isEmpty)
               Container(
+                color: t.bgSurface,
                 padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: t.bgSurface,
-                  border: Border.all(color: t.dividerHairline),
-                ),
                 child: VlEmptyState(
                   compact: true,
                   icon: 'archive',
@@ -680,16 +666,8 @@ class _SharpKpiTile extends StatelessWidget {
     final t = context.vl;
     final scale = context.vlScale;
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border(
-          top: BorderSide(color: accent, width: 2),
-          left: BorderSide(color: t.dividerHairline),
-          right: BorderSide(color: t.dividerHairline),
-          bottom: BorderSide(color: t.dividerHairline),
-        ),
-      ),
+      color: t.bgSurface,
+      padding: const EdgeInsets.fromLTRB(11, 10, 11, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -703,7 +681,7 @@ class _SharpKpiTile extends StatelessWidget {
           Text(
             value,
             style: TextStyle(
-              color: t.textPrimary,
+              color: accent,
               fontSize: 18,
               fontWeight: FontWeight.w800,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -772,16 +750,8 @@ class _InventoryItemCard extends StatelessWidget {
         : (item.quantity > 0 ? 1.0 : 0.0);
 
     return Container(
+      color: t.bgSurface,
       padding: const EdgeInsets.fromLTRB(13, 11, 12, 10),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border(
-          left: BorderSide(color: accent, width: 3),
-          top: BorderSide(color: t.dividerHairline),
-          right: BorderSide(color: t.dividerHairline),
-          bottom: BorderSide(color: t.dividerHairline),
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

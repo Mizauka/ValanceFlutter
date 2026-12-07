@@ -64,15 +64,10 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
               ) ...[
                 if (i > 0) const SizedBox(height: 8),
                 Container(
+                  color: t.bgSurface,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: t.bgSurface,
-                    border: Border(
-                      left: BorderSide(color: t.primary.base, width: 3),
-                    ),
+                    horizontal: 12,
+                    vertical: 9,
                   ),
                   child: Text(
                     oi.coreLibraryDisclaimerPoints[i],
@@ -400,16 +395,8 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
         for (var i = 0; i < dMsg.generalPoints.length; i++) ...[
           if (i > 0) const SizedBox(height: 8),
           Container(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            decoration: BoxDecoration(
-              color: t.bgSurface,
-              border: Border(
-                left: BorderSide(color: t.primary.base, width: 3),
-                top: BorderSide(color: t.dividerHairline),
-                right: BorderSide(color: t.dividerHairline),
-                bottom: BorderSide(color: t.dividerHairline),
-              ),
-            ),
+            color: t.bgSurface,
+            padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
             child: Text(
               dMsg.generalPoints[i],
               style: TextStyle(
@@ -500,11 +487,8 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
         const SizedBox(height: 16),
         _SectionLabel(oi.paletteSectionLabel),
         Container(
+          color: t.bgSurface,
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: t.bgSurface,
-            border: Border.all(color: t.dividerHairline),
-          ),
           child: VlPalettePicker(
             themeController: ctrl.theme,
             locale: ctrl.locale.locale,
@@ -567,16 +551,8 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
         if (current == UsageFocus.hrt) ...[
           const SizedBox(height: 14),
           Container(
+            color: t.bgSurface,
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: t.bgSurface,
-              border: Border(
-                left: BorderSide(color: t.primary.base, width: 3),
-                top: BorderSide(color: t.dividerHairline),
-                right: BorderSide(color: t.dividerHairline),
-                bottom: BorderSide(color: t.dividerHairline),
-              ),
-            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -727,13 +703,8 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
         ),
         const SizedBox(height: 10),
         Container(
+          color: t.warning.soft,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: t.warning.soft,
-            border: Border(
-              left: BorderSide(color: t.warning.base, width: 3),
-            ),
-          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -759,16 +730,8 @@ class _OnboardingFlowViewState extends State<OnboardingFlowView> {
         const SizedBox(height: 12),
         // Core medical & HRT baseline card
         Container(
-          padding: const EdgeInsets.fromLTRB(13, 12, 13, 10),
-          decoration: BoxDecoration(
-            color: t.bgSurface,
-            border: Border(
-              left: BorderSide(color: t.primary.base, width: 3),
-              top: BorderSide(color: t.dividerHairline),
-              right: BorderSide(color: t.dividerHairline),
-              bottom: BorderSide(color: t.dividerHairline),
-            ),
-          ),
+          color: t.bgSurface,
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -900,25 +863,8 @@ class _FocusOptionCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
-        decoration: BoxDecoration(
-          color: selected ? accentColor.withValues(alpha: 0.08) : t.bgSurface,
-          border: Border(
-            left: BorderSide(
-              color: selected ? accentColor : t.dividerStrong,
-              width: 3,
-            ),
-            top: BorderSide(
-              color: selected ? accentColor.withValues(alpha: 0.5) : t.dividerHairline,
-            ),
-            right: BorderSide(
-              color: selected ? accentColor.withValues(alpha: 0.5) : t.dividerHairline,
-            ),
-            bottom: BorderSide(
-              color: selected ? accentColor.withValues(alpha: 0.5) : t.dividerHairline,
-            ),
-          ),
-        ),
+        color: selected ? accentColor.withValues(alpha: 0.10) : t.bgSurface,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1007,19 +953,8 @@ class _SharpFeatureToggleCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () => onChanged(!value),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
-        decoration: BoxDecoration(
-          color: t.bgSurface,
-          border: Border(
-            left: BorderSide(
-              color: value ? accentColor : t.dividerStrong,
-              width: 3,
-            ),
-            top: BorderSide(color: t.dividerHairline),
-            right: BorderSide(color: t.dividerHairline),
-            bottom: BorderSide(color: t.dividerHairline),
-          ),
-        ),
+        color: t.bgSurface,
+        padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
         child: Row(
           children: [
             Container(
@@ -1097,22 +1032,10 @@ class _LibraryToggleCard extends StatelessWidget {
     final scale = context.vlScale;
     final highRisk =
         group == JournalGroup.chinaClass1 || group == JournalGroup.blackZone;
-    final accent = highRisk ? t.danger.base : t.primary.base;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(13, 11, 13, 8),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        border: Border(
-          left: BorderSide(
-            color: enabled ? accent : t.dividerStrong,
-            width: 3,
-          ),
-          top: BorderSide(color: t.dividerHairline),
-          right: BorderSide(color: t.dividerHairline),
-          bottom: BorderSide(color: t.dividerHairline),
-        ),
-      ),
+      color: t.bgSurface,
+      padding: const EdgeInsets.fromLTRB(14, 11, 14, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -85,19 +85,8 @@ class _TimelineModuleToggleCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () => onChanged(!value),
       child: Container(
+        color: t.bgSurface,
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(
-          color: t.bgSurface,
-          border: Border(
-            left: BorderSide(
-              color: value ? accentColor : t.dividerStrong,
-              width: 3,
-            ),
-            top: BorderSide(color: t.dividerHairline),
-            right: BorderSide(color: t.dividerHairline),
-            bottom: BorderSide(color: t.dividerHairline),
-          ),
-        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
