@@ -450,17 +450,12 @@ class TimelineSessionCard extends StatelessWidget {
           );
 
     return Container(
-      padding: EdgeInsets.only(top: isDocked ? 0.0 : 0.5),
+      padding: const EdgeInsets.only(top: 0.5),
       decoration: BoxDecoration(
         color: t.bgSurface.withValues(alpha: 0.72),
         border: Border(
           left: BorderSide(color: leadColor, width: 3),
-          top: BorderSide(
-            color: isDocked
-                ? t.secondary.base
-                : t.dividerHairline.withValues(alpha: 0.85),
-            width: isDocked ? 1.5 : 1.0,
-          ),
+          top: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
           right: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
           bottom: BorderSide(color: t.dividerHairline.withValues(alpha: 0.85)),
         ),

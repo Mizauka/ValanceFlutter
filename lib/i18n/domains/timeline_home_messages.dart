@@ -56,6 +56,13 @@ class TimelineHomeMessages {
     required this.toleranceCardTitle,
     required this.toleranceCardEmpty,
     required this.toleranceActiveCount,
+    required this.dockNewPlanTitle,
+    required this.dockNewPlanDesc,
+    required this.dockUnplannedDoseTitle,
+    required this.dockUnplannedDoseDesc,
+    required this.dockPlanQuickLogHint,
+    required this.dockPlanSetupHint,
+    required this.dockBackToPlansBtn,
   });
 
   final String mobileHomeStyleLabel;
@@ -117,6 +124,14 @@ class TimelineHomeMessages {
   final String toleranceCardTitle;
   final String toleranceCardEmpty;
   final String Function(int count) toleranceActiveCount;
+
+  final String dockNewPlanTitle;
+  final String dockNewPlanDesc;
+  final String dockUnplannedDoseTitle;
+  final String dockUnplannedDoseDesc;
+  final String dockPlanQuickLogHint;
+  final String dockPlanSetupHint;
+  final String dockBackToPlansBtn;
 }
 
 final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
@@ -173,6 +188,13 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     toleranceCardTitle: '耐受预览',
     toleranceCardEmpty: '暂无活跃耐受',
     toleranceActiveCount: (n) => '$n 项活跃',
+    dockNewPlanTitle: '新增计划',
+    dockNewPlanDesc: '配置周期服药方案',
+    dockUnplannedDoseTitle: '非计划用药',
+    dockUnplannedDoseDesc: '手动选择药物与剂量',
+    dockPlanQuickLogHint: '轻点记录',
+    dockPlanSetupHint: '前往配置',
+    dockBackToPlansBtn: '返回计划卡片',
   ),
   VlLocale.zhTW: TimelineHomeMessages(
     mobileHomeStyleLabel: '行動端首頁樣式',
@@ -227,6 +249,13 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     toleranceCardTitle: '耐受預覽',
     toleranceCardEmpty: '暫無活躍耐受',
     toleranceActiveCount: (n) => '$n 項活躍',
+    dockNewPlanTitle: '新增計畫',
+    dockNewPlanDesc: '設定週期服藥方案',
+    dockUnplannedDoseTitle: '非計畫用藥',
+    dockUnplannedDoseDesc: '手動選擇藥物與劑量',
+    dockPlanQuickLogHint: '輕點記錄',
+    dockPlanSetupHint: '前往設定',
+    dockBackToPlansBtn: '返回計畫卡片',
   ),
   VlLocale.en: TimelineHomeMessages(
     mobileHomeStyleLabel: 'Mobile Home Style',
@@ -286,6 +315,13 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     toleranceCardTitle: 'Tolerance',
     toleranceCardEmpty: 'No active tolerance',
     toleranceActiveCount: (n) => '$n active',
+    dockNewPlanTitle: 'New Plan',
+    dockNewPlanDesc: 'Create a recurring schedule',
+    dockUnplannedDoseTitle: 'Unscheduled Dose',
+    dockUnplannedDoseDesc: 'Log any substance manually',
+    dockPlanQuickLogHint: 'Tap to log',
+    dockPlanSetupHint: 'Set up',
+    dockBackToPlansBtn: 'Back to plans',
   ),
   VlLocale.ja: TimelineHomeMessages(
     mobileHomeStyleLabel: 'モバイルホーム表示',
@@ -340,6 +376,13 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     toleranceCardTitle: '耐性プレビュー',
     toleranceCardEmpty: 'アクティブ耐性なし',
     toleranceActiveCount: (n) => '$n 件',
+    dockNewPlanTitle: '新規プラン',
+    dockNewPlanDesc: '定期服薬プランを作成',
+    dockUnplannedDoseTitle: '予定外の服用',
+    dockUnplannedDoseDesc: '薬と用量を手動で記録',
+    dockPlanQuickLogHint: 'タップで記録',
+    dockPlanSetupHint: '設定する',
+    dockBackToPlansBtn: 'プラン一覧へ戻る',
   ),
 };
 

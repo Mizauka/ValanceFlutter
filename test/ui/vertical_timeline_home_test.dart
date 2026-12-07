@@ -12,6 +12,8 @@ import 'package:valence_app/state/engine_store.dart';
 import 'package:valence_app/state/workbench_store.dart';
 import 'package:valence_app/ui/views/curve_workspace.dart';
 import 'package:valence_app/ui/views/day_detail_view.dart';
+import 'package:valence_app/ui/views/dose_form_view.dart';
+import 'package:valence_app/ui/views/plan_editor_view.dart';
 import 'package:valence_app/ui/views/timeline/mobile_vertical_timeline_home.dart';
 import 'package:valence_app/ui/views/timeline/vertical_timeline_cards.dart';
 import 'package:valence_app/ui/views/timeline/vertical_timeline_model.dart';
@@ -604,15 +606,12 @@ void main() {
           ),
           findsNothing,
         );
+        // Tapping a dose card pushes DayDetailView (VlPushPage) rather than
+        // opening the single-dose edit inspector directly.
         await tester.tap(morningSessionCard);
         await tester.pumpAndSettle();
-        expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.editDose);
-        ctrl.workbench.closeMobileSheet();
-        await tester.pumpAndSettle();
-
-        await tester.longPress(morningSessionCard);
-        await tester.pumpAndSettle();
         expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.dayDetail);
+        expect(find.byType(VlPushPage), findsOneWidget);
         expect(find.byType(DayDetailView), findsOneWidget);
         ctrl.workbench.closeMobileSheet();
         await tester.pumpAndSettle();
@@ -972,6 +971,20 @@ void main() {
         );
         expect(sessionWidgetOf(evCardFinder).isDocked, isTrue);
         expect(sessionWidgetOf(citCardFinder).isDocked, isTrue);
+        // Docked cards keep the exact same hairline top border as homed cards
+        // (no blue `secondary.base` top accent strip!).
+        final dockedEvBox = tester.widget<Container>(
+          find
+              .descendant(
+                of: evCardFinder,
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        final dockedEvBorder =
+            (dockedEvBox.decoration as BoxDecoration).border as Border;
+        expect(dockedEvBorder.top.width, 1.0);
+        expect(dockedEvBorder.top.color, dockedEvBorder.bottom.color);
         expect(
           tester.getTopLeft(evCardFinder).dy,
           lessThan(tester.getTopLeft(citCardFinder).dy),
@@ -2116,6 +2129,116 @@ void main() {
         expect(laterOpacity, greaterThan(0.08));
 
         await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'add-record dock sheet renders 1 card per plan plus New Plan and Unscheduled Dose action cards with smooth transitions',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ctrl = await tester.runAsync(_bootSeededTimelineController);
+        addTearDown(ctrl!.dispose);
+
+        // Add a second distinct plan so 2 plan cards render individually.
+        final now = DateTime.now();
+        String fmtHm(DateTime dt) =>
+            '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+        await tester.runAsync(
+          () => ctrl.engine.savePlan(
+            Plan(
+              id: 'plan-daily-cit',
+              name: '早间西酞普兰',
+              description: '',
+              createdAt: '2026-12-01T00:00:00Z',
+              updatedAt: '2026-12-01T00:00:00Z',
+              drugId: 'journal_citalopram',
+              drugName: 'Citalopram',
+              route: 'oral',
+              doseUnit: 'mg',
+              weekdays: const [1, 2, 3, 4, 5, 6, 7],
+              slots: [
+                for (var wd = 1; wd <= 7; wd++)
+                  PlanScheduleSlot(
+                    id: 'cit-now-$wd',
+                    weekday: wd,
+                    time: fmtHm(now),
+                    doseAmount: 20.0,
+                  ),
+              ],
+              reminderEnabled: false,
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl));
+        await tester.pumpAndSettle();
+
+        // 1. Open the add-record dock sheet -> displays 1 card per plan +
+        //    two equal-height action cards outside them: 新增计划 & 非计划用药.
+        ctrl.workbench.setMobileDockDetent(VlDockDetent.half);
+        await tester.pumpAndSettle();
+
+        final planE2Card = find.byKey(
+          const ValueKey('dock-plan-card-plan-daily-e2'),
+        );
+        final planCitCard = find.byKey(
+          const ValueKey('dock-plan-card-plan-daily-cit'),
+        );
+        final newPlanCard = find.byKey(const ValueKey('dock-new-plan-card'));
+        final unplannedCard = find.byKey(
+          const ValueKey('dock-unplanned-dose-card'),
+        );
+
+        expect(planE2Card, findsOneWidget);
+        expect(planCitCard, findsOneWidget);
+        expect(newPlanCard, findsOneWidget);
+        expect(unplannedCard, findsOneWidget);
+        expect(find.text('新增计划'), findsOneWidget);
+        expect(find.text('非计划用药'), findsOneWidget);
+        expect(find.byType(DoseFormView), findsNothing);
+
+        final newPlanRect = tester.getRect(newPlanCard);
+        final unplannedRect = tester.getRect(unplannedCard);
+        expect(newPlanRect.height, closeTo(unplannedRect.height, 0.5));
+        expect(newPlanRect.right, lessThan(unplannedRect.left));
+
+        // 2. Tapping 新增计划 pushes PlanEditorView (VlPushPage); closing it
+        //    returns cleanly to the open card hub!
+        await tester.tap(newPlanCard);
+        await tester.pumpAndSettle();
+        expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.planEditor);
+        expect(find.byType(PlanEditorView), findsOneWidget);
+        ctrl.workbench.closeMobileSheet();
+        await tester.pumpAndSettle();
+        expect(planE2Card, findsOneWidget);
+
+        // 3. Tapping 非计划用药 smoothly transitions into DoseFormView inside
+        //    the sheet (without redundant plan presets bar) and supports
+        //    stepping back via 返回计划卡片.
+        await tester.tap(unplannedCard);
+        await tester.pumpAndSettle();
+        expect(find.byType(DoseFormView), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('dock-back-to-plans-btn')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('dock-back-to-plans-btn')));
+        await tester.pumpAndSettle();
+        expect(find.byType(DoseFormView), findsNothing);
+        expect(planCitCard, findsOneWidget);
+
+        // 4. Tapping an on-time configured Plan Card logs the dose directly
+        //    and collapses the dock sheet cleanly!
+        final dosesBefore = ctrl.engine.doses.length;
+        await tester.tap(planCitCard);
+        await tester.pumpAndSettle();
+        expect(ctrl.engine.doses.length, dosesBefore + 1);
+        expect(ctrl.workbench.mobileDockDetent, VlDockDetent.docked);
         expect(tester.takeException(), isNull);
       },
     );

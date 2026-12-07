@@ -2730,8 +2730,10 @@ class _ReactiveSessionCardState extends State<_ReactiveSessionCard>
           dockedStatusLabel: _isDocked ? _dockedStatusLabel : null,
           density: _isDocked ? _density : TimelineDoseCardDensity.full,
           pkPdCache: widget.pkPdCache,
-          onTapDose: (dose) =>
-              widget.ctrl.workbench.openDoseInspector(dose.doseId, widget.loc),
+          onTapDose: (_) => widget.ctrl.workbench.openDayDetail(
+            widget.session.dayDate,
+            widget.loc,
+          ),
           onOpenDayDetail: () => widget.ctrl.workbench.openDayDetail(
             widget.session.dayDate,
             widget.loc,

@@ -16,9 +16,14 @@ import '../widgets/flat_ui.dart';
 import '../widgets/plan_slot_picker_dialog.dart';
 
 class DoseFormView extends StatefulWidget {
-  const DoseFormView({super.key, this.inSheet = false});
+  const DoseFormView({
+    super.key,
+    this.inSheet = false,
+    this.hidePlanPresets = false,
+  });
 
   final bool inSheet;
+  final bool hidePlanPresets;
 
   @override
   State<DoseFormView> createState() => _DoseFormViewState();
@@ -214,7 +219,8 @@ class _DoseFormViewState extends State<DoseFormView> {
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (usablePlans.isNotEmpty) ...[
+                            if (!widget.hidePlanPresets &&
+                                usablePlans.isNotEmpty) ...[
                               DoseFormPlanPresetsBar(
                                 plans: usablePlans,
                                 activePlanId: _activePlan?.id,
