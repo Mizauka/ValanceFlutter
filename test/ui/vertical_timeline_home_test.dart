@@ -2411,7 +2411,71 @@ void main() {
         expect(
           painter.tracks.any((tr) => tr.rawPoints.isNotEmpty),
           isTrue,
-          reason: 'VerticalTimelinePainter must receive rawPoints for dashed pre-tolerance curve',
+          reason:
+              'VerticalTimelinePainter must receive rawPoints for dashed pre-tolerance curve',
+        );
+
+        // Vertical timeline viewport must terminate strictly ABOVE the floating
+        // bottom dock with clean spacing (never peeking behind/under the dock).
+        final boundedViewport = find.byKey(
+          const ValueKey('timeline-bounded-viewport'),
+        );
+        final dockHeader = find.byKey(const ValueKey('vl-dock-sheet-header'));
+        expect(boundedViewport, findsOneWidget);
+        expect(dockHeader, findsOneWidget);
+        final viewportRect = tester.getRect(boundedViewport);
+        final dockHeaderRect = tester.getRect(dockHeader);
+        expect(
+          dockHeaderRect.top - viewportRect.bottom,
+          greaterThanOrEqualTo(12.0),
+          reason:
+              'Vertical timeline must stop strictly above the floating bottom dock with margin',
+        );
+
+        // Viewing-axis layer must paint strictly ABOVE curves and strictly
+        // BEHIND all dose & feeling cards in the unified timeline canvas Stack.
+        final curvesPaintFinder = find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is VerticalTimelinePainter,
+        );
+        final viewingAxisPaintFinder = find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is TimelineViewingAxisPainter,
+        );
+        final canvasStackFinder = find
+            .ancestor(of: curvesPaintFinder, matching: find.byType(Stack))
+            .first;
+        final canvasStack = tester.widget<Stack>(canvasStackFinder);
+        final canvasStackElement = tester.element(canvasStackFinder);
+        int directChildIndexOf(Finder target) {
+          final targetEl = tester.element(target);
+          Element? cursor = targetEl;
+          while (cursor != null) {
+            final idx = canvasStack.children.indexOf(cursor.widget);
+            if (idx >= 0) return idx;
+            Element? parent;
+            cursor.visitAncestorElements((a) {
+              parent = a;
+              return false;
+            });
+            if (parent == canvasStackElement) {
+              return canvasStack.children.indexOf(cursor.widget);
+            }
+            cursor = parent;
+          }
+          return -1;
+        }
+
+        final curvesIdx = directChildIndexOf(curvesPaintFinder);
+        final axisIdx = directChildIndexOf(viewingAxisPaintFinder);
+        final firstDoseCardIdx = directChildIndexOf(
+          find.byType(TimelineSessionCard).first,
+        );
+        expect(curvesIdx, greaterThanOrEqualTo(0));
+        expect(axisIdx, greaterThan(curvesIdx));
+        expect(
+          firstDoseCardIdx,
+          greaterThan(axisIdx),
+          reason:
+              'Viewing-axis line must paint behind dose cards, never over card text',
         );
         expect(tester.takeException(), isNull);
       },

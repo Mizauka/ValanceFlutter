@@ -835,7 +835,10 @@ class _MobileVerticalTimelineHomeState
           (nowH - earliestDataH) + 30.0 * 24.0,
         );
 
-        final bottomOverlayReserve = widget.dockBottomPad + 12.0;
+        // Keep the vertical timeline strictly above the floating bottom dock
+        // (`widget.dockBottomPad` already includes the dock clearance gap),
+        // leaving a compact internal bottom breathing inset inside the chart.
+        const bottomInnerPad = 10.0;
 
         return Stack(
           fit: StackFit.expand,
@@ -950,26 +953,38 @@ class _MobileVerticalTimelineHomeState
                           ctrl.workbench.setMobileTab(MobileTab.help),
                     ),
                   ),
-                // Main bidirectional timeline area (horizontal axis + scrollable canvas)
+                // Main bidirectional timeline area (horizontal axis + scrollable canvas),
+                // height-bounded strictly above the floating bottom dock with clean margin.
                 Expanded(
-                  child: VlExpandableHeaderTopInset.consume(
-                    child: LayoutBuilder(
-                      builder: (context, viewportConstraints) {
-                        final viewportW = viewportConstraints.maxWidth.isFinite
-                            ? viewportConstraints.maxWidth
-                            : MediaQuery.sizeOf(context).width;
-                        final totalViewportH =
-                            viewportConstraints.maxHeight.isFinite
-                            ? viewportConstraints.maxHeight
-                            : MediaQuery.sizeOf(context).height * 0.65;
-                        final scrollViewportH = math.max(
-                          220.0,
-                          totalViewportH - _axisBarHeight,
-                        );
-                        final unobstructedH = math.max(
-                          200.0,
-                          scrollViewportH - bottomOverlayReserve,
-                        );
+                  child: Container(
+                    key: const ValueKey('timeline-bounded-viewport'),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: t.dividerHairline.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ),
+                    child: ClipRect(
+                      child: VlExpandableHeaderTopInset.consume(
+                        child: LayoutBuilder(
+                          builder: (context, viewportConstraints) {
+                            final viewportW =
+                                viewportConstraints.maxWidth.isFinite
+                                ? viewportConstraints.maxWidth
+                                : MediaQuery.sizeOf(context).width;
+                            final totalViewportH =
+                                viewportConstraints.maxHeight.isFinite
+                                ? viewportConstraints.maxHeight
+                                : MediaQuery.sizeOf(context).height * 0.65;
+                            final scrollViewportH = math.max(
+                              220.0,
+                              totalViewportH - _axisBarHeight,
+                            );
+                            final unobstructedH = math.max(
+                              200.0,
+                              scrollViewportH - bottomInnerPad,
+                            );
                         final pxPerHour = _effectivePxPerHour(unobstructedH);
                         final zoomPreset = nearestZoomPreset(
                           pxPerHour,
@@ -1020,7 +1035,7 @@ class _MobileVerticalTimelineHomeState
                               scale.panePad,
                               32,
                               scale.panePad,
-                              bottomOverlayReserve,
+                              24,
                             ),
                             child: VlEmptyState(
                               shape: M3ShapeName.flower,
@@ -1301,7 +1316,7 @@ class _MobileVerticalTimelineHomeState
                                                   : null,
                                               padding: EdgeInsets.only(
                                                 bottom:
-                                                    bottomOverlayReserve +
+                                                    bottomInnerPad +
                                                     bottomCardsH +
                                                     (hasBottomCards
                                                         ? 12.0
@@ -1313,6 +1328,13 @@ class _MobileVerticalTimelineHomeState
                                                     ctrl: ctrl,
                                                     pkPdCache: pkPdCache,
                                                     totalW: viewportW,
+                                                    scrollViewportH:
+                                                        scrollViewportH,
+                                                    unobstructedH:
+                                                        unobstructedH,
+                                                    viewLineY: viewLineY,
+                                                    showStateNotes:
+                                                        showStateNotes,
                                                     leftPad: leftPad,
                                                     rightPad: rightPad,
                                                     railStartX: railStartX,
@@ -1356,7 +1378,9 @@ class _MobileVerticalTimelineHomeState
                                           },
                                         ),
                                       ),
-                                      // 3. Lightweight viewport chrome driven by the SAME single frame snapshot
+                                      // 3. Sticky `Now` pill in left gutter driven by single frame snapshot
+                                      //    (TimelineViewingAxisPainter lives inside the timeline canvas
+                                      //    strictly ABOVE curves and strictly BEHIND dose & feeling cards).
                                       Positioned.fill(
                                         child:
                                             ValueListenableBuilder<
@@ -1396,95 +1420,10 @@ class _MobileVerticalTimelineHomeState
                                                     : pinnedBottom
                                                     ? '↓ ${tl.nowLabel}'
                                                     : '• ${tl.nowLabel}';
-                                                final nowPillCenterY =
-                                                    clampedNowTop + pillH / 2;
-
-                                                final dynamicLinks =
-                                                    <TimelineLeaderLink>[
-                                                      for (final d
-                                                          in snap.dockedList)
-                                                        TimelineLeaderLink(
-                                                          id: d.session.id,
-                                                          trueAnchorY:
-                                                              (_canvasTopPad +
-                                                                  (d
-                                                                              .session
-                                                                              .anchorEpochH -
-                                                                          topEpochH) *
-                                                                      pxPerHour) -
-                                                              snap.scrollOffset,
-                                                          cardAttachY:
-                                                              d.topY +
-                                                              math.min(
-                                                                _doseAttachOffsetY,
-                                                                d.estimatedHeight *
-                                                                    0.48,
-                                                              ),
-                                                          colors:
-                                                              _sessionColors(
-                                                                d.session,
-                                                                ctrl,
-                                                                pkPdCache,
-                                                              ),
-                                                          timeLabel: '',
-                                                          showTimeLabel: false,
-                                                        ),
-                                                    ];
 
                                                 return Stack(
                                                   clipBehavior: Clip.none,
                                                   children: [
-                                                    Positioned.fill(
-                                                      child: IgnorePointer(
-                                                        child: RepaintBoundary(
-                                                          child: CustomPaint(
-                                                            painter:
-                                                                TimelineViewingAxisPainter(
-                                                                  tokens: t,
-                                                                  tracks:
-                                                                      tracks,
-                                                                  viewingEpochH:
-                                                                      snap.viewingEpochH,
-                                                                  viewLineY:
-                                                                      viewLineY,
-                                                                  leftPad:
-                                                                      leftPad,
-                                                                  rightPad:
-                                                                      rightPad,
-                                                                  railStartX:
-                                                                      railStartX,
-                                                                  railEndX:
-                                                                      railEndX,
-                                                                  cardLeftX:
-                                                                      cardLeftX,
-                                                                  isAlignedWithNow:
-                                                                      snap.alignedWithNow,
-                                                                  viewingTimeLabel:
-                                                                      formatTimeHM(
-                                                                        snap.viewingEpochH *
-                                                                            3600.0,
-                                                                      ),
-                                                                  nowPillCenterY:
-                                                                      nowPillCenterY,
-                                                                  dockedLinks:
-                                                                      dynamicLinks,
-                                                                  liveMovingLinks:
-                                                                      _liveMovingLinks,
-                                                                  topEpochH:
-                                                                      topEpochH,
-                                                                  pxPerHour:
-                                                                      pxPerHour,
-                                                                  topPad:
-                                                                      _canvasTopPad,
-                                                                  scrollOffset:
-                                                                      snap.scrollOffset,
-                                                                  repaint:
-                                                                      _liveLinkRepaintTick,
-                                                                ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
                                                     Positioned(
                                                       key: const ValueKey(
                                                         'timeline-now-sticky-btn',
@@ -1580,7 +1519,7 @@ class _MobileVerticalTimelineHomeState
                                           ),
                                           left: doseLaneLeftX,
                                           width: laneWidth,
-                                          bottom: bottomOverlayReserve,
+                                          bottom: bottomInnerPad,
                                           child: RepaintBoundary(
                                             child: TimelineToleranceCard(
                                               key: const ValueKey(
@@ -1660,10 +1599,14 @@ class _MobileVerticalTimelineHomeState
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
+            if (widget.dockBottomPad > 0)
+              SizedBox(height: widget.dockBottomPad),
           ],
-        );
+        ),
+      ],
+    );
       },
     );
   }
@@ -1810,6 +1753,10 @@ class _MobileVerticalTimelineHomeState
     required ValenceAppController ctrl,
     required TimelinePkPdCache pkPdCache,
     required double totalW,
+    required double scrollViewportH,
+    required double unobstructedH,
+    required double viewLineY,
+    required bool showStateNotes,
     required double leftPad,
     required double rightPad,
     required double railStartX,
@@ -1948,6 +1895,92 @@ class _MobileVerticalTimelineHomeState
                     hiddenLinkIds: _dockedSessionIdsNotifier,
                   ),
                 ),
+              ),
+            ),
+            // 1c. Stationary viewing-axis crosshair, live curve dots, and live
+            //     docked leader threads: painted strictly ABOVE curves and
+            //     strictly BEHIND all dose & feeling cards.
+            Positioned.fill(
+              child: ValueListenableBuilder<_TimelineFrameSnapshot>(
+                valueListenable: _frameNotifier,
+                builder: (context, rawSnap, _) {
+                  final snap = _alignedSnapshotForBuild(
+                    rawSnap,
+                    fallbackOffset: initialTargetOffset,
+                    topEpochH: topEpochH,
+                    pxPerHour: pxPerHour,
+                  );
+                  const pillH = 24.0;
+                  final topSafeY = showStateNotes ? topAvoidY : 6.0;
+                  final bottomSafeY = math.max(
+                    topSafeY,
+                    unobstructedH - pillH - 6.0,
+                  );
+                  final clampedNowTop = (snap.nowVpY - pillH / 2).clamp(
+                    topSafeY,
+                    bottomSafeY,
+                  );
+                  final nowPillCenterY = clampedNowTop + pillH / 2;
+                  final dynamicLinks = <TimelineLeaderLink>[
+                    for (final d in snap.dockedList)
+                      TimelineLeaderLink(
+                        id: d.session.id,
+                        trueAnchorY:
+                            (_canvasTopPad +
+                                (d.session.anchorEpochH - topEpochH) *
+                                    pxPerHour) -
+                            snap.scrollOffset,
+                        cardAttachY:
+                            d.topY +
+                            math.min(
+                              _doseAttachOffsetY,
+                              d.estimatedHeight * 0.48,
+                            ),
+                        colors: _sessionColors(d.session, ctrl, pkPdCache),
+                        timeLabel: '',
+                        showTimeLabel: false,
+                      ),
+                  ];
+                  return Transform.translate(
+                    offset: Offset(0, snap.scrollOffset),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: SizedBox(
+                        width: totalW,
+                        height: scrollViewportH,
+                        child: IgnorePointer(
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              painter: TimelineViewingAxisPainter(
+                                tokens: t,
+                                tracks: tracks,
+                                viewingEpochH: snap.viewingEpochH,
+                                viewLineY: viewLineY,
+                                leftPad: leftPad,
+                                rightPad: rightPad,
+                                railStartX: railStartX,
+                                railEndX: railEndX,
+                                cardLeftX: cardLeftX,
+                                isAlignedWithNow: snap.alignedWithNow,
+                                viewingTimeLabel: formatTimeHM(
+                                  snap.viewingEpochH * 3600.0,
+                                ),
+                                nowPillCenterY: nowPillCenterY,
+                                dockedLinks: dynamicLinks,
+                                liveMovingLinks: _liveMovingLinks,
+                                topEpochH: topEpochH,
+                                pxPerHour: pxPerHour,
+                                topPad: _canvasTopPad,
+                                scrollOffset: snap.scrollOffset,
+                                repaint: _liveLinkRepaintTick,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
             // 2a. Compact macro day pills (full card-zone width when zoomed to Week/Month)
