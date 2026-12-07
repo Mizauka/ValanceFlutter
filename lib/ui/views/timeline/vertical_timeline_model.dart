@@ -110,6 +110,7 @@ class VerticalCurveTrack {
     required this.label,
     required this.color,
     required this.points,
+    this.rawPoints = const [],
     required this.currentNorm,
     required this.currentReadout,
     this.scaleMaxLabel,
@@ -123,6 +124,10 @@ class VerticalCurveTrack {
   final String label;
   final Color color;
   final List<({double epochH, double normValue})> points;
+
+  /// Optional pre-tolerance naive baseline points rendered as a faint dashed
+  /// reference curve whenever receptor tolerance attenuates [points].
+  final List<({double epochH, double normValue})> rawPoints;
   final double currentNorm;
   final String currentReadout;
   final String? scaleMaxLabel;
@@ -559,17 +564,44 @@ List<VerticalCurveTrack> buildVerticalCurveTracks({
     for (final s in ctrl.engine.effectSummaries) s.drugId: s,
   };
 
-  List<({double epochH, double normValue})> sampleEffect(EffectSeries s) {
-    final vals = (!applyTolerance && s.rawIntensity.length == s.timeH.length)
-        ? s.rawIntensity
-        : s.intensity;
+  List<({double epochH, double normValue})> sampleSeries(
+    List<double> timeH,
+    List<double> vals,
+  ) {
     final pts = <({double epochH, double normValue})>[];
-    for (var i = 0; i < s.timeH.length; i++) {
-      final th = s.timeH[i];
+    final count = math.min(timeH.length, vals.length);
+    for (var i = 0; i < count; i++) {
+      final th = timeH[i];
       if (th < minEpochH - 24 || th > maxEpochH + 24) continue;
       pts.add((epochH: th, normValue: vals[i].clamp(0.0, 1.0)));
     }
     return pts;
+  }
+
+  List<({double epochH, double normValue})> sampleEffect(EffectSeries s) {
+    final vals = (!applyTolerance && s.rawIntensity.length == s.timeH.length)
+        ? s.rawIntensity
+        : s.intensity;
+    return sampleSeries(s.timeH, vals);
+  }
+
+  List<({double epochH, double normValue})> samplePreToleranceBaseline(
+    EffectSeries s,
+  ) {
+    if (!applyTolerance ||
+        s.rawIntensity.length != s.timeH.length ||
+        s.rawIntensity.length != s.intensity.length) {
+      return const [];
+    }
+    var hasAttenuation = false;
+    for (var i = 0; i < s.rawIntensity.length; i++) {
+      if (s.rawIntensity[i] - s.intensity[i] > 0.025) {
+        hasAttenuation = true;
+        break;
+      }
+    }
+    if (!hasAttenuation) return const [];
+    return sampleSeries(s.timeH, s.rawIntensity);
   }
 
   DrugRecord? findDrugForOutput(SimulationOutput r) {
@@ -651,6 +683,7 @@ List<VerticalCurveTrack> buildVerticalCurveTracks({
 
       final pts = sampleEffect(s);
       if (pts.isEmpty) continue;
+      final rawPts = samplePreToleranceBaseline(s);
       final sum = effectSummaryByDrug[s.drugId];
       final rec = ctrl.engine.getDrug(s.drugId);
       final colorKey = resolveSubstanceColorKey(
@@ -676,6 +709,7 @@ List<VerticalCurveTrack> buildVerticalCurveTracks({
           label: label,
           color: ctrl.colors.getSubstanceFlutterColor(colorKey),
           points: pts,
+          rawPoints: rawPts,
           currentNorm: cur,
           currentReadout: formatEffectReadout(s, sum, cur),
           bandMinNorm: isOcc ? (s.therapeuticLow ?? 0.6) : null,

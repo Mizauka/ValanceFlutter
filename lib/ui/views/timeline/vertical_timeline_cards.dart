@@ -1203,57 +1203,54 @@ class TimelineFloatingStateNotesCard extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onToggleExpanded,
-      child: ColoredBox(
-        color: t.bgBase,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            buildCalloutCard(
-              cardAccent: accent,
-              cardIcon: icon,
-              title: firstCopy.title,
-              body: firstCopy.body,
-              collapsible: true,
-              titleKey: const ValueKey('timeline-state-notes-primary-title'),
-              bodyKey: const ValueKey('timeline-state-notes-primary-body'),
-            ),
-            if (allAdvice.length > 1)
-              AnimatedSize(
-                duration: VlMotion.normal,
-                curve: VlMotion.decel,
-                alignment: Alignment.topCenter,
-                clipBehavior: Clip.hardEdge,
-                child: !expanded
-                    ? const SizedBox.shrink()
-                    : ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 280),
-                        child: SingleChildScrollView(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (var i = 1; i < allAdvice.length; i++) ...[
-                                const SizedBox(height: 6),
-                                () {
-                                  final item = allAdvice[i];
-                                  final copy = fMsg.adviceCopy(item);
-                                  return buildCalloutCard(
-                                    cardAccent: _accentFor(item.severity, t),
-                                    cardIcon: _iconFor(item.severity),
-                                    title: copy.title,
-                                    body: copy.body,
-                                    collapsible: false,
-                                  );
-                                }(),
-                              ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          buildCalloutCard(
+            cardAccent: accent,
+            cardIcon: icon,
+            title: firstCopy.title,
+            body: firstCopy.body,
+            collapsible: true,
+            titleKey: const ValueKey('timeline-state-notes-primary-title'),
+            bodyKey: const ValueKey('timeline-state-notes-primary-body'),
+          ),
+          if (allAdvice.length > 1)
+            AnimatedSize(
+              duration: VlMotion.normal,
+              curve: VlMotion.decel,
+              alignment: Alignment.topCenter,
+              clipBehavior: Clip.hardEdge,
+              child: !expanded
+                  ? const SizedBox.shrink()
+                  : ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 280),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 1; i < allAdvice.length; i++) ...[
+                              const SizedBox(height: 6),
+                              () {
+                                final item = allAdvice[i];
+                                final copy = fMsg.adviceCopy(item);
+                                return buildCalloutCard(
+                                  cardAccent: _accentFor(item.severity, t),
+                                  cardIcon: _iconFor(item.severity),
+                                  title: copy.title,
+                                  body: copy.body,
+                                  collapsible: false,
+                                );
+                              }(),
                             ],
-                          ),
+                          ],
                         ),
                       ),
-              ),
-          ],
-        ),
+                    ),
+            ),
+        ],
       ),
     );
   }

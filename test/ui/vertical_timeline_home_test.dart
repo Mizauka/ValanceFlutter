@@ -542,9 +542,10 @@ void main() {
           lessThanOrEqualTo(0.5),
         );
 
-        // Pressing VlBottomDock inside VlDockSheet must preserve exact
-        // icon-to-label gap even though VlDockSheet's outer DefaultTextStyle
-        // sets height: 1.0 for the header title.
+        // Pressing VlBottomDock inside VlDockSheet must redirect painting of
+        // the single live RenderObject (never duplicating labels) and preserve
+        // exact icon-to-label gap even though VlDockSheet's outer
+        // DefaultTextStyle sets height: 1.0 for the header title.
         final bottomDockFinder = find.byType(VlBottomDock);
         final idleCurveLabel = find.descendant(
           of: bottomDockFinder,
@@ -553,6 +554,8 @@ void main() {
         final idleCurveIcon = find
             .descendant(of: bottomDockFinder, matching: find.byType(VlIcon))
             .first;
+        final idleIconRo = tester.renderObject<RenderBox>(idleCurveIcon);
+        final idleLabelRo = tester.renderObject<RenderBox>(idleCurveLabel);
         final idleIconRect = tester.getRect(idleCurveIcon);
         final idleIconToLabelGap =
             tester.getTopLeft(idleCurveLabel).dy - idleIconRect.bottom;
@@ -561,25 +564,35 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 140));
         await tester.pump(const Duration(milliseconds: 140));
-        final curveLabelsDuringPress = find
-            .descendant(of: find.byType(VlDockSheet), matching: find.text('曲线'))
-            .evaluate()
-            .toList();
-        expect(curveLabelsDuringPress.length, greaterThanOrEqualTo(2));
-        final overlayLabelFinder = find.byElementPredicate(
-          (e) => e == curveLabelsDuringPress.last,
+        expect(
+          find.descendant(
+            of: find.byType(VlDockSheet),
+            matching: find.text('曲线'),
+          ),
+          findsOneWidget,
         );
-        final overlayColumnFinder = find
-            .ancestor(of: overlayLabelFinder, matching: find.byType(Column))
-            .first;
-        final overlayIconFinder = find
-            .descendant(of: overlayColumnFinder, matching: find.byType(VlIcon))
-            .first;
-        final overlayIconRect = tester.getRect(overlayIconFinder);
-        final pressScale = overlayIconRect.height / idleIconRect.height;
+        expect(
+          find.descendant(
+            of: find.byType(VlDockSheet),
+            matching: find.byType(CompositedTransformFollower),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          identical(tester.renderObject<RenderBox>(idleCurveIcon), idleIconRo),
+          isTrue,
+        );
+        expect(
+          identical(
+            tester.renderObject<RenderBox>(idleCurveLabel),
+            idleLabelRo,
+          ),
+          isTrue,
+        );
+        final pressedIconRect = tester.getRect(idleCurveIcon);
+        final pressScale = pressedIconRect.height / idleIconRect.height;
         final pressedIconToLabelGap =
-            (tester.getTopLeft(overlayLabelFinder).dy -
-                overlayIconRect.bottom) /
+            (tester.getTopLeft(idleCurveLabel).dy - pressedIconRect.bottom) /
             pressScale;
         expect(
           pressedIconToLabelGap,
@@ -1781,6 +1794,16 @@ void main() {
         expect(expandedBodyPos.dx, closeTo(collapsedBodyPos.dx, 0.05));
         expect(expandedBodyPos.dy, closeTo(collapsedBodyPos.dy, 0.05));
 
+        // Expanded multi-card Status Watch must NOT paint an opaque ColoredBox
+        // behind the 6px inter-card gap so the dark scrim shows cleanly through.
+        expect(
+          find.descendant(
+            of: stateNotesFinder,
+            matching: find.byType(ColoredBox),
+          ),
+          findsNothing,
+        );
+
         final scrimOpacityAfter = tester.widget<AnimatedOpacity>(
           find.descendant(
             of: scrimFinder,
@@ -2306,6 +2329,90 @@ void main() {
         await tester.pumpAndSettle();
         expect(ctrl.engine.doses.length, dosesBefore + 1);
         expect(ctrl.workbench.mobileDockDetent, VlDockDetent.docked);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Vertical timeline populates and renders both tolerance-calibrated solid curve and pre-tolerance dashed baseline',
+      (tester) async {
+        final nowH = DateTime.now().millisecondsSinceEpoch / 3600000.0;
+        final ctrl = await tester.runAsync(() async {
+          final c = await _bootSeededTimelineController();
+          // Log repeated high-dose caffeine over 6 days to build receptor tolerance
+          for (var day = 6; day >= 0; day--) {
+            await c.engine.addDose(
+              DoseRecord(
+                doseId: 'caf-tol-d$day',
+                drugId: 'journal_caffeine',
+                doseAmount: 400.0,
+                timestamp: nowH - day * 24.0 - 1.5,
+                route: 'oral',
+                inputUnit: 'mg',
+              ),
+            );
+          }
+          return c;
+        });
+        addTearDown(ctrl!.dispose);
+
+        ctrl.prefs.setToleranceAttenuationEnabled(true);
+        final tracksOn = buildVerticalCurveTracks(
+          ctrl: ctrl,
+          mode: TimelineTrackMode.combined,
+          nowH: nowH,
+          minEpochH: nowH - 48.0,
+          maxEpochH: nowH + 24.0,
+        );
+        final cafTrackOn = tracksOn.firstWhere(
+          (tr) => tr.id == 'eff-journal_caffeine',
+        );
+        expect(cafTrackOn.points, isNotEmpty);
+        expect(
+          cafTrackOn.rawPoints,
+          isNotEmpty,
+          reason:
+              'Attenuated substance must carry pre-tolerance rawPoints for dashed baseline overlay',
+        );
+        final maxAttenuated = cafTrackOn.points
+            .map((p) => p.normValue)
+            .reduce((a, b) => a > b ? a : b);
+        final maxRaw = cafTrackOn.rawPoints
+            .map((p) => p.normValue)
+            .reduce((a, b) => a > b ? a : b);
+        expect(maxRaw, greaterThan(maxAttenuated + 0.02));
+
+        // Disabling tolerance attenuation hides the dashed baseline and renders raw curve directly.
+        ctrl.prefs.setToleranceAttenuationEnabled(false);
+        final tracksOff = buildVerticalCurveTracks(
+          ctrl: ctrl,
+          mode: TimelineTrackMode.combined,
+          nowH: nowH,
+          minEpochH: nowH - 48.0,
+          maxEpochH: nowH + 24.0,
+        );
+        final cafTrackOff = tracksOff.firstWhere(
+          (tr) => tr.id == 'eff-journal_caffeine',
+        );
+        expect(cafTrackOff.rawPoints, isEmpty);
+
+        // Re-enable tolerance attenuation and verify full VerticalTimelineHome paint succeeds.
+        ctrl.prefs.setToleranceAttenuationEnabled(true);
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl));
+        await tester.pumpAndSettle();
+
+        final painter = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<VerticalTimelinePainter>()
+            .single;
+        expect(
+          painter.tracks.any((tr) => tr.rawPoints.isNotEmpty),
+          isTrue,
+          reason: 'VerticalTimelinePainter must receive rawPoints for dashed pre-tolerance curve',
+        );
         expect(tester.takeException(), isNull);
       },
     );

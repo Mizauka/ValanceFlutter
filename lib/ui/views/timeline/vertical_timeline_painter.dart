@@ -328,6 +328,50 @@ class VerticalTimelinePainter extends CustomPainter {
       ..style = PaintingStyle.fill;
     canvas.drawPath(fillPath, fillPaint);
 
+    // Pre-tolerance naive baseline rendered as a faint dashed curve alongside
+    // the solid tolerance-attenuated curve, matching EffectChartPainter.
+    if (track.rawPoints.length >= 2) {
+      final rawPath = Path();
+      var rawStarted = false;
+      var rawFirstY = 0.0;
+      var rawLastY = 0.0;
+      var rawLastSampledY = double.negativeInfinity;
+      for (var i = 0; i < track.rawPoints.length; i++) {
+        final p = track.rawPoints[i];
+        final y = yForEpochH(p.epochH);
+        if (y < -40 || y > size.height + 40) continue;
+        if (rawStarted &&
+            (y - rawLastSampledY).abs() < 2.2 &&
+            i < track.rawPoints.length - 1) {
+          continue;
+        }
+        final x = _xForNorm(p.normValue);
+        if (!rawStarted) {
+          rawPath.moveTo(x, y);
+          rawFirstY = y;
+          rawStarted = true;
+        } else {
+          rawPath.lineTo(x, y);
+        }
+        rawLastY = y;
+        rawLastSampledY = y;
+      }
+      if (rawStarted && (rawLastY - rawFirstY).abs() >= 1.0) {
+        vlDrawDashedPath(
+          canvas,
+          rawPath,
+          Paint()
+            ..color = track.color.withValues(alpha: 0.44)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round,
+          dash: 4.0,
+          gap: 4.0,
+        );
+      }
+    }
+
     final strokePaint = Paint()
       ..color = track.color.withValues(alpha: 0.90)
       ..style = PaintingStyle.stroke

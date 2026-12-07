@@ -409,21 +409,49 @@ void main() {
         c.workbench.setMobileDockDetent(VlDockDetent.docked);
         await t.pumpAndSettle();
 
-        // 2. Insights Tab: verify all 7 hub cards + push pages open cleanly
+        // 2. Insights Tab: redundant modeled-tolerance hub card is removed
+        //    (full Tolerance Analysis is inline below), and all 6 remaining
+        //    cards lay out as 3 crisp 2-column sharp borderless rows.
         c.workbench.setMobileTab(MobileTab.calibration);
         await t.pumpAndSettle();
-        for (final k in const [
-          'insight-hub-usage',
-          'insight-hub-adherence',
-          'insight-hub-inbody',
-          'insight-hub-tolerance',
-          'insight-hub-receptor-load',
-          'insight-hub-patterns',
-          'insight-hub-reports',
-        ]) {
-          final finder = find.byKey(ValueKey(k));
-          expect(finder, findsOneWidget);
-          _expectNoRoundedBoxDecoration(t, finder);
+        expect(
+          find.byKey(const ValueKey('insight-hub-tolerance')),
+          findsNothing,
+        );
+        const hubRows = [
+          ('insight-hub-usage', 'insight-hub-adherence'),
+          ('insight-hub-inbody', 'insight-hub-receptor-load'),
+          ('insight-hub-patterns', 'insight-hub-reports'),
+        ];
+        double? prevRowBottom;
+        for (final (leftKey, rightKey) in hubRows) {
+          final leftFinder = find.byKey(ValueKey(leftKey));
+          final rightFinder = find.byKey(ValueKey(rightKey));
+          expect(leftFinder, findsOneWidget);
+          expect(rightFinder, findsOneWidget);
+          _expectNoRoundedBoxDecoration(t, leftFinder);
+          _expectNoRoundedBoxDecoration(t, rightFinder);
+          final leftRect = t.getRect(leftFinder);
+          final rightRect = t.getRect(rightFinder);
+          expect(
+            leftRect.top,
+            closeTo(rightRect.top, 0.5),
+            reason: '$leftKey and $rightKey must share the same row',
+          );
+          expect(
+            leftRect.right,
+            lessThan(rightRect.left),
+            reason: '$leftKey must sit strictly to the left of $rightKey',
+          );
+          expect(
+            leftRect.height,
+            closeTo(rightRect.height, 0.5),
+            reason: '$leftKey and $rightKey must match height via IntrinsicHeight',
+          );
+          if (prevRowBottom != null) {
+            expect(leftRect.top, greaterThan(prevRowBottom));
+          }
+          prevRowBottom = leftRect.bottom;
         }
 
         // Open each Insights sub-page and close cleanly
