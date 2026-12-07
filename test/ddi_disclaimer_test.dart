@@ -22,6 +22,7 @@ Future<ValenceAppController> _bootWithAssets({
     if (disclaimerAccepted || showJournal)
       'valence-app-preferences-v1': jsonEncode({
         'disclaimerAccepted': disclaimerAccepted,
+        if (disclaimerAccepted) 'onboardingCompletedVersion': 1,
         'journalDisclaimerAccepted': showJournal,
         'showJournalDrugs': showJournal,
       }),
@@ -59,7 +60,8 @@ void main() {
       await t.pumpWidget(ValenceRootApp(controller: c!));
       await t.pumpAndSettle();
 
-      // First-launch general disclaimer appears automatically and blocks backdrop dismiss.
+      // First-launch general disclaimer appears full-screen and blocks backdrop dismiss.
+      expect(find.byKey(const ValueKey('valence-onboarding-flow')), findsOneWidget);
       expect(find.text('使用前免责声明'), findsOneWidget);
       await t.tapAt(const Offset(10, 10));
       await t.pumpAndSettle();
@@ -68,15 +70,24 @@ void main() {
       await t.tap(find.text('我已阅读并同意'));
       await t.pumpAndSettle();
       expect(c.prefs.disclaimerAccepted, isTrue);
-      expect(find.text('使用前免责声明'), findsNothing);
 
-      // Navigate to Settings -> toggle Journal ON -> second disclaimer appears.
+      // Walk through Theme -> Focus -> Features -> Libraries -> Finish.
+      await t.tap(find.byKey(const ValueKey('onboarding-next-btn')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('onboarding-next-btn')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('onboarding-next-btn')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('onboarding-finish-btn')));
+      await t.pumpAndSettle();
+      expect(c.prefs.needsOnboarding, isFalse);
+
+      // Navigate to Settings -> toggle prescription library ON -> per-library disclaimer appears.
       c.workbench.setActivitySection(ActivitySection.settings);
       await t.pumpAndSettle();
 
-      // Common is enabled on first launch; the prescription category still
-      // requires its own acknowledgement.
-      expect(c.prefs.isJournalGroupEnabled(JournalGroup.common), isTrue);
+      // Fresh install starts with psychoactive libraries off until explicitly accepted.
+      expect(c.prefs.isJournalGroupEnabled(JournalGroup.prescription), isFalse);
       await t.ensureVisible(find.byType(VlSwitch).at(1));
       await t.pumpAndSettle();
       await t.tap(find.byType(VlSwitch).at(1));
@@ -87,7 +98,6 @@ void main() {
       await t.tap(find.text('取消'));
       await t.pumpAndSettle();
       expect(c.prefs.isJournalGroupEnabled(JournalGroup.prescription), isFalse);
-      expect(c.prefs.showJournalDrugs, isTrue);
 
       // Confirm enables the prescription category.
       await t.ensureVisible(find.byType(VlSwitch).at(1));
@@ -217,9 +227,17 @@ void main() {
       await t.pumpWidget(ValenceRootApp(controller: c));
       await t.pumpAndSettle();
 
-      // First-launch general disclaimer fits 390px cleanly in English.
+      // First-launch full-screen disclaimer & onboarding fits 390px cleanly in English.
       expect(find.text('Disclaimer Before Use'), findsOneWidget);
       await t.tap(find.text('I Have Read and Agree'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('onboarding-next-btn')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('onboarding-next-btn')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('onboarding-next-btn')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('onboarding-finish-btn')));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
 

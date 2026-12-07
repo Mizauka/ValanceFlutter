@@ -21,11 +21,16 @@ import '../views/dose_edit_view.dart';
 import '../views/dose_form_view.dart';
 import '../views/drug_detail_view.dart';
 import '../views/help_view.dart';
+import '../views/insights/insights_detail_views.dart';
+import '../views/inventory/inventory_view.dart';
 import '../views/lab_form_view.dart';
 import '../views/plan_editor_view.dart';
 import '../views/substance_stats_view.dart';
 import '../views/timeline/timeline_options_page.dart';
 import '../views/tolerance_detail_view.dart';
+import '../views/tools/pk_calculators_views.dart';
+import '../views/tools/search_and_conversion_views.dart';
+import '../views/tools/tools_hub_view.dart';
 import '../widgets/emergency_help_sheet.dart';
 
 /// Shared banner rendered when the pharmacological engine fails to initialize.
@@ -95,6 +100,8 @@ Widget buildLeftSidebarPanel(ValenceAppController ctrl) {
       onStartNewPlan: () => wb.startNewPlan(loc),
       onEditPlan: (p) => wb.startEditPlan(p, loc),
     ),
+    ActivitySection.inventory => const InventoryView(inSidebar: true),
+    ActivitySection.tools => const ToolsHubView(inSidebar: true),
     ActivitySection.colors => const SubstanceColorsPanel(),
     ActivitySection.interactions => DdiLookupSidebarPanel(ctrl: ctrl),
     ActivitySection.help => const HelpView(inSidebar: true),
@@ -146,6 +153,22 @@ Widget buildWorkspaceTabBody(
     ),
     WorkspaceTabKind.customDrug => const CustomDrugView(),
     WorkspaceTabKind.emergencyHotlines => const EmergencyHotlinesView(),
+    WorkspaceTabKind.inventory => const InventoryView(),
+    WorkspaceTabKind.insightAdherence => const AdherenceInsightsView(),
+    WorkspaceTabKind.insightInBody => const InBodyInsightsView(),
+    WorkspaceTabKind.insightReceptorLoad => const ReceptorLoadInsightsView(),
+    WorkspaceTabKind.insightPatterns => const PatternsInsightsView(),
+    WorkspaceTabKind.insightReports => const ReportExportView(),
+    WorkspaceTabKind.toolPillbox => const PillboxIdentifyToolView(),
+    WorkspaceTabKind.toolHalfLife => const HalfLifeCalculatorView(),
+    WorkspaceTabKind.toolSteadyState => const SteadyStateCalculatorView(),
+    WorkspaceTabKind.toolInjection => const InjectionLevelToolView(),
+    WorkspaceTabKind.toolPharmacologySearch =>
+      const PharmacologySearchToolView(),
+    WorkspaceTabKind.toolReceptorSearch => const ReceptorSearchToolView(),
+    WorkspaceTabKind.toolDiazepamEq => const DiazepamEquivalentToolView(),
+    WorkspaceTabKind.toolOpioidMme => const OpioidMmeToolView(),
+    WorkspaceTabKind.toolSolutionCalc => const SolutionCalculatorView(),
   };
 }
 
@@ -186,6 +209,23 @@ String resolveMobileSheetTitle(
     MobileSheetKind.feelingNote => msg.feelings.noteEditorTitle,
     MobileSheetKind.feelingDetail => msg.feelings.inspectFeelingTitle,
     MobileSheetKind.timelineOptions => msg.timelineHome.featureAdjustTitle,
+    MobileSheetKind.inventory => msg.onboardingInventory.inventoryTitle,
+    MobileSheetKind.insightAdherence => msg.insightsTools.adherenceTitle,
+    MobileSheetKind.insightInBody => msg.insightsTools.inBodyTitle,
+    MobileSheetKind.insightReceptorLoad => msg.insightsTools.receptorLoadTitle,
+    MobileSheetKind.insightPatterns => msg.insightsTools.patternsTitle,
+    MobileSheetKind.insightReports => msg.insightsTools.reportsTitle,
+    MobileSheetKind.toolPillbox => msg.insightsTools.toolPillboxTitle,
+    MobileSheetKind.toolHalfLife => msg.insightsTools.toolHalfLifeTitle,
+    MobileSheetKind.toolSteadyState => msg.insightsTools.toolSteadyStateTitle,
+    MobileSheetKind.toolInjection => msg.insightsTools.toolInjectionTitle,
+    MobileSheetKind.toolPharmacologySearch =>
+      msg.insightsTools.toolPharmSearchTitle,
+    MobileSheetKind.toolReceptorSearch =>
+      msg.insightsTools.toolReceptorSearchTitle,
+    MobileSheetKind.toolDiazepamEq => msg.insightsTools.toolDiazepamTitle,
+    MobileSheetKind.toolOpioidMme => msg.insightsTools.toolOpioidMmeTitle,
+    MobileSheetKind.toolSolutionCalc => msg.insightsTools.toolSolutionTitle,
   };
 }
 
@@ -236,6 +276,30 @@ Widget buildMobileSheetBody(
       onClose: onClose,
     ),
     MobileSheetKind.timelineOptions => const TimelineOptionsPage(),
+    MobileSheetKind.inventory => const InventoryView(inSheet: true),
+    MobileSheetKind.insightAdherence =>
+      const AdherenceInsightsView(inSheet: true),
+    MobileSheetKind.insightInBody => const InBodyInsightsView(inSheet: true),
+    MobileSheetKind.insightReceptorLoad =>
+      const ReceptorLoadInsightsView(inSheet: true),
+    MobileSheetKind.insightPatterns => const PatternsInsightsView(inSheet: true),
+    MobileSheetKind.insightReports => const ReportExportView(inSheet: true),
+    MobileSheetKind.toolPillbox =>
+      const PillboxIdentifyToolView(inSheet: true),
+    MobileSheetKind.toolHalfLife => const HalfLifeCalculatorView(inSheet: true),
+    MobileSheetKind.toolSteadyState =>
+      const SteadyStateCalculatorView(inSheet: true),
+    MobileSheetKind.toolInjection =>
+      const InjectionLevelToolView(inSheet: true),
+    MobileSheetKind.toolPharmacologySearch =>
+      const PharmacologySearchToolView(inSheet: true),
+    MobileSheetKind.toolReceptorSearch =>
+      const ReceptorSearchToolView(inSheet: true),
+    MobileSheetKind.toolDiazepamEq =>
+      const DiazepamEquivalentToolView(inSheet: true),
+    MobileSheetKind.toolOpioidMme => const OpioidMmeToolView(inSheet: true),
+    MobileSheetKind.toolSolutionCalc =>
+      const SolutionCalculatorView(inSheet: true),
   };
 }
 

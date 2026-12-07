@@ -41,7 +41,10 @@ void main() {
         );
 
         SharedPreferences.setMockInitialValues({
-          'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+          'valence-app-preferences-v1': jsonEncode({
+            'disclaimerAccepted': true,
+            'onboardingCompletedVersion': 1,
+          }),
         });
         final ctrl = ValenceAppController();
         addTearDown(ctrl.dispose);

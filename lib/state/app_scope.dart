@@ -13,6 +13,7 @@ import '../services/system_accent_bridge.dart';
 import 'app_preferences_store.dart';
 import 'engine_persistence.dart';
 import 'engine_store.dart';
+import 'inventory_store.dart';
 import 'substance_colors_store.dart';
 import 'workbench_store.dart';
 
@@ -25,6 +26,7 @@ class ValenceAppController {
     SubstanceColorsStore? colors,
     EngineStore? engine,
     FeelingsStore? feelings,
+    InventoryStore? inventory,
     WorkbenchStore? workbench,
   }) : theme = theme ?? VlThemeController(),
        locale = locale ?? VlLocaleController(),
@@ -32,10 +34,12 @@ class ValenceAppController {
        prefs = prefs ?? AppPreferencesStore(),
        colors = colors ?? SubstanceColorsStore(),
        engine = engine ?? EngineStore(),
+       inventory = inventory ?? InventoryStore(),
        workbench = workbench ?? WorkbenchStore() {
     this.feelings = feelings ?? FeelingsStore(engine: this.engine);
     this.engine.feelingsJsonProvider = this.feelings.exportJsonList;
     this.engine.onPersistenceError = _handlePersistenceError;
+    this.engine.onDoseAdded = _handleDoseAddedForInventory;
     this.feelings.onPersistenceError = _handlePersistenceError;
     this.feelings.onPersisted = this.engine.syncFolderOnly;
   }
@@ -50,6 +54,7 @@ class ValenceAppController {
   final SubstanceColorsStore colors;
   final EngineStore engine;
   late final FeelingsStore feelings;
+  final InventoryStore inventory;
   final WorkbenchStore workbench;
 
   SharedPreferences? _sharedPrefs;
@@ -57,6 +62,40 @@ class ValenceAppController {
   Set<JournalGroup> _deferredJournalGroups = const {};
   Future<void> Function()? onSyncReminders;
   DateTime? _lastPersistErrorToastAt;
+
+  void _handleDoseAddedForInventory(DoseRecord dose) {
+    if (!prefs.inventoryAutoDeduct) return;
+    final drug = engine.getDrug(dose.drugId);
+    final density = drug?.parameters['density_g_per_ml'] ?? 1.0;
+    final unit = dose.inputUnit ?? drug?.doseUnit ?? 'mg';
+    final displayAmt = mgToDoseUnit(
+      dose.doseAmount,
+      unit,
+      densityGPerMl: density,
+      weightKg: engine.weight,
+    );
+    final res = inventory.deductForDose(
+      drugId: dose.drugId,
+      doseAmountMg: dose.doseAmount,
+      displayAmount: displayAmt,
+      displayUnit: unit,
+    );
+    if (res != null && res.triggeredLowStock) {
+      final name = resolveDisplayDrugName(
+        res.item.drugId,
+        res.item.drugName,
+        engine.allDrugs,
+        locale.locale,
+      );
+      toast.show(
+        messages.onboardingInventory.inventoryLowStockToast(
+          name,
+          '${formatDoseAmount(res.remainingQuantity)} ${res.item.unit}',
+        ),
+        tone: VlToastTone.warning,
+      );
+    }
+  }
 
   void _handlePersistenceError(String operation, Object error) {
     debugPrint('Persistence error in $operation: $error');
@@ -262,6 +301,7 @@ class ValenceAppController {
       colors.init(_sharedPrefs),
       workbench.init(_sharedPrefs),
       feelings.init(_sharedPrefs),
+      inventory.init(_sharedPrefs),
       engine.init(
         prefs: _sharedPrefs,
         presetDrugs: presetDrugs,
@@ -272,24 +312,29 @@ class ValenceAppController {
     ]);
   }
 
+  Map<String, dynamic>? _buildExtraBackupSections() {
+    final extra = <String, dynamic>{};
+    if (feelings.entries.isNotEmpty) extra['feelings'] = feelings.exportJsonList();
+    if (inventory.items.isNotEmpty) {
+      extra['inventory'] = inventory.exportJsonList();
+    }
+    return extra.isEmpty ? null : extra;
+  }
+
   /// Exports a v2-compatible backup envelope bundling core medication data and
-  /// modular feature slices (such as `feelings`) without breaking v2 schema.
+  /// modular feature slices (such as `feelings`, `inventory`) without breaking v2 schema.
   String exportFullBackupJson() => engine.exportAllDataJson(
-    extraSections: feelings.isEmpty
-        ? null
-        : {'feelings': feelings.exportJsonList()},
+    extraSections: _buildExtraBackupSections(),
   );
 
   /// Offloads full backup JSON encoding to a background isolate on native
   /// platforms to keep the UI smooth for large histories.
   Future<String> exportFullBackupJsonAsync() => engine.exportAllDataJsonAsync(
-    extraSections: feelings.isEmpty
-        ? null
-        : {'feelings': feelings.exportJsonList()},
+    extraSections: _buildExtraBackupSections(),
   );
 
   /// Imports a full backup envelope, validating `meta.version` and migrating
-  /// core data before merging any modular slices such as `feelings`.
+  /// core data before merging any modular slices such as `feelings` & `inventory`.
   Future<BackupImportReport> importFullBackupJson(String jsonStr) async {
     final decoded = await decodeJsonOffMain(jsonStr);
     if (decoded is! Map) {
@@ -303,8 +348,12 @@ class ValenceAppController {
       if (rawFeelings is List) {
         await feelings.importJsonList(rawFeelings);
       }
+      final rawInventory = external['inventory'];
+      if (rawInventory is List) {
+        await inventory.importJsonList(rawInventory);
+      }
     } on Object catch (e) {
-      debugPrint('ValenceAppController.importFullBackupJson feelings failed: $e');
+      debugPrint('ValenceAppController.importFullBackupJson extras failed: $e');
     }
     return report;
   }
@@ -423,6 +472,7 @@ class ValenceAppController {
     prefs.dispose();
     colors.dispose();
     feelings.dispose();
+    inventory.dispose();
     engine.dispose();
     workbench.dispose();
   }

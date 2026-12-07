@@ -25,7 +25,11 @@ void main() {
       loadBundledAssets: false,
     );
 
-    expect(controller.prefs.isJournalGroupEnabled(JournalGroup.common), isTrue);
+    // Fresh installs start with psychoactive groups disabled until confirmed.
+    expect(controller.prefs.isJournalGroupEnabled(JournalGroup.common), isFalse);
+    expect(controller.visibleDdiInteractions, isEmpty);
+    controller.prefs.setJournalGroupEnabled(JournalGroup.common, true);
+    expect(controller.visibleDdiInteractions, isNotEmpty);
     controller.prefs.setJournalGroupEnabled(JournalGroup.common, false);
     expect(controller.visibleDdiInteractions, isEmpty);
     controller.prefs.setJournalGroupEnabled(JournalGroup.common, true);

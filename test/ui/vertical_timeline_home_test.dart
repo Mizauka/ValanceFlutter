@@ -46,6 +46,7 @@ Future<ValenceAppController> _bootSeededTimelineController() async {
   SharedPreferences.setMockInitialValues({
     'valence-app-preferences-v1': jsonEncode({
       'disclaimerAccepted': true,
+      'onboardingCompletedVersion': 1,
       'journalDisclaimerAccepted': true,
       'showJournalDrugs': true,
       'journalGroups': ['common', 'prescription'],
@@ -871,6 +872,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
+      'onboardingCompletedVersion': 1,
             'journalDisclaimerAccepted': true,
             'showJournalDrugs': true,
             'journalGroups': ['common', 'prescription'],
@@ -1159,6 +1161,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
+      'onboardingCompletedVersion': 1,
             'journalDisclaimerAccepted': true,
             'showJournalDrugs': true,
             'journalGroups': ['common', 'prescription', 'china_class2'],
@@ -1280,6 +1283,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
+      'onboardingCompletedVersion': 1,
             'journalDisclaimerAccepted': true,
             'showJournalDrugs': true,
             'journalGroups': ['common', 'prescription'],
@@ -1612,6 +1616,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
+      'onboardingCompletedVersion': 1,
             'journalDisclaimerAccepted': true,
             'showJournalDrugs': true,
             'journalGroups': ['common', 'prescription'],
@@ -1795,6 +1800,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
+      'onboardingCompletedVersion': 1,
             'journalDisclaimerAccepted': true,
             'showJournalDrugs': true,
             'journalGroups': ['common', 'prescription'],
@@ -2009,6 +2015,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
+      'onboardingCompletedVersion': 1,
             'journalDisclaimerAccepted': true,
             'showJournalDrugs': true,
             'journalGroups': ['common', 'prescription'],

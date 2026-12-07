@@ -232,6 +232,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
+            'onboardingCompletedVersion': 1,
           }),
         });
         await tester.binding.setSurfaceSize(const Size(1280, 800));
@@ -341,6 +342,7 @@ void main() {
         SharedPreferences.setMockInitialValues({
           'valence-app-preferences-v1': jsonEncode({
             'disclaimerAccepted': true,
+            'onboardingCompletedVersion': 1,
           }),
         });
         await tester.binding.setSurfaceSize(const Size(390, 844));

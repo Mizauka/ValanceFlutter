@@ -16,7 +16,10 @@ void main() {
     tester.view.physicalSize = const Size(1440, 900);
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({
-      'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      'valence-app-preferences-v1': jsonEncode({
+        'disclaimerAccepted': true,
+        'onboardingCompletedVersion': 1,
+      }),
     });
 
     final hrt = decodeDrugDataSync(ValenceDrugAssets.hrtDrugs);

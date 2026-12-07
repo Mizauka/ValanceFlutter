@@ -686,6 +686,17 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             ),
                             const SizedBox(height: 6),
                             VlButton(
+                              variant: VlButtonVariant.secondary,
+                              shape: VlButtonShape.morph,
+                              block: true,
+                              icon: 'sliders',
+                              onPressed: ctrl.prefs.resetOnboardingForReplay,
+                              child: Text(
+                                msg.onboardingInventory.replayOnboardingBtn,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            VlButton(
                               variant: VlButtonVariant.danger,
                               shape: VlButtonShape.morph,
                               block: true,

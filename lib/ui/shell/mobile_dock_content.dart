@@ -203,43 +203,14 @@ class DockEntrySheetContentState extends State<DockEntrySheetContent> {
                   children: [
                     Row(
                       children: [
-                        GestureDetector(
+                        VlButton(
                           key: const ValueKey('dock-back-to-plans-btn'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () =>
+                          size: VlButtonSize.sm,
+                          variant: VlButtonVariant.secondary,
+                          icon: 'chevron-left',
+                          onPressed: () =>
                               setState(() => _showUnplannedForm = false),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: t.bgChip,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                RotatedBox(
-                                  quarterTurns: 2,
-                                  child: VlIcon(
-                                    'chevron-right',
-                                    size: 12,
-                                    color: t.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  tl.dockBackToPlansBtn,
-                                  style: TextStyle(
-                                    color: t.textPrimary,
-                                    fontSize: scale.fontSm,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                          child: Text(tl.dockBackToPlansBtn),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -294,6 +265,7 @@ class DockEntrySheetContentState extends State<DockEntrySheetContent> {
                             child: _DockActionCard(
                               key: const ValueKey('dock-new-plan-card'),
                               icon: 'calendar',
+                              accentColor: t.secondary.base,
                               iconBg: t.secondary.soft,
                               iconColor: t.secondary.text,
                               title: tl.dockNewPlanTitle,
@@ -306,6 +278,7 @@ class DockEntrySheetContentState extends State<DockEntrySheetContent> {
                             child: _DockActionCard(
                               key: const ValueKey('dock-unplanned-dose-card'),
                               icon: 'flask',
+                              accentColor: t.primary.base,
                               iconBg: t.primary.soft,
                               iconColor: t.primary.text,
                               title: tl.dockUnplannedDoseTitle,
@@ -438,171 +411,137 @@ class _DockPlanCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: t.bgSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: t.dividerHairline),
+        border: Border(
+          left: BorderSide(color: accent, width: 3),
+          top: BorderSide(color: t.dividerHairline),
+          right: BorderSide(color: t.dividerHairline),
+          bottom: BorderSide(color: t.dividerHairline),
+        ),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(13),
-        child: IntrinsicHeight(
-          child: Row(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTapLog,
+        onLongPress: onTapEdit,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(13, 12, 12, 12),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(width: 4, color: accent),
-              Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onTapLog,
-                  onLongPress: onTapEdit,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(13, 12, 12, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+              Row(
+                children: [
+                  Container(width: 6, height: 6, color: accent),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      planTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.textPrimary,
+                        fontSize: scale.fontMd,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (todaySlotCount > 0) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      color: adherenceComplete ? t.secondary.soft : t.bgChip,
+                      child: Text(
+                        clinicalMsg.planTodayAdherenceBadge(
+                          takenToday,
+                          todaySlotCount,
+                        ),
+                        style: TextStyle(
+                          color: adherenceComplete
+                              ? t.secondary.text
+                              : t.textSecondary,
+                          fontSize: scale.fontXs,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (detailParts.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text(
+                  detailParts.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: t.textSecondary,
+                    fontSize: scale.fontSm,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 9),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      scheduleDays.isNotEmpty
+                          ? scheduleDays
+                          : msg.plans.dosesCountDesc(plan.slots.length),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.textMuted,
+                        fontSize: scale.fontXs,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    color: plan.isConfigured ? t.primary.soft : t.bgChip,
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: accent,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 7),
-                            Expanded(
-                              child: Text(
-                                planTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: t.textPrimary,
-                                  fontSize: scale.fontMd,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            if (todaySlotCount > 0) ...[
-                              const SizedBox(width: 8),
-                              VlPillBadge(
-                                label: clinicalMsg.planTodayAdherenceBadge(
-                                  takenToday,
-                                  todaySlotCount,
-                                ),
-                                backgroundColor: adherenceComplete
-                                    ? t.secondary.soft
-                                    : t.bgChip,
-                                textColor: adherenceComplete
-                                    ? t.secondary.text
-                                    : t.textSecondary,
-                                fontSize: scale.fontXs,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                              ),
-                            ],
-                          ],
+                        VlIcon(
+                          plan.isConfigured ? 'check' : 'edit',
+                          size: 11,
+                          color: plan.isConfigured
+                              ? t.primary.text
+                              : t.textSecondary,
                         ),
-                        if (detailParts.isNotEmpty) ...[
-                          const SizedBox(height: 5),
-                          Text(
-                            detailParts.join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: t.textSecondary,
-                              fontSize: scale.fontSm,
-                              fontWeight: FontWeight.w500,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+                        const SizedBox(width: 4),
+                        Text(
+                          plan.isConfigured
+                              ? tl.dockPlanQuickLogHint
+                              : tl.dockPlanSetupHint,
+                          style: TextStyle(
+                            color: plan.isConfigured
+                                ? t.primary.text
+                                : t.textSecondary,
+                            fontSize: scale.fontXs,
+                            fontWeight: FontWeight.w700,
                           ),
-                        ],
-                        const SizedBox(height: 9),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                scheduleDays.isNotEmpty
-                                    ? scheduleDays
-                                    : msg.plans.dosesCountDesc(
-                                        plan.slots.length,
-                                      ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: t.textMuted,
-                                  fontSize: scale.fontXs,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: plan.isConfigured
-                                    ? t.primary.soft
-                                    : t.bgChip,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  VlIcon(
-                                    plan.isConfigured ? 'check' : 'edit',
-                                    size: 11,
-                                    color: plan.isConfigured
-                                        ? t.primary.text
-                                        : t.textSecondary,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    plan.isConfigured
-                                        ? tl.dockPlanQuickLogHint
-                                        : tl.dockPlanSetupHint,
-                                    style: TextStyle(
-                                      color: plan.isConfigured
-                                          ? t.primary.text
-                                          : t.textSecondary,
-                                      fontSize: scale.fontXs,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            GestureDetector(
-                              key: ValueKey('dock-plan-edit-${plan.id}'),
-                              behavior: HitTestBehavior.opaque,
-                              onTap: onTapEdit,
-                              child: Container(
-                                width: 26,
-                                height: 26,
-                                decoration: BoxDecoration(
-                                  color: t.bgChip,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Center(
-                                  child: VlIcon(
-                                    'edit',
-                                    size: 12,
-                                    color: t.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
                         ),
                       ],
                     ),
                   ),
-                ),
+                  const SizedBox(width: 6),
+                  VlIconButton(
+                    key: ValueKey('dock-plan-edit-${plan.id}'),
+                    icon: 'edit',
+                    size: VlIconButtonSize.sm,
+                    tone: VlIconButtonTone.neutral,
+                    onPressed: onTapEdit,
+                  ),
+                ],
               ),
             ],
           ),
@@ -616,6 +555,7 @@ class _DockActionCard extends StatelessWidget {
   const _DockActionCard({
     super.key,
     required this.icon,
+    required this.accentColor,
     required this.iconBg,
     required this.iconColor,
     required this.title,
@@ -624,6 +564,7 @@ class _DockActionCard extends StatelessWidget {
   });
 
   final String icon;
+  final Color accentColor;
   final Color iconBg;
   final Color iconColor;
   final String title;
@@ -639,11 +580,15 @@ class _DockActionCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
           color: t.bgSurface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: t.dividerHairline),
+          border: Border(
+            left: BorderSide(color: accentColor, width: 3),
+            top: BorderSide(color: t.dividerHairline),
+            right: BorderSide(color: t.dividerHairline),
+            bottom: BorderSide(color: t.dividerHairline),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -652,21 +597,18 @@ class _DockActionCard extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: iconBg,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
+                  width: 30,
+                  height: 30,
+                  color: iconBg,
                   child: Center(
-                    child: VlIcon(icon, size: 17, color: iconColor),
+                    child: VlIcon(icon, size: 15, color: iconColor),
                   ),
                 ),
                 const Spacer(),
                 VlIcon('chevron-right', size: 13, color: t.textMuted),
               ],
             ),
-            const SizedBox(height: 11),
+            const SizedBox(height: 10),
             Text(
               title,
               maxLines: 1,
@@ -685,7 +627,7 @@ class _DockActionCard extends StatelessWidget {
               style: TextStyle(
                 color: t.textMuted,
                 fontSize: scale.fontXs,
-                height: 1.3,
+                height: 1.35,
               ),
             ),
           ],

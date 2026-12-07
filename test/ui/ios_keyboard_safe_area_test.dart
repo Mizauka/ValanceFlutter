@@ -20,7 +20,10 @@ void main() {
       t.view.physicalSize = const Size(390, 844);
       addTearDown(t.view.reset);
       SharedPreferences.setMockInitialValues({
-        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+        'valence-app-preferences-v1': jsonEncode({
+          'disclaimerAccepted': true,
+          'onboardingCompletedVersion': 1,
+        }),
       });
 
       final hrt = jsonDecode(
@@ -165,7 +168,10 @@ void main() {
       addTearDown(t.view.reset);
 
       SharedPreferences.setMockInitialValues({
-        'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+        'valence-app-preferences-v1': jsonEncode({
+          'disclaimerAccepted': true,
+          'onboardingCompletedVersion': 1,
+        }),
       });
       final hrt = jsonDecode(
         readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),

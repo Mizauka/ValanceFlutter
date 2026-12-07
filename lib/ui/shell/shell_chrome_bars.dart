@@ -168,6 +168,8 @@ class ShellTitleBar extends StatelessWidget {
               centerText = tb.mobile.recordsHistory;
             case MobileTab.calibration:
               centerText = tb.mobile.calibration;
+            case MobileTab.tools:
+              centerText = msg.insightsTools.toolsHubTitle;
             case MobileTab.help:
               centerText = tb.mobile.help;
           }
@@ -266,6 +268,9 @@ class ShellTitleBar extends StatelessWidget {
             if (wb.mobileTab == MobileTab.help) {
               actionLabel = tb.quickActions.newPlan;
               onAction = () => wb.startNewPlan(loc);
+            } else if (wb.mobileTab == MobileTab.tools) {
+              actionLabel = msg.insightsTools.inventoryNavLabel;
+              onAction = () => wb.openInventoryPage(loc);
             } else {
               actionLabel = tb.quickActions.logDose;
               onAction = () => wb.openAddDoseTab(locale: loc);
@@ -514,6 +519,16 @@ class ShellActivityBar extends StatelessWidget {
                   label: nav.plans,
                 ),
                 VlActivityItem(
+                  id: ActivitySection.inventory.name,
+                  icon: 'archive',
+                  label: ctrl.messages.insightsTools.inventoryNavLabel,
+                ),
+                VlActivityItem(
+                  id: ActivitySection.tools.name,
+                  icon: 'sliders',
+                  label: ctrl.messages.insightsTools.toolsNavLabel,
+                ),
+                VlActivityItem(
                   id: ActivitySection.colors.name,
                   icon: 'palette',
                   label: nav.colors,
@@ -758,6 +773,36 @@ String localizedWorkspaceTabTitle(WorkspaceTab tab, ValenceAppController ctrl) {
       return msg.feelings.noteEditorTitle;
     case WorkspaceTabKind.feelingDetail:
       return msg.feelings.inspectFeelingTitle;
+    case WorkspaceTabKind.inventory:
+      return msg.onboardingInventory.inventoryTitle;
+    case WorkspaceTabKind.insightAdherence:
+      return msg.insightsTools.adherenceTitle;
+    case WorkspaceTabKind.insightInBody:
+      return msg.insightsTools.inBodyTitle;
+    case WorkspaceTabKind.insightReceptorLoad:
+      return msg.insightsTools.receptorLoadTitle;
+    case WorkspaceTabKind.insightPatterns:
+      return msg.insightsTools.patternsTitle;
+    case WorkspaceTabKind.insightReports:
+      return msg.insightsTools.reportsTitle;
+    case WorkspaceTabKind.toolPillbox:
+      return msg.insightsTools.toolPillboxTitle;
+    case WorkspaceTabKind.toolHalfLife:
+      return msg.insightsTools.toolHalfLifeTitle;
+    case WorkspaceTabKind.toolSteadyState:
+      return msg.insightsTools.toolSteadyStateTitle;
+    case WorkspaceTabKind.toolInjection:
+      return msg.insightsTools.toolInjectionTitle;
+    case WorkspaceTabKind.toolPharmacologySearch:
+      return msg.insightsTools.toolPharmSearchTitle;
+    case WorkspaceTabKind.toolReceptorSearch:
+      return msg.insightsTools.toolReceptorSearchTitle;
+    case WorkspaceTabKind.toolDiazepamEq:
+      return msg.insightsTools.toolDiazepamTitle;
+    case WorkspaceTabKind.toolOpioidMme:
+      return msg.insightsTools.toolOpioidMmeTitle;
+    case WorkspaceTabKind.toolSolutionCalc:
+      return msg.insightsTools.toolSolutionTitle;
   }
 }
 
@@ -800,5 +845,35 @@ String workspaceTabIcon(WorkspaceTabKind kind) {
       return 'compass';
     case WorkspaceTabKind.emergencyHotlines:
       return 'phone';
+    case WorkspaceTabKind.inventory:
+      return 'archive';
+    case WorkspaceTabKind.insightAdherence:
+      return 'calendar';
+    case WorkspaceTabKind.insightInBody:
+      return 'curve';
+    case WorkspaceTabKind.insightReceptorLoad:
+      return 'biotech';
+    case WorkspaceTabKind.insightPatterns:
+      return 'compass';
+    case WorkspaceTabKind.insightReports:
+      return 'doc';
+    case WorkspaceTabKind.toolPillbox:
+      return 'search';
+    case WorkspaceTabKind.toolHalfLife:
+      return 'clock';
+    case WorkspaceTabKind.toolSteadyState:
+      return 'curve';
+    case WorkspaceTabKind.toolInjection:
+      return 'flask';
+    case WorkspaceTabKind.toolPharmacologySearch:
+      return 'pill';
+    case WorkspaceTabKind.toolReceptorSearch:
+      return 'biotech';
+    case WorkspaceTabKind.toolDiazepamEq:
+      return 'moon';
+    case WorkspaceTabKind.toolOpioidMme:
+      return 'warning';
+    case WorkspaceTabKind.toolSolutionCalc:
+      return 'sliders';
   }
 }

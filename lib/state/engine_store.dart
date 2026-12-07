@@ -206,6 +206,7 @@ class EngineStore extends ChangeNotifier {
   final EngineWriteQueue _writeQueue = EngineWriteQueue();
   PersistenceErrorHandler? onPersistenceError;
   List<Map<String, dynamic>> Function()? feelingsJsonProvider;
+  void Function(DoseRecord dose)? onDoseAdded;
 
   static const Duration undoWindow = Duration(seconds: 5);
   EngineUndoEntry? _pendingUndo;
@@ -1055,6 +1056,7 @@ class EngineStore extends ChangeNotifier {
     _engine.addDose(dose);
     _recompute(dirtyGroups: _dirtyGroupSetForDrug(dose.drugId));
     notifyListeners();
+    onDoseAdded?.call(dose);
     unawaited(_persistSlices(doses: true, syncFolder: true));
   }
 
@@ -1073,6 +1075,9 @@ class EngineStore extends ChangeNotifier {
     }
     _recompute(dirtyGroups: unknownDrug ? null : dirty);
     notifyListeners();
+    for (final d in list) {
+      onDoseAdded?.call(d);
+    }
     unawaited(_persistSlices(doses: true, syncFolder: true));
   }
 

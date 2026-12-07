@@ -16,7 +16,10 @@ Future<ValenceAppController> createSeededTestController(
   required double width,
 }) async {
   SharedPreferences.setMockInitialValues({
-    'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+    'valence-app-preferences-v1': jsonEncode({
+      'disclaimerAccepted': true,
+      'onboardingCompletedVersion': 1,
+    }),
   });
   final ctrl = ValenceAppController();
   await tester.runAsync(
@@ -127,7 +130,10 @@ Future<ValenceAppController> createHrtTestController(
   WidgetTester tester,
 ) async {
   SharedPreferences.setMockInitialValues({
-    'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+    'valence-app-preferences-v1': jsonEncode({
+      'disclaimerAccepted': true,
+      'onboardingCompletedVersion': 1,
+    }),
   });
   final hrt = decodeDrugDataSync(ValenceDrugAssets.hrtDrugs);
   final ctrl = ValenceAppController();

@@ -31,6 +31,7 @@ Future<ValenceAppController> _bootController({bool accepted = true}) async {
     if (accepted)
       'valence-app-preferences-v1': jsonEncode({
         'disclaimerAccepted': true,
+        'onboardingCompletedVersion': 1,
         'journalDisclaimerAccepted': true,
         'showJournalDrugs': true,
         'journalGroups': ['common', 'prescription', 'china_class2'],

@@ -164,6 +164,22 @@ enum MobileHomeStyle {
   }
 }
 
+enum UsageFocus {
+  hrt('hrt'),
+  medication('medication'),
+  comprehensive('comprehensive');
+
+  const UsageFocus(this.id);
+  final String id;
+
+  static UsageFocus fromId(String? raw) {
+    for (final v in UsageFocus.values) {
+      if (v.id == raw) return v;
+    }
+    return UsageFocus.comprehensive;
+  }
+}
+
 enum HomeCardId {
   pk('pk'),
   subjectiveEffect('subjective_effect'),
@@ -332,7 +348,14 @@ const HomeLayoutConfig kDefaultDesktopHomeLayout = HomeLayoutConfig(
 class AppPreferencesStore extends ChangeNotifier {
   static const String storageKey = 'valence-app-preferences-v1';
 
+  /// Bump when a new major release introduces first-launch onboarding steps
+  /// that users upgrading from an older version should review once.
+  static const int currentOnboardingVersion = 1;
+
   bool _disclaimerAccepted = false;
+  int _onboardingCompletedVersion = 0;
+  UsageFocus _usageFocus = UsageFocus.comprehensive;
+  bool _inventoryAutoDeduct = true;
   bool _journalDisclaimerAccepted = false;
   bool _showJournalDrugs = false;
   final Set<JournalGroup> _enabledJournalGroups = {};
@@ -353,6 +376,12 @@ class AppPreferencesStore extends ChangeNotifier {
   SharedPreferences? _prefs;
 
   bool get disclaimerAccepted => _disclaimerAccepted;
+  int get onboardingCompletedVersion => _onboardingCompletedVersion;
+  bool get needsOnboarding =>
+      !_disclaimerAccepted ||
+      _onboardingCompletedVersion < currentOnboardingVersion;
+  UsageFocus get usageFocus => _usageFocus;
+  bool get inventoryAutoDeduct => _inventoryAutoDeduct;
   bool get journalDisclaimerAccepted => _journalDisclaimerAccepted;
   bool get showJournalDrugs => _showJournalDrugs;
   bool get minimizeToTray => _minimizeToTray;
@@ -407,15 +436,21 @@ class AppPreferencesStore extends ChangeNotifier {
     _prefs = prefs ?? await SharedPreferences.getInstance();
     final raw = _prefs?.getString(storageKey);
     if (raw == null || raw.isEmpty) {
-      // First launch: make the everyday psychoactive category available.
-      _enabledJournalGroups.add(JournalGroup.common);
-      _acceptedJournalGroups.add(JournalGroup.common);
-      _showJournalDrugs = true;
+      // Fresh install: require full-screen onboarding + per-library disclaimer
+      // confirmation before enabling psychoactive substance groups.
       return;
     }
     try {
       final parsed = Map<String, dynamic>.from(jsonDecode(raw) as Map);
       _disclaimerAccepted = parsed['disclaimerAccepted'] == true;
+      _onboardingCompletedVersion =
+          (parsed['onboardingCompletedVersion'] as num?)?.toInt() ?? 0;
+      if (parsed.containsKey('usageFocus')) {
+        _usageFocus = UsageFocus.fromId(parsed['usageFocus']?.toString());
+      }
+      if (parsed.containsKey('inventoryAutoDeduct')) {
+        _inventoryAutoDeduct = parsed['inventoryAutoDeduct'] != false;
+      }
       _journalDisclaimerAccepted = parsed['journalDisclaimerAccepted'] == true;
       _showJournalDrugs = parsed['showJournalDrugs'] == true;
       _blackZoneUnlocked = parsed['blackZoneUnlocked'] == true;
@@ -516,6 +551,9 @@ class AppPreferencesStore extends ChangeNotifier {
         storageKey,
         jsonEncode({
           'disclaimerAccepted': _disclaimerAccepted,
+          'onboardingCompletedVersion': _onboardingCompletedVersion,
+          'usageFocus': _usageFocus.id,
+          'inventoryAutoDeduct': _inventoryAutoDeduct,
           'journalDisclaimerAccepted': _journalDisclaimerAccepted,
           'showJournalDrugs': _showJournalDrugs,
           'journalGroups': _enabledJournalGroups
@@ -577,6 +615,64 @@ class AppPreferencesStore extends ChangeNotifier {
   void acceptDisclaimer() {
     if (_disclaimerAccepted) return;
     _disclaimerAccepted = true;
+    notifyListeners();
+    _persist();
+  }
+
+  void completeOnboarding() {
+    if (_disclaimerAccepted &&
+        _onboardingCompletedVersion >= currentOnboardingVersion) {
+      return;
+    }
+    _disclaimerAccepted = true;
+    _onboardingCompletedVersion = currentOnboardingVersion;
+    notifyListeners();
+    _persist();
+  }
+
+  void resetOnboardingForReplay() {
+    _onboardingCompletedVersion = 0;
+    notifyListeners();
+    _persist();
+  }
+
+  void setUsageFocus(UsageFocus focus, {bool applyPresets = true}) {
+    _usageFocus = focus;
+    if (applyPresets) {
+      switch (focus) {
+        case UsageFocus.hrt:
+          if (_mode == HrtTargetMode.none) {
+            _mode = HrtTargetMode.feminizing;
+          }
+          _mobileHomeStyle = MobileHomeStyle.timeline;
+          _showEffectCurve = true;
+          _timelineShowStateNotes = true;
+          _timelineShowToleranceCard = false;
+          _inventoryAutoDeduct = true;
+        case UsageFocus.medication:
+          _mode = HrtTargetMode.none;
+          _mobileHomeStyle = MobileHomeStyle.timeline;
+          _showEffectCurve = true;
+          _timelineShowStateNotes = true;
+          _timelineShowToleranceCard = true;
+          _inventoryAutoDeduct = true;
+        case UsageFocus.comprehensive:
+          _mode = HrtTargetMode.none;
+          _mobileHomeStyle = MobileHomeStyle.timeline;
+          _showEffectCurve = true;
+          _toleranceAttenuationEnabled = true;
+          _timelineShowStateNotes = true;
+          _timelineShowToleranceCard = true;
+          _inventoryAutoDeduct = true;
+      }
+    }
+    notifyListeners();
+    _persist();
+  }
+
+  void setInventoryAutoDeduct(bool enabled) {
+    if (_inventoryAutoDeduct == enabled) return;
+    _inventoryAutoDeduct = enabled;
     notifyListeners();
     _persist();
   }

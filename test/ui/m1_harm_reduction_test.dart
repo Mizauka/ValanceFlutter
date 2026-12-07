@@ -20,7 +20,10 @@ Future<ValenceAppController> _createM1TestController(
   WidgetTester tester,
 ) async {
   SharedPreferences.setMockInitialValues({
-    'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+    'valence-app-preferences-v1': jsonEncode({
+      'disclaimerAccepted': true,
+      'onboardingCompletedVersion': 1,
+    }),
   });
   final ctrl = ValenceAppController();
   await tester.runAsync(
@@ -309,7 +312,10 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         SharedPreferences.setMockInitialValues({
-          'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+          'valence-app-preferences-v1': jsonEncode({
+      'disclaimerAccepted': true,
+      'onboardingCompletedVersion': 1,
+    }),
         });
         final ctrl = ValenceAppController();
         addTearDown(ctrl.dispose);

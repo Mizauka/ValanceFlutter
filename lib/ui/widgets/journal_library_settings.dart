@@ -123,7 +123,10 @@ class _JournalLibrarySettingsState extends State<JournalLibrarySettings> {
     final loaded = await widget.ctrl.engine.ensureJournalGroupLoaded(group);
     if (!loaded) {
       if (mounted) {
-        widget.ctrl.toast.show('无法载入该分类的数据文件', tone: VlToastTone.error);
+        widget.ctrl.toast.show(
+          widget.ctrl.messages.errors.unknownError,
+          tone: VlToastTone.error,
+        );
       }
       return;
     }
@@ -240,7 +243,11 @@ class _GroupRow extends StatelessWidget {
                   variant: VlButtonVariant.ghost,
                   icon: 'alert-circle',
                   onPressed: onDisclaimer,
-                  child: const Text('查看免责声明'),
+                  child: Text(
+                    ValenceScope.of(
+                      context,
+                    ).messages.onboardingInventory.viewDisclaimerBtn,
+                  ),
                 ),
               ),
             ],

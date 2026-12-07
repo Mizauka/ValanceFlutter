@@ -504,46 +504,49 @@ class _ValenceEffectChartState extends State<ValenceEffectChart> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1.5,
+                          ),
                           color: it.highlightPrimary
                               ? t.primary.soft
                               : it.highlightSecondary
                               ? t.secondary.soft
                               : t.bgChip,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          it.phaseLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: it.highlightPrimary
-                                ? t.primary.text
-                                : it.highlightSecondary
-                                ? t.secondary.text
-                                : t.textSecondary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                          child: Text(
+                            it.phaseLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: it.highlightPrimary
+                                  ? t.primary.text
+                                  : it.highlightSecondary
+                                  ? t.secondary.text
+                                  : t.textSecondary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        it.netPct != null
-                            ? '${it.pct}% · NE ${it.netPct}%'
-                            : (it.receptorR < 0.98
-                                  ? '${it.pct}% · R${(it.receptorR * 100).round()}%'
-                                  : '${it.pct}%'),
-                        style: TextStyle(
-                          color: t.textPrimary,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      Flexible(
+                        child: Text(
+                          it.netPct != null
+                              ? '${it.pct}% · NE ${it.netPct}%'
+                              : (it.receptorR < 0.98
+                                    ? '${it.pct}% · R${(it.receptorR * 100).round()}%'
+                                    : '${it.pct}%'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: t.textPrimary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
                     ],

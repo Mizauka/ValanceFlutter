@@ -21,10 +21,11 @@ import 'shell/shell_chrome_bars.dart';
 import 'shell/shell_routing.dart';
 import 'views/curve_workspace.dart';
 import 'views/help_view.dart';
+import 'views/onboarding/onboarding_flow_view.dart';
 import 'views/timeline/mobile_vertical_timeline_home.dart';
 import 'views/timeline/vertical_timeline_model.dart';
+import 'views/tools/tools_hub_view.dart';
 import 'widgets/command_palette_dialog.dart';
-import 'widgets/disclaimer_dialogs.dart';
 
 class ValenceShell extends StatefulWidget {
   const ValenceShell({super.key});
@@ -54,7 +55,6 @@ class _ValenceShellState extends State<ValenceShell>
   bool _backCanceling = false;
   double? _syncedViewportW;
   final List<MobileSheetState> _cachedMobileSheets = [];
-  bool _startupDisclaimerPrompted = false;
   Timer? _ddiTicker;
   final VlExpandableHeaderController _mobileHeaderCtrl =
       VlExpandableHeaderController();
@@ -120,15 +120,6 @@ class _ValenceShellState extends State<ValenceShell>
     _ddiTicker ??= Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) ctrl.engine.refreshActiveDdiWarnings();
     });
-    if (!_startupDisclaimerPrompted && !ctrl.prefs.disclaimerAccepted) {
-      _startupDisclaimerPrompted = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || ctrl.prefs.disclaimerAccepted) return;
-        unawaited(
-          showGeneralDisclaimerDialog(context, ctrl, requireAcceptance: true),
-        );
-      });
-    }
   }
 
   @override
@@ -422,8 +413,20 @@ class _ValenceShellState extends State<ValenceShell>
             child: VlScaleScope(
               scale: scale,
               child: ListenableBuilder(
-                listenable: ctrl.workbench,
+                listenable: Listenable.merge([ctrl.workbench, ctrl.prefs]),
                 builder: (context, _) {
+                  if (ctrl.prefs.needsOnboarding) {
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        const OnboardingFlowView(),
+                        VlToastOverlay(
+                          controller: ctrl.toast,
+                          bottomOffset: isMobile ? 76 : 38,
+                        ),
+                      ],
+                    );
+                  }
                   final wb = ctrl.workbench;
                   final activeStack = wb.mobileSheetStack;
                   for (var i = 0; i < activeStack.length; i++) {
@@ -959,6 +962,21 @@ class _ValenceShellState extends State<ValenceShell>
                 ),
               ),
               VlSnapPage(
+                id: MobileTab.tools.name,
+                child: trackTabScroll(
+                  MobileTab.tools,
+                  VlScrollArea(
+                    padding: EdgeInsets.fromLTRB(
+                      scale.panePad,
+                      0,
+                      scale.panePad,
+                      dockBottomPad,
+                    ),
+                    child: const ToolsHubView(),
+                  ),
+                ),
+              ),
+              VlSnapPage(
                 id: MobileTab.help.name,
                 child: trackTabScroll(
                   MobileTab.help,
@@ -1099,6 +1117,11 @@ class _ValenceShellState extends State<ValenceShell>
                         id: MobileTab.calibration.name,
                         icon: 'sparkles',
                         label: msg.nav.mobileDock.calibration,
+                      ),
+                      VlDockItem(
+                        id: MobileTab.tools.name,
+                        icon: 'sliders',
+                        label: msg.insightsTools.toolsNavLabel,
                       ),
                       VlDockItem(
                         id: MobileTab.help.name,

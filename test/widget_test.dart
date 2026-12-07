@@ -7,7 +7,10 @@ import 'package:valence_app/state/app_scope.dart';
 void main() {
   testWidgets('boots', (tester) async {
     SharedPreferences.setMockInitialValues({
-      'valence-app-preferences-v1': jsonEncode({'disclaimerAccepted': true}),
+      'valence-app-preferences-v1': jsonEncode({
+        'disclaimerAccepted': true,
+        'onboardingCompletedVersion': 1,
+      }),
     });
     final c = ValenceAppController();
     await tester.runAsync(() => c.init(loadBundledAssets: false, presetDrugs: []));

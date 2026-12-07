@@ -15,6 +15,8 @@ enum ActivitySection {
   feelings,
   library,
   plans,
+  inventory,
+  tools,
   colors,
   interactions,
   help,
@@ -26,7 +28,7 @@ enum RightPanelTab { calibration, inspector }
 
 enum DualActiveSide { left, right, none }
 
-enum MobileTab { curve, records, calibration, help }
+enum MobileTab { curve, records, calibration, tools, help }
 
 enum MobileRecordsSubTab { history, plans }
 
@@ -50,6 +52,21 @@ enum MobileSheetKind {
   feelingNote,
   feelingDetail,
   timelineOptions,
+  inventory,
+  insightAdherence,
+  insightInBody,
+  insightReceptorLoad,
+  insightPatterns,
+  insightReports,
+  toolPillbox,
+  toolHalfLife,
+  toolSteadyState,
+  toolInjection,
+  toolPharmacologySearch,
+  toolReceptorSearch,
+  toolDiazepamEq,
+  toolOpioidMme,
+  toolSolutionCalc,
 }
 
 class MobileSheetState {
@@ -89,6 +106,21 @@ enum WorkspaceTabKind {
   feelingNote,
   feelingDetail,
   emergencyHotlines,
+  inventory,
+  insightAdherence,
+  insightInBody,
+  insightReceptorLoad,
+  insightPatterns,
+  insightReports,
+  toolPillbox,
+  toolHalfLife,
+  toolSteadyState,
+  toolInjection,
+  toolPharmacologySearch,
+  toolReceptorSearch,
+  toolDiazepamEq,
+  toolOpioidMme,
+  toolSolutionCalc,
 }
 
 class WorkspaceTab {
@@ -1071,6 +1103,150 @@ class WorkbenchStore extends ChangeNotifier {
     );
     notifyListeners();
   }
+
+  void _openModulePage({
+    required MobileSheetKind mobileKind,
+    required WorkspaceTabKind desktopKind,
+    required String tabId,
+    required String title,
+    required String subtitle,
+  }) {
+    if (isMobile) {
+      _mobileDrawerOpen = false;
+      _pushMobileSheet(MobileSheetState(kind: mobileKind, title: title));
+      notifyListeners();
+      return;
+    }
+    _openOrFocusTab(
+      WorkspaceTab(
+        id: tabId,
+        kind: desktopKind,
+        title: title,
+        subtitle: subtitle,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void openInventoryPage(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.inventory,
+    desktopKind: WorkspaceTabKind.inventory,
+    tabId: 'inventory',
+    title: getTvpMessages(locale).onboardingInventory.inventoryTitle,
+    subtitle: 'STOCK',
+  );
+
+  void openInsightAdherence(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.insightAdherence,
+    desktopKind: WorkspaceTabKind.insightAdherence,
+    tabId: 'insight-adherence',
+    title: getTvpMessages(locale).insightsTools.adherenceTitle,
+    subtitle: 'INSIGHT',
+  );
+
+  void openInsightInBody(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.insightInBody,
+    desktopKind: WorkspaceTabKind.insightInBody,
+    tabId: 'insight-inbody',
+    title: getTvpMessages(locale).insightsTools.inBodyTitle,
+    subtitle: 'INSIGHT',
+  );
+
+  void openInsightReceptorLoad(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.insightReceptorLoad,
+    desktopKind: WorkspaceTabKind.insightReceptorLoad,
+    tabId: 'insight-receptor-load',
+    title: getTvpMessages(locale).insightsTools.receptorLoadTitle,
+    subtitle: 'INSIGHT',
+  );
+
+  void openInsightPatterns(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.insightPatterns,
+    desktopKind: WorkspaceTabKind.insightPatterns,
+    tabId: 'insight-patterns',
+    title: getTvpMessages(locale).insightsTools.patternsTitle,
+    subtitle: 'INSIGHT',
+  );
+
+  void openInsightReports(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.insightReports,
+    desktopKind: WorkspaceTabKind.insightReports,
+    tabId: 'insight-reports',
+    title: getTvpMessages(locale).insightsTools.reportsTitle,
+    subtitle: 'REPORT',
+  );
+
+  void openToolPillbox(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.toolPillbox,
+    desktopKind: WorkspaceTabKind.toolPillbox,
+    tabId: 'tool-pillbox',
+    title: getTvpMessages(locale).insightsTools.toolPillboxTitle,
+    subtitle: 'TOOL',
+  );
+
+  void openToolHalfLife(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.toolHalfLife,
+    desktopKind: WorkspaceTabKind.toolHalfLife,
+    tabId: 'tool-halflife',
+    title: getTvpMessages(locale).insightsTools.toolHalfLifeTitle,
+    subtitle: 'PK',
+  );
+
+  void openToolSteadyState(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.toolSteadyState,
+    desktopKind: WorkspaceTabKind.toolSteadyState,
+    tabId: 'tool-steadystate',
+    title: getTvpMessages(locale).insightsTools.toolSteadyStateTitle,
+    subtitle: 'PK',
+  );
+
+  void openToolInjection(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.toolInjection,
+    desktopKind: WorkspaceTabKind.toolInjection,
+    tabId: 'tool-injection',
+    title: getTvpMessages(locale).insightsTools.toolInjectionTitle,
+    subtitle: 'DEPOT',
+  );
+
+  void openToolPharmacologySearch(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.toolPharmacologySearch,
+    desktopKind: WorkspaceTabKind.toolPharmacologySearch,
+    tabId: 'tool-pharmacology-search',
+    title: getTvpMessages(locale).insightsTools.toolPharmSearchTitle,
+    subtitle: 'SEARCH',
+  );
+
+  void openToolReceptorSearch(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.toolReceptorSearch,
+    desktopKind: WorkspaceTabKind.toolReceptorSearch,
+    tabId: 'tool-receptor-search',
+    title: getTvpMessages(locale).insightsTools.toolReceptorSearchTitle,
+    subtitle: 'TARGET',
+  );
+
+  void openToolDiazepamEq(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.toolDiazepamEq,
+    desktopKind: WorkspaceTabKind.toolDiazepamEq,
+    tabId: 'tool-diazepam-eq',
+    title: getTvpMessages(locale).insightsTools.toolDiazepamTitle,
+    subtitle: 'BZD',
+  );
+
+  void openToolOpioidMme(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.toolOpioidMme,
+    desktopKind: WorkspaceTabKind.toolOpioidMme,
+    tabId: 'tool-opioid-mme',
+    title: getTvpMessages(locale).insightsTools.toolOpioidMmeTitle,
+    subtitle: 'MME',
+  );
+
+  void openToolSolutionCalc(VlLocale locale) => _openModulePage(
+    mobileKind: MobileSheetKind.toolSolutionCalc,
+    desktopKind: WorkspaceTabKind.toolSolutionCalc,
+    tabId: 'tool-solution-calc',
+    title: getTvpMessages(locale).insightsTools.toolSolutionTitle,
+    subtitle: 'SOL',
+  );
 
   void openDoseInspector(String doseId, VlLocale locale) {
     _editingDoseId = doseId;
