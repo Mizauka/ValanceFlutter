@@ -1059,7 +1059,6 @@ class TimelineFloatingStateNotesCard extends StatelessWidget {
     final scale = context.vlScale;
     final loc = ctrl.locale.locale;
     final fMsg = ctrl.messages.feelings;
-    final tl = ctrl.messages.timelineHome;
 
     final rawAdvice = nowH != null
         ? ctrl.feelings.adviceAt(nowH!)
@@ -1070,55 +1069,7 @@ class TimelineFloatingStateNotesCard extends StatelessWidget {
     ];
 
     if (allAdvice.isEmpty) {
-      final accent = t.secondary.base;
-      return Container(
-        constraints: const BoxConstraints(minHeight: collapsedHeight),
-        decoration: BoxDecoration(
-          color: Color.alphaBlend(accent.withValues(alpha: 0.11), t.bgElevated),
-          border: Border(left: BorderSide(color: accent, width: 3)),
-        ),
-        padding: const EdgeInsets.fromLTRB(11, 11, 11, 10.5),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 18),
-              child: Row(
-                children: [
-                  VlIcon('compass', size: 13, color: accent),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      tl.stateNotesCardTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.textPrimary,
-                        fontSize: scale.fontSm,
-                        fontWeight: FontWeight.w600,
-                        height: 1.25,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              tl.stateNotesEmptyHint,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: t.textSecondary,
-                fontSize: scale.fontXs,
-                height: 1.48,
-              ),
-            ),
-          ],
-        ),
-      );
+      return const SizedBox.shrink();
     }
 
     final first = allAdvice.first;

@@ -1045,9 +1045,15 @@ void main() {
           findsOneWidget,
         );
 
+        // With no active notices at Now, Status Watch auto-hides cleanly.
+        expect(
+          find.byKey(const ValueKey('timeline-floating-state-notes')),
+          findsNothing,
+        );
+
         // 2. Scroll UP while Citalopram's natural Y is STILL above its sticky
-        //    slot (`slotY = 149.0`, so ~`natY = 95px` at ~8.5h after Cit) ->
-        //    BOTH cards stay pinned cleanly!
+        //    slot (`slotY = 80.5` when Status Watch is hidden, so `natY = 55px`)
+        //    -> BOTH cards stay pinned cleanly!
         final timelineScroll = tester
             .widgetList<SingleChildScrollView>(
               find.descendant(
@@ -1069,9 +1075,9 @@ void main() {
             .single;
         final citNatCanvasY =
             16.0 + (citDose.timeH - painter.topEpochH) * painter.pxPerHour;
-        // Put Cit's natural viewport Y at `100.0` (`< 149.0` Slot 1!) -> STILL docked!
+        // Put Cit's natural viewport Y at `55.0` (`< 80.5` Slot 1!) -> STILL docked!
         timelineScroll.controller!.jumpTo(
-          (citNatCanvasY - 100.0).clamp(0.0, 5000.0),
+          (citNatCanvasY - 55.0).clamp(0.0, 5000.0),
         );
         await tester.pumpAndSettle();
         expect(sessionWidgetOf(citCardFinder).isDocked, isTrue);
@@ -1135,7 +1141,7 @@ void main() {
         // Mid-flight scroll reversal (released -> re-docked -> released) glides
         // smoothly with zero exceptions and exact final state.
         timelineScroll.controller!.jumpTo(
-          (citNatCanvasY - 100.0).clamp(0.0, 5000.0),
+          (citNatCanvasY - 55.0).clamp(0.0, 5000.0),
         );
         await tester.pump(const Duration(milliseconds: 50));
         expect(sessionWidgetOf(citCardFinder).isDocked, isTrue);
@@ -1155,8 +1161,8 @@ void main() {
           findsOneWidget,
         );
 
-        // 4a. Scroll UP while EV's natural Y is still above Slot 0 (`natY = 30px < 78.5`)
-        //     -> EV stays pinned cleanly!
+        // 4a. Scroll UP while EV's natural Y is still above Slot 0
+        //     (`natY = -20px < 10.0` when Status Watch is hidden) -> EV stays pinned cleanly!
         final painterBeforeEv = tester
             .widgetList<CustomPaint>(find.byType(CustomPaint))
             .map((w) => w.painter)
@@ -1167,12 +1173,12 @@ void main() {
             (evDose.timeH - painterBeforeEv.topEpochH) *
                 painterBeforeEv.pxPerHour;
         timelineScroll.controller!.jumpTo(
-          (evNatCanvasY - 30.0).clamp(0.0, 5000.0),
+          (evNatCanvasY + 20.0).clamp(0.0, 5000.0),
         );
         await tester.pumpAndSettle();
         expect(sessionWidgetOf(evCardFinder).isDocked, isTrue);
 
-        // 4b. Scroll UP past Slot 0 (`natY = 120px > 78.5`) -> EV releases
+        // 4b. Scroll UP past Slot 0 (`natY = 120px > 10.0`) -> EV releases
         //     smoothly onto its natural scroll coordinate!
         final painterNow = tester
             .widgetList<CustomPaint>(find.byType(CustomPaint))
@@ -1271,8 +1277,8 @@ void main() {
         expect(cardWidget().isDocked, isTrue);
 
         // Scroll UP while 130h-ago EV's natural viewport Y is still above
-        // Slot 0 (`natY = 20px < 78.5`), dwarfed by the 30-day-old 12mg peak ->
-        // absorption-window guard keeps EV pinned cleanly!
+        // Slot 0 (`natY = -20px < 10.0` when Status Watch is hidden), dwarfed
+        // by the 30-day-old 12mg peak -> absorption-window guard keeps EV pinned cleanly!
         final viewAxis = tester
             .widgetList<CustomPaint>(find.byType(CustomPaint))
             .map((w) => w.painter)
@@ -1287,7 +1293,7 @@ void main() {
         final evNatCanvasY =
             16.0 + (recentEvH - painterExt.topEpochH) * painterExt.pxPerHour;
         scrollView.controller!.jumpTo(
-          (evNatCanvasY - 20.0).clamp(0.0, 10000.0),
+          (evNatCanvasY + 20.0).clamp(0.0, 10000.0),
         );
         await tester.pumpAndSettle();
         expect(cardWidget().isDocked, isTrue);
@@ -1871,6 +1877,16 @@ void main() {
           tester.getTopLeft(doseCardFinder).dy,
           closeTo(doseTopBefore, 0.01),
         );
+
+        // 4. Clearing all active notices auto-hides Status Watch cleanly even
+        //    while `timelineShowStateNotes` remains enabled.
+        await tester.runAsync(
+          () => ctrl.feelings.deleteFeeling(ctrl.feelings.entries.first.id),
+        );
+        await tester.pumpAndSettle();
+        expect(ctrl.prefs.timelineShowStateNotes, isTrue);
+        expect(ctrl.feelings.advice, isEmpty);
+        expect(stateNotesFinder, findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
@@ -1974,7 +1990,13 @@ void main() {
             .toList();
 
         void assertAllWithinSafeZone() {
-          final topBound = tester.getRect(stateNotesFinder).bottom;
+          final topBound = stateNotesFinder.evaluate().isNotEmpty
+              ? tester.getRect(stateNotesFinder).bottom
+              : tester
+                    .getRect(
+                      find.byKey(const ValueKey('timeline-horizontal-axis-bar')),
+                    )
+                    .bottom;
           final botBound = tester.getRect(tolCardFinder).top;
           for (final el in find.byType(TimelineSessionCard).evaluate()) {
             final card = el.widget as TimelineSessionCard;

@@ -1089,16 +1089,18 @@ class _MobileVerticalTimelineHomeState
                           wideFeelingCards: isMoodOnlyTimeline,
                         );
 
-                        final showStateNotes =
-                            ctrl.prefs.timelineShowStateNotes;
-                        final showToleranceCard =
-                            !isMoodOnlyTimeline &&
-                            ctrl.prefs.timelineShowToleranceCard;
                         final hasAdvice = ctrl.feelings
                             .adviceAt(nowH)
                             .isNotEmpty;
+                        // Auto-hide floating Status Watch whenever there are no
+                        // active notices so it never blocks the top of the chart.
+                        final showStateNotes =
+                            ctrl.prefs.timelineShowStateNotes && hasAdvice;
+                        final showToleranceCard =
+                            !isMoodOnlyTimeline &&
+                            ctrl.prefs.timelineShowToleranceCard;
                         final effectiveStateNotesExpanded =
-                            showStateNotes && hasAdvice && _stateNotesExpanded;
+                            showStateNotes && _stateNotesExpanded;
                         if (_stateNotesExpanded &&
                             !effectiveStateNotesExpanded) {
                           WidgetsBinding.instance.addPostFrameCallback((_) {
