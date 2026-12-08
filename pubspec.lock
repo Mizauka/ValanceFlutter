@@ -631,7 +631,7 @@ packages:
     description:
       path: "."
       ref: "v0.5.0-alpha.29"
-      resolved-ref: "ada3dfe0b1ad1088b0f5ce20246f113958d7269a"
+      resolved-ref: ada3dfe0b1ad1088b0f5ce20246f113958d7269a
       url: "https://github.com/Mizauka/ValanceUIFlutter.git"
     source: git
     version: "0.5.0-alpha.29"
@@ -640,7 +640,7 @@ packages:
     description:
       path: "."
       ref: "v0.2.0-alpha.6"
-      resolved-ref: "b5090fd2764dba00ee3da07b2d9fbc993d35a89f"
+      resolved-ref: b5090fd2764dba00ee3da07b2d9fbc993d35a89f
       url: "https://github.com/Mizauka/ValenceDrugDataList.git"
     source: git
     version: "0.2.0-alpha.6"
