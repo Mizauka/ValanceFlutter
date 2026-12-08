@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
 import 'package:valence_app/engine/index.dart';
+import 'package:valence_app/i18n/i18n.dart';
 import 'package:valence_app/main.dart';
 import 'package:valence_app/state/app_preferences_store.dart';
 import 'package:valence_app/state/app_scope.dart';
@@ -2372,9 +2373,11 @@ void main() {
         await tester.pumpAndSettle();
 
         // Verify mobile drawer renders full-bleed two-tone backdrop while
-        // sinking/rising so bottom & left screen edges never leak background.
+        // sinking/rising, expands to full screen with a standard top bar across
+        // all 3 sections, standard-size buttons, and closes via the close button.
         ctrl.workbench.setMobileDockDetent(VlDockDetent.docked);
         await tester.pumpAndSettle();
+        ctrl.workbench.setMobileDrawerSection(MobileDrawerSection.library);
         ctrl.workbench.setMobileDrawerOpen(true);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 40));
@@ -2383,8 +2386,77 @@ void main() {
           find.byKey(const ValueKey('mobile-drawer-full-bleed-backdrop')),
         );
         expect(backdropRect, drawerRect);
-        ctrl.workbench.setMobileDrawerOpen(false);
+
         await tester.pumpAndSettle();
+        // Full-screen drawer width equals full viewport width (390px)
+        expect(
+          tester
+              .getTopLeft(
+                find.byKey(const ValueKey('vl-push-drawer-main-shell')),
+              )
+              .dx,
+          closeTo(390.0, 0.5),
+        );
+        final topBarFinder = find.byKey(
+          const ValueKey('mobile-drawer-top-bar'),
+        );
+        expect(topBarFinder, findsOneWidget);
+        expect(
+          find.descendant(
+            of: topBarFinder,
+            matching: find.text(ctrl.messages.library.title),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(VlPanelHeader), findsNothing);
+
+        final closeBtnFinder = find.byKey(
+          const ValueKey('mobile-drawer-close-btn'),
+        );
+        final closeBtnSize = tester.getSize(closeBtnFinder);
+        expect(closeBtnSize.width, closeTo(44.0, 0.5));
+        expect(closeBtnSize.height, closeTo(44.0, 0.5));
+
+        final customBtnFinder = find.byKey(
+          const ValueKey('mobile-drawer-library-custom-btn'),
+        );
+        expect(customBtnFinder, findsOneWidget);
+        expect(tester.getSize(customBtnFinder).height, closeTo(44.0, 0.5));
+
+        // Switch to Tools -> standard top bar carries Tools title, zero PanelHeader
+        ctrl.workbench.setMobileDrawerSection(MobileDrawerSection.tools);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: topBarFinder,
+            matching: find.text(ctrl.messages.insightsTools.toolsHubTitle),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(VlPanelHeader), findsNothing);
+
+        // Switch to Substance Colors -> standard top bar carries Colors title
+        // + standard-height Shuffle button (seeded controller has active doses)
+        ctrl.workbench.setMobileDrawerSection(MobileDrawerSection.colors);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: topBarFinder,
+            matching: find.text(ctrl.messages.colorsPanel.title),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(VlPanelHeader), findsNothing);
+        final shuffleBtnFinder = find.byKey(
+          const ValueKey('mobile-drawer-colors-shuffle-btn'),
+        );
+        expect(shuffleBtnFinder, findsOneWidget);
+        expect(tester.getSize(shuffleBtnFinder).height, closeTo(44.0, 0.5));
+
+        // Tapping the circular close button closes the full-screen drawer!
+        await tester.tap(closeBtnFinder);
+        await tester.pumpAndSettle();
+        expect(ctrl.workbench.mobileDrawerOpen, isFalse);
 
         // 5. Re-open dock and verify tapping the quick-log button logs the dose
         //    directly and collapses the dock sheet cleanly!

@@ -14,9 +14,14 @@ import '../../widgets/flat_ui.dart';
 /// sidebar drawer underneath so Back returns straight to Tools) or workspace
 /// tab on desktop.
 class ToolsHubView extends StatelessWidget {
-  const ToolsHubView({super.key, this.inSidebar = false});
+  const ToolsHubView({
+    super.key,
+    this.inSidebar = false,
+    this.hideHeader = false,
+  });
 
   final bool inSidebar;
+  final bool hideHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -186,12 +191,12 @@ class ToolsHubView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PanelHeader(title: it.toolsHubTitle),
+              if (!hideHeader) PanelHeader(title: it.toolsHubTitle),
               Expanded(
                 child: VlScrollArea(
                   padding: EdgeInsets.fromLTRB(
                     scale.panePad,
-                    10,
+                    hideHeader ? 0 : 10,
                     scale.panePad,
                     20 + safeBottom,
                   ),

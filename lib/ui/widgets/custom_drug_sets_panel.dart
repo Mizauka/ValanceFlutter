@@ -100,7 +100,7 @@ class _CustomDrugSetsPanelState extends State<CustomDrugSetsPanel> {
               ),
             ),
             VlButton(
-              size: scale.isPhone ? VlButtonSize.sm : VlButtonSize.md,
+              size: VlButtonSize.md,
               variant: VlButtonVariant.secondary,
               shape: VlButtonShape.pill,
               icon: 'upload',
@@ -149,7 +149,7 @@ class _CustomDrugSetsPanelState extends State<CustomDrugSetsPanel> {
                   ),
                   VlIconButton(
                     icon: 'trash',
-                    size: VlIconButtonSize.sm,
+                    size: VlIconButtonSize.md,
                     tone: VlIconButtonTone.danger,
                     disabled: _deleting,
                     onPressed: () => _deleteSet(name),

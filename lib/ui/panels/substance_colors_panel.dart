@@ -21,6 +21,19 @@ class _UsedSubstanceItem {
   final String hexColor;
 }
 
+/// Collects distinct substance color keys present in the user's logged doses.
+List<String> collectUsedSubstanceColorKeys(ValenceAppController ctrl) {
+  final keys = <String>{};
+  for (final dose in ctrl.engine.doses) {
+    final drug = ctrl.engine.getDrug(dose.drugId);
+    final key = drug != null
+        ? resolveSubstanceColorKey(drug: drug)
+        : resolveSubstanceColorKey(drugId: dose.drugId, name: dose.drugName);
+    keys.add(key);
+  }
+  return keys.toList(growable: false);
+}
+
 class SubstanceColorsPanel extends StatelessWidget {
   const SubstanceColorsPanel({super.key, this.hideHeader = false});
 
@@ -86,9 +99,7 @@ class SubstanceColorsPanel extends StatelessWidget {
                   title: msg.title,
                   action: used.isNotEmpty
                       ? VlButton(
-                          size: scale.isPhone
-                              ? VlButtonSize.sm
-                              : VlButtonSize.md,
+                          size: VlButtonSize.md,
                           variant: VlButtonVariant.secondary,
                           shape: VlButtonShape.pill,
                           icon: 'sparkles',
@@ -185,7 +196,7 @@ class SubstanceColorsPanel extends StatelessWidget {
                                               ),
                                               const SizedBox(width: 8),
                                               VlButton(
-                                                size: VlButtonSize.xs,
+                                                size: VlButtonSize.md,
                                                 variant:
                                                     VlButtonVariant.outline,
                                                 shape: VlButtonShape.pill,
@@ -216,9 +227,7 @@ class SubstanceColorsPanel extends StatelessWidget {
                                                     Text(
                                                       item.hexColor,
                                                       style: TextStyle(
-                                                        fontSize: scale.isPhone
-                                                            ? 16
-                                                            : 11,
+                                                        fontSize: scale.fontSm,
                                                         fontWeight:
                                                             FontWeight.w600,
                                                         fontFeatures: const [
@@ -229,10 +238,10 @@ class SubstanceColorsPanel extends StatelessWidget {
                                                   ],
                                                 ),
                                               ),
-                                              const SizedBox(width: 5),
+                                              const SizedBox(width: 6),
                                               VlIconButton(
                                                 icon: 'refresh',
-                                                size: VlIconButtonSize.sm,
+                                                size: VlIconButtonSize.md,
                                                 onPressed: () => ctrl.colors
                                                     .randomizeSubstanceColor(
                                                       item.key,

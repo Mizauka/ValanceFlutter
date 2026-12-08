@@ -121,7 +121,7 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                 PanelHeader(
                   title: msg.library.title,
                   action: VlButton(
-                    size: scale.isPhone ? VlButtonSize.sm : VlButtonSize.md,
+                    size: VlButtonSize.md,
                     variant: VlButtonVariant.secondary,
                     shape: VlButtonShape.pill,
                     icon: 'plus',
@@ -195,7 +195,11 @@ class _DrugLibraryPanelState extends State<DrugLibraryPanel> {
                               scale.panePad,
                               scale.panePad,
                               scale.panePad,
-                              scale.isPhone ? 120 : scale.panePad,
+                              scale.isPhone
+                                  ? scale.panePad +
+                                        MediaQuery.paddingOf(context).bottom +
+                                        16
+                                  : scale.panePad,
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -58,9 +58,12 @@ class _ValenceShellState extends State<ValenceShell>
   Timer? _ddiTicker;
   final VlExpandableHeaderController _mobileHeaderCtrl =
       VlExpandableHeaderController();
+  final VlExpandableHeaderController _mobileDrawerHeaderCtrl =
+      VlExpandableHeaderController();
   final Map<MobileTab, double> _mobileTabScrollPixels = {};
   MobileTab? _lastMobileTab;
   MobileRecordsSubTab? _lastMobileSubTab;
+  MobileDrawerSection? _lastMobileDrawerSection;
   double _deviceCornerRadius = 0.0;
   int? _activeBackMousePointer;
   DateTime? _lastBackMouseUpAt;
@@ -144,6 +147,7 @@ class _ValenceShellState extends State<ValenceShell>
     }
     _ddiTicker?.cancel();
     _mobileHeaderCtrl.dispose();
+    _mobileDrawerHeaderCtrl.dispose();
     _shellFocusNode.dispose();
     super.dispose();
   }
@@ -456,7 +460,10 @@ class _ValenceShellState extends State<ValenceShell>
                         mobileDrawerCornerRadius: _deviceCornerRadius,
                         mobileBackProgress: _backDrawer,
                         onMobileDrawerChanged: (open) {
-                          if (!open) _dismissKeyboard();
+                          if (!open) {
+                            _dismissKeyboard();
+                            _mobileDrawerHeaderCtrl.reset();
+                          }
                           wb.setMobileDrawerOpen(open);
                           if (open &&
                               wb.mobileDrawerSection ==
@@ -855,19 +862,28 @@ class _ValenceShellState extends State<ValenceShell>
     double imeBottom,
   ) {
     final t = context.vl;
+    final scale = context.vlScale;
     final wb = ctrl.workbench;
     final safeTop = MediaQuery.paddingOf(context).top;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final drawerIme = math.max(0.0, imeBottom - safeBottom);
+    final collapsedBarH = scale.rowHeight + scale.panePad * 2 + safeTop;
+
+    if (_lastMobileDrawerSection != wb.mobileDrawerSection) {
+      _lastMobileDrawerSection = wb.mobileDrawerSection;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _mobileDrawerHeaderCtrl.reset();
+      });
+    }
 
     Widget content;
     switch (wb.mobileDrawerSection) {
       case MobileDrawerSection.library:
-        content = const DrugLibraryPanel();
+        content = const DrugLibraryPanel(hideHeader: true);
       case MobileDrawerSection.tools:
-        content = const ToolsHubView(inSidebar: true);
+        content = const ToolsHubView(inSidebar: true, hideHeader: true);
       case MobileDrawerSection.colors:
-        content = const SubstanceColorsPanel();
+        content = const SubstanceColorsPanel(hideHeader: true);
     }
 
     return ColoredBox(
@@ -877,15 +893,110 @@ class _ValenceShellState extends State<ValenceShell>
         children: [
           const ShellActivityBar(mobile: true, activeVisible: true),
           Expanded(
-            child: Container(
-              color: t.bgSurface,
-              child: Padding(
-                padding: EdgeInsets.only(top: safeTop, bottom: drawerIme),
-                child: VlTransitionSwitcher(
-                  activeKey: wb.mobileDrawerSection.name,
-                  preset: VlTransitionPreset.slideFadeV,
-                  direction: wb.mobileDrawerDirection,
-                  child: content,
+            child: MediaQuery.removePadding(
+              context: context,
+              removeLeft: true,
+              child: ColoredBox(
+                color: t.bgSurface,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Positioned.fill(
+                      top: collapsedBarH,
+                      child: ClipRect(
+                        child: VlExpandableHeaderBodyShift(
+                          controller: _mobileDrawerHeaderCtrl,
+                          child: VlExpandableHeaderScrollObserver(
+                            controller: _mobileDrawerHeaderCtrl,
+                            child: Padding(
+                              padding: EdgeInsets.only(bottom: drawerIme),
+                              child: VlTransitionSwitcher(
+                                activeKey: wb.mobileDrawerSection.name,
+                                preset: VlTransitionPreset.slideFadeV,
+                                direction: wb.mobileDrawerDirection,
+                                child: content,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([
+                          ctrl.locale,
+                          ctrl.engine,
+                        ]),
+                        builder: (context, _) {
+                          final msg = ctrl.messages;
+                          final loc = ctrl.locale.locale;
+                          final String drawerTitle;
+                          final Widget? drawerTrailing;
+                          switch (wb.mobileDrawerSection) {
+                            case MobileDrawerSection.library:
+                              drawerTitle = msg.library.title;
+                              drawerTrailing = VlButton(
+                                key: const ValueKey(
+                                  'mobile-drawer-library-custom-btn',
+                                ),
+                                size: VlButtonSize.md,
+                                variant: VlButtonVariant.secondary,
+                                shape: VlButtonShape.pill,
+                                icon: 'plus',
+                                onPressed: () =>
+                                    wb.openCustomDrugTab(locale: loc),
+                                child: Text(msg.library.customBtn),
+                              );
+                            case MobileDrawerSection.tools:
+                              drawerTitle = msg.insightsTools.toolsHubTitle;
+                              drawerTrailing = null;
+                            case MobileDrawerSection.colors:
+                              drawerTitle = msg.colorsPanel.title;
+                              final usedKeys =
+                                  collectUsedSubstanceColorKeys(ctrl);
+                              drawerTrailing = usedKeys.isNotEmpty
+                                  ? VlButton(
+                                      key: const ValueKey(
+                                        'mobile-drawer-colors-shuffle-btn',
+                                      ),
+                                      size: VlButtonSize.md,
+                                      variant: VlButtonVariant.secondary,
+                                      shape: VlButtonShape.pill,
+                                      icon: 'sparkles',
+                                      onPressed: () =>
+                                          ctrl.colors.randomizeAllColors(
+                                            usedKeys,
+                                          ),
+                                      child: Text(msg.colorsPanel.shuffleAll),
+                                    )
+                                  : null;
+                          }
+                          return VlCollapsibleMobileBar(
+                            key: const ValueKey('mobile-drawer-top-bar'),
+                            title: drawerTitle,
+                            backgroundColor: t.bgSurface,
+                            controller: _mobileDrawerHeaderCtrl,
+                            safeTop: safeTop,
+                            leading: VlTitleToggleButton(
+                              key: const ValueKey('mobile-drawer-close-btn'),
+                              icon: 'close',
+                              size: scale.rowHeight,
+                              iconSize: 18.0,
+                              circular: true,
+                              onTap: () {
+                                _dismissKeyboard();
+                                wb.setMobileDrawerOpen(false);
+                              },
+                            ),
+                            trailing: drawerTrailing,
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
