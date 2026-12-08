@@ -930,6 +930,26 @@ void main() {
       );
       expect(detentBtnRect.right, closeTo(modeSwitcherRect.right, 0.5));
       expect(modeSwitcherRect.left, closeTo(16.0, 0.5));
+      // Expanded floating sheet top corner radius is strictly concentric with
+      // the circular header buttons (`16 + buttonSize / 2 == 36px`), independent
+      // of deviceCornerRadius (0px on test host).
+      final sheetClip = t.widget<ClipRRect>(
+        find
+            .descendant(
+              of: find.byType(VlDockSheet),
+              matching: find.byType(ClipRRect),
+            )
+            .first,
+      );
+      final sheetRadius = sheetClip.borderRadius as BorderRadius;
+      expect(
+        sheetRadius.topLeft.x,
+        closeTo(16.0 + detentBtnRect.width / 2.0, 0.5),
+      );
+      expect(
+        sheetRadius.topRight.x,
+        closeTo(16.0 + detentBtnRect.width / 2.0, 0.5),
+      );
       expect(t.takeException(), isNull);
     },
   );
