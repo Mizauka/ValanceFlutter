@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:valance_ui/valance_ui.dart' show VlDockStyle;
 
 import '../engine/index.dart' show JournalGroup;
 
@@ -162,6 +163,36 @@ enum MobileHomeStyle {
     }
     return MobileHomeStyle.timeline;
   }
+}
+
+/// User preference for mobile bottom dock & sheet style.
+///
+/// - [auto]: Uses [VlDockStyle.flush] on square screens or devices without a
+///   reported hardware corner radius (`<= 0.5`), and [VlDockStyle.floating] on
+///   rounded-corner displays.
+/// - [floating]: Always uses the floating capsule dock & rounded sheet.
+/// - [flush]: Always uses the edge-to-edge flat non-floating bar & sheet.
+enum MobileDockStylePreference {
+  auto('auto'),
+  floating('floating'),
+  flush('flush');
+
+  const MobileDockStylePreference(this.id);
+  final String id;
+
+  static MobileDockStylePreference fromId(String? raw) {
+    for (final v in MobileDockStylePreference.values) {
+      if (v.id == raw) return v;
+    }
+    return MobileDockStylePreference.auto;
+  }
+
+  VlDockStyle resolve({required double deviceCornerRadius}) => switch (this) {
+    MobileDockStylePreference.floating => VlDockStyle.floating,
+    MobileDockStylePreference.flush => VlDockStyle.flush,
+    MobileDockStylePreference.auto =>
+      deviceCornerRadius > 0.5 ? VlDockStyle.floating : VlDockStyle.flush,
+  };
 }
 
 enum UsageFocus {
@@ -370,6 +401,7 @@ class AppPreferencesStore extends ChangeNotifier {
   HomeLayoutConfig _mobileHomeLayout = kDefaultMobileHomeLayout;
   HomeLayoutConfig _desktopHomeLayout = kDefaultDesktopHomeLayout;
   MobileHomeStyle _mobileHomeStyle = MobileHomeStyle.timeline;
+  MobileDockStylePreference _mobileDockStyle = MobileDockStylePreference.auto;
   bool _timelineShowStateNotes = true;
   bool _timelineShowToleranceCard = true;
   final List<String> _customFeelingTags = [];
@@ -407,6 +439,7 @@ class AppPreferencesStore extends ChangeNotifier {
   HomeLayoutConfig get mobileHomeLayout => _mobileHomeLayout;
   HomeLayoutConfig get desktopHomeLayout => _desktopHomeLayout;
   MobileHomeStyle get mobileHomeStyle => _mobileHomeStyle;
+  MobileDockStylePreference get mobileDockStyle => _mobileDockStyle;
   bool get timelineShowStateNotes => _timelineShowStateNotes;
   bool get timelineShowToleranceCard => _timelineShowToleranceCard;
   List<String> get customFeelingTags =>
@@ -533,6 +566,11 @@ class AppPreferencesStore extends ChangeNotifier {
           parsed['mobileHomeStyle']?.toString(),
         );
       }
+      if (parsed.containsKey('mobileDockStyle')) {
+        _mobileDockStyle = MobileDockStylePreference.fromId(
+          parsed['mobileDockStyle']?.toString(),
+        );
+      }
       if (parsed.containsKey('timelineShowStateNotes')) {
         _timelineShowStateNotes = parsed['timelineShowStateNotes'] != false;
       }
@@ -587,6 +625,7 @@ class AppPreferencesStore extends ChangeNotifier {
           'homeLayoutMobile': _mobileHomeLayout.toJson(),
           'homeLayoutDesktop': _desktopHomeLayout.toJson(),
           'mobileHomeStyle': _mobileHomeStyle.id,
+          'mobileDockStyle': _mobileDockStyle.id,
           'timelineShowStateNotes': _timelineShowStateNotes,
           'timelineShowToleranceCard': _timelineShowToleranceCard,
           'customFeelingTags': List<String>.from(_customFeelingTags),
@@ -607,6 +646,13 @@ class AppPreferencesStore extends ChangeNotifier {
   void setMobileHomeStyle(MobileHomeStyle style) {
     if (_mobileHomeStyle == style) return;
     _mobileHomeStyle = style;
+    notifyListeners();
+    _persist();
+  }
+
+  void setMobileDockStyle(MobileDockStylePreference style) {
+    if (_mobileDockStyle == style) return;
+    _mobileDockStyle = style;
     notifyListeners();
     _persist();
   }

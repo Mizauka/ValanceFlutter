@@ -447,11 +447,16 @@ class _ValenceShellState extends State<ValenceShell>
                   final rightShown = isDual
                       ? wb.dualSide == DualActiveSide.right
                       : wb.rightVisible;
+                  final effectiveDockStyle = ctrl.prefs.mobileDockStyle.resolve(
+                    deviceCornerRadius: _deviceCornerRadius,
+                  );
 
-                  Widget shell = Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      VlWorkbenchShell(
+                  Widget shell = VlDockStyleScope(
+                    style: effectiveDockStyle,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        VlWorkbenchShell(
                         isMobile: isMobile,
                         mobileDrawerOpen: wb.mobileDrawerOpen,
                         mobileDrawerDisabled:
@@ -546,7 +551,11 @@ class _ValenceShellState extends State<ValenceShell>
                               }
                             : null,
                         mobileDock: isMobile
-                            ? _buildMobileDock(context, ctrl)
+                            ? _buildMobileDock(
+                                context,
+                                ctrl,
+                                dockStyle: effectiveDockStyle,
+                              )
                             : null,
                         mobileDockProgress: isMobile
                             ? _dockExpandProgress
@@ -568,11 +577,13 @@ class _ValenceShellState extends State<ValenceShell>
                                   ? imeBottom + 16
                                   : VlDockSheet.dockedClearance(
                                       context,
+                                      style: effectiveDockStyle,
                                       extraGap: 10.0,
                                     ))
                             : 38,
                       ),
                     ],
+                  ),
                   );
 
                   if (WindowBridge.isSupported && isMobile) {
@@ -1162,7 +1173,11 @@ class _ValenceShellState extends State<ValenceShell>
     );
   }
 
-  Widget _buildMobileDock(BuildContext context, ValenceAppController ctrl) {
+  Widget _buildMobileDock(
+    BuildContext context,
+    ValenceAppController ctrl, {
+    required VlDockStyle dockStyle,
+  }) {
     final wb = ctrl.workbench;
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -1244,6 +1259,7 @@ class _ValenceShellState extends State<ValenceShell>
             ),
             child: VlDockSheet(
               detent: wb.mobileDockDetent,
+              style: dockStyle,
               onDetentChanged: (next) {
                 if (next == VlDockDetent.docked) _dismissKeyboard();
                 wb.setMobileDockDetent(next);
@@ -1255,7 +1271,9 @@ class _ValenceShellState extends State<ValenceShell>
               collapsePillText: collapseText,
               halfRatio: 0.60,
               fullRatio: 0.92,
-              expandedBottomRadius: _deviceCornerRadius,
+              expandedBottomRadius: dockStyle == VlDockStyle.flush
+                  ? 0.0
+                  : _deviceCornerRadius,
               backProgress: _backDock,
               expandProgressNotifier: _dockExpandProgress,
               navBar: DefaultTextHeightBehavior(
@@ -1265,6 +1283,7 @@ class _ValenceShellState extends State<ValenceShell>
                   style: inheritedTextStyle.style,
                   child: VlBottomDock(
                     embedded: true,
+                    style: dockStyle,
                     embeddedTrackColor: wb.mobileDockDetent == VlDockDetent.docked
                         ? t.bgElevated
                         : t.bgChip,

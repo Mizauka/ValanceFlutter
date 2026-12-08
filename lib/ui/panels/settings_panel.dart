@@ -8,7 +8,11 @@ import '../../engine/index.dart' show JournalGroup;
 import '../../i18n/i18n.dart';
 import '../../services/platform_bridge.dart';
 import '../../state/app_preferences_store.dart'
-    show MobileHomeStyle, UsageFocus, VlFontScalePreference;
+    show
+        MobileDockStylePreference,
+        MobileHomeStyle,
+        UsageFocus,
+        VlFontScalePreference;
 import '../../state/app_scope.dart';
 import '../../state/engine_persistence.dart'
     show UnsupportedBackupVersionException;
@@ -294,6 +298,44 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             const SizedBox(height: 6),
                             Text(
                               msg.timelineHome.mobileHomeStyleHint,
+                              style: TextStyle(
+                                color: t.textMuted,
+                                fontSize: scale.fontXs,
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            _SettingsFieldLabel(
+                              msg.timelineHome.mobileDockStyleLabel,
+                            ),
+                            VlSegmentedControl<MobileDockStylePreference>(
+                              key: const ValueKey(
+                                'settings-mobile-dock-style-seg',
+                              ),
+                              value: ctrl.prefs.mobileDockStyle,
+                              size: VlSegmentSize.md,
+                              variant: VlSegmentVariant.morphGrid,
+                              columns: 3,
+                              options: [
+                                VlSegmentOption(
+                                  value: MobileDockStylePreference.auto,
+                                  label: msg.timelineHome.mobileDockStyleAuto,
+                                ),
+                                VlSegmentOption(
+                                  value: MobileDockStylePreference.floating,
+                                  label:
+                                      msg.timelineHome.mobileDockStyleFloating,
+                                ),
+                                VlSegmentOption(
+                                  value: MobileDockStylePreference.flush,
+                                  label: msg.timelineHome.mobileDockStyleFlush,
+                                ),
+                              ],
+                              onChanged: ctrl.prefs.setMobileDockStyle,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              msg.timelineHome.mobileDockStyleHint,
                               style: TextStyle(
                                 color: t.textMuted,
                                 fontSize: scale.fontXs,

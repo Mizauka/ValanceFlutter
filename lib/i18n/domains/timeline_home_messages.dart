@@ -8,6 +8,11 @@ class TimelineHomeMessages {
     required this.mobileHomeStyleTimeline,
     required this.mobileHomeStyleDashboard,
     required this.mobileHomeStyleHint,
+    required this.mobileDockStyleLabel,
+    required this.mobileDockStyleAuto,
+    required this.mobileDockStyleFloating,
+    required this.mobileDockStyleFlush,
+    required this.mobileDockStyleHint,
     required this.modeCombined,
     required this.modeConcentration,
     required this.modeOccupancy,
@@ -80,6 +85,11 @@ class TimelineHomeMessages {
   final String mobileHomeStyleTimeline;
   final String mobileHomeStyleDashboard;
   final String mobileHomeStyleHint;
+  final String mobileDockStyleLabel;
+  final String mobileDockStyleAuto;
+  final String mobileDockStyleFloating;
+  final String mobileDockStyleFlush;
+  final String mobileDockStyleHint;
 
   final String modeCombined;
   final String modeConcentration;
@@ -163,6 +173,11 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     mobileHomeStyleTimeline: '竖向时间轴',
     mobileHomeStyleDashboard: '经典仪表盘',
     mobileHomeStyleHint: '竖向时间轴将曲线、场次卡片与四象限感受串在同一条时间线上；桌面端始终保持三栏工作台。',
+    mobileDockStyleLabel: '底部导航栏样式',
+    mobileDockStyleAuto: '自动',
+    mobileDockStyleFloating: '悬浮',
+    mobileDockStyleFlush: '贴底',
+    mobileDockStyleHint: '自动模式在无圆角或圆角为 0 的设备上默认使用贴底非悬浮样式，在圆角屏幕上使用悬浮胶囊样式。',
     modeCombined: '综合',
     modeConcentration: '浓度',
     modeOccupancy: '占有率',
@@ -235,6 +250,11 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     mobileHomeStyleTimeline: '豎向時間軸',
     mobileHomeStyleDashboard: '經典儀表板',
     mobileHomeStyleHint: '豎向時間軸將曲線、場次卡片與四象限感受串在同一條時間線上；桌面端始終保持三欄工作台。',
+    mobileDockStyleLabel: '底部導覽列樣式',
+    mobileDockStyleAuto: '自動',
+    mobileDockStyleFloating: '懸浮',
+    mobileDockStyleFlush: '貼底',
+    mobileDockStyleHint: '自動模式在無圓角或圓角為 0 的裝置上預設使用貼底非懸浮樣式，在圓角螢幕上使用懸浮膠囊樣式。',
     modeCombined: '綜合',
     modeConcentration: '濃度',
     modeOccupancy: '佔有率',
@@ -307,6 +327,11 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     mobileHomeStyleTimeline: 'Vertical Timeline',
     mobileHomeStyleDashboard: 'Classic Dashboard',
     mobileHomeStyleHint: 'Vertical timeline weaves curves, dose sessions, and mood cards onto one track. Desktop always uses the 3-pane workbench.',
+    mobileDockStyleLabel: 'Bottom Dock Style',
+    mobileDockStyleAuto: 'Auto',
+    mobileDockStyleFloating: 'Floating',
+    mobileDockStyleFlush: 'Flush',
+    mobileDockStyleHint: 'Auto uses the flush non-floating bar on square screens or devices without a corner radius, and the floating capsule on rounded displays.',
     modeCombined: 'All',
     modeConcentration: 'Conc.',
     modeOccupancy: 'Occ.',
@@ -382,6 +407,12 @@ final Map<VlLocale, TimelineHomeMessages> kTimelineHomeMessages = {
     mobileHomeStyleDashboard: 'クラシック表示',
     mobileHomeStyleHint:
         '縦型タイムラインは曲線・服用セッション・気分カードを1本の時間軸に統合します。デスクトップは常に3ペイン表示です。',
+    mobileDockStyleLabel: 'ボトムバーのスタイル',
+    mobileDockStyleAuto: '自動',
+    mobileDockStyleFloating: 'フローティング',
+    mobileDockStyleFlush: '画面端固定',
+    mobileDockStyleHint:
+        '自動モードは角丸のない画面では端固定スタイルを、角丸ディスプレイではフローティングスタイルを使用します。',
     modeCombined: '総合',
     modeConcentration: '濃度',
     modeOccupancy: '占有率',

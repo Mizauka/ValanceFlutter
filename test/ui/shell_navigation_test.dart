@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
 import 'package:valence_app/engine/index.dart';
+import 'package:valence_app/i18n/i18n.dart';
 import 'package:valence_app/main.dart';
 import 'package:valence_app/state/app_preferences_store.dart';
 import 'package:valence_app/state/app_scope.dart';
@@ -451,6 +452,7 @@ void main() {
         ),
       );
       c.prefs.setMobileHomeStyle(MobileHomeStyle.dashboard);
+      c.prefs.setMobileDockStyle(MobileDockStylePreference.floating);
       await t.pumpWidget(ValenceRootApp(controller: c));
       await t.pumpAndSettle();
 
@@ -519,6 +521,59 @@ void main() {
           .getTopLeft(find.byKey(const ValueKey('vl-dock-sheet-header')))
           .dy;
       expect(bottomPad48, greaterThan(844.0 - dockHeaderTop48));
+
+      // Auto mode on zero/missing device corner radius defaults to flush
+      // edge-to-edge non-floating dock & sheet, and Settings switches live.
+      expect(
+        MobileDockStylePreference.auto.resolve(deviceCornerRadius: 0.0),
+        VlDockStyle.flush,
+      );
+      expect(
+        MobileDockStylePreference.auto.resolve(deviceCornerRadius: 42.0),
+        VlDockStyle.floating,
+      );
+      c.prefs.setMobileDockStyle(MobileDockStylePreference.auto);
+      t.view.padding = FakeViewPadding.zero;
+      t.view.viewPadding = FakeViewPadding.zero;
+      await t.pumpAndSettle();
+      final flushDockRect = t.getRect(find.byType(VlBottomDock));
+      expect(flushDockRect.left, closeTo(0.0, 0.5));
+      expect(flushDockRect.right, closeTo(390.0, 0.5));
+      expect(flushDockRect.bottom, closeTo(844.0, 0.5));
+      expect(
+        find.byKey(const ValueKey('vl-bottom-dock-flush-accent-bar')),
+        findsOneWidget,
+      );
+
+      // Open Settings push page -> verify back button is circular and
+      // switching dock style in Settings updates the live bottom dock.
+      c.workbench.openSettingsPage(c.locale.locale);
+      await t.pumpAndSettle();
+      final backBtn = t.widget<VlTitleToggleButton>(
+        find.byKey(const ValueKey('vl-push-page-back-btn')),
+      );
+      expect(backBtn.circular, isTrue);
+
+      final dockStyleSeg = find.byKey(
+        const ValueKey('settings-mobile-dock-style-seg'),
+      );
+      await t.ensureVisible(dockStyleSeg);
+      await t.pumpAndSettle();
+      await t.tap(
+        find.descendant(
+          of: dockStyleSeg,
+          matching: find.text(c.messages.timelineHome.mobileDockStyleFloating),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(c.prefs.mobileDockStyle, MobileDockStylePreference.floating);
+      c.workbench.closeMobileSheet();
+      await t.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('vl-bottom-dock-flush-accent-bar')),
+        findsNothing,
+      );
+      expect(t.getRect(find.byType(VlBottomDock)).left, greaterThan(10.0));
       expect(t.takeException(), isNull);
     },
   );

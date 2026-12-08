@@ -544,10 +544,12 @@ void main() {
           lessThanOrEqualTo(0.5),
         );
 
-        // Pressing VlBottomDock inside VlDockSheet must redirect painting of
-        // the single live RenderObject (never duplicating labels) and preserve
-        // exact icon-to-label gap even though VlDockSheet's outer
+        // Pressing floating VlBottomDock inside VlDockSheet must redirect
+        // painting of the single live RenderObject (never duplicating labels)
+        // and preserve exact icon-to-label gap even though VlDockSheet's outer
         // DefaultTextStyle sets height: 1.0 for the header title.
+        ctrl.prefs.setMobileDockStyle(MobileDockStylePreference.floating);
+        await tester.pumpAndSettle();
         final bottomDockFinder = find.byType(VlBottomDock);
         final idleCurveLabel = find.descendant(
           of: bottomDockFinder,
