@@ -18,6 +18,7 @@ import '../support/drug_data_test_loader.dart';
 import 'package:valence_app/state/workbench_store.dart';
 import 'package:valence_app/ui/charts/valence_effect_chart.dart';
 import 'package:valence_app/ui/charts/valence_pk_chart.dart';
+import 'package:valence_app/ui/panels/drug_library_panel.dart';
 import 'package:valence_app/ui/views/curve_workspace.dart';
 import 'package:valence_app/ui/views/timeline/mobile_vertical_timeline_home.dart';
 
@@ -950,6 +951,27 @@ void main() {
         sheetRadius.topRight.x,
         closeTo(16.0 + detentBtnRect.width / 2.0, 0.5),
       );
+
+      // 3. Close dock sheet, open mobile drawer (Drug Library), and tap the
+      //    pill search input with a realistic multi-frame touch press: soft
+      //    keyboard must open on first tap and stay visible after elastic rebound.
+      c.workbench.setMobileDockDetent(VlDockDetent.docked);
+      await t.pumpAndSettle();
+      c.workbench.setMobileDrawerOpen(true);
+      await t.pumpAndSettle();
+
+      final drawerSearch = find.descendant(
+        of: find.byType(DrugLibraryPanel),
+        matching: find.byType(VlInput),
+      );
+      expect(drawerSearch, findsOneWidget);
+      final searchTap = await t.startGesture(t.getCenter(drawerSearch));
+      await t.pump(const Duration(milliseconds: 64));
+      await searchTap.up();
+      await t.pump(const Duration(milliseconds: 16));
+      expect(t.testTextInput.isVisible, isTrue);
+      await t.pumpAndSettle();
+      expect(t.testTextInput.isVisible, isTrue);
       expect(t.takeException(), isNull);
     },
   );
