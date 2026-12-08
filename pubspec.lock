@@ -631,7 +631,7 @@ packages:
     description:
       path: "."
       ref: "v0.5.0-alpha.31"
-      resolved-ref: 1a596f1cacbe9dca29792ced3bf7c71fff93e123
+      resolved-ref: "1a596f1cacbe9dca29792ced3bf7c71fff93e123"
       url: "https://github.com/Mizauka/ValanceUIFlutter.git"
     source: git
     version: "0.5.0-alpha.31"
