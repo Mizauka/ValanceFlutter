@@ -630,11 +630,11 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "v0.5.0-alpha.28"
-      resolved-ref: "c2bc910bd9071a37c25151558ec91d00741ceb48"
+      ref: "v0.5.0-alpha.29"
+      resolved-ref: "ada3dfe0b1ad1088b0f5ce20246f113958d7269a"
       url: "https://github.com/Mizauka/ValanceUIFlutter.git"
     source: git
-    version: "0.5.0-alpha.28"
+    version: "0.5.0-alpha.29"
   valence_drug_data_list:
     dependency: "direct main"
     description:
