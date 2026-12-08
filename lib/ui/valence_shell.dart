@@ -1285,7 +1285,7 @@ class _ValenceShellState extends State<ValenceShell>
                     embedded: true,
                     style: dockStyle,
                     embeddedTrackColor: wb.mobileDockDetent == VlDockDetent.docked
-                        ? t.bgElevated
+                        ? VlBottomDock.resolvedEmbeddedTrackColor(t)
                         : t.bgChip,
                     items: [
                       VlDockItem(
