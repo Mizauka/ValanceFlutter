@@ -333,6 +333,11 @@ class ShellTitleBar extends StatelessWidget {
           );
         }
 
+        final hasPinnedBelowBar =
+            isMobile &&
+            wb.mobileTab == MobileTab.curve &&
+            ctrl.prefs.mobileHomeStyle == MobileHomeStyle.timeline;
+
         Widget bar = VlTitleBar(
           mode: isMobile
               ? VlTitleBarMode.mobile
@@ -343,6 +348,7 @@ class ShellTitleBar extends StatelessWidget {
           centerActive:
               isMobile || eng.summaries.isNotEmpty || eng.hasEffectDoses,
           headerController: headerController,
+          showScrollDivider: !hasPinnedBelowBar,
           leftActive: isMobile ? wb.mobileDrawerOpen : leftShown,
           rightActive: rightShown,
           showRightToggle: !isMobile,

@@ -990,6 +990,9 @@ class _ValenceShellState extends State<ValenceShell>
                             key: const ValueKey('mobile-drawer-top-bar'),
                             title: drawerTitle,
                             backgroundColor: t.bgSurface,
+                            showScrollDivider:
+                                wb.mobileDrawerSection !=
+                                MobileDrawerSection.library,
                             controller: _mobileDrawerHeaderCtrl,
                             safeTop: safeTop,
                             trailing: Row(
@@ -1374,6 +1377,7 @@ class _ValenceShellState extends State<ValenceShell>
       parallaxProgress: _progressForLevel(level + 1),
       cornerRadius: _deviceCornerRadius,
       title: sheetTitle,
+      showScrollDivider: sheet.kind != MobileSheetKind.interactions,
       onClose: closeSheet,
       onClosed: () {
         if (!mounted) return;

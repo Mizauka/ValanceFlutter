@@ -2434,6 +2434,17 @@ void main() {
         final closeBtnRect = tester.getRect(closeBtnFinder);
         expect(libTitleRect.left, lessThan(customBtnRect.left));
         expect(customBtnRect.right, lessThan(closeBtnRect.left));
+        // Drug library has a pinned search bar directly below the top bar,
+        // so the top bar omits its scroll divider hairline.
+        expect(
+          find.descendant(
+            of: topBarFinder,
+            matching: find.byKey(
+              const ValueKey('vl-mobile-bar-scroll-divider'),
+            ),
+          ),
+          findsNothing,
+        );
 
         // Switch to Tools -> standard top bar carries Tools title, zero PanelHeader
         ctrl.workbench.setMobileDrawerSection(MobileDrawerSection.tools);
@@ -2446,6 +2457,15 @@ void main() {
           findsOneWidget,
         );
         expect(find.byType(VlPanelHeader), findsNothing);
+        expect(
+          find.descendant(
+            of: topBarFinder,
+            matching: find.byKey(
+              const ValueKey('vl-mobile-bar-scroll-divider'),
+            ),
+          ),
+          findsOneWidget,
+        );
 
         // Switch to Substance Colors -> standard top bar carries Colors title
         // + standard-height Shuffle button (seeded controller has active doses)
