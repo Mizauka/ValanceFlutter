@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -2322,10 +2323,75 @@ void main() {
         expect(find.byType(DoseFormView), findsNothing);
         expect(planCitCard, findsOneWidget);
 
-        // 4. Tapping an on-time configured Plan Card logs the dose directly
-        //    and collapses the dock sheet cleanly!
+        // 4. Verify expanded dock sheet header-to-body gap is tight and
+        //    the quick-log button has hover morph, elastic drag, and tap log!
+        final headerRect = tester.getRect(
+          find.byKey(const ValueKey('vl-dock-sheet-header')),
+        );
+        final modeSwitcherRect = tester.getRect(
+          find.byKey(const ValueKey('dock-mode-switcher')),
+        );
+        expect(
+          modeSwitcherRect.top - headerRect.bottom,
+          lessThanOrEqualTo(6.0),
+        );
+
+        final quickLogBtn = find.byKey(
+          const ValueKey('dock-plan-quick-log-plan-daily-cit'),
+        );
+        expect(quickLogBtn, findsOneWidget);
+        expect(
+          find.descendant(
+            of: quickLogBtn,
+            matching: find.byType(VlElasticPress),
+          ),
+          findsOneWidget,
+        );
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(tester.getCenter(quickLogBtn));
+        await tester.pumpAndSettle();
+        final hoverBox = tester.widget<AnimatedContainer>(
+          find
+              .descendant(
+                of: quickLogBtn,
+                matching: find.byType(AnimatedContainer),
+              )
+              .first,
+        );
+        expect(
+          ((hoverBox.decoration! as BoxDecoration).borderRadius!
+                  as BorderRadius)
+              .topLeft
+              .x,
+          greaterThan(0),
+        );
+        await mouse.moveTo(Offset.zero);
+        await tester.pumpAndSettle();
+
+        // Verify mobile drawer renders full-bleed two-tone backdrop while
+        // sinking/rising so bottom & left screen edges never leak background.
+        ctrl.workbench.setMobileDockDetent(VlDockDetent.docked);
+        await tester.pumpAndSettle();
+        ctrl.workbench.setMobileDrawerOpen(true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 40));
+        final drawerRect = tester.getRect(find.byType(VlPushDrawer));
+        final backdropRect = tester.getRect(
+          find.byKey(const ValueKey('mobile-drawer-full-bleed-backdrop')),
+        );
+        expect(backdropRect, drawerRect);
+        ctrl.workbench.setMobileDrawerOpen(false);
+        await tester.pumpAndSettle();
+
+        // 5. Re-open dock and verify tapping the quick-log button logs the dose
+        //    directly and collapses the dock sheet cleanly!
+        ctrl.workbench.setMobileDockDetent(VlDockDetent.half);
+        await tester.pumpAndSettle();
         final dosesBefore = ctrl.engine.doses.length;
-        await tester.tap(planCitCard);
+        await tester.tap(quickLogBtn);
         await tester.pumpAndSettle();
         expect(ctrl.engine.doses.length, dosesBefore + 1);
         expect(ctrl.workbench.mobileDockDetent, VlDockDetent.docked);

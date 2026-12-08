@@ -424,121 +424,125 @@ class _DockPlanCard extends StatelessWidget {
         .map((d) => weekdayLabels[d - 1])
         .join(' ');
 
-    return Container(
-      color: t.bgSurface,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTapLog,
-        onLongPress: onTapEdit,
-        child: Padding(
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTapLog,
+              onLongPress: onTapEdit,
+              child: ColoredBox(color: t.bgSurface),
+            ),
+          ),
+        ),
+        Padding(
           padding: const EdgeInsets.fromLTRB(13, 12, 12, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  Container(width: 6, height: 6, color: accent),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      planTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.textPrimary,
-                        fontSize: scale.fontMd,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  if (todaySlotCount > 0) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      color: adherenceComplete ? t.secondary.soft : t.bgChip,
-                      child: Text(
-                        clinicalMsg.planTodayAdherenceBadge(
-                          takenToday,
-                          todaySlotCount,
+              IgnorePointer(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Container(width: 6, height: 6, color: accent),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            planTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: t.textPrimary,
+                              fontSize: scale.fontMd,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
+                        if (todaySlotCount > 0) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            color: adherenceComplete
+                                ? t.secondary.soft
+                                : t.bgChip,
+                            child: Text(
+                              clinicalMsg.planTodayAdherenceBadge(
+                                takenToday,
+                                todaySlotCount,
+                              ),
+                              style: TextStyle(
+                                color: adherenceComplete
+                                    ? t.secondary.text
+                                    : t.textSecondary,
+                                fontSize: scale.fontXs,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (detailParts.isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        detailParts.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: adherenceComplete
-                              ? t.secondary.text
-                              : t.textSecondary,
-                          fontSize: scale.fontXs,
-                          fontWeight: FontWeight.w700,
+                          color: t.textSecondary,
+                          fontSize: scale.fontSm,
+                          fontWeight: FontWeight.w500,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
-              ),
-              if (detailParts.isNotEmpty) ...[
-                const SizedBox(height: 5),
-                Text(
-                  detailParts.join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: t.textSecondary,
-                    fontSize: scale.fontSm,
-                    fontWeight: FontWeight.w500,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
                 ),
-              ],
+              ),
               const SizedBox(height: 9),
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      scheduleDays.isNotEmpty
-                          ? scheduleDays
-                          : msg.plans.dosesCountDesc(plan.slots.length),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.textMuted,
-                        fontSize: scale.fontXs,
+                    child: IgnorePointer(
+                      child: Text(
+                        scheduleDays.isNotEmpty
+                            ? scheduleDays
+                            : msg.plans.dosesCountDesc(plan.slots.length),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: t.textMuted,
+                          fontSize: scale.fontXs,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    color: plan.isConfigured ? t.primary.soft : t.bgChip,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        VlIcon(
-                          plan.isConfigured ? 'check' : 'edit',
-                          size: 11,
-                          color: plan.isConfigured
-                              ? t.primary.text
-                              : t.textSecondary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          plan.isConfigured
-                              ? tl.dockPlanQuickLogHint
-                              : tl.dockPlanSetupHint,
-                          style: TextStyle(
-                            color: plan.isConfigured
-                                ? t.primary.text
-                                : t.textSecondary,
-                            fontSize: scale.fontXs,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
+                  VlButton(
+                    key: ValueKey('dock-plan-quick-log-${plan.id}'),
+                    size: VlButtonSize.sm,
+                    variant: plan.isConfigured
+                        ? VlButtonVariant.primarySoft
+                        : VlButtonVariant.neutral,
+                    shape: VlButtonShape.morph,
+                    icon: plan.isConfigured ? 'check' : 'edit',
+                    onPressed: onTapLog,
+                    child: Text(
+                      plan.isConfigured
+                          ? tl.dockPlanQuickLogHint
+                          : tl.dockPlanSetupHint,
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -554,7 +558,7 @@ class _DockPlanCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
+      ],
     );
   }
 }

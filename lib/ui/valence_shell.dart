@@ -512,6 +512,32 @@ class _ValenceShellState extends State<ValenceShell>
                         mobileDrawer: isMobile
                             ? _buildMobileDrawer(context, ctrl, imeBottom)
                             : null,
+                        mobileDrawerBackdropBuilder: isMobile
+                            ? (context, drawerScale) {
+                                final t = context.vl;
+                                final railW =
+                                    VlActivityBar.resolvedWidth(
+                                      context.vlScale,
+                                    ) *
+                                    drawerScale;
+                                return Row(
+                                  key: const ValueKey(
+                                    'mobile-drawer-full-bleed-backdrop',
+                                  ),
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    SizedBox(
+                                      width: railW,
+                                      child: ColoredBox(color: t.bgActivity),
+                                    ),
+                                    Expanded(
+                                      child: ColoredBox(color: t.bgSurface),
+                                    ),
+                                  ],
+                                );
+                              }
+                            : null,
                         mobileDock: isMobile
                             ? _buildMobileDock(context, ctrl)
                             : null,
@@ -1163,9 +1189,9 @@ class _ValenceShellState extends State<ValenceShell>
                   style: inheritedTextStyle.style,
                   child: VlScrollArea(
                     padding: EdgeInsets.fromLTRB(
-                      18,
-                      18,
-                      18,
+                      16,
+                      4,
+                      16,
                       20 + MediaQuery.paddingOf(context).bottom,
                     ),
                     child: const DockEntrySheetContent(),
