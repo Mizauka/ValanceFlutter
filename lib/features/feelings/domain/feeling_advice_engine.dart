@@ -122,20 +122,73 @@ bool _isEstrogen(FrozenSubstanceState s) {
   return g == 'E2' || s.drugId.startsWith('hrt_e');
 }
 
-/// Evaluates 31 deterministic local rules against the latest feeling context
-/// and longitudinal [FeelingAnalyticsSummary].
+String _pathwayBucketFor(FrozenSubstanceState s) {
+  if (_isStimulantGroup(s.targetGroup, s.drugName)) return 'stimulant';
+  if (_isDepressantGroup(s.targetGroup, s.drugName)) return 'depressant';
+  if (_isDissociativeOrPsychedelic(s.targetGroup, s.drugName)) {
+    return 'dissoc_psych';
+  }
+  if (_isEstrogen(s) || s.drugId.startsWith('hrt_')) return 'hormone';
+  if (s.pdMode == PdMode.occupancy) return 'maintenance';
+  final g = s.groupId.trim().toLowerCase();
+  return g.isNotEmpty ? 'other:$g' : 'other:${s.drugId.toLowerCase()}';
+}
+
+/// Deduplicates active substances by canonical group/drug key, keeping the
+/// highest-activity snapshot when multiple records map to the same substance.
+List<FrozenSubstanceState> _deduplicateActiveSubstances(
+  Iterable<FrozenSubstanceState> raw,
+) {
+  final byKey = <String, FrozenSubstanceState>{};
+  for (final s in raw) {
+    if (!s.isActive) continue;
+    final key = (s.groupId.trim().isNotEmpty ? s.groupId : s.drugId)
+        .trim()
+        .toLowerCase();
+    final prev = byKey[key];
+    if (prev == null ||
+        s.intensity > prev.intensity ||
+        (s.intensity == prev.intensity &&
+            s.concentration > prev.concentration)) {
+      byKey[key] = s;
+    }
+  }
+  return byKey.values.toList(growable: false);
+}
+
+/// Evaluates 31 deterministic local rules against the live [liveSnapshot] at
+/// [nowH] (when provided) and recent/longitudinal [FeelingAnalyticsSummary].
+///
+/// - Live pharmacological safety rules (24h danger load, above-caution exposure,
+///   active substance state) always reflect [liveSnapshot] at [nowH] so Status
+///   Watch stays strictly aligned with "Now" and clears automatically as curves
+///   decay, even when no feeling entry has been logged.
+/// - Acute feeling-bound rules only fire when the latest feeling is fresh
+///   (within 12 hours of [nowH] when [nowH] is supplied) so historical records
+///   never masquerade as the current state.
 ///
 /// Pure, instant, zero-network, and hallucination-free.
 List<FeelingAdviceItem> evaluateFeelingAdvice({
   required FeelingAnalyticsSummary analytics,
+  PharmacologicalSnapshot? liveSnapshot,
+  double? nowH,
   int maxItems = 6,
 }) {
-  if (analytics.contexts.isEmpty) return const [];
+  final latest = analytics.contexts.isEmpty ? null : analytics.contexts.last;
+  final entry = latest?.entry;
+  final effectiveSnap = liveSnapshot ?? latest?.liveSnapshot;
+  if (entry == null && effectiveSnap == null) return const [];
 
-  final latest = analytics.contexts.last;
-  final entry = latest.entry;
-  final subs = latest.effectiveSubstances.where((s) => s.isActive).toList();
-  final tags = entry.tags.toSet();
+  const double acuteFeelingMaxAgeH = 12.0;
+  final hasFreshFeeling =
+      entry != null &&
+      (nowH == null || (nowH - entry.timeH).abs() <= acuteFeelingMaxAgeH);
+
+  final rawSubs = liveSnapshot != null
+      ? FrozenPkSnapshot.fromLive(liveSnapshot).substances
+      : (latest?.effectiveSubstances ?? const <FrozenSubstanceState>[]);
+  final subs = _deduplicateActiveSubstances(rawSubs);
+  final tags = hasFreshFeeling ? entry.tags.toSet() : const <String>{};
   final triggered = <FeelingAdviceRuleId, FeelingAdviceItem>{};
 
   void emit(FeelingAdviceItem item) {
@@ -145,13 +198,24 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
     }
   }
 
-  final isDistressed = entry.valence <= -0.25;
-  final isHighArousal = entry.arousal >= 0.30;
-  final isLowArousal = entry.arousal <= -0.30;
-  final isPositive = entry.valence >= 0.25;
+  final isDistressed = hasFreshFeeling && entry.valence <= -0.25;
+  final isHighArousal = hasFreshFeeling && entry.arousal >= 0.30;
+  final isLowArousal = hasFreshFeeling && entry.arousal <= -0.30;
+  final isPositive = hasFreshFeeling && entry.valence >= 0.25;
 
-  // 1. High-risk DDI active + acute distress/agitation
-  if (latest.hasHighRiskDdi && (isDistressed || isHighArousal || tags.isNotEmpty)) {
+  final hasLiveHighRiskDdi = liveSnapshot != null
+      ? liveSnapshot.hasHighRiskDdi
+      : (latest?.hasHighRiskDdi ?? false);
+  final liveDangerLoads =
+      effectiveSnap?.dangerDoseLoads ?? const <DrugDoseLoadPoint>[];
+  final hasLiveDangerDose = liveSnapshot != null
+      ? liveDangerLoads.isNotEmpty
+      : (latest?.hasDangerDoseLoad ?? false);
+
+  // 1. High-risk DDI active + acute distress/agitation (fresh feeling)
+  if (hasLiveHighRiskDdi &&
+      hasFreshFeeling &&
+      (isDistressed || isHighArousal || tags.isNotEmpty)) {
     emit(
       const FeelingAdviceItem(
         ruleId: FeelingAdviceRuleId.highRiskDdiActiveDistress,
@@ -161,11 +225,15 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
     );
   }
 
-  // 2. 24h overdose / danger dose load + negative state or somatic tags
-  if (latest.hasDangerDoseLoad) {
-    final firstDanger = latest.liveSnapshot.dangerDoseLoads.isNotEmpty
-        ? latest.liveSnapshot.dangerDoseLoads.first
+  // 2. 24h overdose / danger dose load (live at nowH, even without feelings)
+  final overdoseDrugIds = <String>{};
+  if (hasLiveDangerDose) {
+    final firstDanger = liveDangerLoads.isNotEmpty
+        ? liveDangerLoads.first
         : null;
+    for (final load in liveDangerLoads) {
+      overdoseDrugIds.add(load.drugId.toLowerCase());
+    }
     emit(
       FeelingAdviceItem(
         ruleId: FeelingAdviceRuleId.overdoseLoadAlert,
@@ -177,7 +245,7 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
     );
   }
 
-  // Per-substance acute & maintenance pharmacological checks
+  // Per-substance acute & maintenance pharmacological checks (live at nowH)
   for (final sub in subs) {
     final isStim = _isStimulantGroup(sub.targetGroup, sub.drugName);
     final isDep = _isDepressantGroup(sub.targetGroup, sub.drugName);
@@ -187,6 +255,24 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
         sub.phase == EffectPhase.onset;
     final isComedown =
         sub.phase == EffectPhase.offset || sub.phase == EffectPhase.after;
+
+    // 12. Live exposure above caution reference line (deduplicated against
+    //     overdoseLoadAlert for the exact same drug so we never stack two
+    //     near-identical red alerts for one substance).
+    if (sub.aboveCaution &&
+        !overdoseDrugIds.contains(sub.drugId.toLowerCase())) {
+      emit(
+        FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.maintenanceAboveCaution,
+          severity: FeelingAdviceSeverity.warning,
+          priority: 92,
+          subjectDrugId: sub.drugId,
+          subjectName: sub.drugName,
+        ),
+      );
+    }
+
+    if (!hasFreshFeeling) continue;
 
     // 3. Stimulant overstimulation
     if (isStim &&
@@ -287,19 +373,6 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
       );
     }
 
-    // 12. Above caution exposure
-    if (sub.aboveCaution) {
-      emit(
-        FeelingAdviceItem(
-          ruleId: FeelingAdviceRuleId.maintenanceAboveCaution,
-          severity: FeelingAdviceSeverity.warning,
-          priority: 92,
-          subjectDrugId: sub.drugId,
-          subjectName: sub.drugName,
-        ),
-      );
-    }
-
     // 13 & 14. HRT Estradiol trough / peak correlation
     if (_isEstrogen(sub) && sub.unit.toLowerCase() == 'pg/ml') {
       if (sub.concentration > 0 &&
@@ -315,7 +388,9 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
           ),
         );
       } else if (sub.concentration > 450.0 &&
-          (isHighArousal || tags.contains('irritable') || tags.contains('anxious'))) {
+          (isHighArousal ||
+              tags.contains('irritable') ||
+              tags.contains('anxious'))) {
         emit(
           FeelingAdviceItem(
             ruleId: FeelingAdviceRuleId.hrtEstrogenPeakIrritability,
@@ -329,7 +404,8 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
     }
 
     // 15. High receptor tolerance attenuation
-    if (sub.toleranceFraction >= 0.35 && (isDistressed || entry.valence < 0.1)) {
+    if (sub.toleranceFraction >= 0.35 &&
+        (isDistressed || entry.valence < 0.1)) {
       emit(
         FeelingAdviceItem(
           ruleId: FeelingAdviceRuleId.highToleranceAttenuation,
@@ -356,95 +432,108 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
     }
   }
 
-  // 10. Early clinical onset for SSRI/SNRI maintenance (read from liveSnapshot)
-  for (final eff in latest.liveSnapshot.activeEffects) {
-    if (eff.pdMode == PdMode.occupancy &&
-        eff.clinicalOnset != null &&
-        eff.clinicalOnset! < 0.60 &&
-        (isDistressed || tags.contains('anxious'))) {
-      emit(
-        FeelingAdviceItem(
-          ruleId: FeelingAdviceRuleId.ssriEarlyOnsetAdjustment,
-          severity: FeelingAdviceSeverity.info,
-          priority: 77,
-          subjectDrugId: eff.drugId,
-          subjectName: eff.name,
-          metricPercent: (eff.clinicalOnset! * 100).round(),
-        ),
-      );
+  // 10. Early clinical onset for SSRI/SNRI maintenance (live at nowH; requires
+  //     substantial active occupancy >= 5% so faded ~1% residue never triggers).
+  if (hasFreshFeeling && effectiveSnap != null) {
+    for (final eff in effectiveSnap.activeEffects) {
+      if (eff.pdMode == PdMode.occupancy &&
+          eff.intensity >= 0.05 &&
+          eff.clinicalOnset != null &&
+          eff.clinicalOnset! < 0.60 &&
+          (isDistressed || tags.contains('anxious'))) {
+        emit(
+          FeelingAdviceItem(
+            ruleId: FeelingAdviceRuleId.ssriEarlyOnsetAdjustment,
+            severity: FeelingAdviceSeverity.info,
+            priority: 77,
+            subjectDrugId: eff.drugId,
+            subjectName: eff.name,
+            metricPercent: (eff.clinicalOnset! * 100).round(),
+          ),
+        );
+      }
     }
   }
 
-  // 7 & 8. Emotional spread / mixed signals
-  if (entry.spread >= 0.42 && subs.length >= 2) {
-    emit(
-      FeelingAdviceItem(
-        ruleId: FeelingAdviceRuleId.multiSubstanceHighSpread,
-        severity: FeelingAdviceSeverity.caution,
-        priority: 83,
-        sampleCount: subs.length,
-        metricPercent: (entry.spread * 100).round(),
-      ),
-    );
-  } else if (entry.spread >= 0.48) {
-    emit(
-      FeelingAdviceItem(
-        ruleId: FeelingAdviceRuleId.highSpreadReflection,
-        severity: FeelingAdviceSeverity.info,
-        priority: 68,
-        metricPercent: (entry.spread * 100).round(),
-      ),
-    );
-  }
+  // 7 & 8. Emotional spread / mixed signals (only for fresh feeling entries;
+  //        multiSubstanceHighSpread requires >= 2 clinically active substances
+  //        spanning >= 2 distinct pharmacological pathways).
+  if (hasFreshFeeling) {
+    final distinctPathways = <String>{
+      for (final s in subs) _pathwayBucketFor(s),
+    };
+    if (entry.spread >= 0.42 &&
+        subs.length >= 2 &&
+        distinctPathways.length >= 2) {
+      emit(
+        FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.multiSubstanceHighSpread,
+          severity: FeelingAdviceSeverity.caution,
+          priority: 83,
+          sampleCount: subs.length,
+          metricPercent: (entry.spread * 100).round(),
+        ),
+      );
+    } else if (entry.spread >= 0.48) {
+      emit(
+        FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.highSpreadReflection,
+          severity: FeelingAdviceSeverity.info,
+          priority: 68,
+          metricPercent: (entry.spread * 100).round(),
+        ),
+      );
+    }
 
-  // 9 fallback: Dissociation without matching substance
-  if (tags.contains('dissociation') &&
-      !triggered.containsKey(FeelingAdviceRuleId.dissociationActiveWarning)) {
-    emit(
-      const FeelingAdviceItem(
-        ruleId: FeelingAdviceRuleId.dissociationActiveWarning,
-        severity: FeelingAdviceSeverity.caution,
-        priority: 78,
-      ),
-    );
-  }
+    // 9 fallback: Dissociation without matching substance
+    if (tags.contains('dissociation') &&
+        !triggered.containsKey(FeelingAdviceRuleId.dissociationActiveWarning)) {
+      emit(
+        const FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.dissociationActiveWarning,
+          severity: FeelingAdviceSeverity.caution,
+          priority: 78,
+        ),
+      );
+    }
 
-  // 16, 18, 19, 20. Somatic care rules
-  if (tags.contains('palpitations') && isHighArousal) {
-    emit(
-      const FeelingAdviceItem(
-        ruleId: FeelingAdviceRuleId.palpitationsAutonomicCheck,
-        severity: FeelingAdviceSeverity.caution,
-        priority: 81,
-      ),
-    );
-  }
-  if (tags.contains('nausea')) {
-    emit(
-      const FeelingAdviceItem(
-        ruleId: FeelingAdviceRuleId.nauseaGiComfort,
-        severity: FeelingAdviceSeverity.info,
-        priority: 66,
-      ),
-    );
-  }
-  if (tags.contains('headache')) {
-    emit(
-      const FeelingAdviceItem(
-        ruleId: FeelingAdviceRuleId.headacheHydrationCheck,
-        severity: FeelingAdviceSeverity.info,
-        priority: 64,
-      ),
-    );
-  }
-  if (tags.contains('brain_fog') && isLowArousal) {
-    emit(
-      const FeelingAdviceItem(
-        ruleId: FeelingAdviceRuleId.brainFogRecovery,
-        severity: FeelingAdviceSeverity.info,
-        priority: 62,
-      ),
-    );
+    // 16, 18, 19, 20. Somatic care rules
+    if (tags.contains('palpitations') && isHighArousal) {
+      emit(
+        const FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.palpitationsAutonomicCheck,
+          severity: FeelingAdviceSeverity.caution,
+          priority: 81,
+        ),
+      );
+    }
+    if (tags.contains('nausea')) {
+      emit(
+        const FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.nauseaGiComfort,
+          severity: FeelingAdviceSeverity.info,
+          priority: 66,
+        ),
+      );
+    }
+    if (tags.contains('headache')) {
+      emit(
+        const FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.headacheHydrationCheck,
+          severity: FeelingAdviceSeverity.info,
+          priority: 64,
+        ),
+      );
+    }
+    if (tags.contains('brain_fog') && isLowArousal) {
+      emit(
+        const FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.brainFogRecovery,
+          severity: FeelingAdviceSeverity.info,
+          priority: 62,
+        ),
+      );
+    }
   }
 
   // 21, 22, 23. Longitudinal phase-bucket statistical rules
@@ -495,122 +584,131 @@ List<FeelingAdviceItem> evaluateFeelingAdvice({
     }
   }
 
-  // 24, 25, 26. Baseline / affect state anchors
-  if (isPositive && entry.arousal <= 0.25 && entry.spread <= 0.35) {
-    emit(
-      const FeelingAdviceItem(
-        ruleId: FeelingAdviceRuleId.calmPositiveBaseline,
-        severity: FeelingAdviceSeverity.positive,
-        priority: 54,
-      ),
-    );
-  } else if (isPositive &&
-      isHighArousal &&
-      !latest.hasHighRiskDdi &&
-      !latest.hasDangerDoseLoad) {
-    emit(
-      const FeelingAdviceItem(
-        ruleId: FeelingAdviceRuleId.energizedPositiveFlow,
-        severity: FeelingAdviceSeverity.positive,
-        priority: 52,
-      ),
-    );
-  } else if (isDistressed && isLowArousal && subs.isEmpty) {
-    emit(
-      const FeelingAdviceItem(
-        ruleId: FeelingAdviceRuleId.lowMoodUnmedicatedCare,
-        severity: FeelingAdviceSeverity.info,
-        priority: 56,
-      ),
-    );
+  // 24, 25, 26. Baseline / affect state anchors (fresh feelings only)
+  if (hasFreshFeeling) {
+    if (isPositive && entry.arousal <= 0.25 && entry.spread <= 0.35) {
+      emit(
+        const FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.calmPositiveBaseline,
+          severity: FeelingAdviceSeverity.positive,
+          priority: 54,
+        ),
+      );
+    } else if (isPositive &&
+        isHighArousal &&
+        !hasLiveHighRiskDdi &&
+        !hasLiveDangerDose) {
+      emit(
+        const FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.energizedPositiveFlow,
+          severity: FeelingAdviceSeverity.positive,
+          priority: 52,
+        ),
+      );
+    } else if (isDistressed && isLowArousal && subs.isEmpty) {
+      emit(
+        const FeelingAdviceItem(
+          ruleId: FeelingAdviceRuleId.lowMoodUnmedicatedCare,
+          severity: FeelingAdviceSeverity.info,
+          priority: 56,
+        ),
+      );
+    }
   }
 
   // 27. Drug-free mood rhythm: sustained low mood across >= 2 calendar days in 72h
-  final latestH = entry.timeH;
-  final recent72 = [
-    for (final ctx in analytics.contexts)
-      if (ctx.entry.timeH >= latestH - 72.0 && ctx.entry.timeH <= latestH + 0.01)
-        ctx.entry,
-  ];
-  if (recent72.length >= 3 && entry.valence <= -0.15) {
-    final days = <String>{
-      for (final e in recent72)
-        '${e.timestamp.year}-${e.timestamp.month}-${e.timestamp.day}',
-    };
-    final meanV =
-        recent72.fold<double>(0.0, (s, e) => s + e.valence) / recent72.length;
-    if (days.length >= 2 && meanV <= -0.25) {
+  if (entry != null) {
+    final anchorH = nowH ?? entry.timeH;
+    final recent72 = [
+      for (final ctx in analytics.contexts)
+        if (ctx.entry.timeH >= anchorH - 72.0 &&
+            ctx.entry.timeH <= anchorH + 0.01)
+          ctx.entry,
+    ];
+    if (recent72.length >= 3 && entry.valence <= -0.15) {
+      final days = <String>{
+        for (final e in recent72)
+          '${e.timestamp.year}-${e.timestamp.month}-${e.timestamp.day}',
+      };
+      final meanV =
+          recent72.fold<double>(0.0, (s, e) => s + e.valence) / recent72.length;
+      if (days.length >= 2 && meanV <= -0.25) {
+        emit(
+          FeelingAdviceItem(
+            ruleId: FeelingAdviceRuleId.moodSustainedLowStreak,
+            severity: FeelingAdviceSeverity.caution,
+            priority: 64,
+            metricPercent: (meanV.abs() * 100).round().clamp(1, 100),
+            sampleCount: recent72.length,
+          ),
+        );
+      }
+    }
+
+    // 28. Drug-free mood rhythm: recurring late-night anxiety / insomnia (22:00–04:00)
+    final recent14d = [
+      for (final ctx in analytics.contexts)
+        if (ctx.entry.timeH >= anchorH - 14.0 * 24.0 &&
+            ctx.entry.timeH <= anchorH + 0.01)
+          ctx.entry,
+    ];
+    var lateNightAnxiousCount = 0;
+    for (final e in recent14d) {
+      final hr = e.timestamp.hour;
+      final isLateNight = hr >= 22 || hr < 4;
+      if (!isLateNight) continue;
+      final hasTension =
+          (e.valence <= -0.20 && e.arousal >= 0.25) ||
+          e.tags.contains('anxious') ||
+          e.tags.contains('insomnia');
+      if (hasTension) lateNightAnxiousCount++;
+    }
+    if (lateNightAnxiousCount >= 2) {
       emit(
         FeelingAdviceItem(
-          ruleId: FeelingAdviceRuleId.moodSustainedLowStreak,
-          severity: FeelingAdviceSeverity.caution,
-          priority: 64,
-          metricPercent: (meanV.abs() * 100).round().clamp(1, 100),
-          sampleCount: recent72.length,
-        ),
-      );
-    }
-  }
-
-  // 28. Drug-free mood rhythm: recurring late-night anxiety / insomnia (22:00–04:00)
-  final recent14d = [
-    for (final ctx in analytics.contexts)
-      if (ctx.entry.timeH >= latestH - 14.0 * 24.0) ctx.entry,
-  ];
-  var lateNightAnxiousCount = 0;
-  for (final e in recent14d) {
-    final hr = e.timestamp.hour;
-    final isLateNight = hr >= 22 || hr < 4;
-    if (!isLateNight) continue;
-    final hasTension =
-        (e.valence <= -0.20 && e.arousal >= 0.25) ||
-        e.tags.contains('anxious') ||
-        e.tags.contains('insomnia');
-    if (hasTension) lateNightAnxiousCount++;
-  }
-  if (lateNightAnxiousCount >= 2) {
-    emit(
-      FeelingAdviceItem(
-        ruleId: FeelingAdviceRuleId.moodLateNightAnxietyRhythm,
-        severity: FeelingAdviceSeverity.info,
-        priority: 60,
-        sampleCount: lateNightAnxiousCount,
-      ),
-    );
-  }
-
-  // 29. Drug-free mood rhythm: wide intraday swing on latest calendar day
-  final latestDay = entry.timestamp;
-  final sameDayEntries = [
-    for (final ctx in analytics.contexts)
-      if (ctx.entry.timestamp.year == latestDay.year &&
-          ctx.entry.timestamp.month == latestDay.month &&
-          ctx.entry.timestamp.day == latestDay.day)
-        ctx.entry,
-  ];
-  if (sameDayEntries.length >= 2) {
-    var minV = sameDayEntries.first.valence;
-    var maxV = sameDayEntries.first.valence;
-    var minA = sameDayEntries.first.arousal;
-    var maxA = sameDayEntries.first.arousal;
-    for (final e in sameDayEntries.skip(1)) {
-      if (e.valence < minV) minV = e.valence;
-      if (e.valence > maxV) maxV = e.valence;
-      if (e.arousal < minA) minA = e.arousal;
-      if (e.arousal > maxA) maxA = e.arousal;
-    }
-    final vSpan = maxV - minV;
-    final aSpan = maxA - minA;
-    if (vSpan >= 0.90 || aSpan >= 0.95) {
-      emit(
-        FeelingAdviceItem(
-          ruleId: FeelingAdviceRuleId.moodIntradaySwingHigh,
+          ruleId: FeelingAdviceRuleId.moodLateNightAnxietyRhythm,
           severity: FeelingAdviceSeverity.info,
-          priority: 57,
-          metricPercent: (math.max(vSpan, aSpan) * 50).round().clamp(1, 100),
-          sampleCount: sameDayEntries.length,
+          priority: 60,
+          sampleCount: lateNightAnxiousCount,
         ),
       );
+    }
+
+    // 29. Drug-free mood rhythm: wide intraday swing on current/latest calendar day
+    final refDay = nowH != null
+        ? DateTime.fromMillisecondsSinceEpoch((nowH * 3600000.0).round())
+        : entry.timestamp;
+    final sameDayEntries = [
+      for (final ctx in analytics.contexts)
+        if (ctx.entry.timestamp.year == refDay.year &&
+            ctx.entry.timestamp.month == refDay.month &&
+            ctx.entry.timestamp.day == refDay.day)
+          ctx.entry,
+    ];
+    if (sameDayEntries.length >= 2) {
+      var minV = sameDayEntries.first.valence;
+      var maxV = sameDayEntries.first.valence;
+      var minA = sameDayEntries.first.arousal;
+      var maxA = sameDayEntries.first.arousal;
+      for (final e in sameDayEntries.skip(1)) {
+        if (e.valence < minV) minV = e.valence;
+        if (e.valence > maxV) maxV = e.valence;
+        if (e.arousal < minA) minA = e.arousal;
+        if (e.arousal > maxA) maxA = e.arousal;
+      }
+      final vSpan = maxV - minV;
+      final aSpan = maxA - minA;
+      if (vSpan >= 0.90 || aSpan >= 0.95) {
+        emit(
+          FeelingAdviceItem(
+            ruleId: FeelingAdviceRuleId.moodIntradaySwingHigh,
+            severity: FeelingAdviceSeverity.info,
+            priority: 57,
+            metricPercent: (math.max(vSpan, aSpan) * 50).round().clamp(1, 100),
+            sampleCount: sameDayEntries.length,
+          ),
+        );
+      }
     }
   }
 

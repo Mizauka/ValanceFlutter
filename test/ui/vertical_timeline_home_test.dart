@@ -2591,14 +2591,26 @@ void main() {
               'VerticalTimelinePainter must receive rawPoints for dashed pre-tolerance curve',
         );
 
-        // Vertical timeline viewport must terminate strictly ABOVE the floating
-        // bottom dock with clean spacing (never peeking behind/under the dock).
+        // On 0-corner hosts (`auto` -> `flush`), vertical timeline sits strictly
+        // flush against the top hairline of the flush bottom dock (0px extra gap);
+        // when switched to floating dock, it keeps >= 12px margin above the dock.
         final boundedViewport = find.byKey(
           const ValueKey('timeline-bounded-viewport'),
         );
         final dockHeader = find.byKey(const ValueKey('vl-dock-sheet-header'));
         expect(boundedViewport, findsOneWidget);
         expect(dockHeader, findsOneWidget);
+        final flushViewportRect = tester.getRect(boundedViewport);
+        final flushDockHeaderRect = tester.getRect(dockHeader);
+        expect(
+          flushDockHeaderRect.top - flushViewportRect.bottom,
+          closeTo(0.0, 1.5),
+          reason:
+              'Vertical timeline must meet flush bottom dock with zero extra gap',
+        );
+
+        ctrl.prefs.setMobileDockStyle(MobileDockStylePreference.floating);
+        await tester.pumpAndSettle();
         final viewportRect = tester.getRect(boundedViewport);
         final dockHeaderRect = tester.getRect(dockHeader);
         expect(
@@ -2654,6 +2666,99 @@ void main() {
               'Viewing-axis line must paint behind dose cards, never over card text',
         );
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'changing timeline viewport height preserves viewing timestamp even after wall-clock ticks and past-span extension',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final ctrl = await tester.runAsync(_bootSeededTimelineController);
+        addTearDown(ctrl!.dispose);
+        ctrl.workbench.updateViewportWidth(390.0);
+
+        var simulatedNow = DateTime.now();
+        var dockPad = 126.0;
+        late StateSetter setHostState;
+
+        await tester.pumpWidget(
+          ValenceScope(
+            controller: ctrl,
+            child: MaterialApp(
+              theme: buildValanceMaterialTheme(ctrl.theme.tokens),
+              home: Scaffold(
+                body: StatefulBuilder(
+                  builder: (context, setState) {
+                    setHostState = setState;
+                    return MobileVerticalTimelineHome(
+                      dockBottomPad: dockPad,
+                      nowProvider: () => simulatedNow,
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final timelineScroll = tester
+            .widgetList<SingleChildScrollView>(
+              find.descendant(
+                of: find.byType(MobileVerticalTimelineHome),
+                matching: find.byType(SingleChildScrollView),
+              ),
+            )
+            .firstWhere((s) => s.controller != null);
+
+        // Extend `_pastSpanH` by scrolling near the top, then return to Now.
+        timelineScroll.controller!.jumpTo(120.0);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('timeline-now-sticky-btn')));
+        await tester.pumpAndSettle();
+
+        final feelingBefore = tester.getRect(
+          find.byType(TimelineFeelingCard).first,
+        );
+        final viewportRectBefore = tester.getRect(
+          find.byKey(const ValueKey('timeline-bounded-viewport')),
+        );
+        expect(feelingBefore.top, greaterThan(viewportRectBefore.top + 40.0));
+
+        // Advance wall-clock > 0.36s (`1e-4` h) AND shrink viewport height
+        // (matching switching flush -> floating dock). The viewed timestamp
+        // must stay anchored near Now without teleporting cards off-screen.
+        setHostState(() {
+          simulatedNow = simulatedNow.add(const Duration(seconds: 15));
+          dockPad = 160.0;
+        });
+        await tester.pumpAndSettle();
+
+        final feelingAfter = tester.getRect(
+          find.byType(TimelineFeelingCard).first,
+        );
+        final viewportRectAfter = tester.getRect(
+          find.byKey(const ValueKey('timeline-bounded-viewport')),
+        );
+        expect(
+          feelingAfter.top,
+          greaterThan(viewportRectAfter.top + 40.0),
+          reason:
+              'Feeling card must stay centered inside viewport after dock height change',
+        );
+        expect(
+          feelingAfter.bottom,
+          lessThan(viewportRectAfter.bottom),
+          reason:
+              'Feeling card must stay above bottom of viewport after dock height change',
+        );
+        await tester.tap(find.byType(TimelineFeelingCard).first);
+        await tester.pumpAndSettle();
+        expect(ctrl.workbench.mobileSheet?.kind, MobileSheetKind.feelingDetail);
       },
     );
   });

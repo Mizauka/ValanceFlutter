@@ -517,7 +517,12 @@ class _ValenceShellState extends State<ValenceShell>
                                 child: buildLeftSidebarPanel(ctrl),
                               ),
                         center: isMobile
-                            ? _buildMobileCenter(context, ctrl, imeBottom)
+                            ? _buildMobileCenter(
+                                context,
+                                ctrl,
+                                imeBottom,
+                                dockStyle: effectiveDockStyle,
+                              )
                             : _buildDesktopCenter(context, ctrl),
                         right: isMobile ? null : const RightPanel(),
                         statusbar: isMobile ? null : const ShellStatusBar(),
@@ -1033,8 +1038,9 @@ class _ValenceShellState extends State<ValenceShell>
   Widget _buildMobileCenter(
     BuildContext context,
     ValenceAppController ctrl,
-    double imeBottom,
-  ) {
+    double imeBottom, {
+    required VlDockStyle dockStyle,
+  }) {
     final wb = ctrl.workbench;
     final centerIme =
         (wb.mobileSheet == null &&
@@ -1049,7 +1055,17 @@ class _ValenceShellState extends State<ValenceShell>
         final msg = ctrl.messages;
         final loc = ctrl.locale.locale;
         final scale = context.vlScale;
-        final dockBottomPad = VlDockSheet.dockedClearance(context);
+        final dockBottomPad = VlDockSheet.dockedClearance(
+          context,
+          style: dockStyle,
+        );
+        final timelineDockBottomPad = dockStyle == VlDockStyle.flush
+            ? VlDockSheet.dockedClearance(
+                context,
+                style: dockStyle,
+                extraGap: 0.0,
+              )
+            : dockBottomPad;
 
         if (_lastMobileTab != wb.mobileTab ||
             _lastMobileSubTab != wb.mobileRecordsSubTab) {
@@ -1092,7 +1108,7 @@ class _ValenceShellState extends State<ValenceShell>
                   MobileTab.curve,
                   ctrl.prefs.mobileHomeStyle == MobileHomeStyle.timeline
                       ? MobileVerticalTimelineHome(
-                          dockBottomPad: dockBottomPad,
+                          dockBottomPad: timelineDockBottomPad,
                         )
                       : VlScrollArea(
                           padding: EdgeInsets.fromLTRB(

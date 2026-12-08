@@ -175,6 +175,9 @@ class FeelingsStore extends ChangeNotifier {
   bool _dirtyAnalytics = true;
   FeelingAnalyticsSummary _cachedAnalytics = FeelingAnalyticsSummary.empty;
   List<FeelingAdviceItem> _cachedAdvice = const [];
+  int _cachedAdviceMinute = -1;
+  int _cachedAdviceEngineRev = -1;
+  int _cachedAdviceFeelingsRev = -1;
 
   /// Monotonically incremented whenever entries are loaded, added, updated, or deleted.
   int get revision => _revision;
@@ -212,8 +215,27 @@ class FeelingsStore extends ChangeNotifier {
     return _cachedAnalytics;
   }
 
-  List<FeelingAdviceItem> get advice {
+  List<FeelingAdviceItem> get advice =>
+      adviceAt(DateTime.now().millisecondsSinceEpoch / 3600000.0);
+
+  /// Evaluates Status Watch advice anchored strictly at [nowH] ("Now"),
+  /// cached at 1-minute resolution alongside engine and feeling revisions.
+  List<FeelingAdviceItem> adviceAt(double nowH) {
     _ensureAnalytics();
+    final minuteKey = (nowH * 60.0).floor();
+    if (_cachedAdviceMinute == minuteKey &&
+        _cachedAdviceEngineRev == engine.revision &&
+        _cachedAdviceFeelingsRev == _revision) {
+      return _cachedAdvice;
+    }
+    _cachedAdviceMinute = minuteKey;
+    _cachedAdviceEngineRev = engine.revision;
+    _cachedAdviceFeelingsRev = _revision;
+    _cachedAdvice = evaluateFeelingAdvice(
+      analytics: _cachedAnalytics,
+      liveSnapshot: engine.snapshotAt(nowH),
+      nowH: nowH,
+    );
     return _cachedAdvice;
   }
 
@@ -402,18 +424,17 @@ class FeelingsStore extends ChangeNotifier {
   void _onEngineChanged() {
     if (engine.revision == _lastEngineRevision) return;
     _dirtyAnalytics = true;
-    if (_entries.isNotEmpty) {
-      notifyListeners();
-    }
+    _cachedAdviceEngineRev = -1;
+    notifyListeners();
   }
 
   void _ensureAnalytics() {
     if (!_dirtyAnalytics && engine.revision == _lastEngineRevision) return;
     _lastEngineRevision = engine.revision;
     _dirtyAnalytics = false;
+    _cachedAdviceMinute = -1;
     if (_entries.isEmpty) {
       _cachedAnalytics = FeelingAnalyticsSummary.empty;
-      _cachedAdvice = const [];
       return;
     }
     final allDoses = <DoseRecord>[
@@ -435,7 +456,6 @@ class FeelingsStore extends ChangeNotifier {
       allDoses: allDoses,
       getDrug: engine.getDrug,
     );
-    _cachedAdvice = evaluateFeelingAdvice(analytics: _cachedAnalytics);
   }
 
   void _sortEntries() {

@@ -19,6 +19,7 @@ import 'package:valence_app/state/workbench_store.dart';
 import 'package:valence_app/ui/charts/valence_effect_chart.dart';
 import 'package:valence_app/ui/charts/valence_pk_chart.dart';
 import 'package:valence_app/ui/views/curve_workspace.dart';
+import 'package:valence_app/ui/views/timeline/mobile_vertical_timeline_home.dart';
 
 void main() {
   for (final size in [const Size(1440, 900), const Size(390, 844)]) {
@@ -870,6 +871,65 @@ void main() {
         find.byType(VlCollapsibleMobileBar).first,
       );
       expect(homeBar.controller!.scrolled, isTrue);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'flush dock removes vertical timeline bottom gap and expanded floating sheet header icons align with 16px body content',
+    (t) async {
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(390, 844);
+      t.view.padding = const FakeViewPadding(bottom: 24);
+      t.view.viewPadding = const FakeViewPadding(bottom: 24);
+      addTearDown(t.view.reset);
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({
+          'disclaimerAccepted': true,
+          'onboardingCompletedVersion': 1,
+          'mobileDockStyle': 'flush',
+          'mobileHomeStyle': 'timeline',
+        }),
+      });
+
+      final hrt = jsonDecode(
+        readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
+      );
+      final c = ValenceAppController();
+      addTearDown(c.dispose);
+      await t.runAsync(
+        () => c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        ),
+      );
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pumpAndSettle();
+
+      // 1. In flush mode, vertical timeline dockBottomPad equals the exact
+      //    docked flush sheet height (zero extra gap above the flush bar).
+      final tlWidget = t.widget<MobileVerticalTimelineHome>(
+        find.byType(MobileVerticalTimelineHome),
+      );
+      final flushHeaderTop = t
+          .getRect(find.byKey(const ValueKey('vl-dock-sheet-header')))
+          .top;
+      expect(tlWidget.dockBottomPad, closeTo(844.0 - flushHeaderTop, 1.5));
+
+      // 2. Switch to floating mode and expand the dock sheet: left/right header
+      //    icons align flush at 16px with the DockEntrySheetContent edges.
+      c.prefs.setMobileDockStyle(MobileDockStylePreference.floating);
+      c.workbench.setMobileDockDetent(VlDockDetent.half);
+      await t.pumpAndSettle();
+
+      final modeSwitcherRect = t.getRect(
+        find.byKey(const ValueKey('dock-mode-switcher')),
+      );
+      final detentBtnRect = t.getRect(
+        find.byKey(const ValueKey('vl-dock-detent-btn')),
+      );
+      expect(detentBtnRect.right, closeTo(modeSwitcherRect.right, 0.5));
+      expect(modeSwitcherRect.left, closeTo(16.0, 0.5));
       expect(t.takeException(), isNull);
     },
   );

@@ -1002,11 +1002,13 @@ class TimelineFloatingStateNotesCard extends StatelessWidget {
   const TimelineFloatingStateNotesCard({
     super.key,
     required this.ctrl,
+    this.nowH,
     required this.expanded,
     required this.onToggleExpanded,
   });
 
   final ValenceAppController ctrl;
+  final double? nowH;
   final bool expanded;
   final VoidCallback onToggleExpanded;
 
@@ -1059,8 +1061,11 @@ class TimelineFloatingStateNotesCard extends StatelessWidget {
     final fMsg = ctrl.messages.feelings;
     final tl = ctrl.messages.timelineHome;
 
+    final rawAdvice = nowH != null
+        ? ctrl.feelings.adviceAt(nowH!)
+        : ctrl.feelings.advice;
     final allAdvice = [
-      for (final item in ctrl.feelings.advice)
+      for (final item in rawAdvice)
         _localizeSubject(item, ctrl, loc),
     ];
 

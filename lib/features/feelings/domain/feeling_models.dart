@@ -173,12 +173,14 @@ class FrozenSubstanceState {
   final TherapeuticZoneStatus? therapeuticZone;
   final bool aboveCaution;
 
-  bool get isActive =>
-      (phase != null &&
-          phase != EffectPhase.over &&
+  bool get isActive {
+    if (phase != null) {
+      return phase != EffectPhase.over &&
           phase != EffectPhase.upcoming &&
-          intensity > 0.01) ||
-      concentration > 1e-4;
+          intensity >= 0.05;
+    }
+    return concentration > 1e-4;
+  }
 
   Map<String, dynamic> toJson() => {
     'drug_id': drugId,
@@ -285,9 +287,16 @@ class FrozenPkSnapshot {
           byGroup[eff.drugId.toLowerCase()] ??
           byName[eff.name.toLowerCase()];
       final resolvedGroupId = conc?.groupId ?? tol?.groupId ?? eff.drugId;
+      final groupKey = resolvedGroupId.toLowerCase();
+      final nameKey = eff.name.toLowerCase();
+      if (seenDrugIds.contains(eff.drugId) ||
+          seenGroupKeys.contains(groupKey) ||
+          seenNames.contains(nameKey)) {
+        continue;
+      }
       seenDrugIds.add(eff.drugId);
-      seenGroupKeys.add(resolvedGroupId.toLowerCase());
-      seenNames.add(eff.name.toLowerCase());
+      seenGroupKeys.add(groupKey);
+      seenNames.add(nameKey);
       if (conc != null) {
         seenGroupKeys.add(conc.groupId.toLowerCase());
         seenNames.add(conc.drugName.toLowerCase());

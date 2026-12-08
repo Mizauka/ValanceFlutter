@@ -309,7 +309,7 @@ class FeelingsMessages {
     FeelingAdviceRuleId.multiSubstanceHighSpread => (
       title: '多物质叠加导致感受信号混杂（$n 种活性物质）',
       body:
-          '本次记录的离散度达到 $pct%，且当前有 $n 种物质同时活跃。不同通路的兴奋与抑制叠加容易产生撕裂感，复盘时可留意各物质错峰规律。',
+          '本次记录的离散度达到 $pct%，且当前有 $n 种不同通路物质同时活跃，容易产生交织或冲突的主观感受，复盘时可留意各物质错峰规律。',
     ),
     FeelingAdviceRuleId.highSpreadReflection => (
       title: '情绪信号混杂度较高（$pct%）',
@@ -329,7 +329,7 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.maintenanceAboveCaution => (
       title: '药物暴露高于警戒参考线（$sub）',
-      body: '$sub 当前估算浓度高于警戒参考线，请留意不良反应信号，避免自行追加剂量，并优先咨询临床医师。',
+      body: '$sub 当前估算暴露强度高于警戒参考线，请留意不良反应信号，避免自行追加剂量，并优先咨询临床医师。',
     ),
     FeelingAdviceRuleId.hrtEstrogenTroughFatigue => (
       title: '雌激素谷值期疲惫关联（$sub）',
@@ -445,7 +445,7 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.multiSubstanceHighSpread => (
       title: '多物質疊加導致感受訊號混雜（$n 種活性物質）',
-      body: '本次記錄離散度達 $pct%，且目前有 $n 種物質同時活躍。不同路徑的興奮與抑制疊加容易產生拉扯感，回顧時可留意錯峰規律。',
+      body: '本次記錄離散度達 $pct%，且目前有 $n 種不同路徑物質同時活躍，容易產生交織或衝突的主觀感受，回顧時可留意錯峰規律。',
     ),
     FeelingAdviceRuleId.highSpreadReflection => (
       title: '情緒訊號混雜度較高（$pct%）',
@@ -465,7 +465,7 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.maintenanceAboveCaution => (
       title: '藥物暴露高於警戒參考線（$sub）',
-      body: '$sub 目前估算濃度高於警戒參考線，請留意不良反應訊號，避免自行追加劑量，並優先諮詢臨床醫師。',
+      body: '$sub 目前估算暴露強度高於警戒參考線，請留意不良反應訊號，避免自行追加劑量，並優先諮詢臨床醫師。',
     ),
     FeelingAdviceRuleId.hrtEstrogenTroughFatigue => (
       title: '雌激素谷值期疲憊關聯（$sub）',
@@ -583,7 +583,7 @@ class FeelingsMessages {
     FeelingAdviceRuleId.multiSubstanceHighSpread => (
       title: 'Mixed affect across $n overlapping substances',
       body:
-          'Emotional spread is $pct% while $n substances are simultaneously active. Competing excitatory and sedative signals often feel fragmented; review timing overlap when reflecting.',
+          'Emotional spread is $pct% while $n substances across different pathways are simultaneously active, which can produce overlapping or conflicting subjective signals; review timing overlap when reflecting.',
     ),
     FeelingAdviceRuleId.highSpreadReflection => (
       title: 'High emotional spread ($pct%)',
@@ -750,7 +750,7 @@ class FeelingsMessages {
     ),
     FeelingAdviceRuleId.maintenanceAboveCaution => (
       title: '注意ラインを超える曝露（$sub）',
-      body: '$sub の推定濃度が注意ラインを上回っています。副作用サインに注意し、追加服用を避けて医師に相談してください。',
+      body: '$sub の推定曝露強度が注意ラインを上回っています。副作用サインに注意し、追加服用を避けて医師に相談してください。',
     ),
     FeelingAdviceRuleId.hrtEstrogenTroughFatigue => (
       title: 'エストロゲン谷間期の倦怠感（$sub）',

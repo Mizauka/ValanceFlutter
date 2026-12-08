@@ -241,6 +241,201 @@ void main() {
     );
 
     test(
+      'live Status Watch always anchors at nowH: clears decayed peak alerts, filters over/trace substances, deduplicates same-drug warnings, and works with 0 feelings',
+      () {
+        const peakH = 500100.0;
+        const nowH = peakH + 14.0; // 14 hours later -> feeling is stale (>12h) and curves decayed
+
+        // Historical feeling recorded during an earlier peak when BZD was above caution
+        final oldPeakSnap = PharmacologicalSnapshot(
+          epochH: peakH,
+          concentrations: const [],
+          effects: const [
+            DrugEffectPoint(
+              drugId: 'journal_flunitrazepam',
+              name: 'Flunitrazepam',
+              pdMode: PdMode.acuteTolerance,
+              targetGroup: PdTargetGroup.gabaBzd,
+              intensity: 0.92,
+              rawIntensity: 0.96,
+              phase: EffectPhase.peak,
+              receptorR: 0.85,
+              aboveCaution: true,
+            ),
+          ],
+          tolerances: const [],
+          activeDdiWarnings: const [],
+          recentDosesWithin24h: const [],
+          doseLoads24h: [
+            DrugDoseLoadPoint(
+              drugId: 'journal_flunitrazepam',
+              drugName: 'Flunitrazepam',
+              totalInTierUnit: 6.0,
+              tierUnit: 'mg',
+              doseCount24h: 2,
+              evaluation: evaluateDoseSeverity(
+                6.0,
+                const DosageTiers(
+                  unit: 'mg',
+                  light: 0.5,
+                  common: 1.0,
+                  strong: 2.0,
+                  danger: 4.0,
+                ),
+              ),
+            ),
+          ],
+        );
+
+        // Current snapshot at "now": Flunitrazepam decayed to 7% (NOT above caution),
+        // Lorazepam is over (`已消退`), Fluvoxamine is 1% SERT trace (<5%).
+        const liveNowDecayedSnap = PharmacologicalSnapshot(
+          epochH: nowH,
+          concentrations: [
+            DrugConcentrationPoint(
+              drugName: 'Flunitrazepam',
+              groupId: 'flunitrazepam',
+              unit: 'mg/L',
+              predicted: 0.02,
+            ),
+            DrugConcentrationPoint(
+              drugName: 'Lorazepam',
+              groupId: 'lorazepam',
+              unit: 'mg/L',
+              predicted: 0.005,
+            ),
+            DrugConcentrationPoint(
+              drugName: 'Fluvoxamine',
+              groupId: 'fluvoxamine',
+              unit: 'mg/L',
+              predicted: 0.003,
+            ),
+          ],
+          effects: [
+            DrugEffectPoint(
+              drugId: 'journal_flunitrazepam',
+              name: 'Flunitrazepam',
+              pdMode: PdMode.acuteTolerance,
+              targetGroup: PdTargetGroup.gabaBzd,
+              intensity: 0.07,
+              rawIntensity: 0.12,
+              phase: EffectPhase.after,
+              receptorR: 0.72,
+              aboveCaution: false,
+            ),
+            DrugEffectPoint(
+              drugId: 'journal_lorazepam',
+              name: 'Lorazepam',
+              pdMode: PdMode.acuteTolerance,
+              targetGroup: PdTargetGroup.gabaBzd,
+              intensity: 0.0,
+              rawIntensity: 0.0,
+              phase: EffectPhase.over,
+              receptorR: 0.90,
+              aboveCaution: false,
+            ),
+            DrugEffectPoint(
+              drugId: 'journal_fluvoxamine',
+              name: 'Fluvoxamine',
+              pdMode: PdMode.occupancy,
+              targetGroup: PdTargetGroup.sert,
+              intensity: 0.01,
+              rawIntensity: 0.01,
+              phase: EffectPhase.after,
+              receptorR: 1.0,
+              clinicalOnset: 0.16,
+              aboveCaution: false,
+            ),
+          ],
+          tolerances: [],
+          activeDdiWarnings: [],
+          recentDosesWithin24h: [],
+        );
+
+        const oldFeeling = FeelingEntry(
+          id: 'old-f1',
+          timeH: peakH,
+          valence: -0.5,
+          arousal: 0.4,
+          spread: 0.66,
+          tags: ['anxious'],
+        );
+        final staleSummary = FeelingAnalyticsSummary(
+          contexts: [
+            ResolvedFeelingContext(
+              entry: oldFeeling,
+              liveSnapshot: oldPeakSnap,
+              usedLiveEngine: true,
+            ),
+          ],
+          baseline: FeelingBaselineStats.empty,
+          phaseBuckets: const [],
+          trajectories: const [],
+          tagFrequencies: const {'anxious': 1},
+        );
+
+        // 1. Anchored at `nowH`, stale peak alerts & faded-substance alerts MUST clear.
+        final liveNowAdvice = evaluateFeelingAdvice(
+          analytics: staleSummary,
+          liveSnapshot: liveNowDecayedSnap,
+          nowH: nowH,
+          maxItems: 12,
+        );
+        final liveNowIds = {for (final a in liveNowAdvice) a.ruleId};
+        expect(liveNowIds, isNot(contains(FeelingAdviceRuleId.maintenanceAboveCaution)));
+        expect(liveNowIds, isNot(contains(FeelingAdviceRuleId.overdoseLoadAlert)));
+        expect(liveNowIds, isNot(contains(FeelingAdviceRuleId.multiSubstanceHighSpread)));
+        expect(liveNowIds, isNot(contains(FeelingAdviceRuleId.ssriEarlyOnsetAdjustment)));
+
+        // 2. Even with a fresh high-spread feeling, over/1%-trace drugs + single active
+        //    pathway must NOT trigger multiSubstanceHighSpread (falls back to highSpreadReflection).
+        const freshFeeling = FeelingEntry(
+          id: 'fresh-f2',
+          timeH: nowH - 0.5,
+          valence: -0.4,
+          arousal: 0.2,
+          spread: 0.66,
+          tags: ['anxious'],
+        );
+        final freshSummary = const FeelingAnalyticsSummary(
+          contexts: [
+            ResolvedFeelingContext(
+              entry: freshFeeling,
+              liveSnapshot: liveNowDecayedSnap,
+              usedLiveEngine: true,
+            ),
+          ],
+          baseline: FeelingBaselineStats.empty,
+          phaseBuckets: [],
+          trajectories: [],
+          tagFrequencies: {'anxious': 1},
+        );
+        final freshAdvice = evaluateFeelingAdvice(
+          analytics: freshSummary,
+          liveSnapshot: liveNowDecayedSnap,
+          nowH: nowH,
+          maxItems: 12,
+        );
+        final freshIds = {for (final a in freshAdvice) a.ruleId};
+        expect(freshIds, isNot(contains(FeelingAdviceRuleId.multiSubstanceHighSpread)));
+        expect(freshIds, isNot(contains(FeelingAdviceRuleId.ssriEarlyOnsetAdjustment)));
+        expect(freshIds, contains(FeelingAdviceRuleId.highSpreadReflection));
+
+        // 3. With ZERO feelings logged, live danger load at `nowH` STILL alerts,
+        //    and deduplicates redundant maintenanceAboveCaution for the exact same drug.
+        final zeroFeelingDanger = evaluateFeelingAdvice(
+          analytics: FeelingAnalyticsSummary.empty,
+          liveSnapshot: oldPeakSnap,
+          nowH: peakH,
+          maxItems: 12,
+        );
+        final zeroIds = {for (final a in zeroFeelingDanger) a.ruleId};
+        expect(zeroIds, contains(FeelingAdviceRuleId.overdoseLoadAlert));
+        expect(zeroIds, isNot(contains(FeelingAdviceRuleId.maintenanceAboveCaution)));
+      },
+    );
+
+    test(
       'builds anonymized 7-day Markdown prompt and round-trips feelings inside v2 backup envelope',
       () async {
         final ctrl = await _bootController();

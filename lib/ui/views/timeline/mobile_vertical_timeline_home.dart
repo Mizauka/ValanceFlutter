@@ -171,6 +171,7 @@ class _MobileVerticalTimelineHomeState
   ValenceAppController? _lastCtrl;
   double _lastNowH = 0.0;
   double _lastTopEpochH = 0.0;
+  double _lastPastSpanH = TimelineZoomPreset.day.initialPastH;
   double _lastNowCanvasY = 0.0;
   double _lastPxPerHour = TimelineZoomPreset.day.pxPerHour;
   double _lastUnobstructedH = 500.0;
@@ -487,6 +488,7 @@ class _MobileVerticalTimelineHomeState
         final nextPixels = pixels + addPx;
         _extendingEdge = true;
         _lastTopEpochH -= addH;
+        _lastPastSpanH += addH;
         _lastNowCanvasY += addPx;
         if (_lastPlacedTopYById.isNotEmpty) {
           _lastPlacedTopYById = {
@@ -594,6 +596,7 @@ class _MobileVerticalTimelineHomeState
       sc.position.correctPixels(nextPixels);
     }
     _lastTopEpochH = nextTopEpochH;
+    _lastPastSpanH = nextPastSpan;
     _lastPxPerHour = nextPxPerHour;
 
     setState(() {
@@ -986,6 +989,7 @@ class _MobileVerticalTimelineHomeState
                           _lastCtrl = ctrl;
                           _lastNowH = nowH;
                           _lastTopEpochH = topEpochH;
+                          _lastPastSpanH = _pastSpanH;
                           _lastNowCanvasY = _canvasTopPad;
                           _lastPxPerHour = pxPerHour;
                           _lastUnobstructedH = unobstructedH;
@@ -1090,7 +1094,9 @@ class _MobileVerticalTimelineHomeState
                         final showToleranceCard =
                             !isMoodOnlyTimeline &&
                             ctrl.prefs.timelineShowToleranceCard;
-                        final hasAdvice = ctrl.feelings.advice.isNotEmpty;
+                        final hasAdvice = ctrl.feelings
+                            .adviceAt(nowH)
+                            .isNotEmpty;
                         final effectiveStateNotesExpanded =
                             showStateNotes && hasAdvice && _stateNotesExpanded;
                         if (_stateNotesExpanded &&
@@ -1141,14 +1147,14 @@ class _MobileVerticalTimelineHomeState
                                 _lastPxPerHour > 0 &&
                                 (_lastUnobstructedH - unobstructedH).abs() >
                                     1.0 &&
-                                (_lastTopEpochH - topEpochH).abs() < 1e-4 &&
-                                (_lastPxPerHour - pxPerHour).abs() > 0.05)
+                                (_lastPastSpanH - _pastSpanH).abs() < 1e-4)
                             ? _currentCenterEpochH()
                             : null;
 
                         _lastCtrl = ctrl;
                         _lastNowH = nowH;
                         _lastTopEpochH = topEpochH;
+                        _lastPastSpanH = _pastSpanH;
                         _lastNowCanvasY = nowCanvasY;
                         _lastPxPerHour = pxPerHour;
                         _lastUnobstructedH = unobstructedH;
@@ -1161,7 +1167,8 @@ class _MobileVerticalTimelineHomeState
                         _lastPlacedTopYById = placedResult.doseTopYById;
 
                         // Keep snapshot & viewed timestamp aligned if engine or
-                        // viewport height changed (e.g. DDI banner appeared).
+                        // viewport height changed (e.g. DDI banner appeared or
+                        // dock style switched).
                         if (_didInitialCenter) {
                           final curOffset =
                               _safeScrollOffset() ??
@@ -1181,7 +1188,13 @@ class _MobileVerticalTimelineHomeState
                                 final preserved =
                                     (desiredCenterY - _lastUnobstructedH * 0.5)
                                         .clamp(0.0, sc.position.maxScrollExtent);
-                                sc.position.correctPixels(preserved);
+                                if ((sc.position.pixels - preserved).abs() >
+                                    0.1) {
+                                  final wasExtending = _extendingEdge;
+                                  _extendingEdge = true;
+                                  sc.jumpTo(preserved);
+                                  _extendingEdge = wasExtending;
+                                }
                                 targetOffset = preserved;
                               }
                             }
@@ -1574,6 +1587,7 @@ class _MobileVerticalTimelineHomeState
                                 child: RepaintBoundary(
                                   child: TimelineFloatingStateNotesCard(
                                     ctrl: ctrl,
+                                    nowH: nowH,
                                     expanded: effectiveStateNotesExpanded,
                                     onToggleExpanded: () {
                                       if (!hasAdvice) return;
