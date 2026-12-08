@@ -934,11 +934,11 @@ class _ValenceShellState extends State<ValenceShell>
                           final msg = ctrl.messages;
                           final loc = ctrl.locale.locale;
                           final String drawerTitle;
-                          final Widget? drawerTrailing;
+                          final Widget? drawerAction;
                           switch (wb.mobileDrawerSection) {
                             case MobileDrawerSection.library:
                               drawerTitle = msg.library.title;
-                              drawerTrailing = VlButton(
+                              drawerAction = VlButton(
                                 key: const ValueKey(
                                   'mobile-drawer-library-custom-btn',
                                 ),
@@ -952,12 +952,12 @@ class _ValenceShellState extends State<ValenceShell>
                               );
                             case MobileDrawerSection.tools:
                               drawerTitle = msg.insightsTools.toolsHubTitle;
-                              drawerTrailing = null;
+                              drawerAction = null;
                             case MobileDrawerSection.colors:
                               drawerTitle = msg.colorsPanel.title;
                               final usedKeys =
                                   collectUsedSubstanceColorKeys(ctrl);
-                              drawerTrailing = usedKeys.isNotEmpty
+                              drawerAction = usedKeys.isNotEmpty
                                   ? VlButton(
                                       key: const ValueKey(
                                         'mobile-drawer-colors-shuffle-btn',
@@ -974,24 +974,34 @@ class _ValenceShellState extends State<ValenceShell>
                                     )
                                   : null;
                           }
+                          final closeButton = VlTitleToggleButton(
+                            key: const ValueKey('mobile-drawer-close-btn'),
+                            icon: 'close',
+                            size: scale.rowHeight,
+                            iconSize: 18.0,
+                            circular: true,
+                            onTap: () {
+                              _dismissKeyboard();
+                              _mobileDrawerHeaderCtrl.reset();
+                              wb.setMobileDrawerOpen(false);
+                            },
+                          );
                           return VlCollapsibleMobileBar(
                             key: const ValueKey('mobile-drawer-top-bar'),
                             title: drawerTitle,
                             backgroundColor: t.bgSurface,
                             controller: _mobileDrawerHeaderCtrl,
                             safeTop: safeTop,
-                            leading: VlTitleToggleButton(
-                              key: const ValueKey('mobile-drawer-close-btn'),
-                              icon: 'close',
-                              size: scale.rowHeight,
-                              iconSize: 18.0,
-                              circular: true,
-                              onTap: () {
-                                _dismissKeyboard();
-                                wb.setMobileDrawerOpen(false);
-                              },
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (drawerAction != null) ...[
+                                  drawerAction,
+                                  const SizedBox(width: 8),
+                                ],
+                                closeButton,
+                              ],
                             ),
-                            trailing: drawerTrailing,
                           );
                         },
                       ),

@@ -2422,6 +2422,18 @@ void main() {
         );
         expect(customBtnFinder, findsOneWidget);
         expect(tester.getSize(customBtnFinder).height, closeTo(44.0, 0.5));
+        // Close button sits on the far right with the action button to its left
+        // and the title flush-left.
+        final libTitleRect = tester.getRect(
+          find.descendant(
+            of: topBarFinder,
+            matching: find.text(ctrl.messages.library.title),
+          ),
+        );
+        final customBtnRect = tester.getRect(customBtnFinder);
+        final closeBtnRect = tester.getRect(closeBtnFinder);
+        expect(libTitleRect.left, lessThan(customBtnRect.left));
+        expect(customBtnRect.right, lessThan(closeBtnRect.left));
 
         // Switch to Tools -> standard top bar carries Tools title, zero PanelHeader
         ctrl.workbench.setMobileDrawerSection(MobileDrawerSection.tools);
@@ -2452,6 +2464,10 @@ void main() {
         );
         expect(shuffleBtnFinder, findsOneWidget);
         expect(tester.getSize(shuffleBtnFinder).height, closeTo(44.0, 0.5));
+        expect(
+          tester.getRect(shuffleBtnFinder).right,
+          lessThan(tester.getRect(closeBtnFinder).left),
+        );
 
         // Tapping the circular close button closes the full-screen drawer!
         await tester.tap(closeBtnFinder);
