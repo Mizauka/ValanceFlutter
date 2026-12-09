@@ -1,0 +1,96 @@
+name: Deploy Web to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      base_href:
+        description: 'Optional base-href override (e.g. / or /ValenceClient/). Leave empty to auto-detect from GitHub Pages.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: 3.50.1
+  FLUTTER_CHANNEL: stable
+
+jobs:
+  build:
+    name: Build Flutter Web for GitHub Pages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Resolve base-href
+        id: resolve-base
+        shell: bash
+        env:
+          INPUT_BASE_HREF: ${{ inputs.base_href }}
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          set -euo pipefail
+          raw="${INPUT_BASE_HREF:-$PAGES_BASE_PATH}"
+          if [ -z "$raw" ] || [ "$raw" = "/" ]; then
+            base_href="/"
+          else
+            trimmed="${raw#/}"
+            trimmed="${trimmed%/}"
+            base_href="/${trimmed}/"
+          fi
+          echo "base_href=${base_href}" >> "$GITHUB_OUTPUT"
+          echo "Using Flutter Web base-href: ${base_href}"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Resolve packages
+        run: flutter pub get
+
+      - name: Build Web (Wasm + CanvasKit JS fallback)
+        run: |
+          flutter build web \
+            --release \
+            --wasm \
+            --base-href "${{ steps.resolve-base.outputs.base_href }}"
+
+      - name: Prepare GitHub Pages bundle
+        run: |
+          set -euo pipefail
+          touch build/web/.nojekyll
+          cp build/web/index.html build/web/404.html
+          ls -la build/web
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
