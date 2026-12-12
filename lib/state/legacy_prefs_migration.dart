@@ -1,11 +1,11 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/index.dart';
 import '../features/feelings/domain/feeling_models.dart';
+import '../services/app_log.dart';
 import '../services/database/valence_database.dart';
 import 'app_preferences_store.dart';
 import 'engine_persistence.dart';
@@ -123,7 +123,7 @@ class LegacyPrefsMigration {
               }
             }
           } on Object catch (e) {
-            debugPrint('LegacyPrefsMigration: failed to parse user json: $e');
+            appLog('LegacyPrefsMigration: failed to parse user json: $e');
           }
         }
         if (cachedWeight != null &&
@@ -168,7 +168,7 @@ class LegacyPrefsMigration {
             }
           }
         } on Object catch (e) {
-          debugPrint('LegacyPrefsMigration: failed to parse custom drugs: $e');
+          appLog('LegacyPrefsMigration: failed to parse custom drugs: $e');
         }
       }
 
@@ -199,7 +199,7 @@ class LegacyPrefsMigration {
             }
           }
         } on Object catch (e) {
-          debugPrint('LegacyPrefsMigration: failed to parse custom sets: $e');
+          appLog('LegacyPrefsMigration: failed to parse custom sets: $e');
         }
       }
 
@@ -276,7 +276,7 @@ class LegacyPrefsMigration {
             }
           }
         } on Object catch (e) {
-          debugPrint('LegacyPrefsMigration: failed to parse doses: $e');
+          appLog('LegacyPrefsMigration: failed to parse doses: $e');
         }
       }
 
@@ -307,7 +307,7 @@ class LegacyPrefsMigration {
             }
           }
         } on Object catch (e) {
-          debugPrint('LegacyPrefsMigration: failed to parse plans: $e');
+          appLog('LegacyPrefsMigration: failed to parse plans: $e');
         }
       }
 
@@ -338,7 +338,7 @@ class LegacyPrefsMigration {
                   ),
                 );
               } on Object catch (e) {
-                debugPrint('LegacyPrefsMigration: skipped feeling entry: $e');
+                appLog('LegacyPrefsMigration: skipped feeling entry: $e');
               }
             }
             if (rows.isNotEmpty) {
@@ -346,7 +346,7 @@ class LegacyPrefsMigration {
             }
           }
         } on Object catch (e) {
-          debugPrint('LegacyPrefsMigration: failed to parse feelings: $e');
+          appLog('LegacyPrefsMigration: failed to parse feelings: $e');
         }
       }
 
@@ -380,7 +380,7 @@ class LegacyPrefsMigration {
             }
           }
         } on Object catch (e) {
-          debugPrint('LegacyPrefsMigration: failed to parse inventory: $e');
+          appLog('LegacyPrefsMigration: failed to parse inventory: $e');
         }
       }
 
@@ -402,7 +402,7 @@ class LegacyPrefsMigration {
             }
           }
         } on Object catch (e) {
-          debugPrint('LegacyPrefsMigration: failed to parse colors: $e');
+          appLog('LegacyPrefsMigration: failed to parse colors: $e');
         }
       }
 
@@ -421,7 +421,7 @@ class LegacyPrefsMigration {
             }
           }
         } on Object catch (e) {
-          debugPrint('LegacyPrefsMigration: failed to parse notified slots: $e');
+          appLog('LegacyPrefsMigration: failed to parse notified slots: $e');
         }
       }
 

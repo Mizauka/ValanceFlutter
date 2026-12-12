@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'app_log.dart';
+
 /// Reads the host OS's single primary accent color (Windows DWM accent /
 /// Android Material You `system_accent1_500`) as a `#RRGGBB` hex string so
 /// `ValanceUIFlutter`'s Monet engine can regenerate primary/secondary tokens.
@@ -24,7 +26,7 @@ class SystemAccentBridge {
       if (result == null || result.trim().isEmpty) return null;
       return result.trim();
     } on Object catch (e) {
-      debugPrint('SystemAccentBridge.getSystemAccentColor failed: $e');
+      appLog('SystemAccentBridge.getSystemAccentColor failed: $e');
       return null;
     }
   }
@@ -45,7 +47,7 @@ class SystemAccentBridge {
       if (result == null || !result.isFinite || result < 0) return 0.0;
       return result;
     } on Object catch (e) {
-      debugPrint('SystemAccentBridge.getDeviceCornerRadius failed: $e');
+      appLog('SystemAccentBridge.getDeviceCornerRadius failed: $e');
       return 0.0;
     }
   }

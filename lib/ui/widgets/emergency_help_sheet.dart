@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../i18n/i18n.dart';
+import '../../services/app_log.dart';
 import '../../state/app_scope.dart';
 
 export '../../i18n/domains/emergency_hotlines_i18n.dart'
@@ -92,7 +93,7 @@ class EmergencyHotlinesView extends StatelessWidget {
     try {
       launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     } on Object catch (e) {
-      debugPrint('EmergencyHotlinesView._dialOrCopy failed: $e');
+      appLog('EmergencyHotlinesView._dialOrCopy failed: $e');
       launched = false;
     }
     if (!launched) {

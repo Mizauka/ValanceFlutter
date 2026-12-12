@@ -2,9 +2,10 @@ import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, Uint8List, debugPrint, defaultTargetPlatform;
+    show TargetPlatform, Uint8List, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 
+import 'app_log.dart';
 import 'database/valence_database.dart';
 import 'platform_bridge_types.dart';
 
@@ -69,7 +70,7 @@ class PlatformBridge {
       await file.saveTo(filename);
       return true;
     } on Object catch (e) {
-      debugPrint('PlatformBridge(web).saveTextFile failed: $e');
+      appLog('PlatformBridge(web).saveTextFile failed: $e');
       return false;
     }
   }
@@ -92,7 +93,7 @@ class PlatformBridge {
       }
       return PickedTextFile(name: file.name, content: text);
     } on Object catch (e) {
-      debugPrint('PlatformBridge(web).pickJsonFile failed: $e');
+      appLog('PlatformBridge(web).pickJsonFile failed: $e');
       return null;
     }
   }

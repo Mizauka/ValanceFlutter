@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../i18n/i18n.dart';
+import '../../services/app_log.dart';
 import '../../services/database/encryption_key_service.dart';
 import '../../state/app_scope.dart';
 
@@ -138,7 +139,7 @@ class VaultSecuritySection extends StatelessWidget {
                     await ctrl.lockVaultNow();
                     ctrl.toast.show(vMsg.lockedToast, tone: VlToastTone.info);
                   } on Object catch (e) {
-                    debugPrint('VaultSecuritySection.lockVaultNow failed: $e');
+                    appLog('VaultSecuritySection.lockVaultNow failed: $e');
                     ctrl.toast.show(
                       vMsg.operationFailedError,
                       tone: VlToastTone.error,
@@ -253,7 +254,7 @@ class VaultSecuritySection extends StatelessWidget {
                           tone: VlToastTone.success,
                         );
                       } on Object catch (e) {
-                        debugPrint(
+                        appLog(
                           'VaultSecuritySection.enablePassphraseLock failed: $e',
                         );
                         if (ctx.mounted) {
@@ -375,7 +376,7 @@ class VaultSecuritySection extends StatelessWidget {
                           tone: VlToastTone.success,
                         );
                       } on Object catch (e) {
-                        debugPrint(
+                        appLog(
                           'VaultSecuritySection.changePassphrase failed: $e',
                         );
                         if (ctx.mounted) {
@@ -465,7 +466,7 @@ class VaultSecuritySection extends StatelessWidget {
                           tone: VlToastTone.success,
                         );
                       } on Object catch (e) {
-                        debugPrint(
+                        appLog(
                           'VaultSecuritySection.disablePassphraseLock failed: $e',
                         );
                         if (ctx.mounted) {

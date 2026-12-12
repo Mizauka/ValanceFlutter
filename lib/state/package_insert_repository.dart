@@ -1,11 +1,11 @@
 import 'dart:async' show unawaited;
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:valence_drug_data_list/valence_drug_data_list.dart';
 
 import '../engine/index.dart';
+import '../services/app_log.dart';
 
 /// Lazy, shard-cached loader for official package inserts and harm-reduction
 /// monographs bundled in `valence_drug_data_list/assets/data/inserts/`.
@@ -90,7 +90,7 @@ class PackageInsertRepository {
       });
       return out;
     } on Object catch (e) {
-      debugPrint('PackageInsertRepository: failed loading $shardKey ($e)');
+      appLog('PackageInsertRepository: failed loading $shardKey ($e)');
       return const {};
     }
   }
