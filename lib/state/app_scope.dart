@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
@@ -8,12 +9,16 @@ import 'package:valance_ui/valance_ui.dart';
 import '../engine/index.dart';
 import '../features/feelings/state/feelings_store.dart';
 import '../i18n/i18n.dart';
+import '../services/database/database_connection.dart';
+import '../services/database/encryption_key_service.dart';
+import '../services/database/valence_database.dart';
 import '../services/platform_bridge.dart';
 import '../services/system_accent_bridge.dart';
 import 'app_preferences_store.dart';
 import 'engine_persistence.dart';
 import 'engine_store.dart';
 import 'inventory_store.dart';
+import 'legacy_prefs_migration.dart';
 import 'substance_colors_store.dart';
 import 'valence_theme_controller.dart';
 import 'workbench_store.dart';
@@ -29,6 +34,7 @@ class ValenceAppController {
     FeelingsStore? feelings,
     InventoryStore? inventory,
     WorkbenchStore? workbench,
+    EncryptionKeyService? keyService,
   }) : theme = theme ?? ValenceThemeController(),
        locale = locale ?? VlLocaleController(),
        toast = toast ?? VlToastController(),
@@ -36,7 +42,12 @@ class ValenceAppController {
        colors = colors ?? SubstanceColorsStore(),
        engine = engine ?? EngineStore(),
        inventory = inventory ?? InventoryStore(),
-       workbench = workbench ?? WorkbenchStore() {
+       workbench = workbench ?? WorkbenchStore(),
+       keyService =
+           keyService ??
+           (isRunningInFlutterTest
+               ? EncryptionKeyService.inMemory()
+               : EncryptionKeyService()) {
     this.feelings = feelings ?? FeelingsStore(engine: this.engine);
     this.engine.feelingsJsonProvider = this.feelings.exportJsonList;
     this.engine.onPersistenceError = _handlePersistenceError;
@@ -57,12 +68,36 @@ class ValenceAppController {
   late final FeelingsStore feelings;
   final InventoryStore inventory;
   final WorkbenchStore workbench;
+  final EncryptionKeyService keyService;
 
   SharedPreferences? _sharedPrefs;
+  ValenceDatabase? _database;
+  bool _ownsDatabase = false;
+  String? _activeHexKey;
+  String? _activeCipherName;
+  final ValueNotifier<VaultLockStatus> _lockStatus =
+      ValueNotifier<VaultLockStatus>(VaultLockStatus.unlockedAuto);
+
+  ValenceDatabase Function(String hexKey)? _databaseFactory;
+  List<dynamic>? _initPresetDrugs;
+  Map<String, dynamic>? _initDdiConfigJson;
+  bool _initLoadBundledAssets = true;
+  bool _initUseInMemoryDatabase = false;
+
   bool _listenersAttached = false;
+  bool _disposed = false;
   Set<JournalGroup> _deferredJournalGroups = const {};
   Future<void> Function()? onSyncReminders;
   DateTime? _lastPersistErrorToastAt;
+
+  ValenceDatabase? get database => _database;
+  String? get activeCipherName => _activeCipherName;
+  ValueListenable<VaultLockStatus> get lockStatusListenable => _lockStatus;
+  VaultLockStatus get lockStatus => _lockStatus.value;
+  bool get isVaultLocked =>
+      _lockStatus.value == VaultLockStatus.lockedByPassphrase;
+  bool get isPassphraseLockEnabled =>
+      _lockStatus.value != VaultLockStatus.unlockedAuto;
 
   void _handleDoseAddedForInventory(DoseRecord dose) {
     if (!prefs.inventoryAutoDeduct) return;
@@ -99,6 +134,7 @@ class ValenceAppController {
   }
 
   void _handlePersistenceError(String operation, Object error) {
+    if (_disposed) return;
     debugPrint('Persistence error in $operation: $error');
     final now = DateTime.now();
     if (_lastPersistErrorToastAt != null &&
@@ -276,19 +312,23 @@ class ValenceAppController {
     ];
   }
 
-  Future<void> init({
-    SharedPreferences? sharedPrefs,
-    List<dynamic>? presetDrugs,
-    Map<String, dynamic>? ddiConfigJson,
-    bool loadBundledAssets = true,
-  }) async {
-    _sharedPrefs = sharedPrefs ?? await SharedPreferences.getInstance();
-    theme.onFetchSystemAccent = SystemAccentBridge.getSystemAccentColor;
-    _restoreTheme();
-    _restoreLocale();
-    _attachPersistenceListeners();
+  ValenceDatabase _openDatabaseForKey(String hexKey) {
+    final factory = _databaseFactory;
+    if (factory != null) {
+      return factory(hexKey);
+    }
+    if (_initUseInMemoryDatabase) {
+      return ValenceDatabase.inMemory(hexKey: hexKey);
+    }
+    return ValenceDatabase.open(hexKey);
+  }
 
-    await prefs.init(_sharedPrefs);
+  Future<void> _hydrateWithDatabase(ValenceDatabase db) async {
+    await LegacyPrefsMigration.migrateIfNeeded(db, _sharedPrefs);
+    _activeCipherName = await db.readActiveCipherName();
+    PlatformBridge.instance.attachDatabase(db);
+
+    await prefs.init(null, db);
     final enabledJournalGroups = prefs.enabledJournalGroups;
     final immediateJournalGroups = <JournalGroup>{
       if (enabledJournalGroups.contains(JournalGroup.common))
@@ -298,18 +338,199 @@ class ValenceAppController {
       immediateJournalGroups,
     );
     await Future.wait([
-      colors.init(_sharedPrefs),
-      workbench.init(_sharedPrefs),
-      feelings.init(_sharedPrefs),
-      inventory.init(_sharedPrefs),
+      colors.init(null, db),
+      workbench.init(null, db),
+      feelings.init(null, db),
+      inventory.init(null, db),
       engine.init(
-        prefs: _sharedPrefs,
-        presetDrugs: presetDrugs,
-        ddiConfigJson: ddiConfigJson,
-        loadBundledAssets: loadBundledAssets,
+        database: db,
+        presetDrugs: _initPresetDrugs,
+        ddiConfigJson: _initDdiConfigJson,
+        loadBundledAssets: _initLoadBundledAssets,
         journalGroups: immediateJournalGroups,
       ),
     ]);
+  }
+
+  Future<void> init({
+    SharedPreferences? sharedPrefs,
+    ValenceDatabase? database,
+    ValenceDatabase Function(String hexKey)? databaseFactory,
+    List<dynamic>? presetDrugs,
+    Map<String, dynamic>? ddiConfigJson,
+    bool loadBundledAssets = true,
+    bool? useInMemoryDatabase,
+  }) async {
+    _sharedPrefs = sharedPrefs ?? await SharedPreferences.getInstance();
+    _databaseFactory = databaseFactory;
+    _initPresetDrugs = presetDrugs;
+    _initDdiConfigJson = ddiConfigJson;
+    _initLoadBundledAssets = loadBundledAssets;
+    _initUseInMemoryDatabase = useInMemoryDatabase ?? isRunningInFlutterTest;
+
+    theme.onFetchSystemAccent = SystemAccentBridge.getSystemAccentColor;
+    _restoreTheme();
+    _restoreLocale();
+    _attachPersistenceListeners();
+
+    if (database != null) {
+      _database = database;
+      _ownsDatabase = false;
+      final boot = await keyService.inspectOrAcquireAutoKey();
+      _activeHexKey = boot.hexKey;
+      _lockStatus.value = boot.hasPassphraseLock
+          ? VaultLockStatus.unlockedWithPassphrase
+          : VaultLockStatus.unlockedAuto;
+      await _hydrateWithDatabase(database);
+      return;
+    }
+
+    final boot = await keyService.inspectOrAcquireAutoKey();
+    if (boot.isLocked) {
+      _activeHexKey = null;
+      _activeCipherName = null;
+      _lockStatus.value = VaultLockStatus.lockedByPassphrase;
+      return;
+    }
+
+    final hexKey = boot.hexKey!;
+    final db = _openDatabaseForKey(hexKey);
+    _database = db;
+    _ownsDatabase = true;
+    _activeHexKey = hexKey;
+    _lockStatus.value = VaultLockStatus.unlockedAuto;
+    await _hydrateWithDatabase(db);
+  }
+
+  /// Unlocks a passphrase-protected vault, opens the encrypted Drift database,
+  /// and hydrates all stores. Returns `false` if [passphrase] is incorrect.
+  Future<bool> unlockVault(String passphrase) async {
+    final hexKey = await keyService.unlockWithPassphrase(passphrase);
+    if (hexKey == null) return false;
+
+    final db = _openDatabaseForKey(hexKey);
+    try {
+      _database = db;
+      _ownsDatabase = true;
+      _activeHexKey = hexKey;
+      await _hydrateWithDatabase(db);
+      _lockStatus.value = VaultLockStatus.unlockedWithPassphrase;
+      unawaited(initializePlatformServices());
+      unawaited(syncScheduledReminders());
+      if (engine.hasUnresolvedDoseDrugs) {
+        unawaited(preloadDeferredJournalData());
+      }
+      return true;
+    } on Object catch (e) {
+      debugPrint('ValenceAppController.unlockVault failed: $e');
+      _database = null;
+      _ownsDatabase = false;
+      _activeHexKey = null;
+      _activeCipherName = null;
+      await db.close();
+      return false;
+    }
+  }
+
+  /// Enables App Passphrase Lock by wrapping the active DEK under [newPassphrase]
+  /// and removing the unwrapped key from OS secure storage.
+  Future<void> enablePassphraseLock(String newPassphrase) async {
+    final hexKey = _activeHexKey;
+    if (hexKey == null) {
+      throw StateError('Cannot enable passphrase lock while vault is locked');
+    }
+    await keyService.enablePassphraseLock(
+      activeHexKey: hexKey,
+      newPassphrase: newPassphrase,
+    );
+    _lockStatus.value = VaultLockStatus.unlockedWithPassphrase;
+  }
+
+  /// Changes the existing App Passphrase Lock passphrase.
+  Future<bool> changePassphrase({
+    required String currentPassphrase,
+    required String newPassphrase,
+  }) {
+    return keyService.changePassphrase(
+      currentPassphrase: currentPassphrase,
+      newPassphrase: newPassphrase,
+    );
+  }
+
+  /// Disables App Passphrase Lock after verifying [currentPassphrase],
+  /// restoring transparent OS-keystore automatic unlock.
+  Future<bool> disablePassphraseLock(String currentPassphrase) async {
+    final ok = await keyService.disablePassphraseLock(
+      currentPassphrase: currentPassphrase,
+    );
+    if (ok) {
+      _lockStatus.value = VaultLockStatus.unlockedAuto;
+    }
+    return ok;
+  }
+
+  /// Immediately flushes pending writes, closes the encrypted database, clears
+  /// sensitive records from RAM, and transitions to the lock screen.
+  Future<void> lockVaultNow() async {
+    if (!isPassphraseLockEnabled || isVaultLocked) return;
+    await engine.flush();
+    await feelings.flush();
+    await workbench.flush();
+    _resetStoresForLock();
+    if (_ownsDatabase && _database != null) {
+      await _database!.close();
+    }
+    _database = null;
+    _ownsDatabase = false;
+    _activeHexKey = null;
+    _activeCipherName = null;
+    _lockStatus.value = VaultLockStatus.lockedByPassphrase;
+  }
+
+  /// Destructively erases an unrecoverable locked vault (when user forgets
+  /// their passphrase) and initializes a fresh empty encrypted database.
+  Future<void> resetLockedVaultAndWipeData() async {
+    if (_ownsDatabase && _database != null) {
+      await _database!.close();
+    }
+    _database = null;
+    _ownsDatabase = false;
+    _activeHexKey = null;
+    _activeCipherName = null;
+    _resetStoresForLock();
+
+    if (!_initUseInMemoryDatabase && _databaseFactory == null) {
+      await deleteEncryptedDatabaseFiles();
+    }
+    await keyService.resetAllKeys();
+    final sp = _sharedPrefs;
+    if (sp != null) {
+      for (final key in LegacyPrefsMigration.allLegacyPlaintextKeys) {
+        await sp.remove(key);
+      }
+    }
+
+    final boot = await keyService.inspectOrAcquireAutoKey();
+    final hexKey = boot.hexKey!;
+    final db = _openDatabaseForKey(hexKey);
+    _database = db;
+    _ownsDatabase = true;
+    _activeHexKey = hexKey;
+    await _hydrateWithDatabase(db);
+    _lockStatus.value = VaultLockStatus.unlockedAuto;
+    unawaited(initializePlatformServices());
+  }
+
+  void _resetStoresForLock() {
+    PlatformBridge.instance.attachDatabase(null);
+    engine.resetForLock();
+    feelings.resetForLock();
+    inventory.resetForLock();
+    colors.resetForLock();
+    prefs.resetForLock();
+    workbench.resetForLock();
+    _ddiCacheRevision = -1;
+    _ddiCacheGroups = null;
   }
 
   Map<String, dynamic>? _buildExtraBackupSections() {
@@ -361,7 +582,8 @@ class ValenceAppController {
   /// Platform channels and system accent are not required for the first frame;
   /// run them after the shell is visible so their latency cannot hold startup.
   Future<void> initializePlatformServices() async {
-    await PlatformBridge.instance.init();
+    if (isVaultLocked) return;
+    await PlatformBridge.instance.init(database: _database);
     if (PlatformBridge.instance.supportsTrayResidency) {
       await PlatformBridge.instance.setMinimizeToTray(prefs.minimizeToTray);
     }
@@ -466,6 +688,16 @@ class ValenceAppController {
   }
 
   void dispose() {
+    _disposed = true;
+    engine.onPersistenceError = null;
+    feelings.onPersistenceError = null;
+    _activeHexKey = null;
+    if (_ownsDatabase && _database != null) {
+      unawaited(_database!.close());
+      _database = null;
+      _ownsDatabase = false;
+    }
+    _lockStatus.dispose();
     theme.dispose();
     locale.dispose();
     toast.dispose();

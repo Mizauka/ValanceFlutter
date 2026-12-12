@@ -8,7 +8,9 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../engine/index.dart';
 import '../i18n/i18n.dart';
+import '../services/database/valence_database.dart';
 import 'date_time_utils.dart';
+import 'legacy_prefs_migration.dart';
 
 enum ActivitySection {
   history,
@@ -223,7 +225,8 @@ class WorkbenchStore extends ChangeNotifier {
   Plan? _editingPlan;
   bool _editingPlanIsExisting = false;
 
-  SharedPreferences? _prefs;
+  ValenceDatabase? _db;
+  bool _ownsDb = false;
   bool _hydrated = false;
   Timer? _persistTimer;
   int _activityDirection = 1;
@@ -296,11 +299,37 @@ class WorkbenchStore extends ChangeNotifier {
   Plan? get editingPlan => _editingPlan;
   bool get editingPlanIsExisting => _editingPlanIsExisting;
 
-  Future<void> init([SharedPreferences? prefs]) async {
-    _prefs = prefs ?? await SharedPreferences.getInstance();
+  void resetForLock() {
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    if (_ownsDb && _db != null) {
+      unawaited(_db!.close());
+    }
+    _db = null;
+    _ownsDb = false;
+    _hydrated = false;
+  }
+
+  Future<void> init([
+    SharedPreferences? prefs,
+    ValenceDatabase? database,
+  ]) async {
+    if (database != null) {
+      _db = database;
+      _ownsDb = false;
+    } else if (_db == null) {
+      _db = ValenceDatabase.inMemory();
+      _ownsDb = true;
+    }
+    if (prefs != null) {
+      await LegacyPrefsMigration.migrateIfNeeded(_db!, prefs);
+    } else if (_ownsDb) {
+      final sp = await SharedPreferences.getInstance();
+      await LegacyPrefsMigration.migrateIfNeeded(_db!, sp);
+    }
     if (_hydrated) return;
     _hydrated = true;
-    final raw = _prefs?.getString(storageKey);
+    final raw = await _db!.getKv(ValenceDatabase.kvWorkbenchLayout);
     if (raw == null || raw.isEmpty) return;
     try {
       final p = Map<String, dynamic>.from(jsonDecode(raw) as Map);
@@ -358,10 +387,10 @@ class WorkbenchStore extends ChangeNotifier {
   Future<void> _writeLayoutNow() async {
     if (!_hydrated) return;
     try {
-      final prefs = _prefs ?? await SharedPreferences.getInstance();
-      _prefs = prefs;
-      await prefs.setString(
-        storageKey,
+      final db = _db;
+      if (db == null || db.isClosed) return;
+      await db.setKv(
+        ValenceDatabase.kvWorkbenchLayout,
         jsonEncode({
           'leftWidth': _leftWidth.value,
           'rightWidth': _rightWidth.value,
@@ -373,6 +402,7 @@ class WorkbenchStore extends ChangeNotifier {
         }),
       );
     } on Object catch (e) {
+      if (_db == null || _db!.isClosed) return;
       debugPrint('WorkbenchStore._writeLayoutNow failed: $e');
     }
   }
@@ -417,6 +447,10 @@ class WorkbenchStore extends ChangeNotifier {
     _leftWidth.dispose();
     _rightWidth.dispose();
     _dualSideRatio.dispose();
+    if (_ownsDb && _db != null) {
+      unawaited(_db!.close());
+      _db = null;
+    }
     super.dispose();
   }
 

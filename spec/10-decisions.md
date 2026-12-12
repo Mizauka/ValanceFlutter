@@ -43,3 +43,15 @@
 - 决定：Flutter 客户端只构建 Windows、Android、iOS；不做 Web。
 - 原因：待补。
 - 影响：`README.md` 的平台表；`PARITY.md` 里残留的 Web/PWA 描述已不适用。
+
+## §10.7 本地用户数据改用 Drift + SQLite3MultipleCiphers 全库加密
+
+- 日期：2026-12-12
+- 决定：
+  1. 本地用户与隐私偏好数据（用药记录、体重与化验校准、自定义药物与集合、周期计划、情绪感受、库存、自定义物质颜色、已提醒槽位、隐私应用偏好与工作台布局）不再以明文 JSON 存入 `SharedPreferences`，统一迁入由 `drift` + `sqlite3`（`sqlite3mc` 构建钩子 / Web 端 `sqlite3mc.wasm`）驱动的全库加密 SQLite 数据库。
+  2. 仅保留启动首帧外观所需的非敏感键（主题 `valence-theme-v1` 与语言 `valence-locale-v1`）在 `SharedPreferences`，确保解锁界面与首屏即时应用用户主题与语言。
+  3. 密钥采用信封加密架构：随机生成 256-bit 数据库主密钥（DEK）执行 `PRAGMA key = "x'...'"`；默认将 DEK 存入平台安全存储（Windows Credential Manager / Android Keystore / iOS Keychain / Web 安全存储）实现无感加密；用户在设置中开启可选「应用密码锁」时，用 PBKDF2-HMAC-SHA256 + AES-256-GCM 口令派生密钥包裹 DEK 并删除未加密 DEK，启动时必须输入口令解锁。
+  4. 升级首次打开时在单个数据库事务内自动迁移 `SharedPreferences` 中遗留的明文 JSON 键，提交成功后立即清除明文键。
+  5. 手动导入/导出仍遵循 §20 v1/v2 JSON 备份信封；桌面文件夹同步维持现有行为。
+- 原因：本地明文 JSON 存在隐私泄露风险，且单键整包覆盖缺乏事务性与表级查询能力；`sqlite3mc` 原生通过 Dart build hooks 覆盖全平台且兼容 Web Wasm，DEK 信封架构可在无需整库 `PRAGMA rekey` 的前提下安全开启/修改/关闭应用口令锁。
+- 影响：§20.9、`lib/services/database/`、`lib/state/`、`lib/features/feelings/state/`、`pubspec.yaml`。

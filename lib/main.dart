@@ -11,6 +11,7 @@ import 'state/app_scope.dart';
 import 'state/reminder_service.dart';
 import 'state/valence_theme_controller.dart';
 import 'ui/valence_shell.dart';
+import 'ui/widgets/vault_lock_screen.dart';
 
 const List<String> _deviceFontFallback = [
   'SF Pro Text',
@@ -87,7 +88,7 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
       _releaseFirstFrameOnce();
     }
     if (!mounted) return;
-    if (bootError == null) {
+    if (bootError == null && !_controller.isVaultLocked) {
       unawaited(_controller.initializePlatformServices());
       if (_controller.engine.hasUnresolvedDoseDrugs) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -120,12 +121,17 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_controller.refreshSystemAccentColor());
-      _controller.engine.refreshActiveDdiWarnings();
+      if (!_controller.isVaultLocked) {
+        _controller.engine.refreshActiveDdiWarnings();
+      }
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
-      unawaited(_controller.engine.flush());
-      unawaited(_controller.workbench.flush());
+      if (!_controller.isVaultLocked) {
+        unawaited(_controller.engine.flush());
+        unawaited(_controller.feelings.flush());
+        unawaited(_controller.workbench.flush());
+      }
     }
   }
 
@@ -166,6 +172,7 @@ class ValenceRootApp extends StatelessWidget {
           controller.theme,
           controller.locale,
           controller.prefs,
+          controller.lockStatusListenable,
         ]),
         builder: (context, _) {
           final themeTokens = controller.theme is ValenceThemeController
@@ -224,9 +231,27 @@ class ValenceRootApp extends StatelessWidget {
                 ),
               );
             },
-            home: const Scaffold(
+            home: Scaffold(
               resizeToAvoidBottomInset: false,
-              body: ValenceShell(),
+              body: controller.isVaultLocked
+                  ? Builder(
+                      builder: (ctx) => VlScaleScope(
+                        scale: VlScaleMetrics.fromWidth(
+                          MediaQuery.sizeOf(ctx).width,
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            VaultLockScreen(controller: controller),
+                            VlToastOverlay(
+                              controller: controller.toast,
+                              bottomOffset: 28,
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : const ValenceShell(),
             ),
           );
         },

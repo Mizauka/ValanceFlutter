@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/index.dart';
+import '../services/database/valence_database.dart';
 import 'engine_store.dart' show DisplayDose;
+import 'legacy_prefs_migration.dart';
 
 class InventoryItem {
   const InventoryItem({
@@ -168,7 +170,8 @@ class InventoryDeductionResult {
 class InventoryStore extends ChangeNotifier {
   static const String storageKey = 'valence-inventory-v1';
 
-  SharedPreferences? _prefs;
+  ValenceDatabase? _db;
+  bool _ownsDb = false;
   List<InventoryItem> _items = const [];
 
   List<InventoryItem> get items => _items;
@@ -188,23 +191,42 @@ class InventoryStore extends ChangeNotifier {
     return null;
   }
 
-  Future<void> init([SharedPreferences? prefs]) async {
-    _prefs = prefs ?? await SharedPreferences.getInstance();
-    final raw = _prefs?.getString(storageKey);
-    if (raw == null || raw.isEmpty) {
-      _items = const [];
-      return;
+  void resetForLock() {
+    _items = const [];
+    if (_ownsDb && _db != null) {
+      unawaited(_db!.close());
+    }
+    _db = null;
+    _ownsDb = false;
+    notifyListeners();
+  }
+
+  Future<void> init([
+    SharedPreferences? prefs,
+    ValenceDatabase? database,
+  ]) async {
+    if (database != null) {
+      _db = database;
+      _ownsDb = false;
+    } else if (_db == null) {
+      _db = ValenceDatabase.inMemory();
+      _ownsDb = true;
+    }
+    if (prefs != null) {
+      await LegacyPrefsMigration.migrateIfNeeded(_db!, prefs);
+    } else if (_ownsDb) {
+      final sp = await SharedPreferences.getInstance();
+      await LegacyPrefsMigration.migrateIfNeeded(_db!, sp);
     }
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is List) {
-        _items = _sortItems([
-          for (final entry in decoded)
-            if (entry is Map)
-              InventoryItem.fromJson(Map<String, dynamic>.from(entry)),
-        ]);
-        notifyListeners();
-      }
+      final rows = await _db!.loadInventoryItems();
+      _items = _sortItems([
+        for (final row in rows)
+          InventoryItem.fromJson(
+            Map<String, dynamic>.from(jsonDecode(row.payloadJson) as Map),
+          ),
+      ]);
+      notifyListeners();
     } on Object catch (e) {
       debugPrint('InventoryStore.init failed: $e');
     }
@@ -224,15 +246,33 @@ class InventoryStore extends ChangeNotifier {
 
   Future<void> _persist() async {
     try {
-      final p = _prefs ?? await SharedPreferences.getInstance();
-      _prefs = p;
-      await p.setString(
-        storageKey,
-        jsonEncode([for (final item in _items) item.toJson()]),
-      );
+      final db = _db;
+      if (db == null || db.isClosed) return;
+      await db.replaceAllInventoryItems([
+        for (final item in _items)
+          DbInventoryItemsCompanion.insert(
+            id: item.id,
+            drugId: item.drugId,
+            drugName: item.drugName,
+            quantity: item.quantity,
+            unit: item.unit,
+            updatedAt: item.updatedAt,
+            payloadJson: jsonEncode(item.toJson()),
+          ),
+      ]);
     } on Object catch (e) {
+      if (_db == null || _db!.isClosed) return;
       debugPrint('InventoryStore._persist failed: $e');
     }
+  }
+
+  @override
+  void dispose() {
+    if (_ownsDb && _db != null) {
+      unawaited(_db!.close());
+      _db = null;
+    }
+    super.dispose();
   }
 
   List<Map<String, dynamic>> exportJsonList() => [

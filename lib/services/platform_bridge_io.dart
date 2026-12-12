@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'database/valence_database.dart';
 import 'platform_bridge_types.dart';
 
 /// Native platform bridge for Windows, macOS, Linux, Android, and iOS.
@@ -13,7 +13,6 @@ class PlatformBridge {
   PlatformBridge._();
   static final PlatformBridge instance = PlatformBridge._();
 
-  static const String _dirKey = 'valence-sync-folder';
   static const MethodChannel _notifChannel = MethodChannel(
     'valence/notifications',
   );
@@ -78,7 +77,7 @@ class PlatformBridge {
     }
   }
 
-  SharedPreferences? _prefs;
+  ValenceDatabase? _db;
   String? _folderPath;
   String? _folderName;
   NotificationPermissionState _notificationState =
@@ -109,12 +108,25 @@ class PlatformBridge {
       _folderPath != null && Directory(_folderPath!).existsSync();
   NotificationPermissionState get notificationState => _notificationState;
 
-  Future<void> init() async {
-    _prefs = await SharedPreferences.getInstance();
-    final path = _prefs?.getString(_dirKey);
+  void attachDatabase(ValenceDatabase? db) {
+    _db = db;
+    if (db == null) {
+      _folderPath = null;
+      _folderName = null;
+    }
+  }
+
+  Future<void> init({ValenceDatabase? database}) async {
+    if (database != null) {
+      _db = database;
+    }
+    final path = await _db?.getKv(ValenceDatabase.kvSyncFolderPath);
     if (path != null && path.trim().isNotEmpty) {
-      _folderPath = path;
-      _folderName = _baseName(path);
+      _folderPath = path.trim();
+      _folderName = _baseName(_folderPath!);
+    } else {
+      _folderPath = null;
+      _folderName = null;
     }
     if (!supportsNotifications) {
       _notificationState = NotificationPermissionState.unsupported;
@@ -144,24 +156,17 @@ class PlatformBridge {
     return _notificationState;
   }
 
-  Future<String?> _ensurePrefs() async {
-    _prefs ??= await SharedPreferences.getInstance();
-    return _folderPath;
-  }
-
   Future<String?> pickFolder() async {
     if (!supportsFolderSync) return null;
     final path = await getDirectoryPath(confirmButtonText: 'Select');
     if (path == null) return null;
     _folderPath = path;
     _folderName = _baseName(path);
-    await _ensurePrefs();
-    await _prefs?.setString(_dirKey, path);
+    await _db?.setKv(ValenceDatabase.kvSyncFolderPath, path);
     return _folderName;
   }
 
   Future<String?> reauthorizeFolder() async {
-    await _ensurePrefs();
     if (_folderPath != null && Directory(_folderPath!).existsSync()) {
       return _folderName;
     }
@@ -169,7 +174,6 @@ class PlatformBridge {
   }
 
   Future<void> writeFolderFiles(Map<String, String> files) async {
-    await _ensurePrefs();
     final root = _folderPath;
     if (root == null) return;
     final dataDir = Directory('$root${Platform.pathSeparator}data');

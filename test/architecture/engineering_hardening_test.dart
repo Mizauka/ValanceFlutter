@@ -113,11 +113,11 @@ void main() {
         addTearDown(service.dispose);
         await service.checkDue(now: now);
 
-        final savedRaw = prefs.getString('valence-notified-slots-v2');
-        expect(savedRaw, isNotNull);
-        final decoded = Map<String, dynamic>.from(jsonDecode(savedRaw!) as Map);
-        expect(decoded.keys, contains('plan-multi-slot:2026-12-05:s1:09:00'));
-        expect(decoded.keys, contains('plan-multi-slot:2026-12-05:s2:09:05'));
+        // Notified slots are stored in encrypted Drift DB, never plaintext SharedPreferences (§10.7).
+        expect(prefs.getString('valence-notified-slots-v2'), isNull);
+        final savedSlots = await ctrl.database!.loadNotifiedSlots(cutoffMs: 0);
+        expect(savedSlots.keys, contains('plan-multi-slot:2026-12-05:s1:09:00'));
+        expect(savedSlots.keys, contains('plan-multi-slot:2026-12-05:s2:09:05'));
       },
     );
 

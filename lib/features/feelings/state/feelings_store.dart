@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../../engine/index.dart';
 import '../../../i18n/domains/feelings_messages.dart';
+import '../../../services/database/valence_database.dart';
 import '../../../state/engine_persistence.dart';
 import '../../../state/engine_store.dart';
+import '../../../state/legacy_prefs_migration.dart';
 import '../domain/feeling_advice_engine.dart';
 import '../domain/feeling_correlator.dart';
 import '../domain/feeling_models.dart';
@@ -163,7 +166,9 @@ class FeelingsStore extends ChangeNotifier {
 
   final EngineStore engine;
   final FeelingDraft draft = FeelingDraft();
-  SharedPreferences? _prefs;
+  final EngineWriteQueue _writeQueue = EngineWriteQueue();
+  ValenceDatabase? _db;
+  bool _ownsDb = false;
   PersistenceErrorHandler? onPersistenceError;
   Future<void> Function()? onPersisted;
 
@@ -243,30 +248,55 @@ class FeelingsStore extends ChangeNotifier {
   PharmacologicalSnapshot liveSnapshotAt(double timeH) =>
       engine.snapshotAt(timeH);
 
-  Future<void> init([SharedPreferences? sharedPrefs]) async {
-    _prefs = sharedPrefs ?? await SharedPreferences.getInstance();
-    final raw = _prefs?.getString(storageKey);
-    if (raw != null && raw.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(raw);
-        if (decoded is List) {
-          _entries.clear();
-          for (final item in decoded) {
-            if (item is Map) {
-              try {
-                _entries.add(
-                  FeelingEntry.fromJson(Map<String, dynamic>.from(item)),
-                );
-              } on Object catch (e) {
-                debugPrint('FeelingsStore.init skipped malformed entry: $e');
-              }
-            }
+  /// Clears all in-memory sensitive feeling records when locking the vault.
+  void resetForLock() {
+    _entries.clear();
+    _pendingUndoEntry = null;
+    _pendingUndoAt = null;
+    draft.reset();
+    if (_ownsDb && _db != null) {
+      unawaited(_db!.close());
+    }
+    _db = null;
+    _ownsDb = false;
+    _markDirtyAndNotify();
+  }
+
+  Future<void> init([
+    SharedPreferences? sharedPrefs,
+    ValenceDatabase? database,
+  ]) async {
+    if (database != null) {
+      _db = database;
+      _ownsDb = false;
+    } else if (_db == null) {
+      _db = ValenceDatabase.inMemory();
+      _ownsDb = true;
+    }
+    if (sharedPrefs != null) {
+      await LegacyPrefsMigration.migrateIfNeeded(_db!, sharedPrefs);
+    } else if (_ownsDb) {
+      final sp = await SharedPreferences.getInstance();
+      await LegacyPrefsMigration.migrateIfNeeded(_db!, sp);
+    }
+    try {
+      final rows = await _db!.loadFeelings();
+      _entries.clear();
+      for (final row in rows) {
+        try {
+          final decoded = jsonDecode(row.payloadJson);
+          if (decoded is Map) {
+            _entries.add(
+              FeelingEntry.fromJson(Map<String, dynamic>.from(decoded)),
+            );
           }
-          _sortEntries();
+        } on Object catch (e) {
+          debugPrint('FeelingsStore.init skipped malformed entry: $e');
         }
-      } on Object catch (e) {
-        debugPrint('FeelingsStore.init failed to parse stored feelings: $e');
       }
+      _sortEntries();
+    } on Object catch (e) {
+      debugPrint('FeelingsStore.init failed to read stored feelings: $e');
     }
     _markDirtyAndNotify();
   }
@@ -322,7 +352,7 @@ class FeelingsStore extends ChangeNotifier {
     _entries.add(entry);
     _sortEntries();
     _markDirtyAndNotify();
-    await _persist();
+    unawaited(_persist());
     return entry;
   }
 
@@ -340,7 +370,7 @@ class FeelingsStore extends ChangeNotifier {
     );
     _sortEntries();
     _markDirtyAndNotify();
-    await _persist();
+    unawaited(_persist());
   }
 
   Future<void> deleteFeeling(String id) async {
@@ -350,7 +380,7 @@ class FeelingsStore extends ChangeNotifier {
     _pendingUndoEntry = removed;
     _pendingUndoAt = DateTime.now();
     _markDirtyAndNotify();
-    await _persist();
+    unawaited(_persist());
   }
 
   Future<FeelingEntry?> undoLastDelete() async {
@@ -361,9 +391,12 @@ class FeelingsStore extends ChangeNotifier {
     _entries.add(entry);
     _sortEntries();
     _markDirtyAndNotify();
-    await _persist();
+    unawaited(_persist());
     return entry;
   }
+
+  /// Waits for all queued encrypted database writes to finish.
+  Future<void> flush() => _writeQueue.enqueue(() async {});
 
   Future<void> clearAll() async {
     if (_entries.isEmpty) return;
@@ -469,30 +502,45 @@ class FeelingsStore extends ChangeNotifier {
   }
 
   Future<void> _persist() async {
-    try {
-      final prefs = _prefs ?? await SharedPreferences.getInstance();
-      _prefs = prefs;
-      final ok = await prefs.setString(
-        storageKey,
-        jsonEncode(exportJsonList()),
-      );
-      if (!ok) {
-        throw StateError('SharedPreferences rejected feelings write');
+    await _writeQueue.enqueue(() async {
+      try {
+        final db = _db;
+        if (db != null && !db.isClosed) {
+          final rows = [
+            for (final entry in _entries)
+              DbFeelingsCompanion.insert(
+                id: entry.id,
+                timeH: entry.timeH,
+                valence: entry.valence,
+                arousal: entry.arousal,
+                spread: entry.spread,
+                memberId: Value(entry.memberId),
+                note: Value(entry.note),
+                payloadJson: jsonEncode(entry.toJson()),
+              ),
+          ];
+          await db.replaceAllFeelings(rows);
+        }
+        final after = onPersisted;
+        if (after != null) {
+          unawaited(after());
+        }
+      } on Object catch (e) {
+        if (_db == null || _db!.isClosed) return;
+        debugPrint('FeelingsStore._persist failed: $e');
+        onPersistenceError?.call('feelings._persist', e);
       }
-      final after = onPersisted;
-      if (after != null) {
-        unawaited(after());
-      }
-    } on Object catch (e) {
-      debugPrint('FeelingsStore._persist failed: $e');
-      onPersistenceError?.call('feelings._persist', e);
-    }
+    });
   }
 
   @override
   void dispose() {
     engine.removeListener(_onEngineChanged);
     draft.dispose();
+    if (_ownsDb && _db != null) {
+      unawaited(_db!.close());
+      _db = null;
+    }
     super.dispose();
   }
 }

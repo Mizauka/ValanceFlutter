@@ -7,7 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valence_drug_data_list/valence_drug_data_list.dart';
 
 import '../engine/index.dart';
+import '../services/database/valence_database.dart';
 import 'engine_persistence.dart';
+import 'legacy_prefs_migration.dart';
 import 'zh_search_normalizer.dart';
 
 List<DrugRecord> _parseDrugTexts(List<String> texts) {
@@ -195,7 +197,8 @@ class EngineStore extends ChangeNotifier {
 
   List<String> get customDrugSetNames => _customDrugSets.keys.toList()..sort();
 
-  SharedPreferences? _prefs;
+  ValenceDatabase? _db;
+  bool _ownsDb = false;
   bool _ready = false;
   bool _loading = false;
   String? _error;
@@ -343,7 +346,45 @@ class EngineStore extends ChangeNotifier {
     return _getSearchBlob(d).contains(normalizedQuery);
   }
 
+  /// Clears all in-memory sensitive user records when locking the vault.
+  void resetForLock() {
+    _recomputeTimer?.cancel();
+    _recomputeTimer = null;
+    _engine.clearDoses();
+    _engine.clearLabResults();
+    for (final d in _engine.getAllDrugs().where(
+      (d) => d.source == DrugSource.custom,
+    )) {
+      _engine.removeDrug(d.drugId);
+    }
+    _engine.setWeight(60.0);
+    _engine.setCalibrationModel(CalibrationModelType.ratio);
+    _customDrugSets.clear();
+    _plans = const [];
+    _doses = const [];
+    _labResults = const [];
+    _calibModel = CalibrationModelType.ratio;
+    _rawResults = const [];
+    _calibrationBands = const {};
+    _summaries = const [];
+    _effectSeries = const [];
+    _chartEffectSeries = const [];
+    _effectSummaries = const [];
+    _toleranceStates = const [];
+    _activeDdiWarnings = const [];
+    _pendingUndo = null;
+    if (_ownsDb && _db != null) {
+      unawaited(_db!.close());
+    }
+    _db = null;
+    _ownsDb = false;
+    _ready = false;
+    _bumpPlansRevision();
+    notifyListeners();
+  }
+
   Future<void> init({
+    ValenceDatabase? database,
     SharedPreferences? prefs,
     List<dynamic>? presetDrugs,
     Map<String, dynamic>? ddiConfigJson,
@@ -355,7 +396,20 @@ class EngineStore extends ChangeNotifier {
     _error = null;
     _ddiLoadError = null;
     try {
-      _prefs = prefs ?? await SharedPreferences.getInstance();
+      if (database != null) {
+        _db = database;
+        _ownsDb = false;
+      } else if (_db == null) {
+        _db = ValenceDatabase.inMemory();
+        _ownsDb = true;
+      }
+      if (prefs != null) {
+        await LegacyPrefsMigration.migrateIfNeeded(_db!, prefs);
+      } else if (_ownsDb) {
+        final sp = await SharedPreferences.getInstance();
+        await LegacyPrefsMigration.migrateIfNeeded(_db!, sp);
+      }
+      final db = _db!;
       _bundledAssetsEnabled = loadBundledAssets;
       final loadDdi = ddiConfigJson == null && loadBundledAssets;
       final loadDrugs = presetDrugs == null && loadBundledAssets;
@@ -414,28 +468,57 @@ class EngineStore extends ChangeNotifier {
         _engine.registerDrugs(presetDrugs);
       }
 
-      final userRaw = _prefs?.getString(userStorageKey);
-      if (userRaw != null && userRaw.isNotEmpty) {
+      // 1. Load user profile & lab results from encrypted Drift DB
+      final profile = await db.loadUserProfile();
+      if (profile != null) {
+        if (profile.weightKg >= 10 && profile.weightKg <= 400) {
+          _engine.setWeight(profile.weightKg);
+        }
+        _engine.setCalibrationModel(
+          CalibrationModelType.fromId(profile.calibrationModel),
+        );
+      }
+      final labRows = await db.loadLabResults();
+      for (final row in labRows) {
         try {
-          _engine.loadUserData(userRaw);
+          final parsed = jsonDecode(row.payloadJson);
+          if (parsed is Map) {
+            _engine.addLabResult(
+              LabResult.fromJson(Map<String, dynamic>.from(parsed)),
+            );
+          }
         } on Object catch (e) {
-          debugPrint('EngineStore.init failed to parse user data: $e');
+          debugPrint('EngineStore.init skipped malformed lab row: $e');
         }
       }
-      final cachedWeight = _prefs?.getDouble(weightCacheKey);
-      if (cachedWeight != null &&
-          cachedWeight >= 10 &&
-          cachedWeight <= 400 &&
-          (userRaw == null || _engine.getWeight() == 60)) {
-        _engine.setWeight(cachedWeight);
+
+      // 2. Load custom drugs from encrypted Drift DB
+      final customRows = await db.loadCustomDrugs();
+      for (final row in customRows) {
+        try {
+          final parsed = jsonDecode(row.payloadJson);
+          final res = EnginePersistence.parseUserDrugSafely(parsed);
+          if (res.record != null) {
+            _engine.registerDrugRecord(res.record!);
+          }
+        } on Object catch (e) {
+          debugPrint('EngineStore.init skipped malformed custom drug: $e');
+        }
       }
 
-      final customRaw = _prefs?.getString(customDrugsStorageKey);
-      if (customRaw != null && customRaw.isNotEmpty) {
+      // 3. Load custom drug sets from encrypted Drift DB
+      final customSetRows = await db.loadCustomDrugSets();
+      _customDrugSets.clear();
+      for (final row in customSetRows) {
         try {
-          final parsed = jsonDecode(customRaw);
+          final parsed = jsonDecode(row.payloadJson);
           if (parsed is List) {
-            for (final item in parsed) {
+            final items = parsed
+                .whereType<Map>()
+                .map((raw) => Map<String, dynamic>.from(raw))
+                .toList();
+            _customDrugSets[row.setName] = items;
+            for (final item in items) {
               final res = EnginePersistence.parseUserDrugSafely(item);
               if (res.record != null) {
                 _engine.registerDrugRecord(res.record!);
@@ -443,59 +526,70 @@ class EngineStore extends ChangeNotifier {
             }
           }
         } on Object catch (e) {
-          debugPrint('EngineStore.init failed to parse custom drugs: $e');
+          debugPrint('EngineStore.init skipped malformed custom set: $e');
         }
       }
 
-      final customSetsRaw = _prefs?.getString(customDrugSetsStorageKey);
-      if (customSetsRaw != null && customSetsRaw.isNotEmpty) {
+      // 4. Load doses from encrypted Drift DB
+      final doseRows = await db.loadDoses();
+      for (final row in doseRows) {
+        DoseExtras? extras;
+        if (row.extrasJson != null && row.extrasJson!.isNotEmpty) {
+          try {
+            extras = EnginePersistence.parseDoseExtras(
+              jsonDecode(row.extrasJson!),
+            );
+          } on Object catch (e) {
+            debugPrint('EngineStore.init skipped malformed dose extras: $e');
+          }
+        }
+        _engine.addDose(
+          DoseRecord(
+            doseId: row.doseId,
+            drugId: row.drugId,
+            doseAmount: row.doseAmountMg,
+            timestamp: row.timestampH,
+            route: row.route,
+            inputUnit: row.inputUnit,
+            extras: extras,
+            memberId: row.memberId,
+          ),
+        );
+      }
+
+      // Resolve any deferred ancient ester-only legacy dose events
+      final pendingLegacyDoses = await db.getKv(
+        LegacyPrefsMigration.kvPendingLegacyDosesJson,
+      );
+      if (pendingLegacyDoses != null && pendingLegacyDoses.isNotEmpty) {
+        EnginePersistence.ingestDosesJson(pendingLegacyDoses, _engine);
+        await EnginePersistence.persistSlices(
+          database: db,
+          engine: _engine,
+          customDrugSets: _customDrugSets,
+          plans: _plans,
+          writeQueue: _writeQueue,
+          doses: true,
+        );
+        await db.deleteKv(LegacyPrefsMigration.kvPendingLegacyDosesJson);
+      }
+
+      // 5. Load plans from encrypted Drift DB
+      final planRows = await db.loadPlans();
+      final loadedPlans = <Plan>[];
+      for (final row in planRows) {
         try {
-          final parsed = jsonDecode(customSetsRaw);
+          final parsed = jsonDecode(row.payloadJson);
           if (parsed is Map) {
-            _customDrugSets.clear();
-            parsed.forEach((key, value) {
-              if (value is List) {
-                _customDrugSets[key.toString()] = value
-                    .whereType<Map>()
-                    .map((raw) => Map<String, dynamic>.from(raw))
-                    .toList();
-              }
-            });
-            for (final drugs in _customDrugSets.values) {
-              for (final item in drugs) {
-                final res = EnginePersistence.parseUserDrugSafely(item);
-                if (res.record != null) {
-                  _engine.registerDrugRecord(res.record!);
-                }
-              }
-            }
+            loadedPlans.add(Plan.fromJson(Map<String, dynamic>.from(parsed)));
           }
         } on Object catch (e) {
-          debugPrint('EngineStore.init failed to parse custom drug sets: $e');
+          debugPrint('EngineStore.init skipped malformed plan: $e');
         }
       }
-
-      final dosesRaw = _prefs?.getString(dosesStorageKey);
-      if (dosesRaw != null && dosesRaw.isNotEmpty) {
-        EnginePersistence.ingestDosesJson(dosesRaw, _engine);
-      }
-
-      final plansRaw = _prefs?.getString(plansStorageKey);
-      if (plansRaw != null && plansRaw.isNotEmpty) {
-        try {
-          final parsed = jsonDecode(plansRaw);
-          if (parsed is List) {
-            _plans = parsed
-                .whereType<Map>()
-                .map((m) => Plan.fromJson(Map<String, dynamic>.from(m)))
-                .toList();
-            if (_plans.isNotEmpty) {
-              _bumpPlansRevision();
-            }
-          }
-        } on Object catch (e) {
-          debugPrint('EngineStore.init failed to parse plans: $e');
-        }
+      _plans = loadedPlans;
+      if (_plans.isNotEmpty) {
+        _bumpPlansRevision();
       }
 
       _ready = true;
@@ -598,6 +692,10 @@ class EngineStore extends ChangeNotifier {
     _recomputeTimer?.cancel();
     _recomputeTimer = null;
     _plansRevision.dispose();
+    if (_ownsDb && _db != null) {
+      unawaited(_db!.close());
+      _db = null;
+    }
     super.dispose();
   }
 
@@ -1004,8 +1102,8 @@ class EngineStore extends ChangeNotifier {
     bool plans = false,
     bool syncFolder = false,
   }) async {
-    _prefs = await EnginePersistence.persistSlices(
-      existingPrefs: _prefs,
+    await EnginePersistence.persistSlices(
+      database: _db,
       engine: _engine,
       customDrugSets: _customDrugSets,
       plans: _plans,
