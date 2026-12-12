@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/index.dart';
+import '../services/app_log.dart';
 import '../services/database/valence_database.dart';
 import 'engine_store.dart' show DisplayDose;
 import 'legacy_prefs_migration.dart';
@@ -228,7 +229,7 @@ class InventoryStore extends ChangeNotifier {
       ]);
       notifyListeners();
     } on Object catch (e) {
-      debugPrint('InventoryStore.init failed: $e');
+      appLog('InventoryStore.init failed: $e');
     }
   }
 
@@ -262,7 +263,7 @@ class InventoryStore extends ChangeNotifier {
       ]);
     } on Object catch (e) {
       if (_db == null || _db!.isClosed) return;
-      debugPrint('InventoryStore._persist failed: $e');
+      appLog('InventoryStore._persist failed: $e');
     }
   }
 

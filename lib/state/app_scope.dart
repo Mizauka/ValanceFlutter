@@ -9,6 +9,7 @@ import 'package:valance_ui/valance_ui.dart';
 import '../engine/index.dart';
 import '../features/feelings/state/feelings_store.dart';
 import '../i18n/i18n.dart';
+import '../services/app_log.dart';
 import '../services/database/database_connection.dart';
 import '../services/database/encryption_key_service.dart';
 import '../services/database/valence_database.dart';
@@ -135,7 +136,7 @@ class ValenceAppController {
 
   void _handlePersistenceError(String operation, Object error) {
     if (_disposed) return;
-    debugPrint('Persistence error in $operation: $error');
+    appLog('Persistence error in $operation: $error');
     final now = DateTime.now();
     if (_lastPersistErrorToastAt != null &&
         now.difference(_lastPersistErrorToastAt!) < const Duration(seconds: 6)) {
@@ -423,7 +424,7 @@ class ValenceAppController {
       }
       return true;
     } on Object catch (e) {
-      debugPrint('ValenceAppController.unlockVault failed: $e');
+      appLog('ValenceAppController.unlockVault failed: $e');
       _database = null;
       _ownsDatabase = false;
       _activeHexKey = null;
@@ -575,7 +576,7 @@ class ValenceAppController {
         await inventory.importJsonList(rawInventory);
       }
     } on Object catch (e) {
-      debugPrint('ValenceAppController.importFullBackupJson extras failed: $e');
+      appLog('ValenceAppController.importFullBackupJson extras failed: $e');
     }
     return report;
   }
@@ -643,7 +644,7 @@ class ValenceAppController {
         surfaceMode: surfaceMode,
       );
     } on Object catch (e) {
-      debugPrint('ValenceAppController._restoreTheme failed: $e');
+      appLog('ValenceAppController._restoreTheme failed: $e');
     }
   }
 

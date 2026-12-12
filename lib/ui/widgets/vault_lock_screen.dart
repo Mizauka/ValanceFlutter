@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../../i18n/i18n.dart';
+import '../../services/app_log.dart';
 import '../../state/app_scope.dart';
 
 /// Full-screen passphrase unlock view displayed whenever the encrypted Drift
@@ -52,7 +53,7 @@ class _VaultLockScreenState extends State<VaultLockScreen> {
         });
       }
     } on Object catch (e) {
-      debugPrint('VaultLockScreen._submitUnlock failed: $e');
+      appLog('VaultLockScreen._submitUnlock failed: $e');
       if (!mounted) return;
       setState(() {
         _unlocking = false;
@@ -101,7 +102,7 @@ class _VaultLockScreenState extends State<VaultLockScreen> {
         tone: VlToastTone.info,
       );
     } on Object catch (e) {
-      debugPrint('VaultLockScreen._confirmResetVault failed: $e');
+      appLog('VaultLockScreen._confirmResetVault failed: $e');
       if (!mounted) return;
       setState(() {
         _unlocking = false;

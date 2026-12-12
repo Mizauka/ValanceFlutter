@@ -6,6 +6,7 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../../engine/index.dart' show JournalGroup;
 import '../../i18n/i18n.dart';
+import '../../services/app_log.dart';
 import '../../services/platform_bridge.dart';
 import '../../state/app_preferences_store.dart'
     show
@@ -1037,7 +1038,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         ctrl.toast.show(sMsg.exportCopiedToast, tone: VlToastTone.success);
       }
     } on Object catch (e) {
-      debugPrint('SettingsPanel._handleExport failed: $e');
+      appLog('SettingsPanel._handleExport failed: $e');
       ctrl.toast.show(sMsg.toasts.exportFailed, tone: VlToastTone.error);
     } finally {
       if (mounted) setState(() => _exporting = false);

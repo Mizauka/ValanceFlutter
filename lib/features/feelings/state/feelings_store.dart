@@ -8,6 +8,7 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../../../engine/index.dart';
 import '../../../i18n/domains/feelings_messages.dart';
+import '../../../services/app_log.dart';
 import '../../../services/database/valence_database.dart';
 import '../../../state/engine_persistence.dart';
 import '../../../state/engine_store.dart';
@@ -291,12 +292,12 @@ class FeelingsStore extends ChangeNotifier {
             );
           }
         } on Object catch (e) {
-          debugPrint('FeelingsStore.init skipped malformed entry: $e');
+          appLog('FeelingsStore.init skipped malformed entry: $e');
         }
       }
       _sortEntries();
     } on Object catch (e) {
-      debugPrint('FeelingsStore.init failed to read stored feelings: $e');
+      appLog('FeelingsStore.init failed to read stored feelings: $e');
     }
     _markDirtyAndNotify();
   }
@@ -423,7 +424,7 @@ class FeelingsStore extends ChangeNotifier {
           imported++;
         }
       } on Object catch (e) {
-        debugPrint('FeelingsStore.importJsonList skipped entry: $e');
+        appLog('FeelingsStore.importJsonList skipped entry: $e');
       }
     }
     if (imported > 0) {
@@ -527,7 +528,7 @@ class FeelingsStore extends ChangeNotifier {
         }
       } on Object catch (e) {
         if (_db == null || _db!.isClosed) return;
-        debugPrint('FeelingsStore._persist failed: $e');
+        appLog('FeelingsStore._persist failed: $e');
         onPersistenceError?.call('feelings._persist', e);
       }
     });

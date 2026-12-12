@@ -8,6 +8,7 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../engine/index.dart';
 import '../i18n/i18n.dart';
+import '../services/app_log.dart';
 import '../services/database/valence_database.dart';
 import 'date_time_utils.dart';
 import 'legacy_prefs_migration.dart';
@@ -365,7 +366,7 @@ class WorkbenchStore extends ChangeNotifier {
       }
       notifyListeners();
     } on Object catch (e) {
-      debugPrint('WorkbenchStore.init failed to parse saved layout: $e');
+      appLog('WorkbenchStore.init failed to parse saved layout: $e');
     }
   }
 
@@ -403,7 +404,7 @@ class WorkbenchStore extends ChangeNotifier {
       );
     } on Object catch (e) {
       if (_db == null || _db!.isClosed) return;
-      debugPrint('WorkbenchStore._writeLayoutNow failed: $e');
+      appLog('WorkbenchStore._writeLayoutNow failed: $e');
     }
   }
 

@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/foundation.dart'
-    show compute, debugPrint, kDebugMode, kIsWeb;
+import 'package:flutter/foundation.dart' show compute, kDebugMode, kIsWeb;
 
 import '../engine/index.dart';
+import '../services/app_log.dart';
 import '../services/database/valence_database.dart';
 import '../services/platform_bridge.dart';
 
@@ -445,7 +445,7 @@ class EnginePersistence {
         ingestDoseEventsList(events, engine);
       }
     } on Object catch (e) {
-      debugPrint('EnginePersistence.ingestDosesJson failed: $e');
+      appLog('EnginePersistence.ingestDosesJson failed: $e');
     }
   }
 
@@ -652,7 +652,7 @@ class EnginePersistence {
         }
       } on Object catch (e) {
         if (database != null && database.isClosed) return;
-        debugPrint('EnginePersistence.persistSlices failed: $e');
+        appLog('EnginePersistence.persistSlices failed: $e');
         onError?.call('persistSlices', e);
       }
     }

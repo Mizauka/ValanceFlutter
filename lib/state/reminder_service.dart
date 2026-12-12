@@ -5,6 +5,7 @@ import 'package:valance_ui/valance_ui.dart';
 
 import '../engine/index.dart';
 import '../i18n/i18n.dart';
+import '../services/app_log.dart';
 import '../services/platform_bridge.dart';
 import 'app_scope.dart';
 
@@ -116,7 +117,7 @@ class ReminderService {
       final cutoff = referenceNow.millisecondsSinceEpoch - 7 * 86400000;
       return await db.loadNotifiedSlots(cutoffMs: cutoff);
     } on Object catch (e) {
-      debugPrint('ReminderService._loadSlots failed: $e');
+      appLog('ReminderService._loadSlots failed: $e');
       return {};
     }
   }
@@ -127,7 +128,7 @@ class ReminderService {
       if (db == null || db.isClosed) return;
       await db.replaceNotifiedSlots(slots);
     } on Object catch (e) {
-      debugPrint('ReminderService._persistSlots failed: $e');
+      appLog('ReminderService._persistSlots failed: $e');
     }
   }
 

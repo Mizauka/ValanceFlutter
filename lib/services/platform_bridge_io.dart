@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 
+import 'app_log.dart';
 import 'database/valence_database.dart';
 import 'platform_bridge_types.dart';
 
@@ -148,7 +148,7 @@ class PlatformBridge {
       );
       _notificationState = _parsePermission(raw);
     } on Object catch (e) {
-      debugPrint('PlatformBridge.refreshNotificationPermission failed: $e');
+      appLog('PlatformBridge.refreshNotificationPermission failed: $e');
       _notificationState = Platform.isWindows
           ? NotificationPermissionState.granted
           : NotificationPermissionState.prompt;
@@ -208,7 +208,7 @@ class PlatformBridge {
       await file.saveTo(location.path);
       return true;
     } on Object catch (e) {
-      debugPrint('PlatformBridge.saveTextFile failed: $e');
+      appLog('PlatformBridge.saveTextFile failed: $e');
       return false;
     }
   }
@@ -231,7 +231,7 @@ class PlatformBridge {
       }
       return PickedTextFile(name: file.name, content: text);
     } on Object catch (e) {
-      debugPrint('PlatformBridge.pickJsonFile failed: $e');
+      appLog('PlatformBridge.pickJsonFile failed: $e');
       return null;
     }
   }
@@ -252,7 +252,7 @@ class PlatformBridge {
       );
       return ok == true;
     } on Object catch (e) {
-      debugPrint('PlatformBridge.syncScheduledReminders failed: $e');
+      appLog('PlatformBridge.syncScheduledReminders failed: $e');
       return false;
     }
   }
@@ -266,7 +266,7 @@ class PlatformBridge {
       final raw = await _notifChannel.invokeMethod<String>('requestPermission');
       _notificationState = _parsePermission(raw);
     } on Object catch (e) {
-      debugPrint('PlatformBridge.requestNotificationPermission failed: $e');
+      appLog('PlatformBridge.requestNotificationPermission failed: $e');
       _notificationState = Platform.isWindows
           ? NotificationPermissionState.granted
           : NotificationPermissionState.denied;
@@ -287,7 +287,7 @@ class PlatformBridge {
       );
       return ok == true;
     } on Object catch (e) {
-      debugPrint('PlatformBridge.showNotification failed: $e');
+      appLog('PlatformBridge.showNotification failed: $e');
       return false;
     }
   }
@@ -297,7 +297,7 @@ class PlatformBridge {
     try {
       await _notifChannel.invokeMethod<bool>('setMinimizeToTray', enabled);
     } on Object catch (e) {
-      debugPrint('PlatformBridge.setMinimizeToTray failed: $e');
+      appLog('PlatformBridge.setMinimizeToTray failed: $e');
     }
   }
 
@@ -307,7 +307,7 @@ class PlatformBridge {
       final ok = await _notifChannel.invokeMethod<bool>('openBatterySettings');
       return ok == true;
     } on Object catch (e) {
-      debugPrint('PlatformBridge.openBatterySettings failed: $e');
+      appLog('PlatformBridge.openBatterySettings failed: $e');
       return false;
     }
   }
@@ -317,7 +317,7 @@ class PlatformBridge {
     try {
       await _notifChannel.invokeMethod<bool>('exitApp');
     } on Object catch (e) {
-      debugPrint('PlatformBridge.exitApp failed: $e');
+      appLog('PlatformBridge.exitApp failed: $e');
     }
   }
 }

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart' show VlDockStyle;
 
 import '../engine/index.dart' show JournalGroup;
+import '../services/app_log.dart';
 import '../services/database/valence_database.dart';
 import 'legacy_prefs_migration.dart';
 
@@ -632,7 +633,7 @@ class AppPreferencesStore extends ChangeNotifier {
       }
       notifyListeners();
     } on Object catch (e) {
-      debugPrint('AppPreferencesStore.init failed to parse preferences: $e');
+      appLog('AppPreferencesStore.init failed to parse preferences: $e');
     }
   }
 
@@ -677,7 +678,7 @@ class AppPreferencesStore extends ChangeNotifier {
       );
     } on Object catch (e) {
       if (_db == null || _db!.isClosed) return;
-      debugPrint('AppPreferencesStore._persist failed: $e');
+      appLog('AppPreferencesStore._persist failed: $e');
     }
   }
 

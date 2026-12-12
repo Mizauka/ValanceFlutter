@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../engine/index.dart';
+import '../services/app_log.dart';
 import '../services/database/valence_database.dart';
 import 'legacy_prefs_migration.dart';
 
@@ -178,7 +179,7 @@ class SubstanceColorsStore extends ChangeNotifier {
       });
       notifyListeners();
     } on Object catch (e) {
-      debugPrint('SubstanceColorsStore.init failed to read colors: $e');
+      appLog('SubstanceColorsStore.init failed to read colors: $e');
     }
   }
 
@@ -189,7 +190,7 @@ class SubstanceColorsStore extends ChangeNotifier {
       await db.replaceAllSubstanceColors(_colorMap);
     } on Object catch (e) {
       if (_db == null || _db!.isClosed) return;
-      debugPrint('SubstanceColorsStore._persistColors failed: $e');
+      appLog('SubstanceColorsStore._persistColors failed: $e');
     }
   }
 
