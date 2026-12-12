@@ -290,10 +290,6 @@ Future<void> openSubstanceColorDialog({
   required String substanceKey,
   required String substanceTitle,
 }) async {
-  var search = '';
-  final hexCtrl = TextEditingController(
-    text: ctrl.colors.getSubstanceColor(substanceKey),
-  );
   final msg = ctrl.messages.colorsPanel;
   final title = substanceTitle.isNotEmpty
       ? '${msg.dialogTitlePrefix} · $substanceTitle'
@@ -303,188 +299,226 @@ Future<void> openSubstanceColorDialog({
     context: context,
     title: title,
     maxWidth: 460,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (dialogContext, setS) {
-        final t = dialogContext.vl;
-        final clinical = ctrl.messages.clinical;
-        final activeHex = ctrl.colors.getSubstanceColor(substanceKey);
-        final q = search.trim().toLowerCase();
+    builder: (_) => _SubstanceColorDialogBody(
+      ctrl: ctrl,
+      substanceKey: substanceKey,
+    ),
+  );
+}
 
-        final filteredFamilies = kColorPaletteFamilies
-            .map((fam) {
-              if (q.isEmpty) return fam;
-              return ColorPaletteFamily(
-                id: fam.id,
-                zh: fam.zh,
-                en: fam.en,
-                swatches: fam.swatches
-                    .where(
-                      (sw) =>
-                          sw.zh.toLowerCase().contains(q) ||
-                          sw.en.toLowerCase().contains(q) ||
-                          sw.familyZh.toLowerCase().contains(q) ||
-                          sw.familyEn.toLowerCase().contains(q) ||
-                          sw.hex.toLowerCase().contains(q),
-                    )
-                    .toList(),
-              );
-            })
-            .where((f) => f.swatches.isNotEmpty)
-            .toList();
+class _SubstanceColorDialogBody extends StatefulWidget {
+  const _SubstanceColorDialogBody({
+    required this.ctrl,
+    required this.substanceKey,
+  });
 
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            VlInput(
-              value: search,
-              shape: VlInputShape.pill,
-              prefixIcon: 'search',
-              clearable: true,
-              placeholder: msg.searchPlaceholder,
-              onChanged: (v) => setS(() => search = v),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              height: 310,
-              decoration: BoxDecoration(
-                color: t.bgBase,
-                border: Border.all(color: t.dividerHairline),
-              ),
-              child: filteredFamilies.isEmpty
-                  ? Center(
-                      child: Text(
-                        msg.noMatches,
-                        style: TextStyle(color: t.textMuted, fontSize: 18),
-                      ),
-                    )
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.all(10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final fam in filteredFamilies) ...[
-                            Row(
-                              children: [
-                                SizedBox(
-                                  width: 64,
-                                  child: Text(
-                                    clinical.pickZhOrEn(
-                                      zh: fam.zh,
-                                      en: fam.en,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: t.textSecondary,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+  final ValenceAppController ctrl;
+  final String substanceKey;
+
+  @override
+  State<_SubstanceColorDialogBody> createState() =>
+      _SubstanceColorDialogBodyState();
+}
+
+class _SubstanceColorDialogBodyState extends State<_SubstanceColorDialogBody> {
+  String _search = '';
+  late final TextEditingController _hexCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _hexCtrl = TextEditingController(
+      text: widget.ctrl.colors.getSubstanceColor(widget.substanceKey),
+    );
+  }
+
+  @override
+  void dispose() {
+    _hexCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.vl;
+    final ctrl = widget.ctrl;
+    final substanceKey = widget.substanceKey;
+    final msg = ctrl.messages.colorsPanel;
+    final clinical = ctrl.messages.clinical;
+    final activeHex = ctrl.colors.getSubstanceColor(substanceKey);
+    final q = _search.trim().toLowerCase();
+
+    final filteredFamilies = kColorPaletteFamilies
+        .map((fam) {
+          if (q.isEmpty) return fam;
+          return ColorPaletteFamily(
+            id: fam.id,
+            zh: fam.zh,
+            en: fam.en,
+            swatches: fam.swatches
+                .where(
+                  (sw) =>
+                      sw.zh.toLowerCase().contains(q) ||
+                      sw.en.toLowerCase().contains(q) ||
+                      sw.familyZh.toLowerCase().contains(q) ||
+                      sw.familyEn.toLowerCase().contains(q) ||
+                      sw.hex.toLowerCase().contains(q),
+                )
+                .toList(),
+          );
+        })
+        .where((f) => f.swatches.isNotEmpty)
+        .toList();
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        VlInput(
+          value: _search,
+          shape: VlInputShape.pill,
+          prefixIcon: 'search',
+          clearable: true,
+          placeholder: msg.searchPlaceholder,
+          onChanged: (v) => setState(() => _search = v),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          height: 310,
+          decoration: BoxDecoration(
+            color: t.bgBase,
+            border: Border.all(color: t.dividerHairline),
+          ),
+          child: filteredFamilies.isEmpty
+              ? Center(
+                  child: Text(
+                    msg.noMatches,
+                    style: TextStyle(color: t.textMuted, fontSize: 18),
+                  ),
+                )
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final fam in filteredFamilies) ...[
+                        Row(
+                          children: [
+                            SizedBox(
+                              width: 64,
+                              child: Text(
+                                clinical.pickZhOrEn(
+                                  zh: fam.zh,
+                                  en: fam.en,
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Row(
-                                    children: [
-                                      for (
-                                        var i = 0;
-                                        i < fam.swatches.length;
-                                        i++
-                                      ) ...[
-                                        if (i > 0) const SizedBox(width: 3),
-                                        Expanded(
-                                          child: Tooltip(
-                                            message:
-                                                '${clinical.pickZhOrEn(zh: fam.swatches[i].zh, en: fam.swatches[i].en)} (${fam.swatches[i].hex})',
-                                            child: GestureDetector(
-                                              onTap: () {
-                                                ctrl.colors.setSubstanceColor(
-                                                  substanceKey,
-                                                  fam.swatches[i].hex,
-                                                );
-                                                hexCtrl.text =
-                                                    fam.swatches[i].hex;
-                                                setS(() {});
-                                              },
-                                              child: Container(
-                                                height: 24,
-                                                decoration: BoxDecoration(
-                                                  color: hexToColor(
-                                                    fam.swatches[i].hex,
-                                                  ),
-                                                  border: Border.all(
-                                                    color:
-                                                        activeHex ==
-                                                            fam.swatches[i].hex
-                                                        ? t.textPrimary
-                                                        : Colors.transparent,
-                                                    width: 2,
-                                                  ),
-                                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: t.textSecondary,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  for (
+                                    var i = 0;
+                                    i < fam.swatches.length;
+                                    i++
+                                  ) ...[
+                                    if (i > 0) const SizedBox(width: 3),
+                                    Expanded(
+                                      child: Tooltip(
+                                        message:
+                                            '${clinical.pickZhOrEn(zh: fam.swatches[i].zh, en: fam.swatches[i].en)} (${fam.swatches[i].hex})',
+                                        child: GestureDetector(
+                                          onTap: () {
+                                            ctrl.colors.setSubstanceColor(
+                                              substanceKey,
+                                              fam.swatches[i].hex,
+                                            );
+                                            _hexCtrl.text = fam.swatches[i].hex;
+                                            setState(() {});
+                                          },
+                                          child: Container(
+                                            height: 24,
+                                            decoration: BoxDecoration(
+                                              color: hexToColor(
+                                                fam.swatches[i].hex,
+                                              ),
+                                              border: Border.all(
+                                                color:
+                                                    activeHex ==
+                                                        fam.swatches[i].hex
+                                                    ? t.textPrimary
+                                                    : Colors.transparent,
+                                                width: 2,
                                               ),
                                             ),
                                           ),
                                         ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
-                            const SizedBox(height: 8),
                           ],
-                        ],
-                      ),
-                    ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ],
+                  ),
+                ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: hexToColor(activeHex),
+                border: Border.all(color: t.dividerStrong),
+              ),
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: hexToColor(activeHex),
-                    border: Border.all(color: t.dividerStrong),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: VlInput(
-                    controller: hexCtrl,
-                    placeholder: '#6A8CAF',
-                    onChanged: (val) {
-                      final trimmed = val.trim();
-                      final clean = trimmed.startsWith('#')
-                          ? trimmed
-                          : '#$trimmed';
-                      if (RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(clean)) {
-                        ctrl.colors.setSubstanceColor(substanceKey, clean);
-                        setS(() {});
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                VlButton(
-                  size: VlButtonSize.md,
-                  variant: VlButtonVariant.secondary,
-                  icon: 'refresh',
-                  onPressed: () {
-                    final next = ctrl.colors.randomizeSubstanceColor(
-                      substanceKey,
-                    );
-                    hexCtrl.text = next;
-                    setS(() {});
-                  },
-                  child: Text(msg.randomBtn),
-                ),
-              ],
+            const SizedBox(width: 8),
+            Expanded(
+              child: VlInput(
+                controller: _hexCtrl,
+                placeholder: '#6A8CAF',
+                onChanged: (val) {
+                  final trimmed = val.trim();
+                  final clean = trimmed.startsWith('#')
+                      ? trimmed
+                      : '#$trimmed';
+                  if (RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(clean)) {
+                    ctrl.colors.setSubstanceColor(substanceKey, clean);
+                    setState(() {});
+                  }
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            VlButton(
+              size: VlButtonSize.md,
+              variant: VlButtonVariant.secondary,
+              icon: 'refresh',
+              onPressed: () {
+                final next = ctrl.colors.randomizeSubstanceColor(
+                  substanceKey,
+                );
+                _hexCtrl.text = next;
+                setState(() {});
+              },
+              child: Text(msg.randomBtn),
             ),
           ],
-        );
-      },
-    ),
-  );
-  hexCtrl.dispose();
+        ),
+      ],
+    );
+  }
 }

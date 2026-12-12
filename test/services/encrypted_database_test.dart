@@ -20,8 +20,30 @@ import 'package:valence_app/services/database/valence_database.dart';
 import 'package:valence_app/services/database/vault_key_storage_io.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/legacy_prefs_migration.dart';
+import 'package:valence_app/state/workbench_store.dart';
 
 import '../support/drug_data_test_loader.dart';
+
+/// Simulates native asynchronous PBKDF2 latency (e.g. Win32 CNG / Android JCA)
+/// so UI dialogs render their `busy = true` loading state across multiple frames
+/// before popping and triggering ancestor rebuilds.
+class _DelayedNativePbkdf2Backend extends InMemorySecureKeyBackend {
+  @override
+  Future<List<int>?> derivePbkdf2Sha256({
+    required String passphrase,
+    required List<int> salt,
+    required int iterations,
+    int keyLengthBytes = 32,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    final bytes = utf8.encode('$passphrase|${salt.length}|$iterations');
+    return List<int>.generate(
+      keyLengthBytes,
+      (i) => bytes[i % bytes.length] ^ ((i * 31) & 0xFF),
+      growable: false,
+    );
+  }
+}
 
 void main() {
   group('SQLite3MultipleCiphers + Drift disk encryption', () {
@@ -603,6 +625,174 @@ void main() {
         }
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'VaultSecuritySection UI dialogs enable, change, lock/unlock, and disable passphrase lock cleanly on Windows',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = const Size(1280, 800);
+        addTearDown(tester.view.reset);
+
+        final tempDir = (await tester.runAsync(
+          () => Directory.systemTemp.createTemp('valence_vault_ui_win_'),
+        ))!;
+        addTearDown(
+          () => tester.runAsync(() async {
+            if (tempDir.existsSync()) {
+              await tempDir.delete(recursive: true);
+            }
+          }),
+        );
+        final dbFile = File(p.join(tempDir.path, 'win_vault.db'));
+
+        SharedPreferences.setMockInitialValues({
+          ValenceAppController.localeStorageKey: 'zhCN',
+          'valence-app-preferences-v1': jsonEncode({
+            'disclaimerAccepted': true,
+            'onboardingCompletedVersion': 1,
+          }),
+        });
+        final hrt =
+            decodeDrugDataSync(ValenceDrugAssets.hrtDrugs) as List<dynamic>;
+        final keySvc = EncryptionKeyService(
+          backend: _DelayedNativePbkdf2Backend(),
+          kdfIterations: 210000,
+        );
+        final ctrl = ValenceAppController(keyService: keySvc);
+        addTearDown(ctrl.dispose);
+
+        await tester.runAsync(
+          () => ctrl.init(
+            databaseFactory: (hex) =>
+                ValenceDatabase(openEncryptedFileDatabaseSync(dbFile, hex)),
+            presetDrugs: hrt,
+            loadBundledAssets: false,
+          ),
+        );
+
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl));
+        await tester.pumpAndSettle();
+
+        ctrl.workbench.setActivitySection(ActivitySection.settings);
+        await tester.pumpAndSettle();
+
+        final settingsScrollable = find.byType(Scrollable).last;
+        final enableBtn = find.byKey(const ValueKey('vault-enable-lock-btn'));
+        await tester.scrollUntilVisible(
+          enableBtn,
+          300,
+          scrollable: settingsScrollable,
+        );
+        await tester.pumpAndSettle();
+
+        // 1. Enable passphrase lock via dialog (renders busy spinner across
+        //    multiple frames, pops cleanly without TextEditingController
+        //    use-after-dispose or Overlay deactivation assertion).
+        await tester.tap(enableBtn);
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('vault-enable-new-input')),
+          'pass-1234',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('vault-enable-confirm-input')),
+          'pass-1234',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('vault-enable-confirm-btn')));
+        await tester.pump(const Duration(milliseconds: 30));
+        await tester.pump(const Duration(milliseconds: 80));
+        await tester.pumpAndSettle();
+
+        expect(ctrl.isPassphraseLockEnabled, isTrue);
+        expect(find.byKey(const ValueKey('vault-lock-now-btn')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // 2. Change passphrase via dialog
+        await tester.tap(
+          find.byKey(const ValueKey('vault-change-passphrase-btn')),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('vault-change-current-input')),
+          'pass-1234',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('vault-change-new-input')),
+          'pass-5678',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('vault-change-confirm-input')),
+          'pass-5678',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('vault-change-confirm-btn')));
+        await tester.pump(const Duration(milliseconds: 30));
+        await tester.pump(const Duration(milliseconds: 160));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        // 3. Lock now -> unlock with updated passphrase
+        await tester.tap(find.byKey(const ValueKey('vault-lock-now-btn')));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 40));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(ctrl.isVaultLocked, isTrue);
+        expect(find.byKey(const ValueKey('vault-lock-screen')), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const ValueKey('vault-unlock-input')),
+          'pass-5678',
+        );
+        await tester.tap(find.byKey(const ValueKey('vault-unlock-submit-btn')));
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 40));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(ctrl.isVaultLocked, isFalse);
+
+        // 4. Disable passphrase lock via dialog
+        if (ctrl.workbench.activitySection != ActivitySection.settings ||
+            !ctrl.workbench.leftVisible) {
+          ctrl.workbench.setActivitySection(ActivitySection.settings);
+        }
+        await tester.pumpAndSettle();
+        final disableBtn = find.byKey(const ValueKey('vault-disable-lock-btn'));
+        await tester.scrollUntilVisible(
+          disableBtn,
+          300,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(disableBtn);
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('vault-disable-current-input')),
+          'pass-5678',
+        );
+        await tester.pump();
+        await tester.tap(
+          find.byKey(const ValueKey('vault-disable-confirm-btn')),
+        );
+        await tester.pump(const Duration(milliseconds: 30));
+        await tester.pump(const Duration(milliseconds: 120));
+        await tester.pumpAndSettle();
+
+        expect(ctrl.isPassphraseLockEnabled, isFalse);
+        expect(enableBtn, findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.runAsync(() => ctrl.database?.close() ?? Future.value());
       },
     );
   });

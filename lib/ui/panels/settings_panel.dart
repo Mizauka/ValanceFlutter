@@ -1110,38 +1110,18 @@ class _SettingsPanelState extends State<SettingsPanel> {
     ValenceAppController ctrl,
   ) async {
     final sMsg = ctrl.messages.settings;
-    final textCtrl = TextEditingController();
-    await showVlDialog<void>(
+    final pasted = await showVlDialog<String>(
       context: context,
       title: sMsg.importPasteTitle,
       description: sMsg.importPasteHint,
-      builder: (_) => VlTextarea(
-        controller: textCtrl,
-        minLines: 6,
-        maxLines: 10,
-        placeholder: '{"meta": {"version": 2}, "events": [...]}',
-      ),
-      footerBuilder: (dlgCtx) => Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          VlButton(
-            variant: VlButtonVariant.neutral,
-            onPressed: () => Navigator.of(dlgCtx).pop(),
-            child: Text(sMsg.cancelBtn),
-          ),
-          const SizedBox(width: 8),
-          VlButton(
-            variant: VlButtonVariant.primary,
-            onPressed: () async {
-              if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
-              await _importText(ctrl, textCtrl.text);
-            },
-            child: Text(sMsg.importBtn),
-          ),
-        ],
+      builder: (_) => _PasteBackupDialogBody(
+        cancelLabel: sMsg.cancelBtn,
+        importLabel: sMsg.importBtn,
       ),
     );
-    textCtrl.dispose();
+    if (pasted != null) {
+      await _importText(ctrl, pasted);
+    }
   }
 
   Future<void> _pickFolder(
@@ -1188,6 +1168,62 @@ class _SettingsPanelState extends State<SettingsPanel> {
     ctrl.toast.show(
       count > 0 ? tr.clearedCount(count) : tr.noDosesToClear,
       tone: VlToastTone.success,
+    );
+  }
+}
+
+class _PasteBackupDialogBody extends StatefulWidget {
+  const _PasteBackupDialogBody({
+    required this.cancelLabel,
+    required this.importLabel,
+  });
+
+  final String cancelLabel;
+  final String importLabel;
+
+  @override
+  State<_PasteBackupDialogBody> createState() => _PasteBackupDialogBodyState();
+}
+
+class _PasteBackupDialogBodyState extends State<_PasteBackupDialogBody> {
+  final TextEditingController _textCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _textCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        VlTextarea(
+          controller: _textCtrl,
+          minLines: 6,
+          maxLines: 10,
+          placeholder: '{"meta": {"version": 2}, "events": [...]}',
+        ),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            VlButton(
+              variant: VlButtonVariant.neutral,
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(widget.cancelLabel),
+            ),
+            const SizedBox(width: 8),
+            VlButton(
+              variant: VlButtonVariant.primary,
+              onPressed: () => Navigator.of(context).pop(_textCtrl.text),
+              child: Text(widget.importLabel),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
