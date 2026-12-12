@@ -21,6 +21,7 @@ import '../widgets/disclaimer_dialogs.dart';
 import '../widgets/emergency_help_sheet.dart';
 import '../widgets/flat_ui.dart';
 import '../widgets/journal_library_settings.dart';
+import '../widgets/vault_security_section.dart';
 
 class SettingsPanel extends StatefulWidget {
   const SettingsPanel({
@@ -719,6 +720,13 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             ),
                           ],
                         ),
+                      ),
+                      // Database Encryption & App Passphrase Lock (§10.7)
+                      _SettingSection(
+                        defaultOpen: true,
+                        label: msg.vaultSecurity.sectionTitle,
+                        meta: msg.vaultSecurity.encryptedBadge,
+                        child: VaultSecuritySection(ctrl: ctrl),
                       ),
                       // Disclaimers & Emergency Safety
                       _SettingSection(

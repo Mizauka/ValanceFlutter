@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:valance_ui/valance_ui.dart';
 
@@ -11,6 +12,8 @@ import 'state/app_scope.dart';
 import 'state/reminder_service.dart';
 import 'state/valence_theme_controller.dart';
 import 'ui/valence_shell.dart';
+import 'ui/widgets/privacy_blur_overlay.dart';
+import 'ui/widgets/vault_lock_screen.dart';
 
 const List<String> _deviceFontFallback = [
   'SF Pro Text',
@@ -87,7 +90,7 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
       _releaseFirstFrameOnce();
     }
     if (!mounted) return;
-    if (bootError == null) {
+    if (bootError == null && !_controller.isVaultLocked) {
       unawaited(_controller.initializePlatformServices());
       if (_controller.engine.hasUnresolvedDoseDrugs) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -120,12 +123,17 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_controller.refreshSystemAccentColor());
-      _controller.engine.refreshActiveDdiWarnings();
+      if (!_controller.isVaultLocked) {
+        _controller.engine.refreshActiveDdiWarnings();
+      }
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
-      unawaited(_controller.engine.flush());
-      unawaited(_controller.workbench.flush());
+      if (!_controller.isVaultLocked) {
+        unawaited(_controller.engine.flush());
+        unawaited(_controller.feelings.flush());
+        unawaited(_controller.workbench.flush());
+      }
     }
   }
 
@@ -152,13 +160,72 @@ class _ValenceBootstrapAppState extends State<ValenceBootstrapApp>
   }
 }
 
-class ValenceRootApp extends StatelessWidget {
+class ValenceRootApp extends StatefulWidget {
   const ValenceRootApp({super.key, required this.controller});
 
   final ValenceAppController controller;
 
   @override
+  State<ValenceRootApp> createState() => _ValenceRootAppState();
+}
+
+class _ValenceRootAppState extends State<ValenceRootApp>
+    with WidgetsBindingObserver {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final ValueNotifier<bool> _inBackground = ValueNotifier<bool>(false);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.controller.lockStatusListenable.addListener(_onLockStatusChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant ValenceRootApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.lockStatusListenable.removeListener(
+        _onLockStatusChanged,
+      );
+      widget.controller.lockStatusListenable.addListener(_onLockStatusChanged);
+    }
+  }
+
+  void _onLockStatusChanged() {
+    if (widget.controller.isVaultLocked) {
+      _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    }
+  }
+
+  bool _shouldBlurForLifecycle(AppLifecycleState state) {
+    final isMobile =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    if (isMobile) {
+      return state != AppLifecycleState.resumed;
+    }
+    return state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _inBackground.value = _shouldBlurForLifecycle(state);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.lockStatusListenable.removeListener(_onLockStatusChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    _inBackground.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     return ValenceScope(
       controller: controller,
       child: ListenableBuilder(
@@ -166,6 +233,7 @@ class ValenceRootApp extends StatelessWidget {
           controller.theme,
           controller.locale,
           controller.prefs,
+          controller.lockStatusListenable,
         ]),
         builder: (context, _) {
           final themeTokens = controller.theme is ValenceThemeController
@@ -186,7 +254,10 @@ class ValenceRootApp extends StatelessWidget {
               ),
             );
           }
+          final allowPrivacyBlur =
+              controller.prefs.blurInBackground && !controller.isVaultLocked;
           return MaterialApp(
+            navigatorKey: _navigatorKey,
             debugShowCheckedModeBanner: false,
             title: controller.messages.documentTitle,
             theme: materialTheme,
@@ -218,15 +289,44 @@ class ValenceRootApp extends StatelessWidget {
                     controller: controller.theme,
                     child: VlIosKeyboardAccessoryHost(
                       doneLabel: doneLabel,
-                      child: child ?? const SizedBox.shrink(),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          child ?? const SizedBox.shrink(),
+                          ValueListenableBuilder<bool>(
+                            valueListenable: _inBackground,
+                            builder: (_, inBg, _) => PrivacyBlurOverlay(
+                              active: inBg && allowPrivacyBlur,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               );
             },
-            home: const Scaffold(
+            home: Scaffold(
               resizeToAvoidBottomInset: false,
-              body: ValenceShell(),
+              body: controller.isVaultLocked
+                  ? Builder(
+                      builder: (ctx) => VlScaleScope(
+                        scale: VlScaleMetrics.fromWidth(
+                          MediaQuery.sizeOf(ctx).width,
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            VaultLockScreen(controller: controller),
+                            VlToastOverlay(
+                              controller: controller.toast,
+                              bottomOffset: 28,
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : const ValenceShell(),
             ),
           );
         },

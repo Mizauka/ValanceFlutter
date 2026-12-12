@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../engine/index.dart';
+import '../services/database/valence_database.dart';
+import 'legacy_prefs_migration.dart';
 
 class NamedColorSwatch {
   const NamedColorSwatch({
@@ -135,36 +136,70 @@ class SubstanceColorsStore extends ChangeNotifier {
 
   final Map<String, String> _colorMap = {};
   final math.Random _rng = math.Random();
-  SharedPreferences? _prefs;
+  ValenceDatabase? _db;
+  bool _ownsDb = false;
 
   Map<String, String> get colorMap => Map.unmodifiable(_colorMap);
 
-  Future<void> init([SharedPreferences? prefs]) async {
-    _prefs = prefs ?? await SharedPreferences.getInstance();
-    final raw = _prefs?.getString(storageKey);
-    if (raw == null || raw.isEmpty) return;
+  void resetForLock() {
+    _colorMap.clear();
+    if (_ownsDb && _db != null) {
+      unawaited(_db!.close());
+    }
+    _db = null;
+    _ownsDb = false;
+    notifyListeners();
+  }
+
+  Future<void> init([
+    SharedPreferences? prefs,
+    ValenceDatabase? database,
+  ]) async {
+    if (database != null) {
+      _db = database;
+      _ownsDb = false;
+    } else if (_db == null) {
+      _db = ValenceDatabase.inMemory();
+      _ownsDb = true;
+    }
+    if (prefs != null) {
+      await LegacyPrefsMigration.migrateIfNeeded(_db!, prefs);
+    } else if (_ownsDb) {
+      final sp = await SharedPreferences.getInstance();
+      await LegacyPrefsMigration.migrateIfNeeded(_db!, sp);
+    }
     try {
-      final parsed = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      final loaded = await _db!.loadSubstanceColors();
       _colorMap.clear();
-      parsed.forEach((k, v) {
-        if (v is String && _hexPattern.hasMatch(v)) {
+      loaded.forEach((k, v) {
+        if (_hexPattern.hasMatch(v)) {
           _colorMap[k] = v.toUpperCase();
         }
       });
       notifyListeners();
     } on Object catch (e) {
-      debugPrint('SubstanceColorsStore.init failed to parse colors: $e');
+      debugPrint('SubstanceColorsStore.init failed to read colors: $e');
     }
   }
 
   Future<void> _persistColors() async {
     try {
-      final prefs = _prefs ?? await SharedPreferences.getInstance();
-      _prefs = prefs;
-      await prefs.setString(storageKey, jsonEncode(_colorMap));
+      final db = _db;
+      if (db == null || db.isClosed) return;
+      await db.replaceAllSubstanceColors(_colorMap);
     } on Object catch (e) {
+      if (_db == null || _db!.isClosed) return;
       debugPrint('SubstanceColorsStore._persistColors failed: $e');
     }
+  }
+
+  @override
+  void dispose() {
+    if (_ownsDb && _db != null) {
+      unawaited(_db!.close());
+      _db = null;
+    }
+    super.dispose();
   }
 
   static double _circularHueDistance(double a, double b) {

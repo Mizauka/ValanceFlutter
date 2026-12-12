@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart';
 
 import '../engine/index.dart';
@@ -19,14 +17,12 @@ import 'app_scope.dart';
 class ReminderService {
   ReminderService(this.controller);
 
-  static const String _storageKey = 'valence-notified-slots-v2';
   static const Duration _checkInterval = Duration(minutes: 1);
   static const Duration _syncDebounce = Duration(milliseconds: 300);
 
   final ValenceAppController controller;
   Timer? _timer;
   Timer? _syncDebounceTimer;
-  SharedPreferences? _prefs;
   bool _checking = false;
   bool _listening = false;
   String? _lastSyncedSignature;
@@ -110,22 +106,15 @@ class ReminderService {
   }
 
   Future<void> _loadPrefsAndCheck() async {
-    _prefs ??= await SharedPreferences.getInstance();
     await checkDue();
   }
 
-  Map<String, int> _loadSlots(DateTime referenceNow) {
+  Future<Map<String, int>> _loadSlots(DateTime referenceNow) async {
     try {
-      final raw = _prefs?.getString(_storageKey);
-      if (raw == null || raw.isEmpty) return {};
-      final parsed = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      final db = controller.database;
+      if (db == null || db.isClosed) return {};
       final cutoff = referenceNow.millisecondsSinceEpoch - 7 * 86400000;
-      final clean = <String, int>{};
-      parsed.forEach((key, value) {
-        final ts = value is num ? value.toInt() : int.tryParse('$value');
-        if (ts != null && ts >= cutoff) clean[key] = ts;
-      });
-      return clean;
+      return await db.loadNotifiedSlots(cutoffMs: cutoff);
     } on Object catch (e) {
       debugPrint('ReminderService._loadSlots failed: $e');
       return {};
@@ -134,7 +123,9 @@ class ReminderService {
 
   Future<void> _persistSlots(Map<String, int> slots) async {
     try {
-      await _prefs?.setString(_storageKey, jsonEncode(slots));
+      final db = controller.database;
+      if (db == null || db.isClosed) return;
+      await db.replaceNotifiedSlots(slots);
     } on Object catch (e) {
       debugPrint('ReminderService._persistSlots failed: $e');
     }
@@ -150,17 +141,16 @@ class ReminderService {
   }
 
   Future<void> checkDue({@visibleForTesting DateTime? now}) async {
-    if (_checking) return;
+    if (_checking || controller.isVaultLocked) return;
     _checking = true;
     try {
-      _prefs ??= await SharedPreferences.getInstance();
       final plans = controller.engine.plans;
       if (plans.isEmpty) return;
       final current = now ?? DateTime.now();
       final minutes = current.hour * 60 + current.minute;
       final dateKey =
           '${current.year}-${current.month.toString().padLeft(2, '0')}-${current.day.toString().padLeft(2, '0')}';
-      final notified = _loadSlots(current);
+      final notified = await _loadSlots(current);
       var notifiedDirty = false;
       final msg = controller.messages;
       final locale = controller.locale.locale;

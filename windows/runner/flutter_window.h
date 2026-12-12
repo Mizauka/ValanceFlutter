@@ -60,6 +60,10 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       notification_channel_;
 
+  // Windows Credential Manager backend for encrypted database keys.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      vault_storage_channel_;
+
   bool tray_added_ = false;
   bool minimize_to_tray_ = true;
   bool force_close_ = false;

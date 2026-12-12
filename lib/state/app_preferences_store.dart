@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valance_ui/valance_ui.dart' show VlDockStyle;
 
 import '../engine/index.dart' show JournalGroup;
+import '../services/database/valence_database.dart';
+import 'legacy_prefs_migration.dart';
 
 enum VlFontScalePreference {
   percent75('75', 0.75),
@@ -404,8 +407,10 @@ class AppPreferencesStore extends ChangeNotifier {
   MobileDockStylePreference _mobileDockStyle = MobileDockStylePreference.auto;
   bool _timelineShowStateNotes = true;
   bool _timelineShowToleranceCard = true;
+  bool _blurInBackground = true;
   final List<String> _customFeelingTags = [];
-  SharedPreferences? _prefs;
+  ValenceDatabase? _db;
+  bool _ownsDb = false;
 
   bool get disclaimerAccepted => _disclaimerAccepted;
   int get onboardingCompletedVersion => _onboardingCompletedVersion;
@@ -442,6 +447,7 @@ class AppPreferencesStore extends ChangeNotifier {
   MobileDockStylePreference get mobileDockStyle => _mobileDockStyle;
   bool get timelineShowStateNotes => _timelineShowStateNotes;
   bool get timelineShowToleranceCard => _timelineShowToleranceCard;
+  bool get blurInBackground => _blurInBackground;
   List<String> get customFeelingTags =>
       List<String>.unmodifiable(_customFeelingTags);
 
@@ -468,9 +474,43 @@ class AppPreferencesStore extends ChangeNotifier {
     return null;
   }
 
-  Future<void> init([SharedPreferences? prefs]) async {
-    _prefs = prefs ?? await SharedPreferences.getInstance();
-    final raw = _prefs?.getString(storageKey);
+  void resetForLock() {
+    _disclaimerAccepted = false;
+    _onboardingCompletedVersion = 0;
+    _usageFocus = UsageFocus.comprehensive;
+    _inventoryAutoDeduct = true;
+    _journalDisclaimerAccepted = false;
+    _showJournalDrugs = false;
+    _enabledJournalGroups.clear();
+    _acceptedJournalGroups.clear();
+    _blackZoneUnlocked = false;
+    _customFeelingTags.clear();
+    if (_ownsDb && _db != null) {
+      unawaited(_db!.close());
+    }
+    _db = null;
+    _ownsDb = false;
+    notifyListeners();
+  }
+
+  Future<void> init([
+    SharedPreferences? prefs,
+    ValenceDatabase? database,
+  ]) async {
+    if (database != null) {
+      _db = database;
+      _ownsDb = false;
+    } else if (_db == null) {
+      _db = ValenceDatabase.inMemory();
+      _ownsDb = true;
+    }
+    if (prefs != null) {
+      await LegacyPrefsMigration.migrateIfNeeded(_db!, prefs);
+    } else if (_ownsDb) {
+      final sp = await SharedPreferences.getInstance();
+      await LegacyPrefsMigration.migrateIfNeeded(_db!, sp);
+    }
+    final raw = await _db!.getKv(ValenceDatabase.kvAppPreferences);
     if (raw == null || raw.isEmpty) {
       // Fresh install: require full-screen onboarding + per-library disclaimer
       // confirmation before enabling psychoactive substance groups.
@@ -578,6 +618,9 @@ class AppPreferencesStore extends ChangeNotifier {
         _timelineShowToleranceCard =
             parsed['timelineShowToleranceCard'] != false;
       }
+      if (parsed.containsKey('blurInBackground')) {
+        _blurInBackground = parsed['blurInBackground'] != false;
+      }
       if (parsed['customFeelingTags'] is List) {
         _customFeelingTags
           ..clear()
@@ -595,10 +638,10 @@ class AppPreferencesStore extends ChangeNotifier {
 
   Future<void> _persist() async {
     try {
-      final prefs = _prefs ?? await SharedPreferences.getInstance();
-      _prefs = prefs;
-      await prefs.setString(
-        storageKey,
+      final db = _db;
+      if (db == null || db.isClosed) return;
+      await db.setKv(
+        ValenceDatabase.kvAppPreferences,
         jsonEncode({
           'disclaimerAccepted': _disclaimerAccepted,
           'onboardingCompletedVersion': _onboardingCompletedVersion,
@@ -628,12 +671,23 @@ class AppPreferencesStore extends ChangeNotifier {
           'mobileDockStyle': _mobileDockStyle.id,
           'timelineShowStateNotes': _timelineShowStateNotes,
           'timelineShowToleranceCard': _timelineShowToleranceCard,
+          'blurInBackground': _blurInBackground,
           'customFeelingTags': List<String>.from(_customFeelingTags),
         }),
       );
     } on Object catch (e) {
+      if (_db == null || _db!.isClosed) return;
       debugPrint('AppPreferencesStore._persist failed: $e');
     }
+  }
+
+  @override
+  void dispose() {
+    if (_ownsDb && _db != null) {
+      unawaited(_db!.close());
+      _db = null;
+    }
+    super.dispose();
   }
 
   void setFontScalePreference(VlFontScalePreference value) {
@@ -809,6 +863,13 @@ class AppPreferencesStore extends ChangeNotifier {
   void setMinimizeToTray(bool enabled) {
     if (_minimizeToTray == enabled) return;
     _minimizeToTray = enabled;
+    notifyListeners();
+    _persist();
+  }
+
+  void setBlurInBackground(bool enabled) {
+    if (_blurInBackground == enabled) return;
+    _blurInBackground = enabled;
     notifyListeners();
     _persist();
   }

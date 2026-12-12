@@ -10,6 +10,7 @@ import 'domains/library_safety_messages.dart';
 import 'domains/onboarding_inventory_messages.dart';
 import 'domains/timeline_home_messages.dart';
 import 'domains/tolerance_stats_messages.dart';
+import 'domains/vault_security_messages.dart';
 import 'domains/workflow_messages.dart';
 import 'en.dart';
 import 'ja.dart';
@@ -27,6 +28,7 @@ export 'domains/library_safety_messages.dart';
 export 'domains/onboarding_inventory_messages.dart';
 export 'domains/timeline_home_messages.dart';
 export 'domains/tolerance_stats_messages.dart';
+export 'domains/vault_security_messages.dart';
 export 'domains/workflow_messages.dart';
 export 'messages.dart';
 
@@ -53,6 +55,8 @@ extension TvpDomainMessages on TvpMessages {
       getOnboardingInventoryMessages(_resolvedLocale);
   InsightsToolsMessages get insightsTools =>
       getInsightsToolsMessages(_resolvedLocale);
+  VaultSecurityMessages get vaultSecurity =>
+      getVaultSecurityMessages(_resolvedLocale);
 }
 
 final Map<VlLocale, TvpMessages> kTvpMessages = {

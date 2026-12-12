@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart'
     show compute, debugPrint, kDebugMode, kIsWeb;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/index.dart';
+import '../services/database/valence_database.dart';
 import '../services/platform_bridge.dart';
 
 typedef PersistenceErrorHandler = void Function(String operation, Object error);
@@ -13,16 +14,21 @@ typedef PersistenceErrorHandler = void Function(String operation, Object error);
 /// Per-store FIFO serial write queue ensuring concurrent persistence requests
 /// execute in submission order without cross-instance or cross-zone contention.
 class EngineWriteQueue {
-  Future<void> _tail = Future<void>.value();
+  Future<void>? _tail;
 
   Future<T> enqueue<T>(Future<T> Function() task) async {
     final previous = _tail;
     final gate = Completer<void>();
     _tail = gate.future;
-    await previous;
+    if (previous != null) {
+      await previous;
+    }
     try {
       return await task();
     } finally {
+      if (identical(_tail, gate.future)) {
+        _tail = null;
+      }
       if (!gate.isCompleted) gate.complete();
     }
   }
@@ -524,10 +530,11 @@ class EnginePersistence {
     };
   }
 
-  /// Serializes persistence writes onto [writeQueue] when provided so rapid
-  /// edits cannot complete out of order and overwrite newer snapshots.
-  static Future<SharedPreferences?> persistSlices({
-    required SharedPreferences? existingPrefs,
+  /// Serializes encrypted Drift database writes onto [writeQueue] when
+  /// provided so rapid edits cannot complete out of order and overwrite newer
+  /// snapshots. Never writes plaintext user JSON to `SharedPreferences` (§10.7).
+  static Future<void> persistSlices({
+    required ValenceDatabase? database,
     required ValenceEngine engine,
     required Map<String, List<Map<String, dynamic>>> customDrugSets,
     required List<Plan> plans,
@@ -541,59 +548,95 @@ class EnginePersistence {
     bool syncFolder = false,
     PersistenceErrorHandler? onError,
   }) async {
-    Future<SharedPreferences?> run() async {
+    Future<void> run() async {
       try {
-        final prefs = existingPrefs ?? await SharedPreferences.getInstance();
-        final writes = <Future<bool>>[];
-        if (user) {
-          writes.add(prefs.setDouble(weightCacheKey, engine.getWeight()));
-          writes.add(
-            prefs.setString(userStorageKey, engine.serializeUserData()),
-          );
-        }
-        if (customDrugs) {
-          final list = engine
-              .getAllDrugs()
-              .where((d) => d.source == DrugSource.custom)
-              .map((d) => d.toRawJson())
-              .toList();
-          writes.add(prefs.setString(customDrugsStorageKey, jsonEncode(list)));
-        }
-        if (customDrugSetsFlag) {
-          writes.add(
-            prefs.setString(
-              customDrugSetsStorageKey,
-              jsonEncode(customDrugSets),
-            ),
-          );
-        }
-        if (doses) {
-          writes.add(
-            prefs.setString(
-              dosesStorageKey,
-              jsonEncode(
-                buildExportPayload(
-                  engine: engine,
-                  plans: plans,
-                  includeExtras: false,
-                ),
-              ),
-            ),
-          );
-        }
-        if (plansFlag) {
-          writes.add(
-            prefs.setString(
-              plansStorageKey,
-              jsonEncode(plans.map((p) => p.toJson()).toList()),
-            ),
-          );
-        }
-        if (writes.isNotEmpty) {
-          final results = await Future.wait(writes);
-          if (results.any((ok) => !ok)) {
-            throw StateError('SharedPreferences rejected one or more writes');
-          }
+        final db = database;
+        if (db != null &&
+            !db.isClosed &&
+            (user ||
+                customDrugs ||
+                customDrugSetsFlag ||
+                doses ||
+                plansFlag)) {
+          await db.transaction(() async {
+            if (user) {
+              await db.saveUserProfile(
+                weightKg: engine.getWeight(),
+                calibrationModel: engine.getCalibrationModel().id,
+              );
+              final labRows = [
+                for (final lab in engine.getLabResults())
+                  DbLabResultsCompanion.insert(
+                    id: lab.id,
+                    drugId: lab.groupId,
+                    timeH: lab.timeH,
+                    concValue: lab.concValue,
+                    unit: lab.unit,
+                    payloadJson: jsonEncode(lab.toJson()),
+                  ),
+              ];
+              await db.replaceAllLabResultsInTx(labRows);
+            }
+            if (customDrugs) {
+              final drugRows = [
+                for (final d in engine.getAllDrugs())
+                  if (d.source == DrugSource.custom)
+                    DbCustomDrugsCompanion.insert(
+                      drugId: d.drugId,
+                      name: d.name,
+                      zhName: Value(d.zhName),
+                      payloadJson: jsonEncode(d.toRawJson()),
+                    ),
+              ];
+              await db.replaceAllCustomDrugsInTx(drugRows);
+            }
+            if (customDrugSetsFlag) {
+              final setRows = [
+                for (final entry in customDrugSets.entries)
+                  DbCustomDrugSetsCompanion.insert(
+                    setName: entry.key,
+                    payloadJson: jsonEncode(entry.value),
+                  ),
+              ];
+              await db.replaceAllCustomDrugSetsInTx(setRows);
+            }
+            if (doses) {
+              final doseRows = [
+                for (final d in engine.getAllDoses())
+                  DbDosesCompanion.insert(
+                    doseId: d.doseId,
+                    drugId: d.drugId,
+                    doseAmountMg: d.doseAmount,
+                    timestampH: d.timestamp,
+                    route: d.route.isNotEmpty ? d.route : 'oral',
+                    inputUnit: Value(d.inputUnit),
+                    memberId: Value(
+                      (d.memberId != null && d.memberId!.isNotEmpty)
+                          ? d.memberId
+                          : null,
+                    ),
+                    extrasJson: Value(
+                      d.extras == null ? null : jsonEncode(d.extras!.toJson()),
+                    ),
+                  ),
+              ];
+              await db.replaceAllDosesInTx(doseRows);
+            }
+            if (plansFlag) {
+              final planRows = [
+                for (final p in plans)
+                  DbPlansCompanion.insert(
+                    id: p.id,
+                    name: p.name,
+                    drugId: p.drugId,
+                    reminderEnabled: Value(p.reminderEnabled),
+                    updatedAt: p.updatedAt,
+                    payloadJson: jsonEncode(p.toJson()),
+                  ),
+              ];
+              await db.replaceAllPlansInTx(planRows);
+            }
+          });
         }
         if (syncFolder) {
           final bridge = PlatformBridge.instance;
@@ -607,11 +650,10 @@ class EnginePersistence {
             );
           }
         }
-        return prefs;
       } on Object catch (e) {
+        if (database != null && database.isClosed) return;
         debugPrint('EnginePersistence.persistSlices failed: $e');
         onError?.call('persistSlices', e);
-        return existingPrefs;
       }
     }
 

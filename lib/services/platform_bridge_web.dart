@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, Uint8List, debugPrint, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 
+import 'database/valence_database.dart';
 import 'platform_bridge_types.dart';
 
 /// Web platform bridge backed by browser file download/upload APIs via
@@ -43,7 +44,9 @@ class PlatformBridge {
   NotificationPermissionState get notificationState =>
       NotificationPermissionState.unsupported;
 
-  Future<void> init() async {}
+  void attachDatabase(ValenceDatabase? db) {}
+
+  Future<void> init({ValenceDatabase? database}) async {}
 
   Future<NotificationPermissionState> refreshNotificationPermission() async =>
       NotificationPermissionState.unsupported;
