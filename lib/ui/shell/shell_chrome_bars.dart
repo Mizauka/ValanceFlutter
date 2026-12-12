@@ -326,7 +326,7 @@ class ShellTitleBar extends StatelessWidget {
               if (WindowBridge.isSupported) ...[
                 const SizedBox(width: 8),
                 Container(width: 1, height: 18, color: t.dividerHairline),
-                const SizedBox(width: 8),
+                const SizedBox(width: 5),
                 const WindowControls(),
               ],
             ],
@@ -367,7 +367,7 @@ class ShellTitleBar extends StatelessWidget {
               : wb.toggleLeftPanel,
           onToggleRight: wb.toggleRightPanel,
           right: rightWidget,
-          rightPadding: !isMobile && WindowBridge.isSupported ? 7.0 : null,
+          rightPadding: !isMobile && WindowBridge.isSupported ? 0.0 : null,
         );
         if (!WindowBridge.isSupported || isMobile) return bar;
         return WindowDragRegion(child: bar);
@@ -423,6 +423,9 @@ class WindowControls extends StatelessWidget {
       valueListenable: WindowBridge.maximizedListenable,
       builder: (context, maximized, _) => VlWindowControls(
         maximized: maximized,
+        fillHeight: true,
+        edgeInsetLeft: 3,
+        edgeInsetRight: 7,
         onMinimize: WindowBridge.minimize,
         onToggleMaximize: WindowBridge.toggleMaximize,
         onClose: WindowBridge.close,
@@ -440,7 +443,7 @@ class MobileWindowBar extends StatelessWidget {
     final scale = context.vlScale;
     return Container(
       height: 42,
-      padding: EdgeInsets.only(left: scale.panePad, right: 7),
+      padding: EdgeInsets.only(left: scale.panePad),
       decoration: BoxDecoration(
         color: t.bgTitlebar,
         border: Border(bottom: BorderSide(color: t.dividerHairline)),

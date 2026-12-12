@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -972,6 +974,100 @@ void main() {
       expect(t.testTextInput.isVisible, isTrue);
       await t.pumpAndSettle();
       expect(t.testTextInput.isVisible, isTrue);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Windows three window-control buttons extend hit targets flush to edges without shifting visual style',
+    (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      t.view.devicePixelRatio = 1.0;
+      t.view.physicalSize = const Size(1280, 800);
+      addTearDown(t.view.reset);
+
+      final invokedMethods = <String>[];
+      const windowChannel = MethodChannel('valence/window');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(windowChannel, (call) async {
+        invokedMethods.add(call.method);
+        if (call.method == 'isMaximized') return false;
+        if (call.method == 'toggleMaximize') return true;
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(windowChannel, null);
+      });
+
+      SharedPreferences.setMockInitialValues({
+        'valence-app-preferences-v1': jsonEncode({
+          'disclaimerAccepted': true,
+          'onboardingCompletedVersion': 1,
+        }),
+      });
+      final hrt = jsonDecode(
+        readDrugDataTextSync(ValenceDrugAssets.hrtDrugs),
+      );
+      final c = ValenceAppController();
+      addTearDown(c.dispose);
+      await t.runAsync(
+        () => c.init(
+          presetDrugs: hrt is List ? hrt : hrt['drugs'] as List,
+          loadBundledAssets: false,
+        ),
+      );
+
+      await t.pumpWidget(ValenceRootApp(controller: c));
+      await t.pumpAndSettle();
+
+      Future<void> verifyControlsAtWidth(double width) async {
+        invokedMethods.clear();
+        final boxes = find.descendant(
+          of: find.byType(VlWindowControls),
+          matching: find.byType(AnimatedContainer),
+        );
+        expect(boxes, findsNWidgets(3));
+
+        final minVisual = t.getRect(boxes.at(0));
+        final maxVisual = t.getRect(boxes.at(1));
+        final closeVisual = t.getRect(boxes.at(2));
+
+        // Visual geometry is untouched: 28x28 boxes, 7px right inset, 6px gaps.
+        expect(minVisual.size, const Size(28, 28));
+        expect(maxVisual.size, const Size(28, 28));
+        expect(closeVisual.size, const Size(28, 28));
+        expect(width - closeVisual.right, closeTo(7.0, 0.01));
+        expect(closeVisual.left - maxVisual.right, closeTo(6.0, 0.01));
+        expect(maxVisual.left - minVisual.right, closeTo(6.0, 0.01));
+
+        // Extreme top-right corner hits Close (NOT drag/maximize).
+        await t.tapAt(Offset(width - 0.5, 0.5));
+        await t.pumpAndSettle();
+        expect(invokedMethods, contains('close'));
+        expect(invokedMethods, isNot(contains('startDragging')));
+
+        // Top edge directly above Maximize & Minimize hit them cleanly.
+        invokedMethods.clear();
+        await t.tapAt(Offset(maxVisual.center.dx, 0.5));
+        await t.pumpAndSettle();
+        expect(invokedMethods, contains('toggleMaximize'));
+
+        invokedMethods.clear();
+        await t.tapAt(Offset(minVisual.center.dx, 0.5));
+        await t.pumpAndSettle();
+        expect(invokedMethods, contains('minimize'));
+      }
+
+      // 1. Desktop wide ShellTitleBar (1280px)
+      await verifyControlsAtWidth(1280.0);
+
+      // 2. Narrow Windows MobileWindowBar (390px, 42px height w/ 1px bottom border)
+      t.view.physicalSize = const Size(390, 844);
+      await t.pumpAndSettle();
+      await verifyControlsAtWidth(390.0);
+
       expect(t.takeException(), isNull);
     },
   );
