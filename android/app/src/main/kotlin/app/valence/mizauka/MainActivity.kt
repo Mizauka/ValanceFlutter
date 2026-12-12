@@ -4,12 +4,16 @@ import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import android.util.TypedValue
 import android.view.RoundedCorner
 import androidx.core.app.ActivityCompat
@@ -19,15 +23,24 @@ import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL_SYSTEM_THEME = "valence/system_theme"
         private const val CHANNEL_NOTIFICATIONS = "valence/notifications"
+        private const val CHANNEL_VAULT_STORAGE = "valence/vault_storage"
+        private const val VAULT_PREFS_NAME = "valence_vault_storage_v1"
+        private const val VAULT_KEYSTORE_ALIAS = "app.valence.mizauka.vault.aes_gcm.v1"
         private const val NOTIFICATION_CHANNEL_ID = "valence_reminders"
         private const val REQUEST_CODE_POST_NOTIFICATIONS = 4102
     }
 
+    private val vaultLock = Any()
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var nextNotificationId = 1001
 
@@ -72,6 +85,38 @@ class MainActivity : FlutterActivity() {
                     result.success(openBatteryOptimizationSettings())
                 }
                 else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            CHANNEL_VAULT_STORAGE,
+        ).setMethodCallHandler { call, result ->
+            val key = call.argument<String>("key")
+            if (key.isNullOrEmpty()) {
+                result.error("bad_args", "Missing vault storage key", null)
+                return@setMethodCallHandler
+            }
+            try {
+                when (call.method) {
+                    "read" -> result.success(vaultRead(key))
+                    "write" -> {
+                        val value = call.argument<String>("value")
+                        if (value == null) {
+                            result.error("bad_args", "Missing vault storage value", null)
+                        } else {
+                            vaultWrite(key, value)
+                            result.success(null)
+                        }
+                    }
+                    "delete" -> {
+                        vaultDelete(key)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("vault_storage_error", e.message ?: e.javaClass.simpleName, null)
             }
         }
     }
@@ -223,5 +268,82 @@ class MainActivity : FlutterActivity() {
             }
         }
         return 0.0
+    }
+
+    private fun getOrCreateVaultSecretKey(): SecretKey {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            throw UnsupportedOperationException("Android 6.0+ is required for encrypted vault keystore")
+        }
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (keyStore.containsAlias(VAULT_KEYSTORE_ALIAS)) {
+            val entry = keyStore.getEntry(VAULT_KEYSTORE_ALIAS, null)
+            if (entry is KeyStore.SecretKeyEntry) {
+                return entry.secretKey
+            }
+        }
+        val keyGenerator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            "AndroidKeyStore",
+        )
+        val spec = KeyGenParameterSpec.Builder(
+            VAULT_KEYSTORE_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        keyGenerator.init(spec)
+        return keyGenerator.generateKey()
+    }
+
+    private fun vaultWrite(key: String, value: String) {
+        synchronized(vaultLock) {
+            val secretKey = getOrCreateVaultSecretKey()
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+            cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
+            val iv = cipher.iv
+            val cipherBytes = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+            val payload = ByteArray(1 + iv.size + cipherBytes.size)
+            payload[0] = iv.size.toByte()
+            System.arraycopy(iv, 0, payload, 1, iv.size)
+            System.arraycopy(cipherBytes, 0, payload, 1 + iv.size, cipherBytes.size)
+            val encoded = Base64.encodeToString(payload, Base64.NO_WRAP)
+            val prefs = getSharedPreferences(VAULT_PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs.edit().putString(key, encoded).commit()) {
+                throw IllegalStateException("Failed to persist encrypted vault key entry")
+            }
+        }
+    }
+
+    private fun vaultRead(key: String): String? {
+        synchronized(vaultLock) {
+            val prefs = getSharedPreferences(VAULT_PREFS_NAME, Context.MODE_PRIVATE)
+            val encoded = prefs.getString(key, null) ?: return null
+            val payload = Base64.decode(encoded, Base64.NO_WRAP)
+            if (payload.isEmpty()) {
+                throw IllegalStateException("Corrupted encrypted vault key entry")
+            }
+            val ivLen = payload[0].toInt() and 0xFF
+            if (ivLen <= 0 || payload.size <= 1 + ivLen) {
+                throw IllegalStateException("Corrupted encrypted vault key payload")
+            }
+            val iv = payload.copyOfRange(1, 1 + ivLen)
+            val cipherBytes = payload.copyOfRange(1 + ivLen, payload.size)
+            val secretKey = getOrCreateVaultSecretKey()
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
+            cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
+            val plainBytes = cipher.doFinal(cipherBytes)
+            return String(plainBytes, Charsets.UTF_8)
+        }
+    }
+
+    private fun vaultDelete(key: String) {
+        synchronized(vaultLock) {
+            val prefs = getSharedPreferences(VAULT_PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().remove(key).commit()
+        }
     }
 }

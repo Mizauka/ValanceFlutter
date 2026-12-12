@@ -1,10 +1,12 @@
 import Flutter
+import Security
 import UIKit
 import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private static let reminderIdentifierPrefix = "valence-reminder-"
+  private static let vaultKeychainService = "app.valence.mizauka.vault"
 
   override func application(
     _ application: UIApplication,
@@ -78,6 +80,36 @@ import UserNotifications
           let filename = args?["filename"] as? String ?? "valence-export.txt"
           let content = args?["content"] as? String ?? ""
           AppDelegate.exportTextFile(filename: filename, content: content, result: result)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
+
+    if let vaultRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "ValenceVaultStorage"
+    ) {
+      let vaultChannel = FlutterMethodChannel(
+        name: "valence/vault_storage",
+        binaryMessenger: vaultRegistrar.messenger()
+      )
+      vaultChannel.setMethodCallHandler { call, result in
+        let args = call.arguments as? [String: Any]
+        guard let key = args?["key"] as? String, !key.isEmpty else {
+          result(FlutterError(code: "bad_args", message: "Missing vault storage key", details: nil))
+          return
+        }
+        switch call.method {
+        case "read":
+          AppDelegate.vaultRead(key: key, result: result)
+        case "write":
+          guard let value = args?["value"] as? String else {
+            result(FlutterError(code: "bad_args", message: "Missing vault storage value", details: nil))
+            return
+          }
+          AppDelegate.vaultWrite(key: key, value: value, result: result)
+        case "delete":
+          AppDelegate.vaultDelete(key: key, result: result)
         default:
           result(FlutterMethodNotImplemented)
         }
@@ -302,5 +334,72 @@ import UserNotifications
       return max(0.0, value.doubleValue)
     }
     return UIDevice.current.userInterfaceIdiom == .pad ? 18.0 : 55.0
+  }
+
+  // MARK: - Keychain Vault Storage
+
+  private static func vaultRead(key: String, result: @escaping FlutterResult) {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: vaultKeychainService,
+      kSecAttrAccount as String: key,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    if status == errSecItemNotFound {
+      result(nil)
+      return
+    }
+    guard status == errSecSuccess,
+          let data = item as? Data,
+          let value = String(data: data, encoding: .utf8) else {
+      result(FlutterError(code: "keychain_read_failed", message: "OSStatus \(status)", details: nil))
+      return
+    }
+    result(value)
+  }
+
+  private static func vaultWrite(key: String, value: String, result: @escaping FlutterResult) {
+    guard let data = value.data(using: .utf8) else {
+      result(FlutterError(code: "encode_failed", message: "UTF-8 encoding failed", details: nil))
+      return
+    }
+    let baseQuery: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: vaultKeychainService,
+      kSecAttrAccount as String: key,
+    ]
+    let updateAttrs: [String: Any] = [
+      kSecValueData as String: data,
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+    ]
+    var status = SecItemUpdate(baseQuery as CFDictionary, updateAttrs as CFDictionary)
+    if status == errSecItemNotFound {
+      var addQuery = baseQuery
+      addQuery[kSecValueData as String] = data
+      addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      status = SecItemAdd(addQuery as CFDictionary, nil)
+    }
+    if status == errSecSuccess {
+      result(nil)
+    } else {
+      result(FlutterError(code: "keychain_write_failed", message: "OSStatus \(status)", details: nil))
+    }
+  }
+
+  private static func vaultDelete(key: String, result: @escaping FlutterResult) {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: vaultKeychainService,
+      kSecAttrAccount as String: key,
+    ]
+    let status = SecItemDelete(query as CFDictionary)
+    if status == errSecSuccess || status == errSecItemNotFound {
+      result(nil)
+    } else {
+      result(FlutterError(code: "keychain_delete_failed", message: "OSStatus \(status)", details: nil))
+    }
   }
 }

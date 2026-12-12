@@ -3,7 +3,10 @@ import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart' show compute, kIsWeb;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'vault_key_storage.dart';
+
+export 'vault_key_storage_types.dart';
 
 /// Current lock state of the local encrypted database vault.
 enum VaultLockStatus {
@@ -28,54 +31,6 @@ class VaultBootstrapResult {
   bool get hasPassphraseLock =>
       status == VaultLockStatus.lockedByPassphrase ||
       status == VaultLockStatus.unlockedWithPassphrase;
-}
-
-/// Minimal key-value abstraction over platform secure storage so unit and
-/// widget tests can inject an isolated in-memory vault cleanly.
-abstract class SecureKeyValueBackend {
-  Future<String?> read(String key);
-  Future<void> write(String key, String value);
-  Future<void> delete(String key);
-}
-
-/// Platform-native implementation backed by `flutter_secure_storage`:
-/// - Windows: Windows Credential Manager
-/// - Android: Android Keystore (AES-GCM + RSA OAEP, `resetOnError: false`)
-/// - iOS / macOS: Keychain (`first_unlock_this_device`)
-/// - Web: SubtleCrypto-backed browser storage
-class FlutterSecureStorageBackend implements SecureKeyValueBackend {
-  FlutterSecureStorageBackend([FlutterSecureStorage? storage])
-    : _storage =
-          storage ??
-          const FlutterSecureStorage(
-            aOptions: AndroidOptions(
-              resetOnError: false,
-              storageNamespace: 'valence_vault_v1',
-            ),
-            iOptions: IOSOptions(
-              accessibility: KeychainAccessibility.first_unlock_this_device,
-            ),
-            mOptions: MacOsOptions(
-              accessibility: KeychainAccessibility.first_unlock_this_device,
-            ),
-            wOptions: WindowsOptions(),
-            webOptions: WebOptions(
-              dbName: 'ValenceEncryptedKeyStore',
-              publicKey: 'ValenceKeySlotV1',
-            ),
-          );
-
-  final FlutterSecureStorage _storage;
-
-  @override
-  Future<String?> read(String key) => _storage.read(key: key);
-
-  @override
-  Future<void> write(String key, String value) =>
-      _storage.write(key: key, value: value);
-
-  @override
-  Future<void> delete(String key) => _storage.delete(key: key);
 }
 
 /// Pure in-memory secure storage backend for unit and widget tests.
@@ -136,7 +91,7 @@ class EncryptionKeyService {
   EncryptionKeyService({
     SecureKeyValueBackend? backend,
     this.kdfIterations = defaultKdfIterations,
-  }) : _backend = backend ?? FlutterSecureStorageBackend();
+  }) : _backend = backend ?? createPlatformSecureKeyBackend();
 
   factory EncryptionKeyService.inMemory({int kdfIterations = 1000}) {
     return EncryptionKeyService(

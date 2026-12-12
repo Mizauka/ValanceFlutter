@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -14,6 +15,7 @@ import 'package:valence_app/services/database/database_connection_io.dart';
 import 'package:valence_app/services/database/encryption_key_service.dart';
 import 'package:valence_app/services/database/sqlite_encryption.dart';
 import 'package:valence_app/services/database/valence_database.dart';
+import 'package:valence_app/services/database/vault_key_storage_io.dart';
 import 'package:valence_app/state/app_scope.dart';
 import 'package:valence_app/state/legacy_prefs_migration.dart';
 
@@ -228,6 +230,48 @@ void main() {
         final bootAfterDisable = await svc.inspectOrAcquireAutoKey();
         expect(bootAfterDisable.status, VaultLockStatus.unlockedAuto);
         expect(bootAfterDisable.hexKey, originalDek);
+      },
+    );
+
+    test(
+      'PlatformSecureKeyBackend invokes valence/vault_storage read/write/delete protocol',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        final store = <String, String>{};
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(
+          PlatformSecureKeyBackend.defaultChannel,
+          (call) async {
+            final args = Map<String, Object?>.from(call.arguments as Map);
+            final key = args['key'] as String;
+            switch (call.method) {
+              case 'read':
+                return store[key];
+              case 'write':
+                store[key] = args['value'] as String;
+                return null;
+              case 'delete':
+                store.remove(key);
+                return null;
+              default:
+                throw MissingPluginException();
+            }
+          },
+        );
+        addTearDown(() {
+          messenger.setMockMethodCallHandler(
+            PlatformSecureKeyBackend.defaultChannel,
+            null,
+          );
+        });
+
+        const backend = PlatformSecureKeyBackend();
+        expect(await backend.read('valence_db_dek_v1'), isNull);
+        await backend.write('valence_db_dek_v1', 'deadbeef');
+        expect(await backend.read('valence_db_dek_v1'), 'deadbeef');
+        await backend.delete('valence_db_dek_v1');
+        expect(await backend.read('valence_db_dek_v1'), isNull);
       },
     );
   });

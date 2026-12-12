@@ -3,6 +3,7 @@
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
+#include <wincred.h>
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,7 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
 
+#pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "shell32.lib")
 
@@ -70,6 +72,21 @@ std::optional<std::string> ReadWindowsAccentHex() {
     char buf[8];
     std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", r, g, b);
     return std::string(buf);
+  }
+  return std::nullopt;
+}
+
+std::wstring VaultCredentialTarget(const std::string& key) {
+  return L"app.valence.mizauka/vault/" + Utf8ToWide(key);
+}
+
+std::optional<std::string> ExtractStringArg(const flutter::EncodableMap* map,
+                                            const char* field) {
+  if (map == nullptr) return std::nullopt;
+  auto it = map->find(flutter::EncodableValue(field));
+  if (it == map->end()) return std::nullopt;
+  if (const auto* s = std::get_if<std::string>(&it->second)) {
+    return *s;
   }
   return std::nullopt;
 }
@@ -343,6 +360,85 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  vault_storage_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "valence/vault_storage",
+          &flutter::StandardMethodCodec::GetInstance());
+  vault_storage_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        const std::string& method = call.method_name();
+        const auto* map = std::get_if<flutter::EncodableMap>(call.arguments());
+        const auto key = ExtractStringArg(map, "key");
+        if (!key.has_value() || key->empty()) {
+          result->Error("bad_args", "Missing vault storage key");
+          return;
+        }
+        const std::wstring target = VaultCredentialTarget(*key);
+
+        if (method == "read") {
+          PCREDENTIALW cred = nullptr;
+          if (!::CredReadW(target.c_str(), CRED_TYPE_GENERIC, 0, &cred)) {
+            const DWORD err = ::GetLastError();
+            if (err == ERROR_NOT_FOUND) {
+              result->Success();
+            } else {
+              result->Error("cred_read_failed",
+                            "CredReadW failed: " + std::to_string(err));
+            }
+            return;
+          }
+          std::string value;
+          if (cred->CredentialBlob != nullptr && cred->CredentialBlobSize > 0) {
+            value.assign(reinterpret_cast<const char*>(cred->CredentialBlob),
+                         cred->CredentialBlobSize);
+          }
+          ::CredFree(cred);
+          result->Success(flutter::EncodableValue(value));
+        } else if (method == "write") {
+          const auto value = ExtractStringArg(map, "value");
+          if (!value.has_value()) {
+            result->Error("bad_args", "Missing vault storage value");
+            return;
+          }
+          if (value->size() > CRED_MAX_CREDENTIAL_BLOB_SIZE) {
+            result->Error("too_large",
+                          "Vault value exceeds Credential Manager blob limit");
+            return;
+          }
+          CREDENTIALW cred = {};
+          cred.Type = CRED_TYPE_GENERIC;
+          cred.TargetName = const_cast<LPWSTR>(target.c_str());
+          cred.UserName = const_cast<LPWSTR>(L"ValenceVault");
+          cred.CredentialBlobSize = static_cast<DWORD>(value->size());
+          cred.CredentialBlob =
+              value->empty()
+                  ? nullptr
+                  : reinterpret_cast<LPBYTE>(const_cast<char*>(value->data()));
+          cred.Persist = CRED_PERSIST_LOCAL_MACHINE;
+          if (!::CredWriteW(&cred, 0)) {
+            const DWORD err = ::GetLastError();
+            result->Error("cred_write_failed",
+                          "CredWriteW failed: " + std::to_string(err));
+            return;
+          }
+          result->Success();
+        } else if (method == "delete") {
+          if (!::CredDeleteW(target.c_str(), CRED_TYPE_GENERIC, 0)) {
+            const DWORD err = ::GetLastError();
+            if (err != ERROR_NOT_FOUND) {
+              result->Error("cred_delete_failed",
+                            "CredDeleteW failed: " + std::to_string(err));
+              return;
+            }
+          }
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   AddTrayIcon();
 
   flutter_controller_->engine()->SetNextFrameCallback([this]() {
@@ -444,6 +540,7 @@ void FlutterWindow::ShowTrayContextMenu() {
 
 void FlutterWindow::OnDestroy() {
   RemoveTrayIcon();
+  vault_storage_channel_.reset();
   notification_channel_.reset();
   system_theme_channel_.reset();
   window_channel_.reset();
