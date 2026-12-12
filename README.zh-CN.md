@@ -16,8 +16,8 @@
 
 | | |
 |---|---|
-| 版本 | `3.0.0-alpha.3` |
-| 平台 | Windows 10/11 · Android · iOS（未签名构建） |
+| 版本 | `3.0.0-alpha.7` |
+| 平台 | Windows 10/11 · Android · iOS（未签名构建） · Web（Wasm + JS） |
 | 引擎 | [`valence_pkpd`](https://github.com/Mizauka/ValencePKPD) — 纯 Dart，MIT |
 | 设计系统 | [`valance_ui`](https://github.com/Mizauka/ValanceUIFlutter) — MIT |
 | 数据集 | [`valence_drug_data_list`](https://github.com/Mizauka/ValenceDrugDataList) — 2,970 种物质，CC BY-SA 4.0 |
@@ -106,8 +106,7 @@ test/            # 引擎、状态、UI、契约、金样
 | Windows 10/11 x64 | 已发布 | Flutter 绘制的标题栏 + 原生 DWM 外壳；驻留托盘时提醒照常运行；最小窗口 375 × 667 |
 | Android | 已发布 | `arm64-v8a` 与 `x86_64` APK；系统返回、键盘避让、安全区适配 |
 | iOS | 测试构建 | 未签名 IPA，供侧载测试；在 macOS runner 上构建，暂未上架 |
-
-Flutter 客户端不包含 Web/PWA 目标。
+| Web（Wasm + JS） | 已发布 | 通过 GitHub Pages 部署；`--wasm` 编译（带 CanvasKit JS 回退），基于 `sqlite3mc.wasm` + IndexedDB 全库加密；支持浏览器文件导入/导出（不含文件夹同步与系统通知） |
 
 ## 构建与运行
 
@@ -172,7 +171,8 @@ flutter test --run-skipped --update-goldens test/visual_snapshots_test.dart
 ```
 
 CI 中的 `verify` 任务会跑 `flutter analyze` 与完整测试套件，所有平台构建都依赖它；
-推送 `v*` tag 时会把 Windows、Android 与未签名 iOS 产物发布到 GitHub Releases。
+推送 `v*` tag 时会把 Windows、Android、未签名 iOS 与 Web 产物发布到 GitHub Releases；
+推送到 `main` 时会自动部署 Web 版本至 GitHub Pages。
 
 ## 数据与出处
 
@@ -211,13 +211,16 @@ Journal 分类是**选择性开启**的，每类都有自己的风险提示；DD
 ## 隐私
 
 - 没有账号、没有统计、没有后端。唯一的网络行为是你主动点击的链接。
-- 数据保存在 `SharedPreferences` 与应用私有文件中；文件夹同步写入你自己选择的
-  目录，没有任何云端组件。
+- 用户数据与隐私偏好均存入全库加密的 Drift SQLite 数据库（`SQLite3MultipleCiphers`，
+  Web 端为 `sqlite3mc.wasm` + IndexedDB），由系统安全存储中的随机 256-bit 密钥
+  （Web 端为不可导出的 WebCrypto 密钥）保护，并支持可选的应用口令锁；
+  `SharedPreferences` 仅保留首帧主题与语言键。桌面端文件夹同步只写入你自己选择的目录，
+  没有任何云端组件。
 - 每周 AI 提示词在本地生成，只进剪贴板或文本文件；应用不会发送它。
 
 ## 状态
 
-`3.0.0-alpha.3` —— alpha。数据信封已版本化，旧备份导入时会生成修复报告；但在
+`3.0.0-alpha.7` —— alpha。数据信封已版本化，旧备份导入时会生成修复报告；但在
 1.0 之前，存储格式、参数与界面仍可能偶发破坏性变更。构建未签名，暂未上架。
 
 欢迎提交 issue 与复现报告，尤其是**带文献出处的模型修正**。

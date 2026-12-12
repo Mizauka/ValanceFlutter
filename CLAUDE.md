@@ -2,7 +2,7 @@
 
 一个 Flutter 应用：模拟血药浓度、用化验值校准、跟踪耐受与相互作用、记录用药与主观感受。全部数据留在本机，没有账号、没有服务端。定位是减害与自我观察工具，不是医疗器械。
 
-平台：Windows x64、Android（arm64-v8a / x86_64）、iOS 未签名构建。**没有 Web / PWA 目标。**
+平台：Windows x64、Android（arm64-v8a / x86_64）、iOS 未签名构建、Web（Wasm + CanvasKit JS，GitHub Pages 部署，见 §10.8）。
 
 | 目录 | 负责 |
 | --- | --- |
@@ -80,14 +80,7 @@ flutter test --update-goldens --run-skipped test/visual_snapshots_test.dart
 | 成段的规范 | `.agents/rules/`，并在「细则」表加一行 |
 | 对外说明、功能清单 | `README.md` 与 `README.zh-CN.md`，两份同步改 |
 | 与 Vue 版的对照状态 | `PARITY.md`（已有类别，保持原位置） |
-| 已知缺陷清单 | `DEFECTS.md`（临时文件，修完删除） |
 | 第三方许可 | `THIRD_PARTY_LICENSES.md`、`LICENSE`、`LICENSE-DATA` |
 | 临时调研笔记 | 不建文件，聊完就完；实在要留，进 `_archive/` |
 
 挪动或改名了文件，把 `CLAUDE.md` 和 `.agents/rules/` 里指向它的路径一起改掉。
-
-## 开工前先修缺陷
-
-`DEFECTS.md` 是已经确认的缺陷清单。接到任何新需求时，先提示开发者修复它，不要跳过直接写新功能。
-
-全部修复并验证后：删除这一节，删除 `DEFECTS.md`，把 `plan/tasks.md` 里「补文档缺陷」那一行改成 `已完成`。

@@ -19,8 +19,8 @@ Everything runs on your own device. No account, no analytics, no server.
 
 | | |
 |---|---|
-| Version | `3.0.0-alpha.3` |
-| Platforms | Windows 10/11 · Android · iOS (unsigned builds) |
+| Version | `3.0.0-alpha.7` |
+| Platforms | Windows 10/11 · Android · iOS (unsigned builds) · Web (Wasm + JS) |
 | Engine | [`valence_pkpd`](https://github.com/Mizauka/ValencePKPD) — pure Dart, MIT |
 | Design system | [`valance_ui`](https://github.com/Mizauka/ValanceUIFlutter) — MIT |
 | Datasets | [`valence_drug_data_list`](https://github.com/Mizauka/ValenceDrugDataList) — 2,970 substances, CC BY-SA 4.0 |
@@ -123,8 +123,7 @@ that parses all 2,970 records strictly through the engine.
 | Windows 10/11 x64 | Released | Flutter-drawn title bar, native DWM shell, tray-resident reminders; minimum window 375 × 667 |
 | Android | Released | `arm64-v8a` and `x86_64` APKs; system back, keyboard insets, safe areas |
 | iOS | Test builds | Unsigned IPA for sideloading, built on a macOS runner; no App Store distribution yet |
-
-Web/PWA is not part of the Flutter client.
+| Web (Wasm + JS) | Released | Deployed to GitHub Pages; compiled with `--wasm` (CanvasKit JS fallback), encrypted IndexedDB via `sqlite3mc.wasm`; browser file import/export (no folder sync or OS notifications) |
 
 ## Build and run
 
@@ -191,8 +190,9 @@ flutter test --run-skipped --update-goldens test/visual_snapshots_test.dart
 ```
 
 CI runs `flutter analyze` and the full test suite in a `verify` job, and every
-platform build depends on it. Tagged pushes (`v*`) publish Windows, Android and
-unsigned iOS artifacts to GitHub Releases.
+platform build depends on it. Tagged pushes (`v*`) publish Windows, Android,
+unsigned iOS, and Web bundles to GitHub Releases; pushes to `main` deploy the
+Web build to GitHub Pages.
 
 ## Data and provenance
 
@@ -234,14 +234,19 @@ The app is not affiliated with any of the projects above.
 
 - No account, no analytics, no backend. The only network use is opening a link
   you tap.
-- Data lives in `SharedPreferences` and app-private files. Folder sync writes to
-  a directory you choose; there is no cloud component.
+- User data and privacy-sensitive preferences are stored in a full-database
+  encrypted Drift SQLite vault (`SQLite3MultipleCiphers`, with `sqlite3mc.wasm`
+  + IndexedDB on Web), protected by a random 256-bit key in OS secure storage
+  (or browser non-extractable WebCrypto key) plus an optional App Passphrase
+  Lock. Only non-sensitive theme and locale boot keys remain in
+  `SharedPreferences`. Folder sync writes to a directory you choose on desktop;
+  there is no cloud component.
 - The weekly AI prompt is assembled on-device and handed to the clipboard or a
   text file. Nothing is transmitted by the app.
 
 ## Status
 
-`3.0.0-alpha.3` — alpha. The data envelope is versioned and older backups are
+`3.0.0-alpha.7` — alpha. The data envelope is versioned and older backups are
 imported with a repair report, but until 1.0 expect occasional breaking changes
 to storage, parameters and UI. Builds are unsigned; no store distribution yet.
 

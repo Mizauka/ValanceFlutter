@@ -37,12 +37,13 @@
 - 原因：散落在页面里的三目表达式没人能保证四语齐全，后续模块（Feelings 等）也会各写一套。用 `test/architecture/i18n_hygiene_test.dart` 把这条规则变成测试，比写在文档里可靠。
 - 影响：`.agents/rules/i18n.md`。
 
-## §10.6 客户端不提供 Web / PWA 目标
+## §10.6 客户端不提供 Web / PWA 目标（已被 §10.8 取代）
 
 - 日期：待补
 - 决定：Flutter 客户端只构建 Windows、Android、iOS；不做 Web。
 - 原因：待补。
 - 影响：`README.md` 的平台表；`PARITY.md` 里残留的 Web/PWA 描述已不适用。
+- 状态：**已被 §10.8 取代。**
 
 ## §10.7 本地用户数据改用 Drift + SQLite3MultipleCiphers 全库加密
 
@@ -55,3 +56,13 @@
   5. 手动导入/导出仍遵循 §20 v1/v2 JSON 备份信封；桌面文件夹同步维持现有行为。
 - 原因：本地明文 JSON 存在隐私泄露风险，且单键整包覆盖缺乏事务性与表级查询能力；`sqlite3mc` 原生通过 Dart build hooks 覆盖全平台且兼容 Web Wasm，DEK 信封架构可在无需整库 `PRAGMA rekey` 的前提下安全开启/修改/关闭应用口令锁。
 - 影响：§20.9、`lib/services/database/`、`lib/state/`、`lib/features/feelings/state/`、`pubspec.yaml`。
+
+## §10.8 支持 Flutter Web（Wasm + JS）与 GitHub Pages 部署
+
+- 日期：2026-12-12
+- 决定：
+  1. 取代 §10.6，将 Flutter Web（`--wasm` 编译，带 CanvasKit JS 自动回退）列为正式交付平台之一，由 `.github/workflows/pages.yml` 在 `main` 分支自动部署到 GitHub Pages，并由 `.github/workflows/build.yml` 的 `web` job 打包 `valence-web.zip` 随 Release 发布。
+  2. Web 端复用与原生一致的全库加密架构（`sqlite3mc.wasm` + IndexedDB VFS + WebCrypto 不可导出密钥，见 §10.7）。
+  3. 明确 Web 端能力边界：提供浏览器文件导入/导出（`file_selector`），不包含 PWA 安装提示、Web File System Access 文件夹同步、系统通知或原生托盘/后台调度。
+- 原因：免安装在线体验和跨设备临时访问价值高，且 Flutter 3.50 Wasm + `sqlite3mc.wasm` 可在纯浏览器内完整保持本地加密与离线计算，无需引入后端。
+- 影响：取代 §10.6；`CLAUDE.md`、`README.md`、`README.zh-CN.md`、`PARITY.md`、`.github/workflows/build.yml`、`.github/workflows/pages.yml`、`.agents/rules/dependencies.md`。

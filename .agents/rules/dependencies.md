@@ -14,8 +14,8 @@
 - 脚本会临时移走 `pubspec_overrides.yaml`、重新 `flutter pub get`，保证生成的 lock 是 CI-clean 的。
 - 不手改 `pubspec.lock` 里的 `resolved-ref`。
 - 发版顺序：改 `pubspec.yaml` 的 `version` → 同步 `README.md` 与 `README.zh-CN.md` 的版本表和平台说明 → 打 `vX.Y.Z` tag → 推送。
-- CI（`.github/workflows/build.yml`）在 tag 上产出 Windows x64 zip、Android APK（arm64-v8a / x86_64）、iOS 未签名 IPA，并发布 GitHub Release。tag 名带 `-alpha` / `-beta` 时自动标 prerelease。
-- 工具链固定：Flutter 3.50.1 stable、Java 17、Android SDK 36、build-tools 36.0.0、NDK 28.2.13676358、CMake 3.22.1。改这些要同步改两个 workflow 文件。
+- CI（`.github/workflows/build.yml`）在 tag 上产出 Windows x64 zip、Android APK（arm64-v8a / x86_64）、iOS 未签名 IPA 与 Web 静态包（`valence-web.zip`），并发布 GitHub Release；`.github/workflows/pages.yml` 在推送到 `main` 时构建并部署 Web（Wasm + JS）至 GitHub Pages。tag 名带 `-alpha` / `-beta` 时自动标 prerelease。
+- 工具链固定：Flutter 3.50.1 stable、Java 17、Android SDK 36、build-tools 36.0.0、NDK 28.2.13676358、CMake 3.22.1。改这些要同步改 `.github/workflows/build.yml` 与 `.github/workflows/pages.yml`。
 
 ## 例子
 
