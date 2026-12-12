@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -24,10 +26,16 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.security.KeyStore
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
+import javax.crypto.Mac
 import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -41,6 +49,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private val vaultLock = Any()
+    private val vaultExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var nextNotificationId = 1001
 
@@ -50,6 +60,11 @@ class MainActivity : FlutterActivity() {
         }
         super.onCreate(savedInstanceState)
         ensureNotificationChannel()
+    }
+
+    override fun onDestroy() {
+        vaultExecutor.shutdown()
+        super.onDestroy()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -92,31 +107,78 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL_VAULT_STORAGE,
         ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setPrivacyBlurEnabled" -> {
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
+                "pbkdf2Sha256" -> {
+                    val passphrase = call.argument<String>("passphrase")
+                    val salt = call.argument<ByteArray>("salt")
+                    val iterations = call.argument<Number>("iterations")?.toInt()
+                    val keyLength = call.argument<Number>("keyLength")?.toInt() ?: 32
+                    if (passphrase == null || salt == null || iterations == null || iterations < 1 || keyLength < 1) {
+                        result.error("bad_args", "Invalid PBKDF2 arguments", null)
+                        return@setMethodCallHandler
+                    }
+                    vaultExecutor.execute {
+                        try {
+                            val derived = derivePbkdf2Sha256(passphrase, salt, iterations, keyLength)
+                            mainHandler.post { result.success(derived) }
+                        } catch (e: Exception) {
+                            mainHandler.post {
+                                result.error("pbkdf2_error", e.message ?: e.javaClass.simpleName, null)
+                            }
+                        }
+                    }
+                    return@setMethodCallHandler
+                }
+            }
+
             val key = call.argument<String>("key")
             if (key.isNullOrEmpty()) {
                 result.error("bad_args", "Missing vault storage key", null)
                 return@setMethodCallHandler
             }
-            try {
-                when (call.method) {
-                    "read" -> result.success(vaultRead(key))
-                    "write" -> {
-                        val value = call.argument<String>("value")
-                        if (value == null) {
-                            result.error("bad_args", "Missing vault storage value", null)
-                        } else {
-                            vaultWrite(key, value)
-                            result.success(null)
+            when (call.method) {
+                "read" -> vaultExecutor.execute {
+                    try {
+                        val value = vaultRead(key)
+                        mainHandler.post { result.success(value) }
+                    } catch (e: Exception) {
+                        mainHandler.post {
+                            result.error("vault_storage_error", e.message ?: e.javaClass.simpleName, null)
                         }
                     }
-                    "delete" -> {
-                        vaultDelete(key)
-                        result.success(null)
-                    }
-                    else -> result.notImplemented()
                 }
-            } catch (e: Exception) {
-                result.error("vault_storage_error", e.message ?: e.javaClass.simpleName, null)
+                "write" -> {
+                    val value = call.argument<String>("value")
+                    if (value == null) {
+                        result.error("bad_args", "Missing vault storage value", null)
+                        return@setMethodCallHandler
+                    }
+                    vaultExecutor.execute {
+                        try {
+                            vaultWrite(key, value)
+                            mainHandler.post { result.success(null) }
+                        } catch (e: Exception) {
+                            mainHandler.post {
+                                result.error("vault_storage_error", e.message ?: e.javaClass.simpleName, null)
+                            }
+                        }
+                    }
+                }
+                "delete" -> vaultExecutor.execute {
+                    try {
+                        vaultDelete(key)
+                        mainHandler.post { result.success(null) }
+                    } catch (e: Exception) {
+                        mainHandler.post {
+                            result.error("vault_storage_error", e.message ?: e.javaClass.simpleName, null)
+                        }
+                    }
+                }
+                else -> result.notImplemented()
             }
         }
     }
@@ -345,5 +407,52 @@ class MainActivity : FlutterActivity() {
             val prefs = getSharedPreferences(VAULT_PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit().remove(key).commit()
         }
+    }
+
+    private fun derivePbkdf2Sha256(
+        passphrase: String,
+        salt: ByteArray,
+        iterations: Int,
+        keyLengthBytes: Int,
+    ): ByteArray {
+        val isPureAscii = passphrase.all { it.code < 128 }
+        if (isPureAscii) {
+            val spec = PBEKeySpec(
+                passphrase.toCharArray(),
+                salt,
+                iterations,
+                keyLengthBytes * 8,
+            )
+            try {
+                val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                return factory.generateSecret(spec).encoded
+            } finally {
+                spec.clearPassword()
+            }
+        }
+        // RFC 2898 PBKDF2-HMAC-SHA256 with explicit UTF-8 encoding for non-ASCII passphrases.
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(passphrase.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+        val hashLen = mac.macLength
+        val blocks = (keyLengthBytes + hashLen - 1) / hashLen
+        val out = ByteArray(blocks * hashLen)
+        val saltBlock = ByteArray(salt.size + 4)
+        System.arraycopy(salt, 0, saltBlock, 0, salt.size)
+        for (blockIdx in 1..blocks) {
+            saltBlock[salt.size] = ((blockIdx ushr 24) and 0xFF).toByte()
+            saltBlock[salt.size + 1] = ((blockIdx ushr 16) and 0xFF).toByte()
+            saltBlock[salt.size + 2] = ((blockIdx ushr 8) and 0xFF).toByte()
+            saltBlock[salt.size + 3] = (blockIdx and 0xFF).toByte()
+            var u = mac.doFinal(saltBlock)
+            val t = u.copyOf()
+            for (i in 1 until iterations) {
+                u = mac.doFinal(u)
+                for (j in t.indices) {
+                    t[j] = (t[j].toInt() xor u[j].toInt()).toByte()
+                }
+            }
+            System.arraycopy(t, 0, out, (blockIdx - 1) * hashLen, hashLen)
+        }
+        return if (out.size == keyLengthBytes) out else out.copyOf(keyLengthBytes)
     }
 }

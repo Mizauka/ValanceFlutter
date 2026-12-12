@@ -329,6 +329,7 @@ class ValenceAppController {
     PlatformBridge.instance.attachDatabase(db);
 
     await prefs.init(null, db);
+    unawaited(keyService.setNativePrivacyBlurEnabled(prefs.blurInBackground));
     final enabledJournalGroups = prefs.enabledJournalGroups;
     final immediateJournalGroups = <JournalGroup>{
       if (enabledJournalGroups.contains(JournalGroup.common))
@@ -684,6 +685,10 @@ class ValenceAppController {
       final p = _sharedPrefs;
       if (p == null) return;
       unawaited(p.setString(localeStorageKey, locale.preference.name));
+    });
+
+    prefs.addListener(() {
+      unawaited(keyService.setNativePrivacyBlurEnabled(prefs.blurInBackground));
     });
   }
 

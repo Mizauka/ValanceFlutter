@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -234,25 +236,31 @@ void main() {
     );
 
     test(
-      'PlatformSecureKeyBackend invokes valence/vault_storage read/write/delete protocol',
+      'PlatformSecureKeyBackend invokes valence/vault_storage read/write/delete/pbkdf2/blur protocol',
       () async {
         TestWidgetsFlutterBinding.ensureInitialized();
         final store = <String, String>{};
+        bool? blurPrefSent;
         final messenger =
             TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
         messenger.setMockMethodCallHandler(
           PlatformSecureKeyBackend.defaultChannel,
           (call) async {
             final args = Map<String, Object?>.from(call.arguments as Map);
-            final key = args['key'] as String;
             switch (call.method) {
               case 'read':
-                return store[key];
+                return store[args['key'] as String];
               case 'write':
-                store[key] = args['value'] as String;
+                store[args['key'] as String] = args['value'] as String;
                 return null;
               case 'delete':
-                store.remove(key);
+                store.remove(args['key'] as String);
+                return null;
+              case 'pbkdf2Sha256':
+                final keyLen = args['keyLength'] as int;
+                return Uint8List.fromList(List<int>.filled(keyLen, 0xAB));
+              case 'setPrivacyBlurEnabled':
+                blurPrefSent = args['enabled'] as bool;
                 return null;
               default:
                 throw MissingPluginException();
@@ -266,12 +274,24 @@ void main() {
           );
         });
 
-        const backend = PlatformSecureKeyBackend();
+        final backend = PlatformSecureKeyBackend();
         expect(await backend.read('valence_db_dek_v1'), isNull);
         await backend.write('valence_db_dek_v1', 'deadbeef');
         expect(await backend.read('valence_db_dek_v1'), 'deadbeef');
         await backend.delete('valence_db_dek_v1');
         expect(await backend.read('valence_db_dek_v1'), isNull);
+
+        final derived = await backend.derivePbkdf2Sha256(
+          passphrase: 'pass',
+          salt: List<int>.filled(16, 1),
+          iterations: 1000,
+          keyLengthBytes: 32,
+        );
+        expect(derived, hasLength(32));
+        expect(derived!.every((b) => b == 0xAB), isTrue);
+
+        await backend.setNativePrivacyBlurEnabled(false);
+        expect(blurPrefSent, isFalse);
       },
     );
   });
@@ -504,6 +524,85 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         await tester.runAsync(() => ctrl.database?.close() ?? Future.value());
+      },
+    );
+
+    testWidgets(
+      'PrivacyBlurOverlay engages immediately on background lifecycle and respects blurInBackground setting',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = const Size(390, 844);
+        addTearDown(tester.view.reset);
+
+        SharedPreferences.setMockInitialValues({
+          ValenceAppController.localeStorageKey: 'zhCN',
+          'valence-app-preferences-v1': jsonEncode({
+            'disclaimerAccepted': true,
+            'onboardingCompletedVersion': 1,
+          }),
+        });
+        final hrt =
+            decodeDrugDataSync(ValenceDrugAssets.hrtDrugs) as List<dynamic>;
+        final ctrl = ValenceAppController();
+        addTearDown(ctrl.dispose);
+
+        await tester.runAsync(
+          () => ctrl.init(presetDrugs: hrt, loadBundledAssets: false),
+        );
+
+        await tester.pumpWidget(ValenceRootApp(controller: ctrl));
+        await tester.pumpAndSettle();
+
+        // Foreground: blur overlay is absent (zero GPU cost)
+        expect(ctrl.prefs.blurInBackground, isTrue);
+        expect(find.byKey(const ValueKey('privacy-blur-overlay')), findsNothing);
+
+        // Entering app switcher (inactive on Android): blur engages immediately
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('privacy-blur-overlay')),
+          findsOneWidget,
+        );
+
+        // Returning to foreground: fades out cleanly and disappears
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('privacy-blur-overlay')), findsNothing);
+
+        // Disabling preference suppresses background blur across full
+        // resumed -> inactive -> hidden -> paused -> hidden -> inactive -> resumed cycle
+        ctrl.prefs.setBlurInBackground(false);
+        await tester.pump();
+        for (final state in const [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+          await tester.pump();
+          expect(
+            find.byKey(const ValueKey('privacy-blur-overlay')),
+            findsNothing,
+          );
+        }
+
+        for (final state in const [
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
       },
     );
   });

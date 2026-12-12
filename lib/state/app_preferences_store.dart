@@ -407,6 +407,7 @@ class AppPreferencesStore extends ChangeNotifier {
   MobileDockStylePreference _mobileDockStyle = MobileDockStylePreference.auto;
   bool _timelineShowStateNotes = true;
   bool _timelineShowToleranceCard = true;
+  bool _blurInBackground = true;
   final List<String> _customFeelingTags = [];
   ValenceDatabase? _db;
   bool _ownsDb = false;
@@ -446,6 +447,7 @@ class AppPreferencesStore extends ChangeNotifier {
   MobileDockStylePreference get mobileDockStyle => _mobileDockStyle;
   bool get timelineShowStateNotes => _timelineShowStateNotes;
   bool get timelineShowToleranceCard => _timelineShowToleranceCard;
+  bool get blurInBackground => _blurInBackground;
   List<String> get customFeelingTags =>
       List<String>.unmodifiable(_customFeelingTags);
 
@@ -616,6 +618,9 @@ class AppPreferencesStore extends ChangeNotifier {
         _timelineShowToleranceCard =
             parsed['timelineShowToleranceCard'] != false;
       }
+      if (parsed.containsKey('blurInBackground')) {
+        _blurInBackground = parsed['blurInBackground'] != false;
+      }
       if (parsed['customFeelingTags'] is List) {
         _customFeelingTags
           ..clear()
@@ -666,6 +671,7 @@ class AppPreferencesStore extends ChangeNotifier {
           'mobileDockStyle': _mobileDockStyle.id,
           'timelineShowStateNotes': _timelineShowStateNotes,
           'timelineShowToleranceCard': _timelineShowToleranceCard,
+          'blurInBackground': _blurInBackground,
           'customFeelingTags': List<String>.from(_customFeelingTags),
         }),
       );
@@ -857,6 +863,13 @@ class AppPreferencesStore extends ChangeNotifier {
   void setMinimizeToTray(bool enabled) {
     if (_minimizeToTray == enabled) return;
     _minimizeToTray = enabled;
+    notifyListeners();
+    _persist();
+  }
+
+  void setBlurInBackground(bool enabled) {
+    if (_blurInBackground == enabled) return;
+    _blurInBackground = enabled;
     notifyListeners();
     _persist();
   }

@@ -39,15 +39,24 @@ class _VaultLockScreenState extends State<VaultLockScreen> {
       _unlocking = true;
       _error = null;
     });
-    final ok = await widget.controller.unlockVault(pass);
-    if (!mounted) return;
-    if (ok) {
-      _passCtrl.clear();
-      setState(() => _unlocking = false);
-    } else {
+    try {
+      final ok = await widget.controller.unlockVault(pass);
+      if (!mounted) return;
+      if (ok) {
+        _passCtrl.clear();
+        setState(() => _unlocking = false);
+      } else {
+        setState(() {
+          _unlocking = false;
+          _error = vMsg.wrongPassphraseError;
+        });
+      }
+    } on Object catch (e) {
+      debugPrint('VaultLockScreen._submitUnlock failed: $e');
+      if (!mounted) return;
       setState(() {
         _unlocking = false;
-        _error = vMsg.wrongPassphraseError;
+        _error = vMsg.operationFailedError;
       });
     }
   }
@@ -83,13 +92,22 @@ class _VaultLockScreenState extends State<VaultLockScreen> {
       _unlocking = true;
       _error = null;
     });
-    await widget.controller.resetLockedVaultAndWipeData();
-    if (!mounted) return;
-    setState(() => _unlocking = false);
-    widget.controller.toast.show(
-      vMsg.resetVaultSuccessToast,
-      tone: VlToastTone.info,
-    );
+    try {
+      await widget.controller.resetLockedVaultAndWipeData();
+      if (!mounted) return;
+      setState(() => _unlocking = false);
+      widget.controller.toast.show(
+        vMsg.resetVaultSuccessToast,
+        tone: VlToastTone.info,
+      );
+    } on Object catch (e) {
+      debugPrint('VaultLockScreen._confirmResetVault failed: $e');
+      if (!mounted) return;
+      setState(() {
+        _unlocking = false;
+        _error = vMsg.operationFailedError;
+      });
+    }
   }
 
   @override

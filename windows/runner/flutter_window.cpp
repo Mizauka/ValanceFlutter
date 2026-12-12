@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <bcrypt.h>
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
@@ -7,15 +8,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <optional>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
 
 #pragma comment(lib, "advapi32.lib")
+#pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "shell32.lib")
 
@@ -89,6 +93,54 @@ std::optional<std::string> ExtractStringArg(const flutter::EncodableMap* map,
     return *s;
   }
   return std::nullopt;
+}
+
+std::optional<int64_t> ExtractIntArg(const flutter::EncodableMap* map,
+                                     const char* field) {
+  if (map == nullptr) return std::nullopt;
+  auto it = map->find(flutter::EncodableValue(field));
+  if (it == map->end()) return std::nullopt;
+  if (const auto* v32 = std::get_if<int32_t>(&it->second)) {
+    return static_cast<int64_t>(*v32);
+  }
+  if (const auto* v64 = std::get_if<int64_t>(&it->second)) {
+    return *v64;
+  }
+  return std::nullopt;
+}
+
+std::optional<std::vector<uint8_t>> ExtractBytesArg(
+    const flutter::EncodableMap* map, const char* field) {
+  if (map == nullptr) return std::nullopt;
+  auto it = map->find(flutter::EncodableValue(field));
+  if (it == map->end()) return std::nullopt;
+  if (const auto* bytes = std::get_if<std::vector<uint8_t>>(&it->second)) {
+    return *bytes;
+  }
+  return std::nullopt;
+}
+
+bool DerivePbkdf2Sha256Win32(const std::string& passphrase,
+                             const std::vector<uint8_t>& salt,
+                             uint64_t iterations, size_t key_length,
+                             std::vector<uint8_t>* out) {
+  if (iterations == 0 || key_length == 0 || out == nullptr) return false;
+  BCRYPT_ALG_HANDLE alg = nullptr;
+  NTSTATUS status = ::BCryptOpenAlgorithmProvider(
+      &alg, BCRYPT_SHA256_ALGORITHM, nullptr, BCRYPT_ALG_HANDLE_HMAC_FLAG);
+  if (status < 0) return false;
+  out->assign(key_length, 0);
+  status = ::BCryptDeriveKeyPBKDF2(
+      alg,
+      passphrase.empty()
+          ? nullptr
+          : reinterpret_cast<PUCHAR>(const_cast<char*>(passphrase.data())),
+      static_cast<ULONG>(passphrase.size()),
+      salt.empty() ? nullptr : const_cast<PUCHAR>(salt.data()),
+      static_cast<ULONG>(salt.size()), iterations, out->data(),
+      static_cast<ULONG>(out->size()), 0);
+  ::BCryptCloseAlgorithmProvider(alg, 0);
+  return status >= 0;
 }
 
 }  // namespace
@@ -370,6 +422,32 @@ bool FlutterWindow::OnCreate() {
              result) {
         const std::string& method = call.method_name();
         const auto* map = std::get_if<flutter::EncodableMap>(call.arguments());
+        if (method == "setPrivacyBlurEnabled") {
+          result->Success();
+          return;
+        }
+        if (method == "pbkdf2Sha256") {
+          const auto passphrase = ExtractStringArg(map, "passphrase");
+          const auto salt = ExtractBytesArg(map, "salt");
+          const auto iterations = ExtractIntArg(map, "iterations");
+          const auto key_len = ExtractIntArg(map, "keyLength").value_or(32);
+          if (!passphrase.has_value() || !salt.has_value() ||
+              !iterations.has_value() || *iterations < 1 || key_len < 1 ||
+              key_len > 1024) {
+            result->Error("bad_args", "Invalid PBKDF2 arguments");
+            return;
+          }
+          std::vector<uint8_t> derived;
+          if (!DerivePbkdf2Sha256Win32(*passphrase, *salt,
+                                       static_cast<uint64_t>(*iterations),
+                                       static_cast<size_t>(key_len),
+                                       &derived)) {
+            result->Error("pbkdf2_failed", "BCryptDeriveKeyPBKDF2 failed");
+            return;
+          }
+          result->Success(flutter::EncodableValue(derived));
+          return;
+        }
         const auto key = ExtractStringArg(map, "key");
         if (!key.has_value() || key->empty()) {
           result->Error("bad_args", "Missing vault storage key");

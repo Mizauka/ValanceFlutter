@@ -6,7 +6,8 @@ import '../../services/database/encryption_key_service.dart';
 import '../../state/app_scope.dart';
 
 /// Settings control block displaying Drift + `sqlite3mc` database encryption
-/// status and managing the optional App Passphrase Lock (§10.7).
+/// status, managing the optional App Passphrase Lock (§10.7), and toggling
+/// background privacy blur.
 class VaultSecuritySection extends StatelessWidget {
   const VaultSecuritySection({super.key, required this.ctrl});
 
@@ -17,9 +18,13 @@ class VaultSecuritySection extends StatelessWidget {
     final t = context.vl;
     final scale = context.vlScale;
 
-    return ValueListenableBuilder<VaultLockStatus>(
-      valueListenable: ctrl.lockStatusListenable,
-      builder: (context, status, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        ctrl.lockStatusListenable,
+        ctrl.prefs,
+      ]),
+      builder: (context, _) {
+        final status = ctrl.lockStatus;
         final vMsg = ctrl.messages.vaultSecurity;
         final passLockOn = status != VaultLockStatus.unlockedAuto;
         final cipher = ctrl.activeCipherName ?? 'sqlite3mc';
@@ -96,6 +101,21 @@ class VaultSecuritySection extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: t.bgSurface,
+                border: Border.all(color: t.dividerHairline),
+              ),
+              child: VlSwitch(
+                key: const ValueKey('vault-blur-in-background-switch'),
+                value: ctrl.prefs.blurInBackground,
+                onChanged: ctrl.prefs.setBlurInBackground,
+                label: vMsg.blurInBackgroundLabel,
+                description: vMsg.blurInBackgroundHint,
+              ),
+            ),
+            const SizedBox(height: 10),
             if (!passLockOn)
               VlButton(
                 key: const ValueKey('vault-enable-lock-btn'),
@@ -114,8 +134,16 @@ class VaultSecuritySection extends StatelessWidget {
                 block: true,
                 icon: 'lock',
                 onPressed: () async {
-                  await ctrl.lockVaultNow();
-                  ctrl.toast.show(vMsg.lockedToast, tone: VlToastTone.info);
+                  try {
+                    await ctrl.lockVaultNow();
+                    ctrl.toast.show(vMsg.lockedToast, tone: VlToastTone.info);
+                  } on Object catch (e) {
+                    debugPrint('VaultSecuritySection.lockVaultNow failed: $e');
+                    ctrl.toast.show(
+                      vMsg.operationFailedError,
+                      tone: VlToastTone.error,
+                    );
+                  }
                 },
                 child: Text(vMsg.lockNowBtn),
               ),
@@ -163,71 +191,85 @@ class VaultSecuritySection extends StatelessWidget {
       description: vMsg.enableDialogDesc,
       maxWidth: 420,
       builder: (_) => StatefulBuilder(
-        builder: (ctx, setDlgState) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            VlInput(
-              key: const ValueKey('vault-enable-new-input'),
-              controller: newCtrl,
-              label: vMsg.newPassphraseLabel,
-              placeholder: vMsg.passphrasePlaceholder,
-              obscureText: true,
-              disabled: busy,
-            ),
-            const SizedBox(height: 10),
-            VlInput(
-              key: const ValueKey('vault-enable-confirm-input'),
-              controller: confirmCtrl,
-              label: vMsg.confirmPassphraseLabel,
-              placeholder: vMsg.passphrasePlaceholder,
-              obscureText: true,
-              disabled: busy,
-              error: err,
-            ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                VlButton(
-                  variant: VlButtonVariant.neutral,
-                  disabled: busy,
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: Text(vMsg.cancelBtn),
-                ),
-                const SizedBox(width: 8),
-                VlButton(
-                  key: const ValueKey('vault-enable-confirm-btn'),
-                  variant: VlButtonVariant.primary,
-                  loading: busy,
-                  disabled: busy,
-                  onPressed: () async {
-                    final a = newCtrl.text;
-                    final b = confirmCtrl.text;
-                    if (a.length < EncryptionKeyService.minPassphraseLength) {
-                      setDlgState(() => err = vMsg.passphraseTooShortError);
-                      return;
-                    }
-                    if (a != b) {
-                      setDlgState(() => err = vMsg.passphraseMismatchError);
-                      return;
-                    }
-                    setDlgState(() {
-                      busy = true;
-                      err = null;
-                    });
-                    await ctrl.enablePassphraseLock(a);
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                    ctrl.toast.show(
-                      vMsg.enableSuccessToast,
-                      tone: VlToastTone.success,
-                    );
-                  },
-                  child: Text(vMsg.confirmBtn),
-                ),
-              ],
-            ),
-          ],
+        builder: (ctx, setDlgState) => SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              VlInput(
+                key: const ValueKey('vault-enable-new-input'),
+                controller: newCtrl,
+                label: vMsg.newPassphraseLabel,
+                placeholder: vMsg.passphrasePlaceholder,
+                obscureText: true,
+                disabled: busy,
+              ),
+              const SizedBox(height: 10),
+              VlInput(
+                key: const ValueKey('vault-enable-confirm-input'),
+                controller: confirmCtrl,
+                label: vMsg.confirmPassphraseLabel,
+                placeholder: vMsg.passphrasePlaceholder,
+                obscureText: true,
+                disabled: busy,
+                error: err,
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  VlButton(
+                    variant: VlButtonVariant.neutral,
+                    disabled: busy,
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: Text(vMsg.cancelBtn),
+                  ),
+                  const SizedBox(width: 8),
+                  VlButton(
+                    key: const ValueKey('vault-enable-confirm-btn'),
+                    variant: VlButtonVariant.primary,
+                    loading: busy,
+                    disabled: busy,
+                    onPressed: () async {
+                      final a = newCtrl.text;
+                      final b = confirmCtrl.text;
+                      if (a.length < EncryptionKeyService.minPassphraseLength) {
+                        setDlgState(() => err = vMsg.passphraseTooShortError);
+                        return;
+                      }
+                      if (a != b) {
+                        setDlgState(() => err = vMsg.passphraseMismatchError);
+                        return;
+                      }
+                      setDlgState(() {
+                        busy = true;
+                        err = null;
+                      });
+                      try {
+                        await ctrl.enablePassphraseLock(a);
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        ctrl.toast.show(
+                          vMsg.enableSuccessToast,
+                          tone: VlToastTone.success,
+                        );
+                      } on Object catch (e) {
+                        debugPrint(
+                          'VaultSecuritySection.enablePassphraseLock failed: $e',
+                        );
+                        if (ctx.mounted) {
+                          setDlgState(() {
+                            busy = false;
+                            err = vMsg.operationFailedError;
+                          });
+                        }
+                      }
+                    },
+                    child: Text(vMsg.confirmBtn),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -249,93 +291,107 @@ class VaultSecuritySection extends StatelessWidget {
       description: vMsg.changeDialogDesc,
       maxWidth: 420,
       builder: (_) => StatefulBuilder(
-        builder: (ctx, setDlgState) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            VlInput(
-              key: const ValueKey('vault-change-current-input'),
-              controller: curCtrl,
-              label: vMsg.currentPassphraseLabel,
-              placeholder: vMsg.passphrasePlaceholder,
-              obscureText: true,
-              disabled: busy,
-            ),
-            const SizedBox(height: 10),
-            VlInput(
-              key: const ValueKey('vault-change-new-input'),
-              controller: newCtrl,
-              label: vMsg.newPassphraseLabel,
-              placeholder: vMsg.passphrasePlaceholder,
-              obscureText: true,
-              disabled: busy,
-            ),
-            const SizedBox(height: 10),
-            VlInput(
-              key: const ValueKey('vault-change-confirm-input'),
-              controller: confirmCtrl,
-              label: vMsg.confirmPassphraseLabel,
-              placeholder: vMsg.passphrasePlaceholder,
-              obscureText: true,
-              disabled: busy,
-              error: err,
-            ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                VlButton(
-                  variant: VlButtonVariant.neutral,
-                  disabled: busy,
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: Text(vMsg.cancelBtn),
-                ),
-                const SizedBox(width: 8),
-                VlButton(
-                  key: const ValueKey('vault-change-confirm-btn'),
-                  variant: VlButtonVariant.primary,
-                  loading: busy,
-                  disabled: busy,
-                  onPressed: () async {
-                    final cur = curCtrl.text;
-                    final next = newCtrl.text;
-                    final conf = confirmCtrl.text;
-                    if (next.length <
-                        EncryptionKeyService.minPassphraseLength) {
-                      setDlgState(() => err = vMsg.passphraseTooShortError);
-                      return;
-                    }
-                    if (next != conf) {
-                      setDlgState(() => err = vMsg.passphraseMismatchError);
-                      return;
-                    }
-                    setDlgState(() {
-                      busy = true;
-                      err = null;
-                    });
-                    final ok = await ctrl.changePassphrase(
-                      currentPassphrase: cur,
-                      newPassphrase: next,
-                    );
-                    if (!ctx.mounted) return;
-                    if (!ok) {
+        builder: (ctx, setDlgState) => SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              VlInput(
+                key: const ValueKey('vault-change-current-input'),
+                controller: curCtrl,
+                label: vMsg.currentPassphraseLabel,
+                placeholder: vMsg.passphrasePlaceholder,
+                obscureText: true,
+                disabled: busy,
+              ),
+              const SizedBox(height: 10),
+              VlInput(
+                key: const ValueKey('vault-change-new-input'),
+                controller: newCtrl,
+                label: vMsg.newPassphraseLabel,
+                placeholder: vMsg.passphrasePlaceholder,
+                obscureText: true,
+                disabled: busy,
+              ),
+              const SizedBox(height: 10),
+              VlInput(
+                key: const ValueKey('vault-change-confirm-input'),
+                controller: confirmCtrl,
+                label: vMsg.confirmPassphraseLabel,
+                placeholder: vMsg.passphrasePlaceholder,
+                obscureText: true,
+                disabled: busy,
+                error: err,
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  VlButton(
+                    variant: VlButtonVariant.neutral,
+                    disabled: busy,
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: Text(vMsg.cancelBtn),
+                  ),
+                  const SizedBox(width: 8),
+                  VlButton(
+                    key: const ValueKey('vault-change-confirm-btn'),
+                    variant: VlButtonVariant.primary,
+                    loading: busy,
+                    disabled: busy,
+                    onPressed: () async {
+                      final cur = curCtrl.text;
+                      final next = newCtrl.text;
+                      final conf = confirmCtrl.text;
+                      if (next.length <
+                          EncryptionKeyService.minPassphraseLength) {
+                        setDlgState(() => err = vMsg.passphraseTooShortError);
+                        return;
+                      }
+                      if (next != conf) {
+                        setDlgState(() => err = vMsg.passphraseMismatchError);
+                        return;
+                      }
                       setDlgState(() {
-                        busy = false;
-                        err = vMsg.wrongPassphraseError;
+                        busy = true;
+                        err = null;
                       });
-                      return;
-                    }
-                    Navigator.of(ctx).pop();
-                    ctrl.toast.show(
-                      vMsg.changeSuccessToast,
-                      tone: VlToastTone.success,
-                    );
-                  },
-                  child: Text(vMsg.confirmBtn),
-                ),
-              ],
-            ),
-          ],
+                      try {
+                        final ok = await ctrl.changePassphrase(
+                          currentPassphrase: cur,
+                          newPassphrase: next,
+                        );
+                        if (!ctx.mounted) return;
+                        if (!ok) {
+                          setDlgState(() {
+                            busy = false;
+                            err = vMsg.wrongPassphraseError;
+                          });
+                          return;
+                        }
+                        Navigator.of(ctx).pop();
+                        ctrl.toast.show(
+                          vMsg.changeSuccessToast,
+                          tone: VlToastTone.success,
+                        );
+                      } on Object catch (e) {
+                        debugPrint(
+                          'VaultSecuritySection.changePassphrase failed: $e',
+                        );
+                        if (ctx.mounted) {
+                          setDlgState(() {
+                            busy = false;
+                            err = vMsg.operationFailedError;
+                          });
+                        }
+                      }
+                    },
+                    child: Text(vMsg.confirmBtn),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -356,60 +412,76 @@ class VaultSecuritySection extends StatelessWidget {
       description: vMsg.disableDialogDesc,
       maxWidth: 420,
       builder: (_) => StatefulBuilder(
-        builder: (ctx, setDlgState) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            VlInput(
-              key: const ValueKey('vault-disable-current-input'),
-              controller: curCtrl,
-              label: vMsg.currentPassphraseLabel,
-              placeholder: vMsg.passphrasePlaceholder,
-              obscureText: true,
-              disabled: busy,
-              error: err,
-            ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                VlButton(
-                  variant: VlButtonVariant.neutral,
-                  disabled: busy,
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: Text(vMsg.cancelBtn),
-                ),
-                const SizedBox(width: 8),
-                VlButton(
-                  key: const ValueKey('vault-disable-confirm-btn'),
-                  variant: VlButtonVariant.primary,
-                  loading: busy,
-                  disabled: busy,
-                  onPressed: () async {
-                    setDlgState(() {
-                      busy = true;
-                      err = null;
-                    });
-                    final ok = await ctrl.disablePassphraseLock(curCtrl.text);
-                    if (!ctx.mounted) return;
-                    if (!ok) {
+        builder: (ctx, setDlgState) => SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              VlInput(
+                key: const ValueKey('vault-disable-current-input'),
+                controller: curCtrl,
+                label: vMsg.currentPassphraseLabel,
+                placeholder: vMsg.passphrasePlaceholder,
+                obscureText: true,
+                disabled: busy,
+                error: err,
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  VlButton(
+                    variant: VlButtonVariant.neutral,
+                    disabled: busy,
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: Text(vMsg.cancelBtn),
+                  ),
+                  const SizedBox(width: 8),
+                  VlButton(
+                    key: const ValueKey('vault-disable-confirm-btn'),
+                    variant: VlButtonVariant.primary,
+                    loading: busy,
+                    disabled: busy,
+                    onPressed: () async {
                       setDlgState(() {
-                        busy = false;
-                        err = vMsg.wrongPassphraseError;
+                        busy = true;
+                        err = null;
                       });
-                      return;
-                    }
-                    Navigator.of(ctx).pop();
-                    ctrl.toast.show(
-                      vMsg.disableSuccessToast,
-                      tone: VlToastTone.success,
-                    );
-                  },
-                  child: Text(vMsg.confirmBtn),
-                ),
-              ],
-            ),
-          ],
+                      try {
+                        final ok = await ctrl.disablePassphraseLock(
+                          curCtrl.text,
+                        );
+                        if (!ctx.mounted) return;
+                        if (!ok) {
+                          setDlgState(() {
+                            busy = false;
+                            err = vMsg.wrongPassphraseError;
+                          });
+                          return;
+                        }
+                        Navigator.of(ctx).pop();
+                        ctrl.toast.show(
+                          vMsg.disableSuccessToast,
+                          tone: VlToastTone.success,
+                        );
+                      } on Object catch (e) {
+                        debugPrint(
+                          'VaultSecuritySection.disablePassphraseLock failed: $e',
+                        );
+                        if (ctx.mounted) {
+                          setDlgState(() {
+                            busy = false;
+                            err = vMsg.operationFailedError;
+                          });
+                        }
+                      }
+                    },
+                    child: Text(vMsg.confirmBtn),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

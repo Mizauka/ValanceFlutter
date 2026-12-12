@@ -41,6 +41,9 @@ class VaultSecurityMessages {
     required this.resetVaultSuccessToast,
     required this.cancelBtn,
     required this.confirmBtn,
+    required this.operationFailedError,
+    required this.blurInBackgroundLabel,
+    required this.blurInBackgroundHint,
   });
 
   final String sectionTitle;
@@ -82,6 +85,9 @@ class VaultSecurityMessages {
   final String resetVaultSuccessToast;
   final String cancelBtn;
   final String confirmBtn;
+  final String operationFailedError;
+  final String blurInBackgroundLabel;
+  final String blurInBackgroundHint;
 }
 
 final VaultSecurityMessages _zhCn = VaultSecurityMessages(
@@ -126,6 +132,9 @@ final VaultSecurityMessages _zhCn = VaultSecurityMessages(
   resetVaultSuccessToast: '已重置并创建新的加密数据库',
   cancelBtn: '取消',
   confirmBtn: '确认',
+  operationFailedError: '操作失败，请重试',
+  blurInBackgroundLabel: '进入后台时模糊画面',
+  blurInBackgroundHint: '切换任务或退至后台时自动模糊界面内容，保护屏幕隐私。',
 );
 
 final VaultSecurityMessages _zhTw = VaultSecurityMessages(
@@ -170,6 +179,9 @@ final VaultSecurityMessages _zhTw = VaultSecurityMessages(
   resetVaultSuccessToast: '已重設並建立新的加密資料庫',
   cancelBtn: '取消',
   confirmBtn: '確認',
+  operationFailedError: '操作失敗，請重試',
+  blurInBackgroundLabel: '進入背景時模糊畫面',
+  blurInBackgroundHint: '切換任務或退至背景時自動模糊介面內容，保護螢幕隱私。',
 );
 
 final VaultSecurityMessages _en = VaultSecurityMessages(
@@ -219,6 +231,10 @@ final VaultSecurityMessages _en = VaultSecurityMessages(
   resetVaultSuccessToast: 'Reset complete — fresh encrypted database created',
   cancelBtn: 'Cancel',
   confirmBtn: 'Confirm',
+  operationFailedError: 'Operation failed. Please try again.',
+  blurInBackgroundLabel: 'Blur screen in background',
+  blurInBackgroundHint:
+      'Automatically blurs app content in the task switcher or when backgrounded to protect screen privacy.',
 );
 
 final VaultSecurityMessages _ja = VaultSecurityMessages(
@@ -266,6 +282,9 @@ final VaultSecurityMessages _ja = VaultSecurityMessages(
   resetVaultSuccessToast: '初期化し、新しい暗号化データベースを作成しました',
   cancelBtn: 'キャンセル',
   confirmBtn: '確定',
+  operationFailedError: '処理に失敗しました。もう一度お試しください',
+  blurInBackgroundLabel: 'バックグラウンド移行時に画面をぼかす',
+  blurInBackgroundHint: 'アプリスイッチャー表示中やバックグラウンド時に画面内容を自動でぼかし、プライバシーを保護します。',
 );
 
 VaultSecurityMessages getVaultSecurityMessages(VlLocale locale) {

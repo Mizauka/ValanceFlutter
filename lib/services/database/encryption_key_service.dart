@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
-import 'package:flutter/foundation.dart' show compute, kIsWeb;
+import 'package:flutter/foundation.dart' show compute, kDebugMode, kIsWeb;
 
 import 'vault_key_storage.dart';
 
@@ -34,7 +34,7 @@ class VaultBootstrapResult {
 }
 
 /// Pure in-memory secure storage backend for unit and widget tests.
-class InMemorySecureKeyBackend implements SecureKeyValueBackend {
+class InMemorySecureKeyBackend extends SecureKeyValueBackend {
   final Map<String, String> _store = <String, String>{};
 
   Map<String, String> get debugSnapshot => Map.unmodifiable(_store);
@@ -132,16 +132,34 @@ class EncryptionKeyService {
     List<int> salt,
     int iterations,
   ) async {
+    final nativeBytes = await _backend.derivePbkdf2Sha256(
+      passphrase: passphrase,
+      salt: salt,
+      iterations: iterations,
+      keyLengthBytes: 32,
+    );
+    if (nativeBytes != null && nativeBytes.length == 32) {
+      return SecretKey(nativeBytes);
+    }
+
     final args = _Pbkdf2Args(
       passphrase: passphrase,
       salt: salt,
       iterations: iterations,
     );
-    final bytes = (!kIsWeb && iterations >= 10000)
+    // Avoid spawning background isolates in debug mode: IDE/DAP debuggers
+    // launch with --pause-isolates-on-start, which pauses spawned compute()
+    // workers and freezes callers awaiting them.
+    final bytes = (!kIsWeb && !kDebugMode && iterations >= 10000)
         ? await compute(_deriveKekBytes, args)
         : await _deriveKekBytes(args);
     return SecretKey(bytes);
   }
+
+  /// Forwards privacy blur preference to any native platform switcher cover
+  /// (e.g. iOS `UIVisualEffectView`).
+  Future<void> setNativePrivacyBlurEnabled(bool enabled) =>
+      _backend.setNativePrivacyBlurEnabled(enabled);
 
   Future<String> _wrapDek(String hexDek, String passphrase) async {
     final salt = _randomBytes(16);

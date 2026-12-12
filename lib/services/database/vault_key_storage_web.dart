@@ -10,13 +10,14 @@ import 'package:web/web.dart' as web;
 import 'vault_key_storage_types.dart';
 
 /// Web secure key storage backed by IndexedDB + WebCrypto AES-256-GCM with a
-/// non-extractable [web.CryptoKey] stored via structured clone in IndexedDB.
+/// non-extractable [web.CryptoKey] stored via structured clone in IndexedDB,
+/// plus native browser SubtleCrypto PBKDF2-HMAC-SHA256 derivation.
 ///
 /// Compatible with both `dart2js` (CanvasKit) and `dart2wasm` (SkWasm).
 /// In non-secure HTTP preview contexts where `crypto.subtle` is unavailable,
 /// degrades gracefully to namespaced `localStorage` so Passphrase Lock still
 /// operates cleanly.
-class PlatformSecureKeyBackend implements SecureKeyValueBackend {
+class PlatformSecureKeyBackend extends SecureKeyValueBackend {
   PlatformSecureKeyBackend();
 
   static const String _idbName = 'ValenceVaultKeyStoreV1';
@@ -201,6 +202,35 @@ class PlatformSecureKeyBackend implements SecureKeyValueBackend {
     }
     final db = await _openDb();
     await _idbDelete(db, _entriesStore, key);
+  }
+
+  @override
+  Future<List<int>?> derivePbkdf2Sha256({
+    required String passphrase,
+    required List<int> salt,
+    required int iterations,
+    int keyLengthBytes = 32,
+  }) async {
+    if (!_canUseWebCrypto) return null;
+    final pwdBytes = Uint8List.fromList(utf8.encode(passphrase));
+    final baseKey = await web.window.crypto.subtle
+        .importKey(
+          'raw',
+          pwdBytes.toJS,
+          'PBKDF2'.toJS,
+          false,
+          <JSString>['deriveBits'.toJS].toJS,
+        )
+        .toDart;
+    final params = JSObject()
+      ..setProperty('name'.toJS, 'PBKDF2'.toJS)
+      ..setProperty('salt'.toJS, Uint8List.fromList(salt).toJS)
+      ..setProperty('iterations'.toJS, iterations.toJS)
+      ..setProperty('hash'.toJS, 'SHA-256'.toJS);
+    final bitsBuf = await web.window.crypto.subtle
+        .deriveBits(params, baseKey, keyLengthBytes * 8)
+        .toDart;
+    return bitsBuf.toDart.asUint8List();
   }
 }
 
