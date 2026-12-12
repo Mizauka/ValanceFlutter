@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valence_drug_data_list/valence_drug_data_list.dart';
 
 import '../engine/index.dart';
 import '../services/app_log.dart';
+import '../services/asset_loader.dart';
 import '../services/database/valence_database.dart';
 import 'engine_persistence.dart';
 import 'legacy_prefs_migration.dart';
@@ -269,13 +269,13 @@ abstract class _EngineStoreBase extends ChangeNotifier {
         final assetFutures = <Future<dynamic>>[
           loadDdi ? _loadDdiConfigResult() : Future.value(null),
           loadDrugs
-              ? rootBundle.loadString(ValenceDrugAssets.hrtDrugs)
+              ? loadBundledAssetString(ValenceDrugAssets.hrtDrugs)
               : Future.value(null),
           loadDrugs
-              ? rootBundle.loadString(ValenceDrugAssets.generalOtcSupplements)
+              ? loadBundledAssetString(ValenceDrugAssets.generalOtcSupplements)
               : Future.value(null),
           loadDrugs
-              ? rootBundle.loadString(ValenceDrugAssets.generalPrescription)
+              ? loadBundledAssetString(ValenceDrugAssets.generalPrescription)
               : Future.value(null),
           loadDrugs
               ? _loadJournalAssets(journalGroups ?? JournalGroup.values.toSet())

@@ -1,11 +1,11 @@
 import 'dart:async' show unawaited;
 import 'dart:convert';
 
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:valence_drug_data_list/valence_drug_data_list.dart';
 
 import '../engine/index.dart';
 import '../services/app_log.dart';
+import '../services/asset_loader.dart';
 
 /// Lazy, shard-cached loader for official package inserts and harm-reduction
 /// monographs bundled in `valence_drug_data_list/assets/data/inserts/`.
@@ -72,7 +72,7 @@ class PackageInsertRepository {
     String assetPath,
   ) async {
     try {
-      final raw = await rootBundle.loadString(assetPath);
+      final raw = await loadBundledAssetString(assetPath);
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return const {};
       final out = <String, DrugPackageInsert>{};

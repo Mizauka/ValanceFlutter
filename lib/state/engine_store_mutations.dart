@@ -22,7 +22,9 @@ mixin _EngineStoreMutationsMixin on _EngineStoreBase {
   @override
   Future<({DdiConfig? config, String? error})> _loadDdiConfigResult() async {
     try {
-      final raw = await Future.wait(EngineStore.ddiAssetPaths.map(rootBundle.loadString));
+      final raw = await Future.wait(
+        EngineStore.ddiAssetPaths.map(loadBundledAssetString),
+      );
       final journalOnly = <String>{};
       final classes = <dynamic>[];
       final interactions = <dynamic>[];
@@ -58,7 +60,7 @@ mixin _EngineStoreMutationsMixin on _EngineStoreBase {
     ];
     if (selected.isEmpty) return const [];
     final raw = await Future.wait(
-      selected.map((entry) => rootBundle.loadString(entry.value)),
+      selected.map((entry) => loadBundledAssetString(entry.value)),
     );
     for (final entry in selected) {
       _loadedJournalGroups.add(entry.key);
@@ -83,7 +85,7 @@ mixin _EngineStoreMutationsMixin on _EngineStoreBase {
     final path = EngineStore.journalAssetPaths[group];
     if (path == null) return false;
     try {
-      final raw = await rootBundle.loadString(path);
+      final raw = await loadBundledAssetString(path);
       final records = await _parseDrugTextsOffMain([raw]);
       _engine.registerDrugRecords(records);
       _loadedJournalGroups.add(group);

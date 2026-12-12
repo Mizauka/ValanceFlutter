@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -24,23 +25,30 @@ Future<File> resolveEncryptedDatabaseFile() async {
   return File(p.join(dir.path, kEncryptedDbFilename));
 }
 
-/// Opens a background-isolate encrypted `NativeDatabase` backed by `sqlite3mc`.
+/// Opens an encrypted `NativeDatabase` backed by `sqlite3mc`.
+///
+/// Uses a background isolate (`NativeDatabase.createInBackground`) in profile
+/// and release builds for smooth UI I/O. In debug mode (`kDebugMode`), runs on
+/// the root isolate directly so IDE/DAP debuggers launched with
+/// `--pause-isolates-on-start` never pause the Drift worker at ENTRY on startup.
 QueryExecutor openEncryptedDatabaseConnection(
   String hexKey, {
   File? fileOverride,
 }) {
   return LazyDatabase(() async {
     final file = fileOverride ?? await resolveEncryptedDatabaseFile();
-    return NativeDatabase.createInBackground(
-      file,
-      setup: (rawDb) {
-        SqliteEncryption.configureEncryptedDatabase(
-          rawDb,
-          hexKey,
-          enableWal: true,
-        );
-      },
-    );
+    void setup(rawDb) {
+      SqliteEncryption.configureEncryptedDatabase(
+        rawDb,
+        hexKey,
+        enableWal: true,
+      );
+    }
+
+    if (kDebugMode) {
+      return NativeDatabase(file, setup: setup);
+    }
+    return NativeDatabase.createInBackground(file, setup: setup);
   });
 }
 
